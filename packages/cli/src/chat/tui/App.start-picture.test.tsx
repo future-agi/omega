@@ -57,7 +57,7 @@ function chat() {
 }
 
 /** The row with the words of the person, beside their name or below it. */
-const said = (rows: readonly string[]): number => rows.findIndex((row) => /^(?:You +)?hello$/u.test(row));
+const said = (rows: readonly string[]): number => rows.findIndex((row) => /^(?:❯ )?hello$/u.test(row));
 
 describe("a chat that opens after an update", () => {
   it("says what is new in its header, with the line about safety, until the first message, and once", async () => {

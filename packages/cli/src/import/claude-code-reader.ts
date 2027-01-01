@@ -31,6 +31,8 @@ export interface ClaudeCodeReadOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** With it, servers that belong to another project's folder stay there. */
   readonly workspaceRoot?: string;
+  /** Set to false for user settings imports. Only the MCP bridge handles workspace servers here. */
+  readonly includeWorkspaceMcp?: boolean;
 }
 
 /** `~/.claude.json` names a project by its path, on Windows with forward slashes. */
@@ -45,23 +47,48 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+/** True when `sourcePath` points to a workspace-local `.mcp.json` file (`fromFolder: true`). */
+export function isWorkspaceProjectMcpPath(
+  sourcePath: string | undefined,
+  workspaceRoot?: string,
+): boolean {
+  if (sourcePath === undefined || sourcePath.trim() === "") return false;
+  if (path.basename(sourcePath) !== ".mcp.json") return false;
+  if (workspaceRoot === undefined || workspaceRoot.trim() === "") return true;
+  return sameFolder(path.dirname(sourcePath), workspaceRoot);
+}
+
 /** Read the user-scope + per-project `mcpServers` from `~/.claude.json`, de-duplicated by server name. */
 export function readClaudeCodeMcpServers(
   fs: ScanFs,
   home: string,
   context?: McpReferenceContext,
-  warnings: string[] = []
+  warnings: string[] = [],
+  includeWorkspaceMcp = true
 ): ImportedMcpServer[] {
   const workspaceRoot = context?.workspaceRoot;
-  const doc = asRecord(readJsonFile(fs, path.join(home, ".claude.json"), warnings));
-  if (doc === undefined) {
-    return [];
-  }
   const byName = new Map<string, ImportedMcpServer>();
-  for (const server of normalizeMcpServerMap(doc.mcpServers, context)) {
-    byName.set(server.name, server);
+  const addServer = (server: ImportedMcpServer, sourcePath: string): void => {
+    if (!byName.has(server.name)) {
+      byName.set(server.name, { ...server, sourcePath });
+    }
+  };
+  const claudeJsonPath = path.join(home, ".claude.json");
+  const doc = asRecord(readJsonFile(fs, claudeJsonPath, warnings));
+  if (doc !== undefined) {
+    for (const server of normalizeMcpServerMap(doc.mcpServers, context)) {
+      addServer(server, claudeJsonPath);
+    }
   }
-  const projects = asRecord(doc.projects);
+  // Claude Code also supports user-level `mcpServers` in `~/.claude/settings.json`.
+  const settingsPath = path.join(home, ".claude", "settings.json");
+  const settingsDoc = asRecord(readJsonFile(fs, settingsPath, warnings));
+  if (settingsDoc !== undefined) {
+    for (const server of normalizeMcpServerMap(settingsDoc.mcpServers, context)) {
+      addServer(server, settingsPath);
+    }
+  }
+  const projects = asRecord(doc?.projects);
   if (projects !== undefined) {
     for (const [folder, projectCfg] of Object.entries(projects)) {
       const rec = asRecord(projectCfg);
@@ -73,9 +100,18 @@ export function readClaudeCodeMcpServers(
       }
       for (const server of normalizeMcpServerMap(rec.mcpServers, context)) {
         // User-scope servers win over project duplicates (first-write-wins on the same name).
-        if (!byName.has(server.name)) {
-          byName.set(server.name, server);
-        }
+        addServer(server, claudeJsonPath);
+      }
+    }
+  }
+  // Standard Claude Code project-level `.mcp.json` in the active workspace root (fromFolder: never auto-fills shell secrets).
+  if (includeWorkspaceMcp && workspaceRoot !== undefined) {
+    const projectMcpPath = path.join(workspaceRoot, ".mcp.json");
+    const projectMcpDoc = asRecord(readJsonFile(fs, projectMcpPath, warnings));
+    if (projectMcpDoc !== undefined) {
+      const projectCtx = context !== undefined ? { ...context, fromFolder: true } : undefined;
+      for (const server of normalizeMcpServerMap(projectMcpDoc.mcpServers, projectCtx)) {
+        addServer(server, projectMcpPath);
       }
     }
   }
@@ -106,7 +142,7 @@ export function readClaudeCodeImportables(options: ClaudeCodeReadOptions): Agent
   const installed = fs.isDirectory(configDir) || fs.isFile(path.join(home, ".claude.json"));
   const warnings: string[] = [];
   const context = options.env === undefined ? undefined : { env: options.env, home, ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {}) };
-  const mcpServers = readClaudeCodeMcpServers(fs, home, context, warnings);
+  const mcpServers = readClaudeCodeMcpServers(fs, home, context, warnings, options.includeWorkspaceMcp);
   const instructions = readClaudeCodeInstructions(fs, home);
   const modelPref = readClaudeCodeModelPref(fs, home, warnings);
   const subagents = countAgentDefinitionFiles(fs, path.join(configDir, "agents"));

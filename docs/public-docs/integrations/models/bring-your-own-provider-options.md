@@ -83,7 +83,7 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-34`, `packages/model-chat-provider/src/index.ts:68-85`, `packages/core/src/models.ts:1623-1624`, `packages/core/src/models.ts:1647-1649`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1197-1204`.
+`packages/model-chat-provider/src/index.ts:26-34`, `packages/model-chat-provider/src/index.ts:68-85`, `packages/core/src/models.ts:1623-1624`, `packages/core/src/models.ts:1647-1649`, `packages/core/src/open-router-options.ts:161-379`, `packages/core/src/models.ts:1197-1204`.
 
 </details>
 
@@ -222,7 +222,7 @@ The test checks the whole descriptor, that the request carries `Bearer <key>` an
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-52`, `packages/model-chat-provider/src/index.ts:121-140`, `packages/model-chat-provider/src/index.ts:273-275`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1623-1624`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1197-1204`.
+`packages/model-chat-provider/src/index.ts:26-52`, `packages/model-chat-provider/src/index.ts:121-140`, `packages/model-chat-provider/src/index.ts:273-275`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1623-1624`, `packages/core/src/open-router-options.ts:161-379`, `packages/core/src/models.ts:1197-1204`.
 
 </details>
 
@@ -334,7 +334,7 @@ The test sets `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_PROVIDER_ID` a
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-60`, `packages/model-chat-provider/src/index.ts:147-188`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1623-1624`, `packages/core/src/open-router-options.ts:162-380`, `packages/core/src/models.ts:1197-1204`.
+`packages/model-chat-provider/src/index.ts:26-60`, `packages/model-chat-provider/src/index.ts:147-188`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1623-1624`, `packages/core/src/open-router-options.ts:161-379`, `packages/core/src/models.ts:1197-1204`.
 
 </details>
 

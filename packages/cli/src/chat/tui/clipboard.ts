@@ -1,8 +1,14 @@
 import { existsSync, mkdtempSync, utimesSync } from "node:fs";
 import { chmod, lstat, readdir, rm, writeFile as writeFileToDisk } from "node:fs/promises";
-import { execFile } from "../../own-programs.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { execFile } from "../../own-programs.js";
+import {
+  type ClipboardDelivery,
+  type ClipboardDeliveryDeps,
+  clipboardDeliveryLanded,
+  deliverClipboardText,
+} from "../clipboard-delivery.js";
 import { PICTURE_OF_114, PICTURES_OF_A_CHAT } from "../pasted-picture.js";
 
 /**
@@ -20,15 +26,18 @@ import { PICTURE_OF_114, PICTURES_OF_A_CHAT } from "../pasted-picture.js";
  * in that order. Windows uses PowerShell's built-in `Get-Clipboard`, so the TUI also works in native
  * Windows consoles that do not emit bracketed paste sequences.
  */
-export type TuiClipboardEmptyReason = "missing-pngpaste" | "unavailable" | "ssh_remote_clipboard";
-
-export type TuiClipboardContent =
-  | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "image"; readonly path: string }
-  | { readonly kind: "empty"; readonly reason?: TuiClipboardEmptyReason };
-
-/** Sync readers remain valid (tests, embedders); the real reader resolves asynchronously. */
-export type TuiClipboardReader = () => TuiClipboardContent | Promise<TuiClipboardContent>;
+import {
+  clipboardEmptyMessage,
+  type TuiClipboardContent,
+  type TuiClipboardEmptyReason,
+  type TuiClipboardReader,
+} from "./clipboard-types.js";
+export {
+  clipboardEmptyMessage,
+  type TuiClipboardContent,
+  type TuiClipboardEmptyReason,
+  type TuiClipboardReader,
+};
 
 /** How long one clipboard helper may run before the paste gives up (ms). */
 export const CLIPBOARD_READ_TIMEOUT_MS = 1_500;
@@ -59,6 +68,127 @@ export interface ReadSystemClipboardDeps {
   readonly writeFile?: (path: string, data: Uint8Array) => Promise<void>;
 }
 
+/** Key modifiers inspected by {@link isBaseLayoutCmdC} and {@link handleSelectionCopyKey}. */
+export interface CmdCKeyModifiers {
+  readonly meta?: boolean;
+  readonly super?: boolean;
+  readonly ctrl?: boolean;
+  readonly shift?: boolean;
+}
+
+/** Options for {@link maybeCopyOnSelect}, preserving Omega's truthful clipboard delivery probe. */
+export interface CopyOnSelectOptions extends ClipboardDeliveryDeps {
+  /** When false, releasing a selection leaves it highlighted without touching the clipboard. Default true. */
+  readonly copyOnSelect?: boolean;
+}
+
+/** Result of {@link maybeCopyOnSelect}. */
+export interface CopyOnSelectResult {
+  readonly attempted: boolean;
+  readonly landed: boolean;
+  readonly delivery: ClipboardDelivery;
+}
+
+/** Result of {@link handleSelectionCopyKey}. */
+export interface SelectionCopyKeyResult {
+  readonly handled: boolean;
+  readonly landed: boolean;
+  readonly delivery: ClipboardDelivery;
+  readonly text?: string;
+}
+
+/**
+ * Kitty / CSI u keyboard protocol pattern for base-layout `Cmd+C`:
+ * - Standard `CSI 99 ; <mod> u` or `CSI 67 ; <mod> u` where `<mod>` includes Super (bit 8, so `(mod - 1) & 8 !== 0`)
+ * - Extended base-layout `CSI <unicode> : <shifted>? : 99 ; <mod> u` (e.g. non-Latin/Dvorak layouts sending base key `c` = 99)
+ * Also supports Ink-stripped ESC (`[99;9u`).
+ */
+const CSI_U_CMD_C_RE = /^(?:\u001B)?\[(\d+(?::\d*){0,2});(\d+)(?::\d+)?u$/u;
+
+/**
+ * Detect base-layout `Cmd+C` across Kitty / CSI u keyboard protocols (including non-Latin / Dvorak
+ * keyboard layouts that report base-layout keycode `99` = `'c'` with the Super modifier bit) as well
+ * as Ink's parsed `super` / macOS `meta` key flags.
+ */
+export function isBaseLayoutCmdC(
+  input: string,
+  key?: CmdCKeyModifiers,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const csiMatch = CSI_U_CMD_C_RE.exec(input);
+  if (csiMatch !== null) {
+    const keyParts = csiMatch[1]!.split(":");
+    const primary = Number(keyParts[0]);
+    const baseLayout = keyParts.length >= 3 && keyParts[2] !== "" ? Number(keyParts[2]) : undefined;
+    const modParam = Number(csiMatch[2]);
+    const modMask = Number.isFinite(modParam) && modParam > 0 ? modParam - 1 : 0;
+    const hasSuper = (modMask & 8) !== 0;
+    const hasCtrl = (modMask & 4) !== 0;
+    const isC = primary === 99 || primary === 67 || baseLayout === 99 || baseLayout === 67;
+    if (hasSuper && !hasCtrl && isC) return true;
+  }
+
+  if (key === undefined) return false;
+  const lower = input.toLowerCase();
+  if (lower !== "c") return false;
+  if (key.ctrl === true) return false;
+  if (key.super === true) return true;
+  return platform === "darwin" && key.meta === true;
+}
+
+/**
+ * Write text to the clipboard using Omega's unified truthful delivery probe (`clipboard | osc52 | none`).
+ * Never fakes success when neither an OS clipboard bridge nor an OSC-52 terminal route landed.
+ */
+export function writeSystemClipboard(text: string, deps: ClipboardDeliveryDeps = {}): ClipboardDelivery {
+  if (text.length === 0) return "none";
+  return deliverClipboardText(text, deps);
+}
+
+/**
+ * Copy selection text when `copyOnSelect` is enabled (default true), reporting the exact truthful
+ * {@link ClipboardDelivery} route (`clipboard | osc52 | none`).
+ */
+export function maybeCopyOnSelect(text: string, options: CopyOnSelectOptions = {}): CopyOnSelectResult {
+  if (options.copyOnSelect === false || text.length === 0) {
+    return { attempted: false, landed: false, delivery: "none" };
+  }
+  const delivery = deliverClipboardText(text, options);
+  return {
+    attempted: true,
+    landed: clipboardDeliveryLanded(delivery),
+    delivery,
+  };
+}
+
+/**
+ * Handle base-layout `Cmd+C` for active transcript selection: when `Cmd+C` is pressed and a non-empty
+ * selection exists, copies it through Omega's truthful {@link deliverClipboardText} pipeline and reports
+ * `{ handled: true, landed, delivery, text }`. When nothing is selected or the key is not `Cmd+C`,
+ * returns `{ handled: false, landed: false, delivery: "none" }`.
+ */
+export function handleSelectionCopyKey(
+  input: string,
+  key: CmdCKeyModifiers | undefined,
+  getSelectedText: () => string | undefined,
+  deps: ClipboardDeliveryDeps = {},
+): SelectionCopyKeyResult {
+  if (!isBaseLayoutCmdC(input, key, deps.platform ?? process.platform)) {
+    return { handled: false, landed: false, delivery: "none" };
+  }
+  const selected = getSelectedText();
+  if (selected === undefined || selected.length === 0) {
+    return { handled: false, landed: false, delivery: "none" };
+  }
+  const delivery = deliverClipboardText(selected, deps);
+  return {
+    handled: true,
+    landed: clipboardDeliveryLanded(delivery),
+    delivery,
+    text: selected,
+  };
+}
+
 const runClipboardCommand: ClipboardCommandRunner = (command, args, timeoutMs) =>
   new Promise((resolve) => {
     try {
@@ -67,13 +197,14 @@ const runClipboardCommand: ClipboardCommandRunner = (command, args, timeoutMs) =
         [...args],
         { encoding: null, timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 },
         (error, stdout) => {
-          const code = error !== null && typeof error === "object" && "code" in error
-            ? (error as { code?: unknown }).code
-            : undefined;
+          const code =
+            error !== null && typeof error === "object" && "code" in error
+              ? (error as { code?: unknown }).code
+              : undefined;
           resolve({
             ok: error === null,
             stdout: Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout ?? ""),
-            ...(typeof code === "string" || typeof code === "number" ? { errorCode: code } : {})
+            ...(typeof code === "string" || typeof code === "number" ? { errorCode: code } : {}),
           });
         },
       );
@@ -186,9 +317,10 @@ export function clipboardTextCommands(
     return [["powershell", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_CLIPBOARD_COMMAND]]];
   }
   if (platform === "linux" || platform === "freebsd" || platform === "openbsd") {
-    const wayland = typeof env.WAYLAND_DISPLAY === "string" && env.WAYLAND_DISPLAY.length > 0
-      ? [["wl-paste", ["--no-newline"]] as const]
-      : [];
+    const wayland =
+      typeof env.WAYLAND_DISPLAY === "string" && env.WAYLAND_DISPLAY.length > 0
+        ? ([["wl-paste", ["--no-newline"]] as const])
+        : [];
     return [...wayland, ["xclip", ["-selection", "clipboard", "-o"]], ["xsel", ["--clipboard", "--output"]]];
   }
   return [];
@@ -205,13 +337,13 @@ const macOsImageReader = (target: string): readonly [string, readonly string[]] 
 ];
 
 const windowsImageScript =
-  "$ErrorActionPreference='Stop'; "
-  + "$image=Get-Clipboard -Format Image; "
-  + "if($null -eq $image){exit 2}; "
-  + "$stream=New-Object System.IO.MemoryStream; "
-  + "try{$image.Save($stream,[System.Drawing.Imaging.ImageFormat]::Png); "
-  + "$bytes=$stream.ToArray(); [Console]::OpenStandardOutput().Write($bytes,0,[int]$bytes.Length)} "
-  + "finally{$stream.Dispose();$image.Dispose()}";
+  "$ErrorActionPreference='Stop'; " +
+  "$image=Get-Clipboard -Format Image; " +
+  "if($null -eq $image){exit 2}; " +
+  "$stream=New-Object System.IO.MemoryStream; " +
+  "try{$image.Save($stream,[System.Drawing.Imaging.ImageFormat]::Png); " +
+  "$bytes=$stream.ToArray(); [Console]::OpenStandardOutput().Write($bytes,0,[int]$bytes.Length)} " +
+  "finally{$stream.Dispose();$image.Dispose()}";
 
 const windowsImageReader = (command: string): readonly [string, readonly string[]] => [
   command,
@@ -254,23 +386,14 @@ function placeOrNone(place: () => string): string | undefined {
   }
 }
 
-export function clipboardEmptyMessage(content: TuiClipboardContent): string {
-  if (content.kind !== "empty") return "nothing to paste (the clipboard is empty or unreadable here)";
-  if (content.reason === "missing-pngpaste") {
-    return "pngpaste is not installed; install it or use @<path> to attach an image";
-  }
-  if (content.reason === "ssh_remote_clipboard") {
-    return "remote clipboard is unavailable; use your terminal's paste";
-  }
-  if (content.reason === "unavailable") {
-    return "no system clipboard is available in this session; use @<path> for a remote image";
-  }
-  return "nothing to paste (the clipboard is empty or unreadable here)";
-}
 
 export async function readSystemClipboard(deps: ReadSystemClipboardDeps = {}): Promise<TuiClipboardContent> {
   const run = deps.run ?? runClipboardCommand;
-  const writeFile = deps.writeFile ?? (async (path, data) => { await writeFileToDisk(path, data, { mode: 0o600 }); });
+  const writeFile =
+    deps.writeFile ??
+    (async (path, data) => {
+      await writeFileToDisk(path, data, { mode: 0o600 });
+    });
   const platform = deps.platform ?? process.platform;
   const env = deps.env ?? process.env;
   // SSH exposes the remote host's clipboard tools, not the person's local clipboard. Do not read it
@@ -286,8 +409,8 @@ export async function readSystemClipboard(deps: ReadSystemClipboardDeps = {}): P
   if (platform === "darwin") {
     // These two write the file themselves. Without a place for it a text can still be pasted.
     const target = placeOrNone(place);
-    for (const helper of target === undefined ? [] : ["pngpaste", "osascript"] as const) {
-      const [command, args] = helper === "pngpaste" ? [helper, [target!]] as const : macOsImageReader(target!);
+    for (const helper of target === undefined ? [] : (["pngpaste", "osascript"] as const)) {
+      const [command, args] = helper === "pngpaste" ? ([helper, [target!]] as const) : macOsImageReader(target!);
       const image = await run(command, args, CLIPBOARD_READ_TIMEOUT_MS);
       missingImageHelper ||= helper === "pngpaste" && isMissingCommand(image);
       if (!image.ok) continue;
@@ -312,9 +435,8 @@ export async function readSystemClipboard(deps: ReadSystemClipboardDeps = {}): P
     textHelperAvailable ||= !isMissingCommand(text);
     if (text.ok) {
       const output = outputText(text);
-      const clipboardText = platform === "win32"
-        ? Buffer.from(output.trim(), "base64").toString("utf8")
-        : output;
+      const clipboardText =
+        platform === "win32" ? Buffer.from(output.trim(), "base64").toString("utf8") : output;
       return clipboardText.length > 0
         ? { kind: "text", text: clipboardText }
         : missingImageHelper
@@ -324,8 +446,9 @@ export async function readSystemClipboard(deps: ReadSystemClipboardDeps = {}): P
   }
 
   if (missingImageHelper) return { kind: "empty", reason: "missing-pngpaste" };
-  const hasUnixClipboardDisplay = typeof env.WAYLAND_DISPLAY === "string" && env.WAYLAND_DISPLAY.length > 0
-    || typeof env.DISPLAY === "string" && env.DISPLAY.length > 0;
+  const hasUnixClipboardDisplay =
+    (typeof env.WAYLAND_DISPLAY === "string" && env.WAYLAND_DISPLAY.length > 0) ||
+    (typeof env.DISPLAY === "string" && env.DISPLAY.length > 0);
   return textHelperAvailable || platform === "darwin" || (platform === "linux" && hasUnixClipboardDisplay)
     ? { kind: "empty" }
     : { kind: "empty", reason: "unavailable" };

@@ -274,3 +274,67 @@ describe("/copy code [n] copies one code block of the latest reply", () => {
     expect(h.copied).toHaveLength(1);
   });
 });
+
+describe("/copy raw [N] copies exact original raw Markdown without UI chrome", () => {
+  const rawLatest = "# Release Summary\n\n- Zero gutters\n- Exact Markdown\n\n```ts\nexport const ok = true;\n```";
+  const rawSecond = "## Earlier Answer\n\n| Col A | Col B |\n| --- | --- |\n| 1 | 2 |";
+
+  function rawCopyCommand() {
+    const out = capture();
+    const copied: string[] = [];
+    const command = createCopySlashCommand({
+      io: { stdout: out.stdout, copyText: async (value) => { copied.push(value); } },
+      json: false,
+      getText: (ordinal) => (ordinal === 1 ? "rendered latest" : ordinal === 2 ? "rendered second" : ""),
+      getRawText: (ordinal) => (ordinal === 1 ? rawLatest : ordinal === 2 ? rawSecond : ""),
+    });
+    return { out, copied, run: (line: string) => command.run(line, undefined as never) };
+  }
+
+  it("copies exact raw Markdown of the latest assistant reply with /copy raw", async () => {
+    const h = rawCopyCommand();
+    await h.run("/copy raw");
+    expect(h.copied).toEqual([rawLatest]);
+    expect(h.out.text()).toContain("Copied latest assistant reply (raw Markdown)");
+  });
+
+  it("copies exact raw Markdown of an indexed reply with /copy raw <N> --json", async () => {
+    const h = rawCopyCommand();
+    await h.run("/copy raw 2 --json");
+    expect(h.copied).toEqual([rawSecond]);
+    expect(JSON.parse(h.out.text())).toEqual({
+      copy: expect.objectContaining({
+        ok: true,
+        status: "copied",
+        target: "raw_markdown",
+        command: "/copy raw 2 --json",
+        ordinal: 2,
+        chars: rawSecond.length,
+        modelTurn: false,
+      }),
+    });
+  });
+
+  it("falls back to getText when getRawText is omitted and reports empty cleanly", async () => {
+    const out = capture();
+    const copied: string[] = [];
+    const command = createCopySlashCommand({
+      io: { stdout: out.stdout, copyText: async (value) => { copied.push(value); } },
+      json: false,
+      getText: (ordinal) => (ordinal === 1 ? rawLatest : ""),
+    });
+    await command.run("/copy raw", undefined as never);
+    expect(copied).toEqual([rawLatest]);
+
+    await command.run("/copy raw 5 --json", undefined as never);
+    const lines = out.text().trim().split("\n");
+    expect(JSON.parse(lines.at(-1)!)).toEqual({
+      copy: expect.objectContaining({
+        ok: false,
+        status: "empty",
+        target: "raw_markdown",
+        reason: "no_assistant_reply",
+      }),
+    });
+  });
+});

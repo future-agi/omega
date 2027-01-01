@@ -36,7 +36,7 @@ describe("a key in the message box", () => {
   it("is never drawn, in one go, in two pieces and out of the history, and is sent whole", async () => {
     const { stdin, sent, frames, frame } = box(90, [`use ${KEY}`]);
     stdin.write(KEY);
-    await vi.waitFor(() => expect(frame()).toMatch(/^ *sk-••••••[▍ ]· looks like a key/mu));
+    await vi.waitFor(() => expect(frame()).toMatch(/^ *❯ sk-••••••[▍ ]· looks like a key/mu));
     stdin.write("\r");
     await vi.waitFor(() => expect(sent).toEqual([KEY]));
     stdin.write(`use ${KEY.slice(0, 20)}`);
@@ -50,7 +50,7 @@ describe("a key in the message box", () => {
     expect(sent[1]).toBe(`use ${KEY} for the shop`);
     stdin.write("\u001b[A");
     await vi.waitFor(() =>
-      expect(frame()).toMatch(/^ *use sk-••••••[▍ ]· looks like a key/mu),
+      expect(frame()).toMatch(/^ *❯ use sk-••••••[▍ ]· looks like a key/mu),
     );
     stdin.write("\u001b[D\u001b[D");
     stdin.write("\r");

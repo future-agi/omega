@@ -45,6 +45,10 @@ export type LanguageId =
   | "clike"
   | "page"
   | "sheet"
+  | "yaml"
+  | "toml"
+  | "sql"
+  | "dockerfile"
   | "diff"
   | "generic";
 
@@ -67,6 +71,7 @@ interface Grammar {
   readonly types?: ReadonlySet<string>;
   /** Treat a Capitalized identifier (upper first + at least one lowercase) as a type — idiomatic in TS/Go/Rust/etc. */
   readonly capitalizedTypes?: boolean;
+  readonly caseInsensitive?: boolean;
 }
 
 const set = (...words: string[]): ReadonlySet<string> => new Set(words);
@@ -154,6 +159,34 @@ const CLIKE_TYPES = set(
 
 const JSON_KEYWORDS = set("true", "false", "null");
 
+const YAML_KEYWORDS = set("true", "false", "null", "yes", "no", "on", "off", "True", "False", "Null", "NULL", "Yes", "No");
+const TOML_KEYWORDS = set("true", "false", "inf", "nan");
+
+const SQL_KEYWORDS = set(
+  "select", "from", "where", "join", "inner", "left", "right", "outer", "full", "cross", "on", "as",
+  "insert", "into", "values", "update", "set", "delete", "create", "alter", "drop", "table", "index",
+  "view", "schema", "database", "with", "recursive", "union", "all", "distinct", "order", "group",
+  "by", "having", "limit", "offset", "and", "or", "not", "in", "is", "null", "true", "false", "case",
+  "when", "then", "else", "end", "exists", "like", "ilike", "between", "asc", "desc", "returning",
+  "primary", "foreign", "key", "references", "constraint", "default", "unique", "check", "begin",
+  "commit", "rollback", "transaction", "if", "replace", "explain", "analyze", "over", "partition"
+);
+const SQL_BUILTINS = set(
+  "count", "sum", "avg", "min", "max", "coalesce", "nullif", "now", "current_timestamp", "lower",
+  "upper", "trim", "concat", "substring", "length", "cast", "extract", "date_trunc", "json_agg",
+  "jsonb_build_object", "row_number", "rank", "dense_rank", "lag", "lead"
+);
+const SQL_TYPES = set(
+  "int", "integer", "bigint", "smallint", "serial", "bigserial", "text", "varchar", "char", "boolean",
+  "bool", "float", "real", "double", "numeric", "decimal", "timestamp", "timestamptz", "date", "time",
+  "interval", "uuid", "json", "jsonb", "bytea", "array"
+);
+
+const DOCKERFILE_KEYWORDS = set(
+  "FROM", "RUN", "CMD", "LABEL", "MAINTAINER", "EXPOSE", "ENV", "ADD", "COPY", "ENTRYPOINT",
+  "VOLUME", "USER", "WORKDIR", "ARG", "ONBUILD", "STOPSIGNAL", "HEALTHCHECK", "SHELL", "AS"
+);
+
 const GENERIC_KEYWORDS = set(
   "const", "let", "var", "function", "fn", "def", "return", "if", "else", "elif", "for", "while", "do",
   "switch", "case", "match", "break", "continue", "import", "from", "export", "package", "use", "class",
@@ -170,6 +203,10 @@ const GRAMMARS: Readonly<Record<Exclude<LanguageId, "diff" | "page" | "sheet">, 
   rust: { lineComments: ["//"], blockComment: ["/*", "*/"], strings: [DOUBLE], keywords: RUST_KEYWORDS, builtins: RUST_BUILTINS, types: RUST_TYPES, capitalizedTypes: true },
   shell: { lineComments: ["#"], strings: [DOUBLE, SINGLE], keywords: SHELL_KEYWORDS, builtins: SHELL_BUILTINS },
   json: { lineComments: [], strings: [DOUBLE], keywords: JSON_KEYWORDS },
+  yaml: { lineComments: ["#"], strings: [DOUBLE, SINGLE], keywords: YAML_KEYWORDS },
+  toml: { lineComments: ["#"], strings: [TRIPLE_D, TRIPLE_S, DOUBLE, SINGLE], keywords: TOML_KEYWORDS },
+  sql: { lineComments: ["--"], blockComment: ["/*", "*/"], strings: [SINGLE, DOUBLE], keywords: SQL_KEYWORDS, builtins: SQL_BUILTINS, types: SQL_TYPES, caseInsensitive: true },
+  dockerfile: { lineComments: ["#"], strings: [DOUBLE, SINGLE], keywords: DOCKERFILE_KEYWORDS },
   clike: { lineComments: ["//"], blockComment: ["/*", "*/"], strings: [DOUBLE, SINGLE], keywords: CLIKE_KEYWORDS, types: CLIKE_TYPES, capitalizedTypes: true },
   generic: { lineComments: ["//", "#", "--"], blockComment: ["/*", "*/"], strings: [TEMPLATE, DOUBLE, SINGLE], keywords: GENERIC_KEYWORDS }
 };
@@ -187,6 +224,10 @@ const ALIASES: Readonly<Record<string, LanguageId>> = {
   java: "clike", cs: "clike", csharp: "clike", kt: "clike", kotlin: "clike", swift: "clike", scala: "clike", dart: "clike",
   html: "page", htm: "page", xhtml: "page", xml: "page", svg: "page", vue: "page", svelte: "page",
   css: "sheet", scss: "sheet", less: "sheet",
+  yaml: "yaml", yml: "yaml",
+  toml: "toml",
+  sql: "sql", postgres: "sql", postgresql: "sql", pgsql: "sql", sqlite: "sql", mysql: "sql",
+  dockerfile: "dockerfile", docker: "dockerfile",
   diff: "diff", patch: "diff", udiff: "diff"
 };
 
@@ -204,7 +245,10 @@ export function guessLanguage(tag: string): LanguageId {
 
 /** The language of a file by the end of its name; undefined where it is none that is known, and its words are only words. */
 export function languageOfFile(name: string): LanguageId | undefined {
-  const end = /\.([\w+]+)$/u.exec(name.trim())?.[1]?.toLowerCase();
+  const trimmed = name.trim();
+  const base = trimmed.split(/[\\/]/).pop()?.toLowerCase() ?? "";
+  if (base === "dockerfile" || base.startsWith("dockerfile.")) return "dockerfile";
+  const end = /\.([\w+]+)$/u.exec(trimmed)?.[1]?.toLowerCase();
   return end !== undefined && Object.hasOwn(ALIASES, end) ? ALIASES[end] : undefined;
 }
 
@@ -227,9 +271,10 @@ function scanStringEnd(source: string, start: number, spec: StringSpec, n: numbe
 
 /** Classify a bare identifier: keyword > builtin > known-type > Capitalized-type > call-name > plain. */
 function classifyWord(word: string, source: string, after: number, g: Grammar): SyntaxKind {
-  if (g.keywords.has(word)) return "keyword";
-  if (g.builtins?.has(word)) return "builtin";
-  if (g.types?.has(word)) return "type";
+  const key = g.caseInsensitive === true ? word.toLowerCase() : word;
+  if (g.keywords.has(key)) return "keyword";
+  if (g.builtins?.has(key)) return "builtin";
+  if (g.types?.has(key)) return "type";
   if (g.capitalizedTypes === true && /^[A-Z]/.test(word) && /[a-z]/.test(word)) return "type";
   let j = after;
   while (j < source.length && (source[j] === " " || source[j] === "\t")) j += 1;
@@ -338,6 +383,120 @@ export function highlightLines(lines: readonly string[], langId: LanguageId): Sy
       }
     }
     if (strHit) continue;
+
+    // TOML [section.table] headers.
+    if (langId === "toml" && ch === "[" && (i === 0 || source[i - 1] === "\n" || /^[ \t]*$/.test(source.slice(source.lastIndexOf("\n", i - 1) + 1, i)))) {
+      const nl = source.indexOf("\n", i);
+      const lineEnd = nl === -1 ? n : nl;
+      const close = source.lastIndexOf("]", lineEnd);
+      if (close > i) {
+        flushPlain();
+        emit(source.slice(i, close + 1), "keyword");
+        i = close + 1;
+        continue;
+      }
+    }
+
+    // YAML key (`name:` or `- name:`) and anchors/aliases (`&base`, `*base`).
+    if (langId === "yaml") {
+      if ((ch === "&" || ch === "*") && /[A-Za-z0-9_-]/.test(source[i + 1] ?? "")) {
+        let end = i + 1;
+        while (end < n && /[A-Za-z0-9_.-]/.test(source[end]!)) end += 1;
+        flushPlain();
+        emit(source.slice(i, end), "builtin");
+        i = end;
+        continue;
+      }
+      if (/[A-Za-z0-9_.]/.test(ch)) {
+        const lineStart = source.lastIndexOf("\n", i - 1) + 1;
+        const prefix = source.slice(lineStart, i);
+        if (/^[ \t]*(?:-[ \t]+)?$/.test(prefix)) {
+          const nl = source.indexOf("\n", i);
+          const lineEnd = nl === -1 ? n : nl;
+          const colon = source.indexOf(":", i);
+          if (colon > i && colon < lineEnd && (colon + 1 === lineEnd || source[colon + 1] === " " || source[colon + 1] === "\t")) {
+            const candidate = source.slice(i, colon);
+            if (/^[A-Za-z0-9_./-]+$/.test(candidate)) {
+              flushPlain();
+              emit(candidate, "type");
+              i = colon;
+              continue;
+            }
+          }
+        }
+      }
+    }
+
+    // TOML bare key (`key = ...` or `a.b = ...`).
+    if (langId === "toml" && /[A-Za-z0-9_-]/.test(ch)) {
+      const lineStart = source.lastIndexOf("\n", i - 1) + 1;
+      const prefix = source.slice(lineStart, i);
+      if (/^[ \t]*$/.test(prefix)) {
+        const nl = source.indexOf("\n", i);
+        const lineEnd = nl === -1 ? n : nl;
+        const eq = source.indexOf("=", i);
+        if (eq > i && eq < lineEnd) {
+          const rawKey = source.slice(i, eq).trimEnd();
+          if (/^[A-Za-z0-9_.-]+$/.test(rawKey)) {
+            flushPlain();
+            emit(rawKey, "type");
+            i += rawKey.length;
+            continue;
+          }
+        }
+      }
+    }
+
+    // Shell / Dockerfile env vars (`$HOME`, `${NODE_ENV}`, `$?`, `$1`), CLI flags (`--flag`, `-v`), and pipes/redirects.
+    if (langId === "shell" || langId === "dockerfile") {
+      if (ch === "$") {
+        if (source[i + 1] === "{") {
+          const close = source.indexOf("}", i + 2);
+          const nl = source.indexOf("\n", i + 2);
+          if (close !== -1 && (nl === -1 || close < nl)) {
+            flushPlain();
+            emit(source.slice(i, close + 1), "builtin");
+            i = close + 1;
+            continue;
+          }
+        } else if (/[A-Za-z0-9_?@#*$!-]/.test(source[i + 1] ?? "")) {
+          let end = i + 2;
+          if (/[A-Za-z_]/.test(source[i + 1]!)) {
+            while (end < n && /[A-Za-z0-9_]/.test(source[end]!)) end += 1;
+          }
+          flushPlain();
+          emit(source.slice(i, end), "builtin");
+          i = end;
+          continue;
+        }
+      }
+      if (ch === "-" && i > 0 && (source[i - 1] === " " || source[i - 1] === "\t")) {
+        const next = source[i + 1] ?? "";
+        if ((next === "-" && /[A-Za-z0-9]/.test(source[i + 2] ?? "")) || /[A-Za-z]/.test(next)) {
+          let end = i + 1;
+          while (end < n && /[A-Za-z0-9_-]/.test(source[end]!)) end += 1;
+          flushPlain();
+          emit(source.slice(i, end), "type");
+          i = end;
+          continue;
+        }
+      }
+      if (langId === "shell" && (ch === "|" || ch === "&" || ch === ">" || ch === "<")) {
+        const two = source.slice(i, i + 2);
+        if (two === "||" || two === "&&" || two === ">>" || two === "<<" || two === ">&" || two === "<&") {
+          flushPlain();
+          emit(two, "keyword");
+          i += 2;
+          continue;
+        }
+        if (ch === "|" || ch === ">" || ch === "<") {
+          flushPlain();
+          emit(ch, "keyword");
+          i += 1;
+          continue;
+        }
+      }
+    }
 
     // Number literal (only at a digit, or a dot immediately before a digit).
     if ((ch >= "0" && ch <= "9") || (ch === "." && (() => { const d = source[i + 1]; return d !== undefined && d >= "0" && d <= "9"; })())) {

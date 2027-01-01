@@ -238,7 +238,8 @@ describe("2. CommonMark nested code fences", () => {
     ].join("\n");
     const inst = render(<Markdown theme={resolveTuiTheme("color")} text={doc} columns={80} />);
     const frame = inst.lastFrame() ?? "";
-    expect(frame.split("\n").map((line) => line.trimEnd())).toEqual(["```bash", "echo STILL_INSIDE_TILDE_FENCE", "```"]);
+    const inCard = frame.split("\n").filter((line) => !/^ *[▀▄]+ *$/u.test(line));
+    expect(inCard.map((line) => line.replace(/^ *▕? */u, "").trimEnd()).slice(-3), frame).toEqual(["```bash", "echo STILL_INSIDE_TILDE_FENCE", "```"]);
   });
 
   it("unwraps whole-message ````markdown wrappers while keeping balanced inner fences intact", () => {
@@ -317,7 +318,7 @@ describe("4. cross-turn Ctrl-C reset in ChatApp", () => {
     };
 
     const inst = render(<ChatApp controller={controller} initialStatus={BASE_STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(inst.lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(inst.lastFrame() ?? "").toContain("Ask anything"));
 
     // Turn 1: busy -> Ctrl-C interrupts cleanly and settles busy=false
     handlers!.onStatus({ busy: true, statusLabel: "thinking" });

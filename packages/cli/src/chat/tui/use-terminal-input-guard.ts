@@ -32,6 +32,8 @@ export interface TerminalInputGuardHookOptions {
   readonly onCopy?: () => boolean;
   /** See {@link TerminalInputGuardOptions.onKey}. */
   readonly onKey?: () => void;
+  /** See {@link TerminalInputGuardOptions.takesKey}. */
+  readonly takesKey?: (key: string) => boolean;
   /** See {@link TerminalInputGuardOptions.onEsc}. */
   readonly onEsc?: () => boolean;
   /** See {@link TerminalInputGuardOptions.onOwnMessage}. */
@@ -50,6 +52,8 @@ export interface TerminalInputGuardHookOptions {
   readonly onEnterDropped?: () => void;
   /** A paste has been on its way for a moment and its end has not come yet; false when it is there. */
   readonly onSlowPaste?: (isSlow: boolean) => void;
+  /** Fired when DECSET 1004 focus-in (`\x1b[I`) arrives. */
+  readonly onFocusIn?: () => void;
 }
 
 /** What the App can ask of the installed guard. */
@@ -97,6 +101,8 @@ export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): T
       onCopy: () => latest.current.onCopy?.() === true,
       onFocus: noteTerminalFocus,
       onKey: () => latest.current.onKey?.(),
+      takesKey: (key) => latest.current.takesKey?.(key) === true,
+      onFocusIn: () => latest.current.onFocusIn?.(),
       onEsc: () => latest.current.onEsc?.() === true,
       onOwnMessage: (direction) => latest.current.onOwnMessage?.(direction) === true,
       metaChordIsLive: (ch) => latest.current.metaChordIsLive?.(ch) ?? true,

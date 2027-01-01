@@ -187,7 +187,7 @@ describe("settle lane — prompts restored from an earlier session stay held", (
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(submitted).toEqual([]);
     expect(turnQueue.size()).toBe(0); // no second copy waits beside the one in the box
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/You +stale one[\s\S]*stale two/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/❯ stale one[\s\S]*stale two/u));
     stdin.write("\r");
     await vi.waitFor(() => expect(submitted).toHaveLength(1));
     expect(submitted[0]).toMatch(/^stale one\s+stale two$/u);
@@ -199,7 +199,7 @@ describe("settle lane — Ctrl-C and Esc hold the queue the same way", () => {
     const turnQueue = createTuiTurnQueue();
     const { controller, submitted, emit } = createSettleController(turnQueue, "ready");
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
     stdin.write("\r");
@@ -319,7 +319,7 @@ describe("/schedule — a fire already queued and the session-only receipt", () 
     const { controller } = createSettleController(turnQueue, "ready");
     withSchedules(controller, turnQueue, true);
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("/schedule in 1m check the build");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/schedule in 1m check the build"));
     stdin.write("\r");
@@ -332,7 +332,7 @@ describe("/schedule — a fire already queued and the session-only receipt", () 
     const { controller } = createSettleController(turnQueue, "ready");
     withSchedules(controller, turnQueue, false);
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("/schedule in 1m check the build");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/schedule in 1m check the build"));
     stdin.write("\r");
@@ -415,7 +415,7 @@ describe("DX8-CORE-03 local stop restores held input", () => {
     const steerer = controller as unknown as { steer(text: string): TuiSteerAck; takePendingSteers(): string[] };
     const take = vi.spyOn(steerer, "takePendingSteers");
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
     stdin.write("\r");

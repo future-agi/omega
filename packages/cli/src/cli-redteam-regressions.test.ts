@@ -303,7 +303,7 @@ else:
     drain(2.5)
     asked = len(buf)
     os.write(fd, b"\\x1b")
-    wait_for([b"What should we do?"], asked, "IDLE_COMPOSER_NOT_SHOWN")
+    wait_for([b"Ask anything"], asked, "IDLE_COMPOSER_NOT_SHOWN")
     wait_for([b"asks first"], asked, "START_NOT_FINISHED")
     os.write(fd, b"\\x04")
 

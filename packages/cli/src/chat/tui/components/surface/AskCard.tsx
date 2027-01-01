@@ -10,7 +10,6 @@ import { FROM_ROWS, isLowWindow, pageColumns } from "../../page.js";
 import type { WithTheme } from "../../types.js";
 import { foldWords } from "./fold.js";
 import { HintRow } from "./HintRow.js";
-import { InAnswers } from "./InMargin.js";
 import { keysOf } from "./keys.js";
 import { ChosenRow, onPlate } from "./MarkedRow.js";
 import { usePlace } from "./place.js";
@@ -146,18 +145,16 @@ function InsideAsk({
       {said.length > 0 && hasBody ? gap : null}
       {children}
       {said.length > 0 || hasBody ? apart : gap}
-      <InAnswers.Provider value>
-        {all.map((answer, at) => (
-          <AnswerRows
-            key={at}
-            theme={theme}
-            answer={answer}
-            moreAt={moreAt}
-            cells={cells}
-            isMarked={at === marked}
-          />
-        ))}
-      </InAnswers.Provider>
+      {all.map((answer, at) => (
+        <AnswerRows
+          key={at}
+          theme={theme}
+          answer={answer}
+          moreAt={moreAt}
+          cells={cells}
+          isMarked={at === marked}
+        />
+      ))}
       {typed === undefined && instead === undefined ? gap : apart}
       {typed !== undefined
         ? foldWords(

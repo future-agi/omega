@@ -53,7 +53,7 @@ describe("MEMORY-001 TUI remember receipt", () => {
       rememberUserFact: controllerRemember(memory)
     };
     const { lastFrame, stdin } = render(createElement(ChatApp, { controller, initialStatus: STORY_STATUS, columns: 140 }));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, `/remember ${FACT}`);
     await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("Omega did not save the e-mail address."));
     expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("✓ Saved for this project: My contact email is […]. The chats of this project use it; /forget removes it.");

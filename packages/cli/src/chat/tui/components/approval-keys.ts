@@ -37,6 +37,35 @@ export const APPROVAL_SHORTCUT_DIGITS: Readonly<Partial<Record<TuiApprovalDecisi
   always: "3"
 };
 
+/** Hermes-style inline rejection-with-steering shortcut key (`t` = Tell instead). */
+export const APPROVAL_TELL_KEY = "t";
+
+/** Compact primary choice summary keeping Allow once front-and-center (never hidden behind a dropdown). */
+export function approvalPrimaryChoicesSummary(opts: readonly TuiApprovalDecision[]): string {
+  const parts: string[] = [];
+  if (opts.includes("once")) parts.push("1 Allow once");
+  if (opts.includes("session")) parts.push("2 Allow for session");
+  if (opts.includes("always")) parts.push("3 Always allow");
+  if (opts.includes(SAFE_DECISION)) parts.push("Esc Deny");
+  if (opts.includes(SAFE_DECISION)) parts.push(`${APPROVAL_TELL_KEY} Tell instead`);
+  return parts.join(" · ");
+}
+
+/** True when pressing `ch` should enter inline `t` Tell-instead steering mode on an approval card. */
+export function isTellInsteadKey(
+  ch: string,
+  key: { readonly ctrl?: boolean; readonly meta?: boolean; readonly shift?: boolean },
+  opts: readonly TuiApprovalDecision[]
+): boolean {
+  return ch === APPROVAL_TELL_KEY && key.ctrl !== true && key.meta !== true && opts.includes(SAFE_DECISION);
+}
+
+/** Normalize the user's Tell-instead correction passed back as the denial reason. */
+export function normalizeTellInsteadReason(text: string): string | undefined {
+  const trimmed = text.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 /** The choice a digit stands for, on a card that offers it. */
 export function approvalDigitDecision(digit: string, opts: readonly TuiApprovalDecision[]): TuiApprovalDecision | undefined {
   return opts.find((option) => APPROVAL_SHORTCUT_DIGITS[option] === digit);

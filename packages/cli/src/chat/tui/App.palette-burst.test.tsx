@@ -35,7 +35,7 @@ describe("the command palette, with keys that arrive in one read", () => {
       },
     });
     const view = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Ask anything"));
     view.stdin.write("\x10"); // Ctrl-P
     await vi.waitFor(() => expect(view.lastFrame() ?? "").toMatch(/Commands +1 to \d+ of \d+/u));
     return view;

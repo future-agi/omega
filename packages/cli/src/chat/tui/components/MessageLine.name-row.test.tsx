@@ -57,12 +57,12 @@ describe("the first row after the name of Omega", () => {
   for (const [what, message, words] of FIRST) {
     for (const columns of [80, 120])
       it(`stands beside the star at ${columns} columns, with every step open: ${what}`, () => {
-        const named = rowsOf(message, columns, VERBOSE_ROWS).find((row) => row.includes("◆"));
+        const named = rowsOf(message, columns, VERBOSE_ROWS).find((row) => row.includes("✦"));
         expect(named).toContain(words);
       });
 
     it(`keeps one empty row above the star: ${what}`, () => {
-      expect(rowsOf(message, 120, VERBOSE_ROWS).findIndex((row) => row.includes("◆"))).toBe(1);
+      expect(rowsOf(message, 120, VERBOSE_ROWS).findIndex((row) => row.includes("✦"))).toBe(1);
     });
   }
 
@@ -77,16 +77,16 @@ describe("the first row after the name of Omega", () => {
         it(`leaves JSON ${how} its own rows, so that it can be copied whole (${outputMax === undefined ? "quiet" : "every step open"}, ${fullscreen ? "full screen" : "ordinary chat"})`, () => {
           const said: TuiMessage = { id: "cmd-1", role: "system", text };
           const rows = drawn(said, 120, outputMax, fullscreen);
-          const named = rows.findIndex((row) => row.includes("◆"));
-          expect(rows[named]!.trim()).toBe("◆");
+          const named = rows.findIndex((row) => row.includes("✦"));
+          expect(rows[named]!.trim()).toBe("✦");
           expect(rows[named + 1]!.trimStart().startsWith(begin)).toBe(true);
         });
 
-  it("stands right under the name in a narrow window, a step as well as a sentence", () => {
-    const place = (message: TuiMessage, words: string) => {
+  it("has no star in a window without a column before the words, and loses no row for it", () => {
+    for (const [, message, words] of FIRST) {
       const rows = rowsOf(message, NARROW, VERBOSE_ROWS);
-      return rows.findIndex((row) => row.includes(words)) - rows.indexOf("◆Omega");
-    };
-    expect(FIRST.map(([, message, words]) => place(message, words))).toEqual([1, 1, 1]);
+      expect(rows.findIndex((row) => row.includes(words))).toBe(1);
+      expect(rows.join("")).not.toContain("✦");
+    }
   });
 });

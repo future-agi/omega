@@ -2,6 +2,7 @@ import { render } from "ink-testing-library";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccessChoice } from "../../ended-access.js";
 import { QUESTION_NEW_MS } from "../consent-gesture.js";
+import { marginOf } from "../page.js";
 import { noAnswerBefore } from "../prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "../theme.js";
 import { KEY_ALONE_MS, TYPING_PAUSE_MS } from "../typing-pause.js";
@@ -102,7 +103,7 @@ describe("the card after a sign-in ended", () => {
     expect(drawn(20).map(said)).toEqual(["edge", ...words, "Enter chooses · Esc back", "edge"]);
     expect(drawn(6).map(said)).toEqual([...words, "Enter chooses · Esc back"]);
     const at = (word: string): number => drawn(34).find((row) => row.includes(word))!.indexOf(word);
-    expect(at("How do")).toBeGreaterThanOrEqual(8);
+    expect(at("How do")).toBe(marginOf(100));
     expect([at("Connect"), at("Not now"), at("Enter")]).toEqual([at("How do"), at("How do"), at("How do")]);
   });
 

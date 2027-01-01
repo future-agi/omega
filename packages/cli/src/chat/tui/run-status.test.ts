@@ -535,15 +535,15 @@ describe("the running rows", () => {
     expect(screen(tally)[0]).toBe("  Read checkout.js and 9 more · 20 lines · 1s");
   });
 
-  it("the name of Omega stands above the first step, not above a row that only waits", () => {
+  it("no name stands above the first step: it has the first row", () => {
     const tally = createRunTally();
     open.push(tally);
-    tally.fitTo({ columns: 92, wide: 100, rows: 40, calm: false, key: true, beginsOmega: true });
+    tally.fitTo({ columns: 92, wide: 100, rows: 40, calm: false, key: true });
     start(tally);
     expect(screen(tally).join()).not.toContain("Omega");
     run(tally, read("a.ts"));
     vi.advanceTimersByTime(3_000);
-    expect(screen(tally).slice(0, 2)).toEqual(["  Omega", "  Read a.ts · 2 lines"]);
+    expect(screen(tally)[0]).toBe("  Read a.ts · 2 lines");
   });
 
   it("a long thought is one row, a short one leaves none, and the newest sentence stands below the live row", () => {
@@ -1118,11 +1118,12 @@ describe("a question, a pause, a stop", () => {
         ...tally.status({ busy: false, statusLabel: "ready" }),
       ].map(({ text }) => text);
 
-    it("says so in one row below its answer, and nothing says that it is done", () => {
+    it("says so in one row below its answer, and nothing above it says that it is done", () => {
       const tally = chat();
       start(tally);
       for (let i = 0; i < 33; i += 1) run(tally, read("a.ts"));
-      expect(ends(tally)).toEqual(["I need the key of the door.", `✗ ${STILL}`]);
+      // The steps stand above the answer as always, in a card without a sentence of its own (work-flow.ts).
+      expect(ends(tally)).toEqual(["", "I need the key of the door.", `✗ ${STILL}`]);
       expect(screen(tally)).toEqual([]);
       // The next message is new work, and nothing of it is left.
       start(tally);

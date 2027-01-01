@@ -103,7 +103,7 @@ async function openCard(waiting: readonly string[]) {
 const settled = (): Promise<void> => sleep(TRUST_ENTER_HOLD_MS + TRUST_ENTER_REPEAT_MS + 300);
 
 /** In the message box, below the name; the card names the same words as "Your message". */
-const inTheBox = (words: string): RegExp => new RegExp(`You (?:│ )?${words.replace(/[/.?]/gu, "\\$&")}`, "u");
+const inTheBox = (words: string): RegExp => new RegExp(`❯ ${words.replace(/[/.?]/gu, "\\$&")}`, "u");
 
 describe("Enter held on the trust card while waiting messages come back to the composer", () => {
   it.each([
@@ -156,7 +156,7 @@ describe("Enter held on the trust card while waiting messages come back to the c
     const app = await openCard(["/mode full-access", "first question"]);
     await app.answerHoldingEnter("trust");
     // Its row stands there before that too, while it waits for the session.
-    await vi.waitFor(() => expect(app.screen()).toMatch(/You first question back in the box/u), {
+    await vi.waitFor(() => expect(app.screen()).toMatch(/❯ first question back in the box/u), {
       timeout: 30_000,
     });
     app.release();

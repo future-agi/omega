@@ -1,6 +1,6 @@
 /**
- * What happens now: `◆ Running npm test · 12s · Esc stops`. The star stands in the margin, where the names are, and before the words where
- * there is no margin. While something runs it flows from ice over the accent to violet and back in 1.8 seconds, and a light goes over the
+ * What happens now: `✦ Running npm test · 12s · Esc stops`. The star stands two columns before the words, where it will stand beside the
+ * answer. While something runs it flows from ice over the accent to violet and back in 1.8 seconds, and a light goes over the
  * words. When nothing has come for a while the light stands still, so a slow service and a dead one do not look the same. Without colours
  * the star is full and empty in turn.
  */
@@ -10,9 +10,9 @@ import { cellWidth } from "../../../cell-width.js";
 import { subscribeMotion, type MotionLevel } from "../../motion.js";
 import { rolesOf, type Roles } from "../../theme.js";
 import type { WithTheme } from "../../types.js";
-import { BEFORE_SURFACE, OMEGA_STAR } from "./InMargin.js";
+import { EMPTY_STAR, OMEGA_STAR } from "./marks.js";
 import { type Fill, usePlace } from "./place.js";
-import { asWords, toneColour, WordRun, type Tone, type Word, type Wording } from "./Words.js";
+import { asWords, mixed, toneColour, WordRun, type Tone, type Word, type Wording } from "./Words.js";
 
 export interface LiveRowProps extends WithTheme {
   readonly columns?: number | undefined;
@@ -43,7 +43,7 @@ export function LiveRow({
   motion,
   signs,
 }: LiveRowProps) {
-  const { left, pad, room, hangs, on } = usePlace(columns);
+  const { left, pad, room, on } = usePlace(columns);
   const isFlowing = !rests && !isQuiet;
   const starMotion: MotionLevel = isFlowing ? motion : "off";
   // One clock for the star and the light: two would draw the screen twice as often.
@@ -52,21 +52,13 @@ export function LiveRow({
     () => subscribeMotion({ level: motion, baseMs: STEP_MS, active: isFlowing, onTick: next }),
     [motion, isFlowing],
   );
-  const inMargin = hangs && !rests;
   // Where no column is free before the words the star takes its own.
-  const free = inMargin || rests ? 0 : Math.min(STAR_CELLS, pad);
+  const free = rests ? 0 : Math.min(STAR_CELLS, pad);
   return (
     <Box flexDirection="column" flexShrink={0}>
-      {inMargin ? (
-        <Box position="absolute" marginLeft={left - BEFORE_SURFACE - 1} width={1}>
-          <Text wrap="truncate-end">
-            <LiveStar theme={theme} motion={starMotion} signs={signs} cells={1} step={step} />
-          </Text>
-        </Box>
-      ) : null}
       <Box marginLeft={left + pad - free} width={room + free}>
         <Text wrap="truncate-end">
-          {inMargin || rests ? null : (
+          {rests ? null : (
             <LiveStar theme={theme} motion={starMotion} signs={signs} cells={STAR_CELLS} step={step} />
           )}
           {rests || isQuiet || tone !== "bright" ? (
@@ -113,7 +105,6 @@ function LitWords({
 const ROUND = 12;
 /** Without colours: 0.6 seconds full, 0.6 seconds empty. */
 const BLINK = 8;
-const EMPTY_STAR = "◇";
 
 /** One star, one cell. Where nothing may move it stands still in the accent. */
 export function LiveStar({
@@ -165,15 +156,5 @@ function flowing(roles: Roles, share: number): string {
   const index = Math.min(stops.length - 2, Math.floor(at));
   const [from, to] = [stops[index]!, stops[index + 1]!];
   const part = at - index;
-  const isValue = /^#[\da-f]{6}$/iu;
-  if (!isValue.test(from) || !isValue.test(to)) return part < 0.5 ? from : to;
-  const channel = (colour: string, place: number): number =>
-    Number.parseInt(colour.slice(place, place + 2), 16);
-  return `#${[1, 3, 5]
-    .map((place) =>
-      Math.round(channel(from, place) + (channel(to, place) - channel(from, place)) * part)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
+  return mixed(from, to, part);
 }

@@ -50,7 +50,7 @@ function open(shown: readonly ForgetShown[], isNamed = true) {
     }
   };
   const type = async (line: string): Promise<void> => {
-    await seen("What should we do?");
+    await seen("Ask anything");
     app.stdin.write(line);
     await sleep(120);
     app.stdin.write(ENTER);
@@ -98,7 +98,7 @@ it("begins on the line that keeps everything: Enter pressed twice, or Esc, forge
     await press(ENTER); // with the Enter that sent the line
     await sleep(CALM_MS);
     await press(...keys);
-    await seen("What should we do?");
+    await seen("Ask anything");
     expect(frame()).not.toContain("Forget which?");
     expect(forgetUserFact).not.toHaveBeenCalled();
     cleanup();

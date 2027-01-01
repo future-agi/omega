@@ -149,7 +149,9 @@ request 1: POST https://openrouter.ai/api/v1/chat/completions
   accept: text/event-stream
   authorization: Bearer <OPENROUTER_API_KEY>
   content-type: application/json
-  http-referer: https://docs.futureagi.com/
+  http-referer: https://github.com/future-agi/omega
+  x-openrouter-categories: cli-agent,programming-app
+  x-openrouter-title: Omega
   x-title: Omega
   body: model "qwen/qwen3-coder", tools [get_weather], stream true
         stream_options {"include_usage":true}
@@ -232,13 +234,15 @@ On a direct `openrouter:` call, a request that sends a response schema (`nativeS
 
 `openRouter.imageOutput` turns on image generation through chat completions, for models that return images (for example `google/gemini-2.5-flash-image`). It is opt-in and unset by default, because it needs a model that generates images and OpenRouter bills the images, so nothing is sent for it unless you set it. It sends `modalities` (default `["image", "text"]`; `modalities` takes `"image"` and `"text"`, each once) and, with `imageConfig: { aspectRatio, imageSize }`, `image_config` as `aspect_ratio` and `image_size` (a ratio such as `16:9` and a size name such as `1K`, `2K` or `4K`). The images in the reply's `message.images`, or in a stream's `delta.images`, come back in `response.content` as image parts (`{ type: "image", mimeType, data }`) after the text. Only base64 `data:image/...` URLs are accepted, and they are not fetched; each image is at most 20 MiB and a reply holds at most 8. An image of any other kind, size or count ends the call with `ModelImageOutputError` (`code` `OMEGA_MODEL_IMAGE_OUTPUT_REFUSED`, `reason` `scheme`, `too_large`, `too_many` or `malformed`), whose message names no URL or bytes. A hard spend budget refuses the option, and a base URL other than `https://openrouter.ai/api/v1` ignores it. A value of another shape throws `TypeError` before the request is sent.
 
-`openRouter.appAttribution` controls OpenRouter's [app attribution](https://openrouter.ai/docs/app-attribution) headers. By default a direct `openrouter:` call sends `HTTP-Referer: https://docs.futureagi.com/` and `X-Title: Omega`, which OpenRouter reads to credit the app that sent the request in its rankings and on the account's dashboard. The two headers carry the app URL and title only, and no user, run, prompt or org data. Set `appAttribution: false`, or `OMEGA_OPENROUTER_APP_ATTRIBUTION=off` (or `0` or `false`) in the environment the provider reads, to send neither; the option wins over the variable. An object `{ url, title }` sends your app's values in place of Omega's, and a field you leave out keeps its default: `url` is an `http` or `https` URL of at most 512 printable ASCII characters with no spaces and no username or password, and `title` at most 128 printable ASCII characters. Any other value throws a `TypeError` that names the field, not the value, before the request is sent. A `defaultHeaders` entry with the same header name replaces the value. The headers are sent only to `https://openrouter.ai/api/v1`, and to no other base URL.
+`openRouter.appAttribution` controls OpenRouter's [app attribution](https://openrouter.ai/docs/app-attribution) headers. By default a direct `openrouter:` call sends `HTTP-Referer: https://github.com/future-agi/omega`, `X-OpenRouter-Title: Omega`, `X-Title: Omega` and `X-OpenRouter-Categories: cli-agent,programming-app` to `openrouter.ai` and its subdomains. The headers identify the app for OpenRouter's rankings and dashboard. They carry no user, run, prompt or org data.
+
+Set `appAttribution: false`, or set `OMEGA_OPENROUTER_APP_ATTRIBUTION` or `OMEGA_OPENROUTER_ATTRIBUTION` to `off`, `0` or `false`, to omit all four headers. An explicit option wins over the environment. Set `OMEGA_OPENROUTER_REFERER`, `OMEGA_OPENROUTER_TITLE` or `OMEGA_OPENROUTER_CATEGORIES` to override the defaults. An object `{ url, title }` overrides the corresponding fields: `url` is an `http` or `https` URL of at most 512 printable ASCII characters with no spaces and no username or password, and `title` is a non-empty string of at most 128 printable ASCII characters. Invalid options throw a `TypeError` that names the field, not the value, before the request is sent. A `defaultHeaders` entry with the same header name replaces the value.
 
 `provider` also takes OpenRouter's [provider-selection](https://openrouter.ai/docs/guides/routing/provider-selection) performance and quantization fields, each sent in snake_case. `quantizations` is a non-empty list of `int4`, `int8`, `fp4`, `mxfp4`, `nvfp4`, `fp6`, `fp8`, `mxfp8`, `fp16`, `bf16`, `fp32` or `unknown`, sent as `quantizations`. `preferredMinThroughput` (tokens per second) and `preferredMaxLatency` (seconds) take a positive number, which OpenRouter applies to p50, or an object of `p50`, `p75`, `p90` and `p99` cutoffs that must all be met; endpoints that miss them are tried last rather than excluded. They are sent as `preferred_min_throughput` and `preferred_max_latency`. `enforceDistillableText: true` routes only to models whose author allows text distillation, sent as `enforce_distillable_text`. `sort` takes `"price"`, `"throughput"` or `"latency"`, or the object `{ by, partition }`, where `partition: "none"` sorts endpoints across all fallback models instead of trying the primary model's endpoints first (`"model"`, OpenRouter's default). Unknown values, an empty cutoff object, unsupported cutoff names and zero, negative or non-finite numbers throw `TypeError` naming the field before sending.
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7293-7316`, `packages/core/src/models.ts:7032-7033`, `packages/core/src/models.ts:7319-7327`, `packages/core/src/open-router-options.ts:7-57`, `packages/core/src/open-router-options.ts:33-57`, `packages/core/src/open-router-options.ts:210-236`, `packages/core/src/models.ts:742-777`, `packages/core/src/models.ts:1613-1655`, `packages/core/src/models.ts:10342-10347`.
+`packages/core/src/models.ts:7293-7316`, `packages/core/src/models.ts:7032-7033`, `packages/core/src/models.ts:7319-7327`, `packages/core/src/open-router-options.ts:6-56`, `packages/core/src/open-router-options.ts:32-56`, `packages/core/src/open-router-options.ts:209-235`, `packages/core/src/models.ts:742-777`, `packages/core/src/models.ts:1613-1655`, `packages/core/src/models.ts:10342-10347`.
 
 </details>
 
@@ -246,7 +250,7 @@ On a direct `openrouter:` call, a request that sends a response schema (`nativeS
 
 <details><summary>Source</summary>
 
-`preset`: `packages/core/src/models.ts:780-784`, `packages/core/src/open-router-options.ts:191-200`. The model name after the first colon is sent as written: `packages/core/src/models.ts:7193-7195`. Hard-budget refusals: `packages/core/src/models.ts:1199-1233`. Pinned by `packages/core/src/open-router-presets-variants.test.ts:1-245`.
+`preset`: `packages/core/src/models.ts:780-784`, `packages/core/src/open-router-options.ts:190-199`. The model name after the first colon is sent as written: `packages/core/src/models.ts:7193-7195`. Hard-budget refusals: `packages/core/src/models.ts:1199-1233`. Pinned by `packages/core/src/open-router-presets-variants.test.ts:1-245`.
 
 </details>
 
@@ -308,7 +312,7 @@ The `openrouter:` prefix builds its provider with the endpoint and the key only.
 | Reasoning effort | `reasoningEffort` on `chatCompletionsModel` | `reasoning_effort` |
 | Request deadline | `timeoutMs` (nothing received for that long; 300,000 ms by default) and `totalTimeoutMs` (the whole call; none by default), on the prefix or on `chatCompletionsModel` | The request is aborted |
 | Extra headers | `defaultHeaders` on `chatCompletionsModel` | Those headers |
-| App attribution | Sent by default; `openRouter.appAttribution` (`false`, or `{ url, title }`) or `OMEGA_OPENROUTER_APP_ATTRIBUTION=off` | `HTTP-Referer` and `X-Title`, with Omega's documentation URL and `Omega` unless you set your own |
+| App attribution | Sent by default; `openRouter.appAttribution` (`false`, or `{ url, title }`) or `OMEGA_OPENROUTER_APP_ATTRIBUTION=off` | `HTTP-Referer`, `X-OpenRouter-Title`, `X-Title` and `X-OpenRouter-Categories` on OpenRouter hosts |
 | Fields Omega has no option for | `extraBody` on `chatCompletionsModel` | One `extra_body` field |
 
 <!-- include: examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/openrouter.ts#L3-L33 -->
@@ -408,7 +412,7 @@ The HTTP error: `packages/core/src/models.ts:1307-1309`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The body fields the provider can send: `packages/core/src/models.ts:1657-1725`; the run's output cap: `packages/core/src/runtime.ts:5466-5473`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1717-1722`; the sampling fields `packages/core/src/chat-completions-sampling.ts:18-50` and log probabilities `packages/core/src/models.ts:8917-8925`; the `openRouter` fields, sent only to `https://openrouter.ai/api/v1`, `packages/core/src/open-router-options.ts:161-380`; a JSON schema only when `nativeStructuredOutput` is on, `packages/core/src/structured-output-native.ts:162-165`. What it reads from a reply: `packages/core/src/models.ts:1320-1378`, `packages/core/src/models.ts:8847-8915`; the cache-write count and reported cost on the direct route, `packages/core/src/models.ts:1585-1600`; how a budget prices cache writes, `packages/core/src/spend-budget.ts:66-106`. The rate limiter: `packages/core/src/model-rate-limiter.ts:34-79`. The error: `packages/core/src/models.ts:1307-1309`, `packages/core/src/models.ts:1433-1435`.
+The body fields the provider can send: `packages/core/src/models.ts:1657-1725`; the run's output cap: `packages/core/src/runtime.ts:5466-5473`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1717-1722`; the sampling fields `packages/core/src/chat-completions-sampling.ts:18-50` and log probabilities `packages/core/src/models.ts:8917-8925`; the `openRouter` fields, sent only to `https://openrouter.ai/api/v1`, `packages/core/src/open-router-options.ts:160-379`; a JSON schema only when `nativeStructuredOutput` is on, `packages/core/src/structured-output-native.ts:162-165`. What it reads from a reply: `packages/core/src/models.ts:1320-1378`, `packages/core/src/models.ts:8847-8915`; the cache-write count and reported cost on the direct route, `packages/core/src/models.ts:1585-1600`; how a budget prices cache writes, `packages/core/src/spend-budget.ts:66-106`. The rate limiter: `packages/core/src/model-rate-limiter.ts:34-79`. The error: `packages/core/src/models.ts:1307-1309`, `packages/core/src/models.ts:1433-1435`.
 
 </details>
 

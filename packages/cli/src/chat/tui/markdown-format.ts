@@ -521,7 +521,7 @@ export function parseListItem(line: string): ParsedListItem | null {
   }
   const numbered = NUMBERED_ITEM_RE.exec(line);
   if (numbered !== null) {
-    return { kind: "numbered", indent: indentColumns(numbered[1] ?? ""), marker: `${(numbered[2] ?? "").padEnd(2)} `, text: numbered[3] ?? "" };
+    return { kind: "numbered", indent: indentColumns(numbered[1] ?? ""), marker: `${numbered[2] ?? ""}. `, text: numbered[3] ?? "" };
   }
   return null;
 }
@@ -807,6 +807,7 @@ const CODE_LANGUAGE_LABELS: Readonly<Record<string, string>> = {
   graphql: "GraphQL", gql: "GraphQL",
   dockerfile: "Dockerfile", docker: "Dockerfile", makefile: "Makefile", make: "Makefile",
   lua: "Lua", zig: "Zig", elixir: "Elixir", ex: "Elixir", r: "R",
+  mermaid: "Mermaid",
 };
 
 /** Readable label for a fenced code block language (`js` → `JavaScript`, `bash` → `Command`), when no file name stands above it. */
@@ -1236,8 +1237,8 @@ const NUMBER_CELL = /^[~≈<>≤≥±+\-−–]{0,2}\s?[$€£¥]?\s?\d[\d.,’'
 export interface LaidRow {
   /** It holds the names of the columns. */
   readonly isHead: boolean;
-  /** `title`: what an entry is about. `name`: what one of its values is. `gap`: blanks. */
-  readonly pieces: readonly { readonly text: string; readonly kind: "head" | "title" | "name" | "cell" | "gap" }[];
+  /** `title`: what an entry is about. `name`: what one of its values is. `gap`: blanks. `border`: box-drawing grid chrome. */
+  readonly pieces: readonly { readonly text: string; readonly kind: "head" | "title" | "name" | "cell" | "gap" | "border" }[];
 }
 export interface LaidTable {
   readonly rows: readonly LaidRow[];
@@ -1256,30 +1257,59 @@ function columnAlign(table: ParsedTable): readonly TableAlign[] {
 const blanks = (cells: number): LaidRow["pieces"][number] => ({ text: " ".repeat(Math.max(0, cells)), kind: "gap" });
 
 /**
- * A table without a grid, as wide as its words: the names, then the rows, numbers at the right. Where it does not fit, the longest column
- * of words folds; where that does not read, each row becomes an entry, its first cell as a title and below it name and value. Nothing is cut
- * and no column is lost. Counted and drawn by this alone.
+ * Clean BMP box-drawn table (`┌─┬─┐`, `│ … │`, `├─┼─┤`, `└─┴─┘`), as wide as its content with numbers right-aligned.
+ * Where it does not fit, the widest non-numeric column word-wraps cleanly inside its column; where a grid would be
+ * too cramped to read, each row falls back to stacked entries so no column or value is ever lost.
  */
 export function layTable(source: ParsedTable, room: number, words?: PictureWords): LaidTable {
   const width = Math.max(1, Math.floor(room));
   const table = tableWithPictureText(source, width, words);
   const align = columnAlign(table);
-  const natural = tableColumnWidths(table);
-  const gaps = COLUMN_GAP * (natural.length - 1);
+  const natural = tableColumnWidths(table).map((w) => Math.max(1, w));
+  // Box borders: `│ ` + cell + ` ` per column + closing `│` = 3 * cols + 1
+  const chrome = 3 * natural.length + 1;
   const widths = [...natural];
-  const total = (): number => widths.reduce((sum, cells) => sum + cells, gaps);
-  if (total() > width && (width >= FOLDS_FROM || widths.length === 1)) {
+  const total = (): number => widths.reduce((sum, cells) => sum + cells, chrome);
+  // Semantic column classification (Codex markdown_render.rs): TokenHeavy shrinks first, Narrative stays >=12, Compact protected last.
+  const colKinds: ("compact" | "tokenHeavy" | "narrative")[] = table.headers.map((_, c) => {
+    if (align[c] === "right") return "compact";
+    const samples = table.rows.map((r) => visibleInlineText(r[c] ?? "").trim()).filter((s) => s.length > 0);
+    if (samples.length === 0) return "compact";
+    const avgWords = samples.reduce((sum, s) => sum + s.split(/\s+/u).length, 0) / samples.length;
+    const avgWidth = samples.reduce((sum, s) => sum + terminalDisplayWidth(s), 0) / samples.length;
+    const maxToken = samples.reduce(
+      (m, s) => Math.max(m, ...s.split(/\s+/u).map((t) => terminalDisplayWidth(t))),
+      0,
+    );
+    if (avgWords >= 4 || avgWidth >= 28) return "narrative";
+    if (maxToken >= 14 && avgWords < 3) return "tokenHeavy";
+    return (natural[c] ?? 0) <= 12 && avgWords <= 1.5 ? "compact" : "narrative";
+  });
+
+  const minCol = width >= FOLDS_FROM ? LEAST_COLUMN : 8;
+  const shrinkPhase = (kind: "tokenHeavy" | "narrative" | "compact", floor: number): void => {
     while (total() > width) {
       let widest = -1;
       widths.forEach((cells, c) => {
-        if ((align[c] !== "right" || widths.length === 1) && cells > LEAST_COLUMN && cells > (widths[widest] ?? 0)) widest = c;
+        if ((colKinds[c] === kind || widths.length === 1) && cells > floor && cells > (widths[widest] ?? 0)) widest = c;
       });
       if (widest < 0) break;
       widths[widest] = widths[widest]! - 1;
     }
+  };
+  if (total() > width && (width >= 48 || widths.length === 1)) {
+    shrinkPhase("tokenHeavy", LEAST_COLUMN);
+    shrinkPhase("narrative", LEAST_COLUMN);
+    shrinkPhase("tokenHeavy", minCol);
+    shrinkPhase("narrative", minCol);
+    if (widths.length === 1) shrinkPhase("compact", minCol);
   }
   if (total() > width) return { rows: entriesOf(table, width), cells: undefined };
-  const folds = total() < natural.reduce((sum, cells) => sum + cells, gaps);
+  const folds = total() < natural.reduce((sum, cells) => sum + cells, chrome);
+  const borderRow = (left: string, mid: string, right: string): LaidRow => ({
+    isHead: false,
+    pieces: [{ text: frameSigns(left + widths.map((w) => "─".repeat(w + 2)).join(mid) + right), kind: "border" }],
+  });
   const rowsOf = (cells: readonly string[], isHead: boolean): LaidRow[] => {
     const folded = widths.map((cell, c) => {
       const raw = cells[c] ?? "";
@@ -1288,23 +1318,31 @@ export function layTable(source: ParsedTable, room: number, words?: PictureWords
     const height = Math.max(...folded.map((lines) => lines.length));
     return Array.from({ length: height }, (_, k) => ({
       isHead,
-      pieces: widths.flatMap((cell, c) => [
-        ...(c === 0 ? [] : [blanks(COLUMN_GAP)]),
-        { text: padCell(folded[c]![k] ?? "", cell, align[c] ?? "left"), kind: isHead ? "head" as const : "cell" as const }
-      ])
+      pieces: [
+        { text: frameSigns("│ "), kind: "border" as const },
+        ...widths.flatMap((cell, c) => [
+          ...(c === 0 ? [] : [{ text: frameSigns(" │ "), kind: "border" as const }]),
+          { text: padCell(folded[c]![k] ?? "", cell, align[c] ?? "left"), kind: isHead ? "head" as const : "cell" as const },
+        ]),
+        { text: frameSigns(" │"), kind: "border" as const },
+      ],
     }));
   };
-  const rows = [...rowsOf(table.headers, true)];
+  const top = borderRow("┌", "┬", "┐");
+  const mid = borderRow("├", "┼", "┤");
+  const bottom = borderRow("└", "┴", "┘");
+  const rows: LaidRow[] = [top, ...rowsOf(table.headers, true), mid];
   let isTall = false;
   let tallest = 1;
   table.rows.forEach((cells, index) => {
     const laid = rowsOf(cells, false);
     if (laid.length > tallest) tallest = laid.length;
-    // A row that goes over more lines has room round it, or nobody sees where the next one begins.
-    if (index > 0 && (isTall || laid.length > 1)) rows.push({ isHead: false, pieces: [blanks(total())] });
+    // A row that wraps over multiple lines gets a clean rule separating it from neighbors.
+    if (index > 0 && (isTall || laid.length > 1)) rows.push(mid);
     isTall = laid.length > 1;
     rows.push(...laid);
   });
+  rows.push(bottom);
   // A multi-column table squeezed so thin that a cell wraps into 3+ rows reads much better as stacked entries.
   if (folds && widths.length > 2 && tallest >= 3) return { rows: entriesOf(table, width), cells: undefined };
   return { rows, cells: total() };

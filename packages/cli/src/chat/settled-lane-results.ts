@@ -24,7 +24,7 @@ const LINE_CHARS = { start: 1_000, end: 1_000 } as const;
 const WAITING_RESULTS = 5;
 /** The tag of rows that Omega wrote, not the person (transcript-turns.ts). */
 const ROW_TAG = "omegaSyntheticTurn";
-const RESULTS_ROW = "background-results";
+const RESULTS_ROW = "background-results"; const SWARM_EVIDENCE_ROW = "swarm-evidence";
 /** On a row that holds only Omega's own list of running commands (tui/jobs-for-model.ts). */
 const OWN_LIST = "omegaOwnList";
 /** On a row whose agents read a secret: a turn that takes it along counts as one that has read it. */
@@ -192,7 +192,8 @@ export function secretsReadIn(message: Message): string | undefined {
 }
 
 export function isSettledResultsRow(message: Message): boolean {
-  return message.metadata !== undefined && ownField(message.metadata, ROW_TAG) === RESULTS_ROW;
+  const tag = message.metadata === undefined ? undefined : ownField(message.metadata, ROW_TAG);
+  return tag === RESULTS_ROW || tag === SWARM_EVIDENCE_ROW;
 }
 
 /** A row with what a task reported: text of any file or web page. */

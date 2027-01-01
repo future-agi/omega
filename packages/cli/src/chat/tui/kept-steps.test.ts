@@ -97,7 +97,7 @@ const files = (name = chat): readonly string[] => {
 };
 
 describe("a chat that is opened again", () => {
-  it("has its steps, their outputs and the rows below the answers", () => {
+  it("has its steps, their outputs and the rows above the answers", () => {
     const first = open();
     first.ask("repair the cart");
     first.run("ls src", "cart.ts\nbasket.ts");
@@ -120,8 +120,8 @@ describe("a chat that is opened again", () => {
     expect(closing).toMatch(/^✓/u);
     expect(texts(rows)).toEqual([
       "user: repair the cart",
-      "assistant: It works again.",
       `system: ${closing}`,
+      "assistant: It works again.",
       "user: thanks",
       "assistant: You are welcome.",
     ]);
@@ -168,7 +168,7 @@ describe("a chat that is opened again", () => {
     expect(file!.lines!()).toMatchObject({ hasNumbers: true });
   });
 
-  it("puts each row below its own answer, also when the same words were said twice", () => {
+  it("puts each row above its own answer, also when the same words were said twice", () => {
     const first = open();
     for (const file of ["a.ts", "b.ts"]) {
       first.ask("run it");
@@ -179,11 +179,11 @@ describe("a chat that is opened again", () => {
     const again = open();
     expect(again.tally.reopened(first.said).map(({ id }) => id.replace(/-\d+$/u, ""))).toEqual([
       "resumed",
-      "resumed",
       "run-closed",
       "resumed",
       "resumed",
       "run-closed",
+      "resumed",
     ]);
     // Only the second one is still in the chat.
     const cut = open();
@@ -205,29 +205,29 @@ describe("a chat that is opened again", () => {
     first.ask("good");
     first.answer("Done.");
     first.close();
-    const below = (rows: readonly TuiMessage[]): readonly string[] =>
+    const above = (rows: readonly TuiMessage[]): readonly string[] =>
       rows.flatMap((row, at) =>
-        row.id.startsWith("run-closed-") ? [`${rows[at - 2]!.text}: ${row.text}`] : [],
+        row.id.startsWith("run-closed-") ? [`${rows[at - 1]!.text}: ${row.text}`] : [],
       );
     const again = open();
     const both = [/^make alpha: ✓.*echo alpha/u, /^make beta: ✓.*echo beta/u];
-    const seen = below(again.tally.reopened(first.said));
+    const seen = above(again.tally.reopened(first.said));
     expect(seen).toHaveLength(2);
     for (const [at, one] of both.entries()) expect(seen[at]).toMatch(one);
     expect(
       again.tally.reopened(first.said).findIndex(({ id }) => id.startsWith("run-closed-")),
-    ).toBe(2);
+    ).toBe(1);
     // Back to before beta, and the same words once more, without a step.
     chat = "chat-back";
     again.tally.clear(true);
     const cut = first.said.slice(0, 6);
-    expect(below(again.tally.reopened(cut))).toHaveLength(1);
+    expect(above(again.tally.reopened(cut))).toHaveLength(1);
     again.said.push(...cut);
     again.ask("make beta");
     again.answer("Done.");
     again.close();
     const third = open();
-    expect(below(third.tally.reopened(again.said))).toHaveLength(1);
+    expect(above(third.tally.reopened(again.said))).toHaveLength(1);
   });
 
   it("finds the message of another window, which counts for itself", () => {
@@ -243,13 +243,13 @@ describe("a chat that is opened again", () => {
     const rows = open().tally.reopened([...one.said, ...two.said]);
     expect(rows.map(({ id }) => id.replace(/-\d+$/u, ""))).toEqual([
       "resumed",
-      "resumed",
       "run-closed",
       "resumed",
       "resumed",
       "run-closed",
+      "resumed",
     ]);
-    expect(rows[5]!.text).toContain("echo beta");
+    expect(rows[4]!.text).toContain("echo beta");
   });
 
   it("says that a server was stopped after the answer", () => {
@@ -334,7 +334,7 @@ describe("which chat a step belongs to", () => {
     chat = "chat-back";
     window.tally.clear(true);
     const back = window.tally.reopened(window.said.slice(0, 2));
-    expect(back.at(-1)!.id).toMatch(/^run-closed-/u);
+    expect(back.map(({ id }) => id).at(-2)).toMatch(/^run-closed-/u);
     expect(steps(window.tally).map(({ what }) => what)).toEqual(["echo one"]);
     window.tally.clear();
     expect(commands("chat-back")).toEqual(["echo one"]);

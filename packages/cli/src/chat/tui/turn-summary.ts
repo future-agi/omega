@@ -156,3 +156,43 @@ export function writerCardDiffs(
 ): string[] {
   return messages.flatMap((m) => (m.role === "tool" && m.tool?.output !== undefined && isWriter(m.tool) ? [m.tool.output] : []));
 }
+
+export interface TurnActivityCounts {
+  readonly commands?: number;
+  readonly reads?: number;
+  readonly edits?: number;
+  readonly searches?: number;
+  readonly mcpCalls?: number;
+  readonly other?: number;
+  readonly failed?: number;
+}
+
+/**
+ * Structured turn activity breakdown: `19 commands · 1 file read · 4 MCP calls · 13m 49s`.
+ * Replaces opaque `"Ran 19 commands"` single-bucket strings when multiple tool families ran.
+ */
+export function formatTurnActivityBreakdown(
+  counts: TurnActivityCounts,
+  elapsedMs?: number,
+): string {
+  const parts: string[] = [];
+  const add = (n: number | undefined, one: string, many = `${one}s`): void => {
+    const v = n !== undefined && Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0;
+    if (v > 0) parts.push(`${v} ${v === 1 ? one : many}`);
+  };
+  add(counts.commands, "command");
+  const reads = Math.max(0, Math.trunc(counts.reads ?? 0));
+  if (reads > 0) parts.push(`${reads} file${reads === 1 ? "" : "s"} read`);
+  const edits = Math.max(0, Math.trunc(counts.edits ?? 0));
+  if (edits > 0) parts.push(`${edits} file${edits === 1 ? "" : "s"} edited`);
+  add(counts.searches, "search", "searches");
+  add(counts.mcpCalls, "MCP call");
+  add(counts.other, "tool");
+  if (parts.length === 0) parts.push("0 tools");
+  const failed = Math.max(0, Math.trunc(counts.failed ?? 0));
+  if (failed > 0) parts.push(`${failed} failed`);
+  if (elapsedMs !== undefined && Number.isFinite(elapsedMs) && elapsedMs > 0) {
+    parts.push(formatTurnDuration(elapsedMs));
+  }
+  return parts.join(" · ");
+}

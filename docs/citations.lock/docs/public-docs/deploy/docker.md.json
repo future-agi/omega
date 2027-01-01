@@ -14,7 +14,7 @@
       "packages/cli/src/chat/backend-resolution.ts:513-521": [{ "text": "undefined;", "sha": "da186e6b84a4" }],
       "packages/cli/src/chat/config.ts:575": [{ "text": "return path.join(connectHomeDir(env), \"config.json\");", "sha": "0cf327496e75" }],
       "packages/cli/src/chat/custom-providers/path.ts:9": [{ "text": "return path.join(connectHomeDir(env), \"providers.json\");", "sha": "f3f08f6f9ae7" }],
-      "packages/cli/src/chat/tui/App.tsx:2176-2180": [{ "text": ".catch(() => dispatch({ type: \"system\", text: safeTuiError(\"TUI-SESSION-002\", \"Session resume\") }));", "sha": "52b58bd12ea0" }],
+      "packages/cli/src/chat/tui/App.tsx:2227-2231": [{ "text": ".catch(() => dispatch({ type: \"system\", text: safeTuiError(\"TUI-SESSION-002\", \"Session resume\") }));", "sha": "52b58bd12ea0" }],
       "packages/cli/src/cli-main.ts:1517-1536": [{ "text": "", "sha": "b088ee3babb2" }],
       "packages/cli/src/cli-main.ts:1573": [{ "text": "// `omega account` signs in the PERSON to a deployment (account + org layer + memory + billing), which is", "sha": "52dedc0d1ea1" }],
       "packages/cli/src/cli-main.ts:1786-1821": [{ "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "5e5cff43ed8c" }],

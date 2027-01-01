@@ -108,50 +108,30 @@ describe("which star a start has", () => {
     expect(moves({}, "full", false)).toBe(false);
   });
 
-  it("arrives on the first start and once after each update, and stands there at any other", () => {
+  it("knows a first start and the first one after an update from any other", () => {
     expect(showFor(undefined, "1.14.2")).toBe("arrives");
     expect(showFor("1.14.1", "1.14.2")).toBe("arrives");
     expect(showFor("1.14.2", "1.14.2")).toBe("stands");
   });
 
-  it("is large only when something new stands beside it, small in a window of 80 by 24, and nowhere under 60 columns or 21 rows", () => {
-    expect(starSize("arrives", 220, 50)).toBe("large");
-    expect(starSize("stands", 220, 50)).toBe("small");
-    expect(starSize("arrives", 80, 24)).toBe("small");
-    expect(starSize("arrives", 100, 32)).toBe("large");
-    expect(starSize("arrives", 100, 31)).toBe("small"); // the message box has its empty rows there
-    expect(starSize("arrives", 100, 29)).toBe("small");
-    expect(starSize("stands", 60, 21)).toBe("small");
-    expect(starSize("arrives", 59, 50)).toBeUndefined();
-    expect(starSize("arrives", 80, 20)).toBeUndefined();
-  });
-
-  it("is the large one at every start of the full-screen chat where the window has room for the whole start, and else as before", () => {
-    expect(starSize("stands", 200, 50, true)).toBe("large");
-    expect(starSize("stands", 150, 40, true)).toBe("large");
-    expect(starSize("stands", 149, 40, true)).toBe("small");
-    expect(starSize("stands", 150, 39, true)).toBe("small");
-    for (const show of ["arrives", "stands"] as const)
-      for (const [columns, rows] of [
-        [120, 34],
-        [100, 30],
-        [80, 24],
-        [60, 21],
-        [59, 50],
-        [80, 20],
-      ] as const)
-        expect(starSize(show, columns, rows, true)).toBe(starSize(show, columns, rows));
+  it("is large wherever it has room, small in a window of 80 by 24, and nowhere under 60 columns or 21 rows", () => {
+    for (const [columns, rows] of [[220, 50], [140, 42], [120, 36], [100, 34]] as const)
+      expect(starSize(columns, rows), `${columns} by ${rows}`).toBe("large");
+    for (const [columns, rows] of [[220, 33], [100, 33], [99, 50], [80, 24], [60, 21]] as const)
+      expect(starSize(columns, rows), `${columns} by ${rows}`).toBe("small");
+    expect(starSize(59, 50)).toBeUndefined();
+    expect(starSize(80, 20)).toBeUndefined();
   });
 });
 
 describe("the place of the start in the full-screen chat", () => {
-  it("is the first or the second row of every window, where the chat begins too", () => {
-    expect(rowsAboveStart("large", 200, 50)).toBe(1);
-    expect(rowsAboveStart("large", 200, 80)).toBe(1);
-    expect(rowsAboveStart("large", 200, 45)).toBe(1);
-    expect(rowsAboveStart("large", 150, 40)).toBe(1);
+  it("hangs in the middle of what is free above the box, and higher where the longest list needs the rows", () => {
+    expect(rowsAboveStart("large", 200, 80)).toBe(25);
+    expect(rowsAboveStart("large", 200, 50)).toBe(10);
+    expect(rowsAboveStart("large", 140, 42)).toBe(2);
     expect(rowsAboveStart("large", 120, 34)).toBe(1);
-    expect(rowsAboveStart("small", 80, 24)).toBe(0);
+    expect(rowsAboveStart("small", 80, 24)).toBe(1);
+    expect(rowsAboveStart("small", 80, 21)).toBe(0);
     expect(rowsAboveStart(undefined, 200, 50)).toBe(1); // words alone begin where every chat does
   });
 

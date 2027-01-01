@@ -68,7 +68,7 @@ describe("MCP secret overlay", () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     controller.storeMcpSecret = () => { throw new Error("EACCES: permission denied, open '/home/u/.omega/mcp-secrets.json'"); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/mcp key NOTION_TOKEN");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Paste the value of NOTION_TOKEN"));
     stdin.write("secret_value_1");
@@ -94,7 +94,7 @@ describe("process panel (/ps)", () => {
   it("Ctrl-C closes the panel and never cancels the selected task", async () => {
     const { controller, cancelBackgroundTask } = processController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/ps");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Running work"));
     expect(lastFrame() ?? "").toContain("refactor lane");
@@ -108,7 +108,7 @@ describe("process panel (/ps)", () => {
   it("neither Ctrl-K nor a typed k stops the selected task: Enter and Stop it do", async () => {
     const { controller, cancelBackgroundTask } = processController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/ps");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("refactor lane"));
 
@@ -144,7 +144,7 @@ describe("MCP elicitation forms", () => {
   it("a second elicitation queues behind the first instead of orphaning it", async () => {
     const { controller, elicitation } = elicitingController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     const results: Array<[string, ElicitationResult]> = [];
     void elicitation.requestElicitation({ serverName: "alpha", message: "first question?" }).then((r) => results.push(["alpha", r]));
     void elicitation.requestElicitation({ serverName: "beta", message: "second question?" }).then((r) => results.push(["beta", r]));
@@ -165,13 +165,13 @@ describe("MCP elicitation forms", () => {
     await new Promise((resolve) => setTimeout(resolve, CONSENT_SHORTCUT_ARM_MS + 100)); // the form can be read first
     stdin.write("\r");
     await vi.waitFor(() => expect(results.map(([server, r]) => [server, r.action])).toEqual([["alpha", "accept"], ["beta", "accept"]]));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
   });
 
   it("prose typed as the form appears is kept in the draft and its Enter accepts nothing", async () => {
     const { controller, elicitation } = elicitingController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     const results: ElicitationResult[] = [];
     void elicitation.requestElicitation({ serverName: "gamma", message: "allow?" }).then((r) => results.push(r));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain('The connector "gamma"'));
@@ -220,7 +220,7 @@ describe("typed /model and the model switch", () => {
     const switchModel = vi.fn(async (vendor: string, modelId?: string) => ({ ok: true as const, vendor, model: modelId ?? "default", providerId: vendor }));
     controller.switchModel = switchModel;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/model anthropic claude-next-preview");
     await vi.waitFor(() => expect(switchModel).toHaveBeenCalledWith("anthropic", "claude-next-preview"));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ claude-next-preview answers"));
@@ -231,7 +231,7 @@ describe("typed /model and the model switch", () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     controller.switchModel = async () => { throw new Error("getaddrinfo ENOTFOUND api.anthropic.com"); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/model anthropic");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Model switch couldn't complete."));
     expect(lastFrame() ?? "").toContain("ENOTFOUND");
@@ -246,7 +246,7 @@ describe("async overlay loads are bounded, deduped and visible", () => {
     const loadSessionTranscript = vi.fn(() => new Promise<never>(() => undefined)); // never settles
     controller.loadSessionTranscript = loadSessionTranscript;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("\x14"); // Ctrl-T
     await settleInkInput();
     stdin.write("\x14"); // an impatient second press must not start a second load
@@ -263,7 +263,7 @@ describe("async overlay loads are bounded, deduped and visible", () => {
     }));
     controller.listSessions = listSessions;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("\x18"); // Ctrl-X
     await settleInkInput();
     stdin.write("\x18");
@@ -287,13 +287,13 @@ describe("quick help (?)", () => {
   it("typing a question that starts with `?` keeps every keystroke in the composer", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("?");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/^\s*Keys$/mu));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/^\s*(?:✦ )?Keys$/mu));
     await settleMount();
     stdin.write("how do I undo");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("?how do I undo"));
-    expect(lastFrame() ?? "").not.toMatch(/^\s*Keys$/mu);
+    expect(lastFrame() ?? "").not.toMatch(/^\s*(?:✦ )?Keys$/mu);
   });
 });
 
@@ -302,9 +302,9 @@ describe("quick help after a /keymap rebind", () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const keymapStore = { load: () => ({ palette: "ctrl+o", "history-search": "meta+h" }), save: () => {} };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} keymapStore={keymapStore} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("?");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/^\s*Keys$/mu));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/^\s*(?:✦ )?Keys$/mu));
     const frame = lastFrame() ?? "";
     const line = (label: string): string => frame.split("\n").find((row) => row.includes(label)) ?? "";
     expect(line("command palette")).toContain("⌃O");
@@ -318,9 +318,9 @@ describe("fullscreen wheel", () => {
   it("a wheel report in the fullscreen main view scrolls the transcript and never types into the composer", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={80} rows={24} fullscreen />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     for (let i = 1; i <= 16; i += 1) { controller.submit(`message number ${i}`); }
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/(?:streamed reply[^]*){5}What should we do\?/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/(?:streamed reply[^]*){5}Ask anything/u));
     const atEnd = lastFrame();
     stdin.write("\x1b[<64;10;5M"); // wheel up
     await vi.waitFor(() => expect(lastFrame()).not.toBe(atEnd));

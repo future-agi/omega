@@ -386,7 +386,7 @@ export function boundPendingBusyEchoes(
       if (placeRoom === undefined) {
         return collapsed === row.text ? row : { ...row, text: collapsed };
       }
-      // Reserve `You  ` (5 cells) + inline delivery label + 2-cell gap so every waiting/steering echo fits on 1 line.
+      // Reserve `❯ ` (2 cells, where the window has no column for it) + inline delivery label + 2-cell gap so every waiting/steering echo fits on 1 line.
       const noteCells =
         row.delivery === "steering"
           ? 14
@@ -397,7 +397,7 @@ export function boundPendingBusyEchoes(
               : row.delivery === "restored"
                 ? 17
                 : 0;
-      const maxCells = Math.max(8, placeRoom - 5 - noteCells);
+      const maxCells = Math.max(8, placeRoom - 2 - noteCells);
       const bounded = cellWidth(collapsed) > maxCells ? cutToCells(collapsed, maxCells) : collapsed;
       return bounded === row.text ? row : { ...row, text: bounded };
     }),

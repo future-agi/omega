@@ -8,7 +8,6 @@ import type { ReactNode } from "react";
 import type { WithTheme } from "../../types.js";
 import { isLowWindow } from "../../page.js";
 import { rolesOf } from "../../theme.js";
-import { InAnswers } from "./InMargin.js";
 import { RaisedRow } from "./RaisedRow.js";
 import { Surface } from "./Surface.js";
 import type { Wording } from "./Words.js";
@@ -21,12 +20,9 @@ import type { Wording } from "./Words.js";
 export const airOfQuestion = (hasSurfaces: boolean, rows: number | undefined): 2 | 3 =>
   hasSurfaces && !isLowWindow(rows) ? 3 : 2;
 
-/**
- * The answers of a question, as {@link import("./MarkedRow.js").MarkedRow}s or {@link import("./ChoiceRow.js").ChoiceRow}s: "You" stands beside
- * the marked one, because that is what the person would say now. It moves with the mark in the same picture; while none is marked it stands nowhere.
- */
+/** The answers of a question, as {@link import("./MarkedRow.js").MarkedRow}s or {@link import("./ChoiceRow.js").ChoiceRow}s. */
 export function Answers({ children }: WithTheme & { readonly children?: ReactNode }) {
-  return <InAnswers.Provider value>{children}</InAnswers.Provider>;
+  return <>{children}</>;
 }
 
 export function QuestionCard({

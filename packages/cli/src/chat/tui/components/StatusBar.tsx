@@ -7,11 +7,13 @@ import { cutToCells } from "../../cell-width.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { CACHE_TTL_MS, useCacheExpiryClock } from "../cache-expiry-clock.js";
 import { formatChatModelLabel, requestedModelName } from "../../session-model-label.js";
+import type { StatusLineItemId } from "../preferences.js";
 import type { TuiStatus, WithTheme } from "../types.js";
 import { contextShare } from "../../context-left.js";
 import { insideMargins, marginOf } from "../page.js";
 import { rolesOf } from "../theme.js";
 import { Row } from "./surface/Row.js";
+import { setLiveComposerMode } from "./surface/WriteBox.js";
 import { barWords } from "./surface/TrueBar.js";
 import type { Tone, Word } from "./surface/Words.js";
 import { modelName } from "../../model-name.js"; import { withVoiceNote } from "../../voice-words.js";
@@ -157,8 +159,9 @@ const NEARLY_NOTHING_LEFT = 0.1;
 const TONES: Readonly<Record<Exclude<BottomTone, "context">, Tone>> = {
   strong: "bright",
   quiet: "muted",
-  good: "bright",
-  runs: "bright",
+  // Said when Omega asks first: the colour of its star.
+  good: "accent",
+  runs: "good",
   warn: "waits",
   danger: "bad",
 };
@@ -232,7 +235,7 @@ function secondBottomRow({ status, details, columns, settle, cacheWarning, runni
     add("label", "quiet", [[status.statusLabel, 75]]);
   const { folder, branch } = workspaceStatusLabel(status, details);
   if (folder !== undefined) add("folder", "quiet", [[folder, 50]]);
-  if (branch !== undefined) parts.push({ id: "branch", tone: "quiet", ...(folder === undefined ? {} : { before: ", " }), forms: [[branch, 20]] });
+  if (branch !== undefined) parts.push({ id: "branch", tone: "quiet", ...(folder === undefined ? {} : { before: BETWEEN }), forms: [[branch, 20]] });
   if (status.keylessFallback === true) {
     add("model", "warn", [["no model yet", STAYS]]);
   } else {
@@ -244,7 +247,7 @@ function secondBottomRow({ status, details, columns, settle, cacheWarning, runni
     const short = cutToCells(compact, room);
     add("model", "strong", [[model, 58], [short, STAYS]]);
     const effort = statusEffortTag(status);
-    if (effort !== undefined && !isShort) add("effort", "quiet", [[`effort ${effort}`, 30]]);
+    if (effort !== undefined && !isShort) add("effort", "quiet", [[effort === "off" ? "effort off" : effort, 30]]);
     const fast = statusFastTag(status);
     if (fast !== undefined && !isShort) add("fast", "quiet", [[fast, 32]]);
   }
@@ -302,11 +305,17 @@ export interface StatusBarProps extends WithTheme {
   readonly society?: boolean;
   readonly societyCounts?: { readonly agents: number; readonly tools: number };
   readonly costBudgetUsd?: number;
+  /** Optional ordered subset of customizable `/statusline` items (omitted = default layout). */
+  readonly statusLineItems?: readonly StatusLineItemId[] | undefined;
+  /** Whether `/statusline` applies theme accent colors (default true; false = muted monochrome). */
+  readonly statusLineThemeColors?: boolean | undefined;
+  /** Unread/answering badge for a minimized `/btw` side thread (e.g. `"btw · 1 unread"`). */
+  readonly btwUnreadBadge?: string | undefined;
 }
 
 /**
- * The row at the bottom of the chat, always there: what Omega may do and what runs, where the chat works, the model, the money and
- * how much context is left. In a narrow window the parts give way in the order of bottom-rows.ts, and level, number, context and
+ * The row at the bottom of the chat, always there: what Omega may do and what runs, where the chat works, the model, how much context is
+ * left and the money. In a narrow window the parts give way in the order of bottom-rows.ts, and level, number, context and
  * model stay: below ONE_ROW_FROM_COLUMNS they need a second row. `details` (`/verbose`) adds the figures, and has one too.
  */
 export const StatusBar = memo(function StatusBar({
@@ -324,6 +333,9 @@ export const StatusBar = memo(function StatusBar({
   signIn,
   goesOnAt,
   onTick,
+  statusLineItems,
+  statusLineThemeColors = true,
+  btwUnreadBadge,
 }: StatusBarProps) {
   useSignWidths();
   const { stdout } = useStdout();
@@ -332,13 +344,22 @@ export const StatusBar = memo(function StatusBar({
   const statusWidth = stdout?.isTTY === true && stdout.columns === effectiveColumns ? ("100%" as const) : width;
   const cacheClockMs = useCacheExpiryClock(status);
   const cacheWarning = details ? cacheExpiryWarning(status, cacheClockMs) : undefined;
+  useEffect(() => {
+    setLiveComposerMode(status.mode);
+    return () => setLiveComposerMode(undefined);
+  }, [status.mode]);
   const now = useClock(running.works.length > 0 || running.ended !== undefined || signIn !== undefined, motion, onTick);
 
   const room = insideMargins(width);
   const context = contextOnScreen(status);
   const left = contextLeftShare(status);
   const isLittle = left !== undefined && left < LITTLE_LEFT;
-  const contextTone: Tone = left !== undefined && left < NEARLY_NOTHING_LEFT ? "bad" : "muted";
+  const contextTone: Tone =
+    left !== undefined && left < NEARLY_NOTHING_LEFT
+      ? "bad"
+      : left !== undefined && left < LITTLE_LEFT
+        ? "waits"
+        : "muted";
   const row = (parts: readonly BottomPart[]) => (
     <Row
       theme={theme}
@@ -349,11 +370,11 @@ export const StatusBar = memo(function StatusBar({
           words: fitBottomRow(leftThenRight(parts), room).flatMap(({ id, tone, bold, before, text }): readonly Word[] => {
             const words: readonly Word[] =
               id === "bar"
-                ? barWords({ theme, share: left ?? 0, cells: text.length, tone: contextTone })
+                ? barWords({ theme, share: left ?? 0, cells: text.length, tone: isLittle ? contextTone : "accent" })
                 : id === "running"
                   ? runWords(text)
                   : [{ text }];
-            const toneNow = tone === "context" ? contextTone : TONES[tone];
+            const toneNow = !statusLineThemeColors && tone !== "danger" && tone !== "warn" ? "muted" : tone === "context" ? contextTone : TONES[tone];
             return [
               { text: before, tone: "dim" },
               ...words.map((word) => ({ tone: toneNow, bold: bold || (tone === "context" && isLittle), ...word })),
@@ -373,7 +394,11 @@ export const StatusBar = memo(function StatusBar({
     signIn: signIn?.(now),
     goesOnAt,
     now,
-  }).concat(left === undefined ? [] : [CONTEXT_BAR]);
+  }).concat(
+    btwUnreadBadge !== undefined && btwUnreadBadge.length > 0
+      ? [{ id: "btw", tone: "warn" as const, bold: true, forms: [[btwUnreadBadge, 48]] }]
+      : [],
+  ).concat(left === undefined ? [] : [CONTEXT_BAR]);
   // A card that owns the keyboard shows its own keys here, in place of the model and the chat.
   if (keys !== undefined)
     return (
@@ -382,8 +407,47 @@ export const StatusBar = memo(function StatusBar({
         <Box marginLeft={marginOf(width)} width={room}><Text wrap="wrap" color={rolesOf(theme).muted}>{keys}</Text></Box>
       </Box>
     );
-  const second = secondBottomRow({ status, details, columns: room, settle, cacheWarning, running });
-  const listBelow = opens !== undefined ? [opensBelow(opens)] : more ? [LIST_BELOW] : [];
+  const rawSecond = secondBottomRow({ status, details, columns: room, settle, cacheWarning, running });
+  const second = statusLineItems === undefined
+    ? rawSecond
+    : (() => {
+        const enabled = new Set<StatusLineItemId>(statusLineItems);
+        const keepPart = (id: string): boolean => {
+          switch (id) {
+            case "model":
+            case "effort":
+            case "fast":
+              return enabled.has("model");
+            case "folder":
+              return enabled.has("cwd");
+            case "branch":
+              return enabled.has("git-branch");
+            case "money":
+              return enabled.has("session-cost");
+            case "cache":
+              return enabled.has("cache-hit");
+            default:
+              return true;
+          }
+        };
+        const filtered = rawSecond.filter((part) => keepPart(part.id));
+        const rankOf = (id: string): number => {
+          const mapped: StatusLineItemId | undefined =
+            id === "model" || id === "effort" || id === "fast" ? "model"
+            : id === "folder" ? "cwd"
+            : id === "branch" ? "git-branch"
+            : id === "money" ? "session-cost"
+            : id === "cache" ? "cache-hit"
+            : undefined;
+          if (mapped === undefined) return 999;
+          const idx = statusLineItems.indexOf(mapped);
+          return idx >= 0 ? idx : 998;
+        };
+        return [...filtered].sort((a, b) => rankOf(a.id) - rankOf(b.id));
+      })();
+  // What opens the list is said where the list has something new: a file of the answer, or what runs.
+  const hasWork = running.works.length > 0 || running.helpers > 0 || running.ended !== undefined;
+  const listBelow = opens !== undefined ? [opensBelow(opens)] : more && hasWork ? [LIST_BELOW] : [];
   if (bottomRowCount(rows, width, details) === 1)
     return (
       <Box flexDirection="column" width={statusWidth}>

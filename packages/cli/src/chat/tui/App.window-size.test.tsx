@@ -163,7 +163,7 @@ async function chat(props: Partial<ChatAppProps> = {}, more: object = {}) {
     await vi.waitFor(() => expect(window.screen()).toContain("answer one"), { timeout: 8_000 });
   }
   const command = async (line: string) => {
-    await vi.waitFor(() => expect(window.screen()).toContain("What should we do?"), { timeout: 8_000 });
+    await vi.waitFor(() => expect(window.screen()).toContain("Ask anything"), { timeout: 8_000 });
     keys.press(line);
     await vi.waitFor(() => expect(window.screen()).toContain(line), { timeout: 8_000 });
     await pause(150);

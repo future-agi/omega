@@ -127,7 +127,7 @@ async function mountApp(columns: number, rows: number, extra: Partial<ChatTuiCon
     { stdout: stdout as unknown as NodeJS.WriteStream, stdin: stdin as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false, patchConsole: false }
   );
   cleanups.push(() => { instance.unmount(); instance.cleanup(); terminal.dispose(); });
-  await vi.waitFor(() => expect(terminalText(terminal)).toContain("What should we do?"));
+  await vi.waitFor(() => expect(terminalText(terminal)).toContain("Ask anything"));
   return { terminal, stdout, stdin, handlers: () => handlers!, submitted };
 }
 
@@ -199,7 +199,7 @@ describe("live streaming region vs. the terminal height (F16)", () => {
         { stdout: stdout as unknown as NodeJS.WriteStream, stdin: new QuietStdin() as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false, patchConsole: false }
       );
       cleanups.push(() => { instance.unmount(); instance.cleanup(); terminal.dispose(); });
-      await vi.waitFor(() => expect(terminalText(terminal)).toContain("What should we do?"));
+      await vi.waitFor(() => expect(terminalText(terminal)).toContain("Ask anything"));
 
       handlers!.onStatus({ busy: true, statusLabel: "thinking" });
       // Stream it the way a provider does: small chunks, a few ms apart (the mock paces 3 ms a char).
@@ -253,7 +253,7 @@ describe("live streaming region vs. the terminal height (F16)", () => {
     // Soft: a regression reports every symptom at once (the clear-screen AND the lost prompt line).
     const text = terminalText(harness.terminal);
     expect.soft(harness.stdout.written.slice(writtenBefore), "Ink cleared the screen: a frame reached the terminal height").not.toContain("\u001B[2J");
-    expect.soft(text, lastLines(text)).toMatch(/^ *(?:│ |You +)?show me the long answer *│?$/m);
+    expect.soft(text, lastLines(text)).toMatch(/^ *(?:❯ )?show me the long answer *│?$/m);
     expect.soft(text, lastLines(text)).toMatch(/^ *Done\.$/m);
   }, 30_000);
 
@@ -277,7 +277,7 @@ describe("live streaming region vs. the terminal height (F16)", () => {
 
     const text = terminalText(harness.terminal);
     expect.soft(harness.stdout.written.slice(writtenBefore), "Ink cleared the screen: a frame reached the terminal height").not.toContain("\u001B[2J");
-    expect.soft(text, lastLines(text)).toMatch(/^ *(?:│ |You +)?run the tools *│?$/m);
+    expect.soft(text, lastLines(text)).toMatch(/^ *(?:❯ )?run the tools *│?$/m);
     expect.soft(text, lastLines(text)).toMatch(/^ *Done\.$/m);
   }, 30_000);
 });
@@ -310,7 +310,8 @@ describe("a tall draft with the caret on its top row (composer row budget)", () 
     const lines = screen.split("\n");
     const at = lines.findIndex((line) => line.includes(firstLine));
     expect(at, screen).toBeGreaterThan(0);
-    expect(lines[at - 1], screen).toMatch(/^\s*╭/);
+    const above = lines[at - 1]?.includes("goes out next") ? at - 2 : at - 1;
+    expect(lines[above], screen).toMatch(/^\s*─/);
   }
 
   it("opening the @ menu keeps the composer's top border and the caret row on screen", async () => {
@@ -333,11 +334,11 @@ describe("a tall draft with the caret on its top row (composer row budget)", () 
     harness.stdin.type("queued follow-up");
     await pause(60);
     harness.stdin.type("\r");
-    await vi.waitFor(() => expect(viewport(harness.terminal)).toContain("⏳ 1. queued follow-up"));
+    await vi.waitFor(() => expect(viewport(harness.terminal)).toContain("↳ queued follow-up"));
     await typeTallDraftCaretOnTop(harness);
     await vi.waitFor(() => {
       const screen = viewport(harness.terminal);
-      expect(screen).toContain("⏳ 1. queued follow-up");
+      expect(screen).toContain("↳ queued follow-up");
       expectTopBorderAbove(screen, "draft line 01");
     });
   }, 30_000);

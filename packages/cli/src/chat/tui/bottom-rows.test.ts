@@ -58,37 +58,40 @@ const row = (columns: number, facts: Partial<FirstRow> = {}): string =>
 describe("the permission level at the bottom", () => {
   it.each([
     ["default", "asks first"],
-    ["auto-edit", "edits without asking"],
-    ["plan", "only plans"],
+    ["auto-edit", "⏵⏵ accept edits"],
+    ["plan", "plan mode"],
     ["read-only", "read only"],
-    ["full-access", "rarely asks"],
+    ["full-access", "⏵⏵ rarely asks"],
   ])("%s: %s", (mode, words) => {
-    expect(row(80, { mode })).toBe(`${words} · 62% of context left`);
+    // The key gives way first, and is not said while anything runs.
+    expect(row(80, { mode })).toBe(`${words} (shift+tab) · 62% left`);
+    expect(row(28, { mode })).toBe(`${words} · 62% left`);
+    expect(row(80, { mode, running: { ...NOTHING_RUNS, scheduled: 1 } })).toBe(`${words} · 1 scheduled · 62% left`);
   });
 
   it("says how many answers stand beside it, where the level would say too much, and drops that first", () => {
     expect(row(80, { mode: "default", allowedInChat: 1 })).toBe(
-      "asks first, 1 allowed · 62% of context left",
+      "asks first, 1 allowed (shift+tab) · 62% left",
     );
-    expect(row(35, { mode: "default", allowedInChat: 1 })).toBe("asks first · 62% of context left");
+    expect(row(24, { mode: "default", allowedInChat: 1 })).toBe("asks first · 62% left");
     expect(row(80, { folderTrusted: false, allowedInChat: 1 })).toBe(
-      "asks first, 1 allowed, folder not trusted: /trust · 62% of context left",
+      "asks first, 1 allowed, folder not trusted: /trust · 62% left",
     );
-    expect(row(70, { folderTrusted: false, allowedInChat: 1 })).toBe(
-      "asks first, 1 allowed, folder not trusted · 62% of context left",
+    expect(row(56, { folderTrusted: false, allowedInChat: 1 })).toBe(
+      "asks first, 1 allowed, folder not trusted · 62% left",
     );
-    expect(row(53, { folderTrusted: false, allowedInChat: 1 })).toBe(
-      "asks first, folder not trusted · 62% of context left",
+    expect(row(45, { folderTrusted: false, allowedInChat: 1 })).toBe(
+      "asks first, folder not trusted · 62% left",
     );
     // The yes to all edits is in the words of the level.
     expect(row(80, { mode: "default", allowedInChat: 1, editsAllowed: true })).toBe(
-      "asks before commands · 62% of context left",
+      "asks before commands (shift+tab) · 62% left",
     );
     expect(row(80, { mode: "default", allowedInChat: 3, editsAllowed: true })).toBe(
-      "asks before commands, 2 allowed · 62% of context left",
+      "asks before commands, 2 allowed (shift+tab) · 62% left",
     );
     expect(row(80, { mode: "full-access", allowedInChat: 2 })).toBe(
-      "rarely asks · 62% of context left",
+      "⏵⏵ rarely asks (shift+tab) · 62% left",
     );
   });
 
@@ -98,14 +101,15 @@ describe("the permission level at the bottom", () => {
     );
     expect(loud).toEqual(["full-access"]);
     expect(levelPart({ mode: "full-access" }).bold).toBe(true);
-    expect(levelPart({ mode: "default", folderTrusted: false }).tone).toBe("warn");
+    expect(levelPart({ mode: "default" }).bold).toBe(false);
+        expect(levelPart({ mode: "default", folderTrusted: false }).tone).toBe("warn");
   });
 
   it("is not guessed before the settings are read", () => {
-    expect(row(80, { mode: undefined })).toBe("reading your settings · 62% of context left");
-    expect(row(80, { mode: undefined, start: { loadsFor: 2, checksNewFiles: false } })).toBe("reading your settings · 62% of context left");
-    expect(row(80, { mode: undefined, start: { loadsFor: 4, checksNewFiles: false } })).toBe("still loading, 4 s · 62% of context left");
-    expect(row(90, { mode: undefined, start: { loadsFor: 2, checksNewFiles: true } })).toBe("reading your settings · 62% of context left");
+    expect(row(80, { mode: undefined })).toBe("reading your settings · 62% left");
+    expect(row(80, { mode: undefined, start: { loadsFor: 2, checksNewFiles: false } })).toBe("reading your settings · 62% left");
+    expect(row(80, { mode: undefined, start: { loadsFor: 4, checksNewFiles: false } })).toBe("still loading, 4 s · 62% left");
+    expect(row(90, { mode: undefined, start: { loadsFor: 2, checksNewFiles: true } })).toBe("reading your settings · 62% left");
     expect(row(80, { mode: undefined, start: { loadsFor: 3, checksNewFiles: true } })).toContain("First start: Windows checks the new files, 3 s of up to 30");
     expect(row(90, { mode: undefined, start: { loadsFor: 17, checksNewFiles: true } })).toContain("First start: Windows checks the new files, 17 s of up to 30");
     expect(row(90, { mode: undefined, start: { loadsFor: 41, checksNewFiles: true } })).toContain("First start: Windows checks the new files, 41 s");
@@ -114,38 +118,38 @@ describe("the permission level at the bottom", () => {
     expect(narrow(52, 17)).toContain("Windows checks new files, 17 s");
     expect(narrow(28, 17)).toContain("still loading, 17 s");
     expect(row(28, { mode: undefined, start: { loadsFor: 4, checksNewFiles: false } })).toContain("still loading, 4 s");
-    expect(row(80, { mode: undefined, start: { waitsFor: "the saved chat" } })).toBe("still starting, waits for the saved chat · 62% of context left");
-    expect(row(80, { mode: undefined, start: "ended" })).toBe("not started, /model chooses a model · 62% of context left");
+    expect(row(80, { mode: undefined, start: { waitsFor: "the saved chat" } })).toBe("still starting, waits for the saved chat · 62% left");
+    expect(row(80, { mode: undefined, start: "ended" })).toBe("not started, /model chooses a model · 62% left");
     expect(row(80, { mode: "default", start: "ended" })).toContain("asks first");
   });
 
   it("says that nobody said yes to the folder, and what changes it, and not when everything is allowed", () => {
     expect(row(80, { folderTrusted: false })).toBe(
-      "asks first, folder not trusted: /trust · 62% of context left",
+      "asks first, folder not trusted: /trust · 62% left",
     );
-    expect(row(56, { folderTrusted: false })).toBe(
-      "asks first, folder not trusted · 62% of context left",
+    expect(row(46, { folderTrusted: false })).toBe(
+      "asks first, folder not trusted · 62% left",
     );
-    expect(row(44, { folderTrusted: false })).toBe("asks first, untrusted · 62% of context left");
+    expect(row(34, { folderTrusted: false })).toBe("asks first, untrusted · 62% left");
     expect(row(20, { folderTrusted: false })).toBe("untrusted · 62% left");
     expect(row(80, { folderTrusted: undefined })).not.toContain("trusted");
     expect(row(80, { mode: "full-access", folderTrusted: false })).toBe(
-      "rarely asks · 62% of context left",
+      "⏵⏵ rarely asks · 62% left",
     );
   });
 
   it("does not say that it asks first when every edit was allowed for the chat", () => {
-    expect(row(80, { editsAllowed: true })).toBe("asks before commands · 62% of context left");
-    expect(row(30, { editsAllowed: true })).toBe("edits freely · 62% left");
-    expect(row(80, { editsAllowed: true, mode: "plan" })).toBe("only plans · 62% of context left");
+    expect(row(80, { editsAllowed: true })).toBe("asks before commands (shift+tab) · 62% left");
+    expect(row(25, { editsAllowed: true })).toBe("edits freely · 62% left");
+    expect(row(80, { editsAllowed: true, mode: "plan" })).toBe("plan mode (shift+tab) · 62% left");
   });
 
   it("names a level for one task and what comes back after it", () => {
     const task = { mode: "full-access", restoreTo: "plan" };
     expect(row(80, { temporaryPermissionMode: task })).toBe(
-      "rarely asks for this task, then only plans · 62% of context left",
+      "rarely asks for this task, then only plans · 62% left",
     );
-    expect(row(35, { temporaryPermissionMode: task })).toBe("rarely asks · 62% of context left");
+    expect(row(35, { temporaryPermissionMode: task })).toBe("rarely asks · 62% left");
   });
 });
 
@@ -162,18 +166,17 @@ describe("what runs, at the bottom", () => {
 
   it("is one thing by its name, or how many, each counted once", () => {
     expect(row(80, { running: { ...NOTHING_RUNS, works: works("npm run dev") } })).toBe(
-      "asks first · npm run dev, 1m · 62% of context left",
+      "asks first · npm run dev, 1m · 62% left",
     );
-    expect(row(40, { running: { ...NOTHING_RUNS, works: works("npm run dev") } })).toBe(
+    expect(row(36, { running: { ...NOTHING_RUNS, works: works("npm run dev") } })).toBe(
       "asks first · 1 running · 62% left",
     );
     expect(row(80, { running: { ...NOTHING_RUNS, works: works("a", "b", "c") } })).toContain("· a and 2 more ·");
   });
 
   it("is the sum of all jobs while agents work: first the commands give way, then the word, then the kinds, never how many", () => {
-    expect(row(103, { running: many })).toBe("asks first · 2 swarms, 1 workflow, 13 agents working · 2 commands · 62% of context left");
-    expect(row(76, { running: many })).toBe("asks first · 2 swarms, 1 workflow, 13 agents working · 62% of context left");
-    expect(row(72, { running: many })).toBe("asks first · 2 swarms, 1 workflow, 13 agents working · 62% left");
+    expect(row(103, { running: many })).toBe("asks first · 2 swarms, 1 workflow, 13 agents working · 2 commands · 62% left");
+        expect(row(72, { running: many })).toBe("asks first · 2 swarms, 1 workflow, 13 agents working · 62% left");
     expect(row(62, { running: many })).toBe("asks first · 2 swarms, 1 workflow, 13 working · 62% left");
     expect(row(48, { running: many })).toBe("asks first · 13 agents working · 62% left");
     expect(row(38, { running: many })).toBe("asks first · 13 working · 62% left");
@@ -182,11 +185,11 @@ describe("what runs, at the bottom", () => {
 
   it("says who needs you before how many work, and says after the end how it ended", () => {
     const hundreds = during("300", { needsYou: 1 });
-    expect(row(103, { running: hundreds })).toBe("asks first · 1 needs you · 1 swarm, 31 agents working · 62% of context left");
+    expect(row(103, { running: hundreds })).toBe("asks first · 1 needs you · 1 swarm, 31 agents working · 62% left");
     expect(row(103, { running: { ...hundreds, needsYou: 0, isAsked: true } })).toBe(
-      "asks first · waiting for your answer · 1 swarm, 31 agents working · 62% of context left",
+      "asks first · waiting for your answer · 1 swarm, 31 agents working · 62% left",
     );
-    expect(row(103, { running: during("all done") })).toBe("asks first · 2 swarms, 1 workflow ended · 1 failed · 62% of context left");
+    expect(row(103, { running: during("all done") })).toBe("asks first · 2 swarms, 1 workflow ended · 1 failed · 62% left");
   });
 
   it.each([
@@ -211,8 +214,8 @@ describe("what runs, at the bottom", () => {
   });
 
   it("says how many need the person, in the words of the list of the team", () => {
-    expect(row(80, { running: { ...NOTHING_RUNS, needsYou: 1 } })).toBe("asks first · 1 needs you · 62% of context left");
-    expect(row(80, { running: { ...NOTHING_RUNS, needsYou: 2 } })).toBe("asks first · 2 need you · 62% of context left");
+    expect(row(80, { running: { ...NOTHING_RUNS, needsYou: 1 } })).toBe("asks first · 1 needs you · 62% left");
+    expect(row(80, { running: { ...NOTHING_RUNS, needsYou: 2 } })).toBe("asks first · 2 need you · 62% left");
   });
 
   it("has level, number and context at 40 columns, for every level", () => {
@@ -225,7 +228,7 @@ describe("what runs, at the bottom", () => {
         });
         expect(cellWidth(words), words).toBeLessThanOrEqual(40);
         expect(words).toMatch(
-          /^(?:asks first|edits freely|only plans|read only|rarely asks|untrusted).* · 13 (?:agents )?working · 62% (?:of context )?left$/u,
+          /^(?:asks first|⏵⏵ accept edits|plan mode|read only|⏵⏵ rarely asks|untrusted).* · 13 (?:agents )?working · 62% left$/u,
         );
       }
   });
@@ -312,7 +315,6 @@ describe("how much context is left", () => {
 
   it("is always said, in the same words", () => {
     expect(contextPart(contextNow(window())!, false).forms.map(([text]) => text)).toEqual([
-      "62% of context left",
       "62% left",
     ]);
     expect(contextPart(contextNow(window())!, true).forms[0]![0]).toBe(

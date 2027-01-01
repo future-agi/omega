@@ -151,15 +151,31 @@ function serverActs(server: ServerNow, host: ThingsHost): readonly ThingAct[] {
   ];
 }
 
-export function serverThings(servers: readonly ServerNow[], host: ThingsHost): Things {
+export interface ExternalServerDiscoverySummary {
+  readonly hints: readonly string[];
+  readonly sources: readonly { readonly source: string; readonly label: string; readonly count: number }[];
+}
+
+export function serverThings(
+  servers: readonly ServerNow[],
+  host: ThingsHost,
+  external?: ExternalServerDiscoverySummary,
+): Things {
+  const baseNotes =
+    servers.length === 0
+      ? [
+          "Nothing is connected yet. With a connected tool Omega works in your other programs, such as GitHub, Notion or a database.",
+        ]
+      : [];
+  const externalNotes = external?.hints ?? [];
+  const importActs = (external?.sources ?? []).map(({ source, label, count: n }) => ({
+    words: `Import ${n} from ${label}`,
+    more: `/mcp import ${source}`,
+    run: () => host.run(`/mcp import ${source}`),
+  }));
   return {
     title: "Connected tools",
-    notes:
-      servers.length === 0
-        ? [
-            "Nothing is connected yet. With a connected tool Omega works in your other programs, such as GitHub, Notion or a database.",
-          ]
-        : [],
+    notes: [...baseNotes, ...externalNotes],
     all: servers.map((server) => ({
       id: server.name,
       words: server.name,
@@ -168,7 +184,7 @@ export function serverThings(servers: readonly ServerNow[], host: ThingsHost): T
       notes: serverNotes(server),
       acts: serverActs(server, host),
     })),
-    below: [{ words: "Connect another one", run: () => host.run("/connect") }, asText(host)],
+    below: [...importActs, { words: "Connect another one", run: () => host.run("/connect") }, asText(host)],
   };
 }
 

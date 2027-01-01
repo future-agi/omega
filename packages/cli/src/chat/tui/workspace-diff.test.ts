@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { LocalSandbox } from "@omega/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readWorkspaceBaseRevision, readWorkspaceDiff } from "./workspace-diff.js";
+import {
+  readWorkspaceBaseRevision,
+  readWorkspaceDiff,
+  boundUnifiedDiff,
+  DIFF_SCOPES,
+  readScopedWorkspaceDiff,
+} from "./workspace-diff.js";
 
 const roots: string[] = [];
 
@@ -231,5 +237,65 @@ describe("readWorkspaceDiff", () => {
     const diff = (await readWorkspaceDiff(root, { touchedPaths: ["a.js", ".venv/bin/pytest"] }))!;
     expect(diff).toContain("Written this turn but absent from this diff (unchanged, gitignored or outside the repository; check them in the tool record): .venv/bin/pytest");
     expect(diff).not.toContain("exit 0");
+  });
+});
+
+describe("readScopedWorkspaceDiff (4-scope /diff switcher + bounded caps)", () => {
+  it("resolves all, committed, uncommitted, and turn scopes on a git repository", async () => {
+    const root = await repo({ "app.ts": "export const step = 0;\n" });
+    const git = (...args: string[]): void => {
+      execFileSync("git", args, { cwd: root, stdio: "ignore" });
+    };
+    git("branch", "-M", "main");
+    git("checkout", "-qb", "feat/split-diff");
+
+    // Commit on feature branch -> visible in `committed` and `all`, absent in `uncommitted`.
+    await writeFile(path.join(root, "committed.ts"), "export const committed = true;\n");
+    git("add", "committed.ts");
+    git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "feat commit");
+
+    const turnBase = await readWorkspaceBaseRevision(root);
+
+    // Uncommitted tracked edit + untracked file -> visible in `uncommitted`, `all`, and `turn`.
+    await writeFile(path.join(root, "app.ts"), "export const step = 1;\n");
+    await writeFile(path.join(root, "untracked.ts"), "export const fresh = 42;\n");
+
+    expect(DIFF_SCOPES.map((s) => s.id)).toEqual(["all", "committed", "uncommitted", "turn"]);
+
+    const committed = await readScopedWorkspaceDiff(root, "committed", { baseRef: "main" });
+    expect(committed.error).toBeUndefined();
+    expect(committed.diff).toContain("committed.ts");
+    expect(committed.diff).not.toContain("untracked.ts");
+
+    const uncommitted = await readScopedWorkspaceDiff(root, "uncommitted");
+    expect(uncommitted.error).toBeUndefined();
+    expect(uncommitted.diff).toContain("app.ts");
+    expect(uncommitted.diff).toContain("untracked.ts");
+    expect(uncommitted.diff).not.toContain("committed.ts");
+
+    const all = await readScopedWorkspaceDiff(root, "all", { baseRef: "main" });
+    expect(all.error).toBeUndefined();
+    expect(all.diff).toContain("committed.ts");
+    expect(all.diff).toContain("app.ts");
+    expect(all.diff).toContain("untracked.ts");
+
+    const turn = await readScopedWorkspaceDiff(root, "turn", { turnBaseRevision: turnBase });
+    expect(turn.error).toBeUndefined();
+    expect(turn.diff).toContain("app.ts");
+    expect(turn.diff).toContain("untracked.ts");
+  });
+
+  it("bounds huge diffs by byte and line caps without stalling", () => {
+    const big = Array.from({ length: 500 }, (_, i) => `+const line_${i} = "${"x".repeat(40)}";`).join(
+      "\n",
+    );
+    const byLines = boundUnifiedDiff(big, 1024 * 1024, 50);
+    expect(byLines.truncated).toBe(true);
+    expect(byLines.diff.split("\n")).toHaveLength(50);
+    expect(byLines.truncatedReason).toContain("50 lines");
+
+    const byBytes = boundUnifiedDiff(big, 512, 10_000);
+    expect(byBytes.truncated).toBe(true);
+    expect(Buffer.byteLength(byBytes.diff, "utf8")).toBeLessThanOrEqual(512);
   });
 });

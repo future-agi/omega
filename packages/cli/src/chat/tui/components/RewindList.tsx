@@ -30,14 +30,32 @@ export interface RewindListProps extends WithTheme {
   readonly filesOf: (point: RewindPoint) => RewindFiles;
   readonly columns: number;
   readonly rows: number;
-  /** `files`: what the question showed, or undefined for the chat alone. */
+  /** `files`: what the question showed, or undefined for the chat alone ("Revert chat, keep file changes"). */
   readonly onChoose: (point: RewindPoint, files: RewindFiles | undefined) => void;
+  /**
+   * Called with the reverted user prompt text whenever a rewind is confirmed (both
+   * "Revert chat & restore files" and "Revert chat, keep file changes"), so the host can restore
+   * the prompt directly into the composer for quick editing and resubmission (OpenCode PR #76246).
+   */
+  readonly onRestorePrompt?: (promptText: string, point: RewindPoint) => void;
   readonly onCancel: () => void;
   /** Text is the begin of a message and goes there; the caller closes the page. */
   readonly onText?: ((text: string, isPaste: boolean) => void) | undefined;
 }
 
 type Answer = "both" | "chat" | "no";
+
+/** Explicit rewind confirmation choice labels (OpenCode PR #76246). */
+export const REWIND_CHOICE_LABELS: Readonly<Record<Answer, string>> = {
+  both: "Revert chat & restore files",
+  chat: "Revert chat, keep file changes",
+  no: "Not now",
+};
+
+/** Extract the user prompt text to restore into the composer when rewinding to `point`. */
+export function rewindRestorePromptOf(point: RewindPoint): string {
+  return point.text;
+}
 
 /** The rows around the list: an empty one, the frame, its question, the hint, and the message box with the rows below it. */
 const ROWS_AROUND = 10;
@@ -53,6 +71,7 @@ export function RewindList({
   columns,
   rows,
   onChoose,
+  onRestorePrompt,
   onCancel,
   onText,
 }: RewindListProps) {
@@ -122,7 +141,10 @@ export function RewindList({
       const said = answers[action.index]!;
       clock.answered();
       if (said === "no") onCancel();
-      else onChoose(question.point, said === "both" ? question.files : undefined);
+      else {
+        onChoose(question.point, said === "both" ? question.files : undefined);
+        onRestorePrompt?.(rewindRestorePromptOf(question.point), question.point);
+      }
       return "closed";
     },
     { onText },
@@ -137,11 +159,8 @@ export function RewindList({
       chat: "the files stay as they are",
       no: "",
     };
-    const words: Readonly<Record<Answer, string>> = {
-      both: "Chat and files",
-      chat: "Only the chat",
-      no: "Not now",
-    };
+    const words = REWIND_CHOICE_LABELS;
+    const labelWidth = Math.max(words.both.length, words.chat.length);
     return (
       <ListFrame
         theme={theme}
@@ -169,7 +188,7 @@ export function RewindList({
             key={one}
             theme={theme}
             isMarked={index === answer}
-            words={more[one] === "" ? words[one] : words[one].padEnd(words.both.length)}
+            words={more[one] === "" ? words[one] : words[one].padEnd(labelWidth)}
             more={more[one]}
           />
         ))}

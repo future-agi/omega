@@ -33,6 +33,11 @@ import { wordToCopy } from "../copy-line.js";
 import { hasHiddenPassword, withoutPasswords } from "./address-password.js";
 import { SERVER_VALUES } from "./hidden-keys.js";
 import { isValidMcpAuthHeader, isValidMcpAuthPrefix, type ChatMcpServerConfig } from "./config.js";
+import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+
+function safeMcpText(value: string): string {
+  return replaceControlCharsWithSpaces(sanitizeExternalTerminalText(value)).replace(/\s+/gu, " ").trim();
+}
 
 export type McpAddParse =
   | {
@@ -191,7 +196,7 @@ export function parseMcpAddArgs(words: readonly string[]): McpAddParse {
 }
 
 function fail(error: string): McpAddParse {
-  return { ok: false, error: withoutPasswords(error) };
+  return { ok: false, error: safeMcpText(withoutPasswords(error)) };
 }
 
 /**
@@ -200,7 +205,7 @@ function fail(error: string): McpAddParse {
  * without such a value stands as it was typed.
  */
 export function shownMcpAdd(typed: readonly string[], parsed: McpAddParse): string {
-  const line = `/mcp add ${typed.join(" ")}`;
+  const line = safeMcpText(`/mcp add ${typed.join(" ")}`);
   const values = regExpExec(SERVER_VALUES, line);
   if (!parsed.ok) {
     if (values === null) return line;
@@ -211,14 +216,14 @@ export function shownMcpAdd(typed: readonly string[], parsed: McpAddParse): stri
   const { name, env, headers, cwd, authTokenEnv } = parsed.entry;
   const shown = shownServer(parsed.entry);
   const url = ownField(shown, "url");
-  return [
+  return safeMcpText([
     `/mcp add ${name}`,
     ...(url === undefined ? [shown.command ?? "", ...withoutValues(shown.args ?? [])] : [url]),
     ...(cwd === undefined ? [] : [`--cwd ${cwd}`]),
     ...(authTokenEnv === undefined ? [] : [`--token-env ${authTokenEnv}`]),
     ...Object.keys(headers ?? {}).map((header) => `--header "${header}: …"`),
     ...Object.keys(env ?? {}).map((variable) => `--env ${variable}=…`),
-  ].join(" ").replace(/[\p{Cc}\s]+/gu, " "); // a line break in a block begins no line of its own
+  ].join(" ")); // strips control/escape sequences and collapses line breaks
 }
 
 /** The words of a program, without the value behind `-e NAME=` and `--header "Name: "`. */
@@ -404,8 +409,10 @@ export function mcpNameTakenNote(name: string, io: McpCommandIo, chat: "full scr
   const saved = configuredServers("user", io).find((server) => server.name === name);
   const isOff = saved?.enabled === false;
   const gap = saved?.args?.find((arg) => /^<[^<>]+>$/u.test(arg));
-  const use = gap !== undefined ? `Its line still has a gap: ${gap}.` : isOff ? `It is switched off: /mcp enable ${name} turns it on.` : chat === "line" ? "It stays as it is." : `/mcp reconnect ${name} loads its tools.`;
-  return `an MCP server named "${name}" is already configured. ${use} To set it up anew, run this in your shell first: omega mcp remove ${wordToCopy(name, "NAME")}`;
+  const safeName = safeMcpText(name) || "unnamed";
+  const safeGap = gap !== undefined ? safeMcpText(gap) : undefined;
+  const use = safeGap !== undefined ? `Its line still has a gap: ${safeGap}.` : isOff ? `It is switched off: /mcp enable ${safeName} turns it on.` : chat === "line" ? "It stays as it is." : `/mcp reconnect ${safeName} loads its tools.`;
+  return `an MCP server named "${safeName}" is already configured. ${use} To set it up anew, run this in your shell first: omega mcp remove ${wordToCopy(safeName, "NAME")}`;
 }
 
 /** Omega's own flags that have a value: in front of a local server's program, or behind the address of a remote one. */

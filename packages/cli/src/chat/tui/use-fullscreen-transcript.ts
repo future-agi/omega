@@ -1,24 +1,42 @@
 import { stripVTControlCharacters } from "node:util";
-import { drawNode, useStdout, type DOMElement } from "ink";
-import { useInsertionEffect, useLayoutEffect, useReducer, useRef, type RefObject } from "react";
-import { ChatFind } from "./chat-find.js";
-import { ChatSelection } from "./chat-selection.js";
+import { type DOMElement, drawNode, useStdout } from "ink";
+import { type RefObject, useInsertionEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { firstWholeRow, type SeenRow, seenRow } from "./above-card.js";
 import { forTerminal } from "./answer-files.js";
-import { drawWholeStarOnly } from "./components/StartStar.js";
-import { drawnRows, linkAt, withoutMargin } from "./drawn-text.js";
-import { behindThing, firstWholeRow, seenRow, type SeenRow } from "./above-card.js";
-import { barColumn, marginOf, namesHang } from "./page.js";
-import { RightSide, type RightSideInput } from "./right-side.js";
+import { ChatFind } from "./chat-find.js";
 import { ChatRows, type PaintedBar } from "./chat-rows.js";
-import { ChatScroll, RUNNING_ANSWER, type DrawnItem } from "./fullscreen-scroll.js";
+import {
+  ChatSelection,
+  type SelectModeKey,
+  type SelectModeKind,
+  type SelectModeSnapshot,
+} from "./chat-selection.js";
+import { drawWholeStarOnly } from "./components/StartStar.js";
+import { type DrawnRows, drawnRows, linkAt, partAt, partsIn, withoutMargin, wordsIn } from "./drawn-text.js";
+import { CHAT_START, ChatScroll, type DrawnItem, RUNNING_ANSWER } from "./fullscreen-scroll.js";
+import { createKeyPainter } from "./key-painter.js";
 import { YOGA_EDGE_TOP } from "./live-region-cap.js";
-import { subscribeMotion, type MotionLevel } from "./motion.js";
+import { type MotionLevel, subscribeMotion } from "./motion.js";
 import type { MouseButtonEvent } from "./mouse.js";
-import { AIR_BELOW_OWN_FROM, APART_FROM_ROWS, drawNews, drawOmegasName, drawOwnMessage, hasBarColumn, isNamed, LANDING_MS, LANDING_STEPS, lighter, OWN_MESSAGE_FROM_ROWS, thumbOf, withBar, withOmegasName, type WaysDown } from "./scroll-rows.js";
+import { barColumn, marginOf } from "./page.js";
+import { RightSide, type RightSideInput } from "./right-side.js";
+import {
+  AIR_BELOW_OWN_FROM,
+  APART_FROM_ROWS,
+  drawNews,
+  drawOwnMessage,
+  hasBarColumn,
+  LANDING_MS,
+  LANDING_STEPS,
+  lighter,
+  OWN_MESSAGE_FROM_ROWS,
+  thumbOf,
+  type WaysDown,
+  withBar,
+} from "./scroll-rows.js";
+import { firstWordsRow, StepsPlace, stepsIn } from "./steps-place.js";
 import type { TuiTheme } from "./theme.js";
 import type { TuiMessage } from "./types.js";
-import { createKeyPainter } from "./key-painter.js";
-import { firstWordsRow, stepsIn, StepsPlace } from "./steps-place.js";
 import { WheelRows } from "./wheel-step.js";
 
 /**
@@ -30,6 +48,167 @@ const MAX_MEASURE_RENDERS_PER_CHAIN = 8;
 const TOP_ROWS = Number.MAX_SAFE_INTEGER / 4;
 
 type BoxRef = RefObject<DOMElement | null>;
+
+/**
+ * Content-addressed scroll anchor (adopted from Codex `transcript_view.rs`):
+ * addresses a reading position by `(messageId, logicalLineOffset)` instead of a raw row index so
+ * terminal resize reflows, inline part disclosure height changes, and older-history prepends never
+ * jump the user's reading position.
+ */
+export interface TranscriptAnchor {
+  readonly messageId: string;
+  /** 0-based logical line offset within `messageId` (counting hard lines, not wrapped terminal rows). */
+  readonly logicalLineOffset: number;
+  /** Proportional visual offset within `messageId` (0..1) used as fallback when drawn rows aren't measured yet. */
+  readonly ratio: number;
+  /** Normalized leading snippet of the anchored logical line for exact reflow re-locking. */
+  readonly lineHint?: string;
+}
+
+/** Logical line map computed from drawn rows (collapsing soft-wrapped rows into logical lines). */
+interface LogicalLineEntry {
+  readonly logicalLine: number;
+  readonly startRow: number;
+  readonly endRow: number;
+  readonly text: string;
+}
+
+function logicalLinesOf(rows: DrawnRows): readonly LogicalLineEntry[] {
+  const entries: LogicalLineEntry[] = [];
+  let logical = 0;
+  let startRow = 0;
+  let text = "";
+  for (let r = 0; r < rows.length; r += 1) {
+    const pieces = wordsIn(rows[r]);
+    const rowText = pieces.map((p) => p.text).join(" ").trim();
+    const goesOn = pieces.at(-1)?.goesOn === true;
+    if (text.length === 0) {
+      startRow = r;
+      text = rowText;
+    } else if (rowText.length > 0) {
+      text = `${text} ${rowText}`;
+    }
+    if (!goesOn || r === rows.length - 1) {
+      entries.push({ logicalLine: logical, startRow, endRow: r, text: text.trim() });
+      logical += 1;
+      text = "";
+    }
+  }
+  return entries;
+}
+
+/**
+ * Capture a content-addressed {@link TranscriptAnchor} from a visual `(messageId, visualRow)` pair
+ * and its laid-out {@link DrawnRows} (or raw message text as fallback).
+ */
+export function captureTranscriptAnchor(
+  messageId: string,
+  visualRow: number,
+  rows?: DrawnRows,
+  rawText?: string,
+): TranscriptAnchor {
+  const clampedRow = Math.max(0, visualRow);
+  if (rows !== undefined && rows.length > 0) {
+    const entries = logicalLinesOf(rows);
+    const matched = entries.find((e) => clampedRow >= e.startRow && clampedRow <= e.endRow) ?? entries.at(-1);
+    const logicalLineOffset = matched?.logicalLine ?? 0;
+    const hint = matched?.text.slice(0, 64);
+    return {
+      messageId,
+      logicalLineOffset,
+      ratio: Math.min(1, clampedRow / Math.max(1, rows.length)),
+      ...(hint !== undefined && hint.length > 0 ? { lineHint: hint } : {}),
+    };
+  }
+  const rawLines = (rawText ?? "").split("\n");
+  const logicalLineOffset = Math.min(clampedRow, Math.max(0, rawLines.length - 1));
+  const hint = rawLines[logicalLineOffset]?.trim().slice(0, 64);
+  return {
+    messageId,
+    logicalLineOffset,
+    ratio: Math.min(1, logicalLineOffset / Math.max(1, rawLines.length)),
+    ...(hint !== undefined && hint.length > 0 ? { lineHint: hint } : {}),
+  };
+}
+
+/**
+ * Resolve a {@link TranscriptAnchor} back to a visual row index inside `rows` after a terminal resize
+ * reflow or inline disclosure height change. Matches by `lineHint` first when unique, then by exact
+ * `logicalLineOffset`, and falls back to proportional `ratio`.
+ */
+export function resolveTranscriptAnchorRow(
+  anchor: TranscriptAnchor,
+  rows: DrawnRows | undefined,
+  totalVisualRows?: number,
+): number {
+  if (rows !== undefined && rows.length > 0) {
+    const entries = logicalLinesOf(rows);
+    if (anchor.lineHint !== undefined && anchor.lineHint.length >= 6) {
+      const needle = anchor.lineHint.toLowerCase();
+      const byHint = entries.find((e) => e.text.toLowerCase().includes(needle));
+      if (byHint !== undefined) return byHint.startRow;
+    }
+    const byLogical = entries[Math.min(anchor.logicalLineOffset, Math.max(0, entries.length - 1))];
+    if (byLogical !== undefined) return byLogical.startRow;
+    return Math.min(rows.length - 1, Math.max(0, Math.round(anchor.ratio * rows.length)));
+  }
+  if (totalVisualRows !== undefined && totalVisualRows > 0) {
+    return Math.min(totalVisualRows - 1, Math.max(0, Math.round(anchor.ratio * totalVisualRows)));
+  }
+  return Math.max(0, anchor.logicalLineOffset);
+}
+
+/**
+ * Detect whether `next` was formed by prepending older history messages before `prev`.
+ * Returns the number of newly prepended messages (`> 0`), or `0` if this is not a history prepend.
+ */
+export function detectPrependedHistoryCount(
+  prev: readonly TuiMessage[],
+  next: readonly TuiMessage[],
+): number {
+  const prevFirst = prev.find((m) => m.id !== CHAT_START.id)?.id;
+  if (prevFirst === undefined || next.length <= prev.length) return 0;
+  const nextIdx = next.findIndex((m) => m.id === prevFirst);
+  const prevIdx = prev.findIndex((m) => m.id === prevFirst);
+  if (nextIdx <= prevIdx) return 0;
+  return nextIdx - prevIdx;
+}
+
+/**
+ * Reconcile an active {@link TranscriptAnchor} after history prepends or message updates.
+ * Preserves the exact `(messageId, logicalLineOffset)` when the anchored message still exists;
+ * if removed, falls back to the nearest surviving older message.
+ */
+export function reconcileTranscriptAnchor(
+  anchor: TranscriptAnchor | undefined,
+  prev: readonly TuiMessage[],
+  next: readonly TuiMessage[],
+): TranscriptAnchor | undefined {
+  if (anchor === undefined) return undefined;
+  if (anchor.messageId === RUNNING_ANSWER) return anchor;
+  if (next.some((m) => m.id === anchor.messageId)) return anchor;
+  const prevIdx = prev.findIndex((m) => m.id === anchor.messageId);
+  if (prevIdx < 0) return undefined;
+  const nextIds = new Set(next.map((m) => m.id));
+  for (let i = prevIdx - 1; i >= 0; i -= 1) {
+    const candidate = prev[i]!;
+    if (nextIds.has(candidate.id)) {
+      return { messageId: candidate.id, logicalLineOffset: 0, ratio: 0 };
+    }
+  }
+  return undefined;
+}
+
+/** Public Select Mode controller exposed on {@link FullscreenTranscript}. */
+export interface TranscriptSelectModeController {
+  readonly isActive: () => boolean;
+  readonly mode: () => SelectModeKind;
+  readonly state: () => SelectModeSnapshot;
+  readonly enter: (kind?: "cursor" | "visual" | "visual-line") => boolean;
+  readonly exit: () => void;
+  readonly yank: () => string | undefined;
+  readonly handleKey: (ch: string, key?: SelectModeKey) => boolean;
+}
 
 export interface FullscreenTranscriptInput {
   readonly enabled: boolean;
@@ -56,12 +235,16 @@ export interface FullscreenTranscriptInput {
   readonly copy: (text: string) => readonly string[];
   /** The word that stands on the screen now. */
   readonly copySaid: (word: string) => void;
+  /** Whether mouse selection release automatically copies to clipboard (default true). */
+  readonly copyOnSelect?: boolean;
   /** Opens what stands behind an address that was clicked. False for an address that opens nothing. */
   readonly open?: (address: string) => boolean;
   /** Whether a click opens something at this moment. */
   readonly opensNow?: () => boolean;
   /** What is listed beside the chat where the window has room for it. */
   readonly rightSide?: RightSideInput;
+  /** Optional initial expanded part ids for per-cell inline disclosure. */
+  readonly initialExpandedPartIds?: ReadonlySet<string>;
 }
 
 export interface FullscreenTranscript {
@@ -75,6 +258,18 @@ export interface FullscreenTranscript {
   readonly contentRef: BoxRef;
   /** Whether the newest row is on the screen. */
   readonly atEnd: () => boolean;
+  /** Current content-addressed scroll anchor (`undefined` when following bottom). */
+  readonly anchor: () => TranscriptAnchor | undefined;
+  /** Scroll directly to a content-addressed `(messageId, logicalLineOffset)` anchor. */
+  readonly scrollToAnchor: (anchor: TranscriptAnchor) => boolean;
+  /** Per-message/part ids currently expanded inline (tool groups, reasoning blocks, etc.). */
+  readonly expandedPartIds: ReadonlySet<string>;
+  /** Toggle inline expansion for a single message/part id and smoothly re-anchor on height change. */
+  readonly togglePartExpanded: (id: string) => void;
+  /** Set inline expansion explicitly for a single message/part id. */
+  readonly setPartExpanded: (id: string, expanded: boolean) => void;
+  /** Check whether a message/part id is currently expanded inline. */
+  readonly isPartExpanded: (id: string) => boolean;
   /** Scroll by `rows` (positive = toward older messages). */
   readonly scrollBy: (rows: number) => void;
   /** The same for the wheel (wheel-step.ts): what comes within one picture is one movement. `isUsual`: the person has not set how far a report goes, so a hard flick may go further. */
@@ -85,6 +280,14 @@ export interface FullscreenTranscript {
   readonly toOwnMessage: (direction: "up" | "down") => void;
   /** A button of the mouse on the own message at the top or on the line about a new message. True when it was for one of them. */
   readonly clicked: (event: MouseButtonEvent) => boolean;
+  /** What a click in this cell of the screen would open because it stands on a row that opens; both counted from 1. */
+  readonly openerAt: (row: number, col: number) => string | undefined;
+  /** Everything in the drawn messages that a click opens, from the top; `isSeen`: it stands in the window. */
+  readonly openers: () => readonly { readonly address: string; readonly isSeen: boolean }[];
+  /** Brings such a row into the window. */
+  readonly showOpener: (address: string) => void;
+  /** Something in the chat opens or closes now. The rows above it stay where they are, so the row that was clicked stays under the pointer. */
+  readonly keepPlace: () => void;
   /** Jump back to the newest row (a new turn does this). From then on the window follows what is written. */
   readonly toLatest: () => void;
   /** Jump to the first line of the transcript. */
@@ -101,8 +304,17 @@ export interface FullscreenTranscript {
   readonly drawn: (id?: string) => string | undefined;
   /** Finding words in it. */
   readonly find: ChatFind;
+  /** Vim-like keyboard Select Mode controller. */
+  readonly selectMode: TranscriptSelectModeController;
   /** Marking with the mouse. */
-  readonly selection: { readonly mouse: (event: MouseButtonEvent) => "opened" | "click" | "marking" | "beside"; readonly say: (words: readonly string[], forMs?: number) => void; readonly copySeen: () => boolean; readonly clear: () => void; readonly letGo: () => void; readonly wheel: () => void };
+  readonly selection: {
+    readonly mouse: (event: MouseButtonEvent) => "opened" | "click" | "marking" | "beside";
+    readonly say: (words: readonly string[], forMs?: number) => void;
+    readonly copySeen: () => boolean;
+    readonly clear: () => void;
+    readonly letGo: () => void;
+    readonly wheel: () => void;
+  };
 }
 
 function inkRootOf(node: DOMElement): DOMElement {
@@ -114,7 +326,8 @@ function inkRootOf(node: DOMElement): DOMElement {
 /** The row of a box on the screen, counted from 0. */
 function screenRow(node: DOMElement): number {
   let row = 0;
-  for (let current: DOMElement | undefined = node; current !== undefined; current = current.parentNode) row += current.yogaNode?.getComputedTop() ?? 0;
+  for (let current: DOMElement | undefined = node; current !== undefined; current = current.parentNode)
+    row += current.yogaNode?.getComputedTop() ?? 0;
   return row;
 }
 
@@ -122,7 +335,8 @@ function screenRow(node: DOMElement): number {
 function firstText(node: DOMElement): string | undefined {
   for (const child of node.childNodes) {
     if (child.nodeName === "#text" || child.style.position === "absolute") continue;
-    if (child.nodeName === "ink-text") return child.childNodes.map((text) => (text.nodeName === "#text" ? text.nodeValue : "")).join("");
+    if (child.nodeName === "ink-text")
+      return child.childNodes.map((text) => (text.nodeName === "#text" ? text.nodeValue : "")).join("");
     const text = firstText(child);
     if (text !== undefined) return text;
   }
@@ -134,18 +348,61 @@ const beginsWithEdge = (box: DOMElement): boolean => /^(?:▄+| {2,})$/u.test(fi
 
 const EMPTY: readonly TuiMessage[] = [];
 
+/** Stable layout digest for the expanded inline parts set so Yoga & ChatScroll re-measure cleanly. */
+function expandedLayoutDigest(ids: ReadonlySet<string>): string {
+  if (ids.size === 0) return "";
+  return `:exp=${[...ids].sort().join(",")}`;
+}
+
 /**
  * The scrolling chat of the full screen. `ChatScroll` holds the place; here it meets the layout: Ink calls
  * `onComputeLayout` of its root for every commit before it paints, so every frame is put to its place with the heights
  * it really has, also when only the running answer grew and the App did not render.
  */
 export function useFullscreenTranscript(input: FullscreenTranscriptInput): FullscreenTranscript {
-  const { enabled, messages, columns, layoutKey, fallbackViewportRows, windowHeight, boxRef, liveRef, theme, isRead, motion, waysDown, copy, copySaid } = input;
+  const {
+    enabled,
+    messages,
+    columns,
+    layoutKey,
+    fallbackViewportRows,
+    windowHeight,
+    boxRef,
+    liveRef,
+    theme,
+    isRead,
+    motion,
+    waysDown,
+    copy,
+    copySaid,
+    copyOnSelect,
+    initialExpandedPartIds,
+  } = input;
   const viewportRef = useRef<DOMElement | null>(null);
   const contentRef = useRef<DOMElement | null>(null);
   const scrollRef = useRef<ChatScroll | undefined>(undefined);
   const selectionRef = useRef<ChatSelection | undefined>(undefined);
-  const scroll = (scrollRef.current ??= new ChatScroll(Math.max(3, fallbackViewportRows), (id) => { selectionRef.current?.renamed(RUNNING_ANSWER, id); findRef.current?.renamed(RUNNING_ANSWER, id); }));
+  const anchorRef = useRef<TranscriptAnchor | undefined>(undefined);
+  const pendingReanchorRef = useRef<TranscriptAnchor | undefined>(undefined);
+  const prevMessagesRef = useRef<readonly TuiMessage[]>(messages);
+  const [expandedPartIds, setExpandedPartIds] = useState<ReadonlySet<string>>(
+    () => new Set(initialExpandedPartIds ?? []),
+  );
+  const expandedRef = useRef<ReadonlySet<string>>(expandedPartIds);
+  expandedRef.current = expandedPartIds;
+
+  const effectiveLayoutKey = `${layoutKey}${expandedLayoutDigest(expandedPartIds)}`;
+
+  const scroll = (scrollRef.current ??= new ChatScroll(Math.max(3, fallbackViewportRows), (id) => {
+    selectionRef.current?.renamed(RUNNING_ANSWER, id);
+    findRef.current?.renamed(RUNNING_ANSWER, id);
+    if (anchorRef.current?.messageId === RUNNING_ANSWER) {
+      anchorRef.current = { ...anchorRef.current, messageId: id };
+    }
+    if (pendingReanchorRef.current?.messageId === RUNNING_ANSWER) {
+      pendingReanchorRef.current = { ...pendingReanchorRef.current, messageId: id };
+    }
+  }));
   const findRef = useRef<ChatFind | undefined>(undefined);
   const [, draw] = useReducer((frame: number) => frame + 1, 0);
   const drawAsked = useRef(false);
@@ -153,17 +410,33 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
   const chain = useRef(0);
   const wasLaidOutAnew = useRef(false);
 
-  if (enabled) scroll.setMessages(messages, columns, layoutKey);
+  // Detect history prepends BEFORE calling scroll.setMessages so we can preserve the exact
+  // content-addressed reading anchor when older history pages arrive at the top.
+  if (enabled) {
+    const prevMessages = prevMessagesRef.current;
+    if (prevMessages !== messages) {
+      const prepended = detectPrependedHistoryCount(prevMessages, messages);
+      anchorRef.current = reconcileTranscriptAnchor(anchorRef.current, prevMessages, messages);
+      if (prepended > 0 && anchorRef.current !== undefined) {
+        pendingReanchorRef.current = anchorRef.current;
+      }
+      prevMessagesRef.current = messages;
+    }
+    scroll.setMessages(messages, columns, effectiveLayoutKey);
+  }
   /** The messages of the last picture with nothing new below it. */
   const nothingNewIn = useRef(messages);
-  const noteNews = (): void => { if (!scroll.saysNews) nothingNewIn.current = searched.current; };
+  const noteNews = (): void => {
+    if (!scroll.saysNews) nothingNewIn.current = searched.current;
+  };
   const unreadBelowCount = (): number => {
     if (!enabled || !scroll.saysNews) return 0;
     const known = new Set(nothingNewIn.current.map(({ id }) => id));
     let count = 0;
     for (let at = searched.current.length - 1; at >= 0 && !known.has(searched.current[at]!.id); at -= 1) {
       const { role, text, failedTurn, trouble } = searched.current[at]!;
-      if ((role === "assistant" && text.trim() !== "") || failedTurn !== undefined || trouble !== undefined) count += 1;
+      if ((role === "assistant" && text.trim() !== "") || failedTurn !== undefined || trouble !== undefined)
+        count += 1;
     }
     return Math.max(1, count);
   };
@@ -175,13 +448,22 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
   const shown = useRef({ start, end, gap, visible, isUp, atEnd, saysNews });
   // A drawing can be given up for a smaller one that comes first. So this is written when the boxes are really there: such an effect runs
   // before Ink lays them out. Else the old boxes would be taken for the messages of a window that nobody saw.
-  useInsertionEffect(() => { shown.current = { start, end, gap, visible, isUp, atEnd, saysNews }; });
+  useInsertionEffect(() => {
+    shown.current = { start, end, gap, visible, isUp, atEnd, saysNews };
+  });
 
   /** Whether the boxes that are there hold all that is seen now, and nobody who draws the App has to know more than it knew. */
   const isAllDrawn = (): boolean => {
     const { current: was } = shown;
     const now = scroll.window();
-    return now.start >= was.start && now.end <= was.end && now.gap === was.gap && scroll.isUp === was.isUp && scroll.atEnd === was.atEnd && scroll.saysNews === was.saysNews;
+    return (
+      now.start >= was.start &&
+      now.end <= was.end &&
+      now.gap === was.gap &&
+      scroll.isUp === was.isUp &&
+      scroll.atEnd === was.atEnd &&
+      scroll.saysNews === was.saysNews
+    );
   };
   /**
    * Most steps of a wheel stay within the messages that are drawn already. The column is then only put to another row, and the App, which
@@ -206,15 +488,37 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     });
   };
 
-  const outside = useRef({ copy, copySaid, columns, theme, isRead, motion, open: input.open, opensNow: input.opensNow });
-  outside.current = { copy, copySaid, columns, theme, isRead, motion, open: input.open, opensNow: input.opensNow };
+  const outside = useRef({
+    copy,
+    copySaid,
+    copyOnSelect,
+    columns,
+    theme,
+    isRead,
+    motion,
+    open: input.open,
+    opensNow: input.opensNow,
+  });
+  outside.current = {
+    copy,
+    copySaid,
+    copyOnSelect,
+    columns,
+    theme,
+    isRead,
+    motion,
+    open: input.open,
+    opensNow: input.opensNow,
+  };
   const boxOf = (id: string): DOMElement | undefined => {
     const boxes = (contentRef.current?.childNodes ?? []).filter((node): node is DOMElement => node.nodeName === "ink-box");
     return id === RUNNING_ANSWER ? boxes.at(-1) : boxes[shown.current.visible.findIndex((message) => message.id === id)];
   };
   /** The rows of the terminal in which the chat stands. */
   const windowRows = (): { readonly top: number; readonly rows: number } =>
-    viewportRef.current === null ? { top: 0, rows: 0 } : { top: screenRow(viewportRef.current), rows: viewportRef.current.yogaNode?.getComputedHeight() ?? 0 };
+    viewportRef.current === null
+      ? { top: 0, rows: 0 }
+      : { top: screenRow(viewportRef.current), rows: viewportRef.current.yogaNode?.getComputedHeight() ?? 0 };
   /** The own message that stands in the first of them now. */
   const ownMessage = (): TuiMessage | undefined =>
     !outside.current.isRead && windowRows().rows >= OWN_MESSAGE_FROM_ROWS ? scroll.ownMessageAbove() : undefined;
@@ -226,34 +530,74 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     const next = scroll.pointAt(1)?.id;
     return next === message.id || searched.current[scroll.order(next ?? "")]?.role !== "user";
   };
-  /** So many rows of the text gave way to the name of Omega in the last picture, where that has no margin to stand in. */
-  const underName = useRef(0);
   /** The first rows of the window that are not the text itself. */
   const coveredRows = (): number => {
     const message = ownMessage();
-    return (message === undefined ? 0 : hasAirBelowOwn(message) ? 2 : 1) + underName.current;
+    return message === undefined ? 0 : hasAirBelowOwn(message) ? 2 : 1;
   };
   /** The upper edge goes through the chat. */
   const isCutAbove = useRef(false);
-  /** Where the person wrote first and last: what stands behind is Omega's. */
-  const written = useRef<{ readonly of: readonly TuiMessage[]; readonly first: number; readonly last: number }>({ of: EMPTY, first: -1, last: -1 });
-  const whereWritten = (): { readonly first: number; readonly last: number } => {
-    const of = searched.current;
-    if (written.current.of !== of) {
-      let last = of.length - 1;
-      while (last >= 0 && of[last]!.role !== "user") last -= 1;
-      written.current = { of, first: of.findIndex(({ role }) => role === "user"), last };
-    }
-    return written.current;
-  };
   /** The row for the line about a new message: the empty one right above the message box, so nothing moves when it comes. */
-  const newsRow = (): number | undefined => (enabled && scroll.saysNews && boxRef.current !== null ? screenRow(boxRef.current) : undefined);
+  const newsRow = (): number | undefined =>
+    enabled && scroll.saysNews && boxRef.current !== null ? screenRow(boxRef.current) : undefined;
   /** The rows of the last picture and what stands in them: nearly all of them stand there again. */
   const looked = useRef<Map<string, SeenRow>>(new Map());
+
+  /** Refresh the content-addressed scroll anchor from the current top-of-viewport point. */
+  const refreshAnchor = (): void => {
+    if (scroll.atEnd) {
+      anchorRef.current = undefined;
+      return;
+    }
+    const point = scroll.pointAt(coveredRows());
+    if (point === undefined) return;
+    const box = boxOf(point.id);
+    const drawn = box === undefined ? undefined : drawnRows(box);
+    const raw = searched.current.find((m) => m.id === point.id)?.text;
+    anchorRef.current = captureTranscriptAnchor(point.id, point.row, drawn, raw);
+  };
+
+  /** Jump directly to a content-addressed `(messageId, logicalLineOffset)` anchor. */
+  const scrollToAnchor = (target: TranscriptAnchor): boolean => {
+    const exists =
+      target.messageId === RUNNING_ANSWER || searched.current.some((m) => m.id === target.messageId);
+    if (!exists) return false;
+    wheel.settle();
+    const box = boxOf(target.messageId);
+    const drawn = box === undefined ? undefined : drawnRows(box);
+    const row = resolveTranscriptAnchorRow(target, drawn);
+    anchorRef.current = target;
+    pendingReanchorRef.current = target;
+    scroll.show(target.messageId, row, coveredRows());
+    drawSoon();
+    return true;
+  };
+
+  /** Toggle or set per-cell inline disclosure while keeping the reading position anchored smoothly. */
+  const setPartExpanded = (id: string, expanded: boolean): void => {
+    const current = expandedRef.current;
+    if (current.has(id) === expanded) return;
+    // Preserve current reading anchor (or anchor on the toggled cell if currently scrolled up).
+    if (!scroll.atEnd) {
+      refreshAnchor();
+      if (anchorRef.current !== undefined) {
+        pendingReanchorRef.current = anchorRef.current;
+      }
+    }
+    const next = new Set(current);
+    if (expanded) next.add(id);
+    else next.delete(id);
+    expandedRef.current = next;
+    setExpandedPartIds(next);
+  };
+
+  const togglePartExpanded = (id: string): void => {
+    setPartExpanded(id, !expandedRef.current.has(id));
+  };
+
   /**
-   * The first rows of the chat below the own message: nothing of a surface without a word of it, above a card only whole things, and the name
-   * of Omega at the first words that one sees of its part. Further up (`isFurtherUp`) only the text moves: nothing is left out, and the name
-   * stands in one row for as long as what Omega said goes by below it.
+   * The first rows of the chat below the own message: nothing of a surface without a word of it, and above a card only whole things. Further
+   * up (`isFurtherUp`) only the text moves: nothing is left out.
    */
   const dressTop = (lines: string[], painted: readonly string[], from: number, isFurtherUp: boolean): void => {
     const covered = coveredRows();
@@ -270,78 +614,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
       // Without a card nothing further down matters.
       if (!isWhole && seen.length > covered && seen.at(-1)!.hasWords) break;
     }
-    const { columns: width, theme: colours } = outside.current;
-    const { first: firstOwn, last: lastOwn } = whereWritten();
-    const wordsFrom = (row: number): number => seen.findIndex(({ hasWords }, at) => at >= row && hasWords);
-    /** The place of what Omega said there, where no name says yet that it did. */
-    const unnamed = (row: number): number | undefined => {
-      const at = row < 0 ? -1 : scroll.order(scroll.pointAt(row)?.id ?? "");
-      return firstOwn < 0 || at <= firstOwn || searched.current[at]?.role === "user" || isNamed(painted[row]!, width) ? undefined : at;
-    };
-    const hangs = namesHang(width);
-    let first = isFurtherUp ? covered : firstWholeRow(seen, covered, isWhole);
-    let words = wordsFrom(first);
-    let at = unnamed(words);
-    /** Where the thing with these words begins, and the rows of the name above it: before a surface an empty one, too. */
-    const beginOf = (row: number): number => {
-      let begins = row;
-      while (seen[row]!.isFilled && begins > first && seen[begins - 1]!.isFilled) begins -= 1;
-      return begins;
-    };
-    const rowsOfName = (row: number): number => (seen[row]!.isFilled ? 2 : 1);
-    /** Nothing but an empty row and the name stands above these words in their message, and before it the person wrote: here the answer begins. */
-    const beginsPart = (row: number): boolean => {
-      const point = scroll.pointAt(row);
-      // Steps, a table and code have an empty row below the name.
-      const air = row > 0 && !seen[row - 1]!.hasWords && !seen[row - 1]!.isFilled && !seen[row]!.isFilled ? 1 : 0;
-      return point !== undefined && point.row <= 1 + rowsOfName(row) + air && searched.current[scroll.order(scroll.pointAt(row - point.row - 1)?.id ?? "")]?.role === "user";
-    };
-    /** Whether words of Omega stand from this row on, before the person's next message. */
-    const hasMoreWords = (row: number): boolean => {
-      for (let below = row; below < painted.length; below += 1) {
-        const message = searched.current[scroll.order(scroll.pointAt(below)?.id ?? "")];
-        if (message?.role === "user") return false;
-        if ((seen[below] ?? seenRow(painted[below]!)).hasWords) return true;
-      }
-      return false;
-    };
-    // Above a card the name takes no row out of a thing: that thing goes, too.
-    const missing = at === undefined || !isWhole || hangs || beginsPart(words) ? 0 : rowsOfName(words) - (beginOf(words) - covered);
-    const next = missing > 0 ? behindThing(seen, words) : undefined;
-    if (next !== undefined) {
-      first = next;
-      words = wordsFrom(first);
-      at = unnamed(words);
-    }
-    lines.fill("", from + covered, from + first);
-    if (at === undefined) return;
-    const isDone = !waysDown.current.escStops || at < lastOwn;
-    if (isFurtherUp) {
-      // The end of a message of the person can still stand in that row: it is not Omega's.
-      if (searched.current[scroll.order(scroll.pointAt(covered)?.id ?? "")]?.role === "user") return;
-      if (hangs) lines[from + covered] = withOmegasName(lines[from + covered]!, width, colours, isDone);
-      // The empty row below the own message has it, so it hides no text. Where that row is not there, the own message alone says whose turn it is.
-      else if (covered > 1) lines[from + covered - 1] = drawOmegasName(width, colours, isDone, !beginsPart(words));
-      return;
-    }
-    if (hangs) {
-      lines[from + words] = withOmegasName(lines[from + words]!, width, colours, isDone);
-      return;
-    }
-    const begins = beginOf(words);
-    const isBegin = beginsPart(words);
-    // The name then takes the empty row above them. Where there is none the words are worth more: a name over them would hide the answer.
-    const nameAt = isBegin ? covered - 1 : Math.max(covered, begins - rowsOfName(words));
-    if (isBegin && covered < 2) return;
-    // In a window of few rows the text itself is worth more than the name.
-    if (nameAt >= begins && painted.length < APART_FROM_ROWS) return;
-    const isTight = seen[words]!.isFilled && nameAt + 1 >= begins;
-    const taken = nameAt + (isTight ? 1 : 0);
-    // Nor does it take the last words of an answer: nothing of Omega's would stand below it.
-    if (taken >= words && !hasMoreWords(taken + 1)) return;
-    lines[from + nameAt] = drawOmegasName(width, colours, isDone, !isBegin);
-    if (isTight) lines[from + nameAt + 1] = "";
-    underName.current = Math.max(0, nameAt + (isTight ? 2 : 1) - begins);
+    lines.fill("", from + covered, from + (isFurtherUp ? covered : firstWholeRow(seen, covered, isWhole)));
   };
   /** Both are painted into the finished picture. The own message changes only with the message, the width, the colours and the mouse. */
   const paintedBar = useRef<PaintedBar | undefined>(undefined);
@@ -350,7 +623,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     const message = ownMessage();
     const newsAt = newsRow();
     const { isUp: isFurtherUp } = shown.current;
-    [underName.current, paintedBar.current] = [0, undefined];
+    paintedBar.current = undefined;
     if (message === undefined && newsAt === undefined && !isFurtherUp && landing.current === undefined && !isCutAbove.current) return picture;
     const { columns: width, theme: colours, isRead: isHeard } = outside.current;
     const ways = waysDown.current;
@@ -361,16 +634,26 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     if (message !== undefined && from >= 0 && from < lines.length) {
       const of = [message, width, colours, ways.hasMouse, ways.hasKeys];
       if (ownRow.current === undefined || ownRow.current.of.some((part, at) => part !== of[at]))
-        ownRow.current = { of, row: drawOwnMessage({ text: message.text, columns: width, theme: colours, hasMouse: ways.hasMouse, hasKeys: ways.hasKeys }) };
+        ownRow.current = {
+          of,
+          row: drawOwnMessage({
+            text: message.text,
+            columns: width,
+            theme: colours,
+            hasMouse: ways.hasMouse,
+            hasKeys: ways.hasKeys,
+          }),
+        };
       lines[from] = ownRow.current.row;
       if (hasAirBelowOwn(message) && from + 1 < from + high && from + 1 < lines.length) lines[from + 1] = "";
     }
-    // A button that is held at the newest line keeps the chat there: that is not further up, and the name stays where it is.
+    // A button that is held at the newest line keeps the chat there: that is not further up.
     if (isCutAbove.current && !isHeard) dressTop(lines, painted, from, isFurtherUp && !scroll.isHeldByHand);
     const here = landing.current === undefined ? undefined : scroll.ownMessageHere();
     if (here !== undefined) {
       const { top } = windowRows();
-      for (let row = top; row < Math.min(top + here.rows, lines.length); row += 1) lines[row] = lighter(lines[row]!, colours, landing.current!.left / LANDING_STEPS);
+      for (let row = top; row < Math.min(top + here.rows, lines.length); row += 1)
+        lines[row] = lighter(lines[row]!, colours, landing.current!.left / LANDING_STEPS);
     }
     if (newsAt !== undefined && newsAt >= 0 && newsAt < lines.length && stripVTControlCharacters(lines[newsAt] ?? "").trim() === "")
       lines[newsAt] = drawNews(width, colours);
@@ -379,7 +662,8 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     if (thumb !== undefined) {
       const column = barColumn(width);
       paintedBar.current = { column, top: from, rows: high, ...thumb };
-      for (let row = 0; row < high; row += 1) lines[from + row] = withBar(lines[from + row]!, column + 1, colours, row >= thumb.from && row < thumb.to);
+      for (let row = 0; row < high; row += 1)
+        lines[from + row] = withBar(lines[from + row]!, column + 1, colours, row >= thumb.from && row < thumb.to);
     }
     return lines.join("\n");
   };
@@ -416,12 +700,18 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
   const side = (sideRef.current ??= new RightSide(() => hooked.current?.repaint()));
   const { rightSide } = input;
   // It is in the picture that this drawing makes: see above.
-  useInsertionEffect(() => { side.take(enabled ? rightSide : undefined); });
-  const wheel = (wheelRef.current ??= new WheelRows((moved) => {
-    scroll.scrollBy(moved);
-    drawSoon();
-    if (process.env.SSH_CONNECTION === undefined && process.env.SSH_TTY === undefined) (painter.current ??= createKeyPainter(() => void paintPending("soon"))).keyCame();
-  }, () => windowRows().rows));
+  useInsertionEffect(() => {
+    side.take(enabled ? rightSide : undefined);
+  });
+  const wheel = (wheelRef.current ??= new WheelRows(
+    (moved) => {
+      scroll.scrollBy(moved);
+      drawSoon();
+      if (process.env.SSH_CONNECTION === undefined && process.env.SSH_TTY === undefined)
+        (painter.current ??= createKeyPainter(() => void paintPending("soon"))).keyCame();
+    },
+    () => windowRows().rows,
+  ));
   const rowsRef = useRef<ChatRows | undefined>(undefined);
   const rows = (rowsRef.current ??= new ChatRows({
     ownMessage: () => (ownMessage() === undefined ? undefined : windowRows().top),
@@ -429,50 +719,111 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     goToOwnMessage: () => goToOwnMessage("up"),
     goToEnd: () => toLatest(),
     bar: () => paintedBar.current,
-    goToPart: (part) => { scroll.toPart(part); drawSoon(); },
-  }));
-  // The row that is covered is beyond the edge for the marks: held there, the chat scrolls on.
-  const selection = (selectionRef.current ??= new ChatSelection({
-    pointAt: (row) => scroll.pointAt(row + coveredRows()),
-    window: () => { const { top, rows: height } = windowRows(), covered = coveredRows(); return { top: top + covered, rows: Math.max(0, height - covered) }; },
-    drawn: () => scroll.drawnIds(),
-    textOf: (id, within) => { const box = boxOf(id); return box === undefined ? undefined : drawnRows(box, within); },
-    order: (id) => scroll.order(id),
-    between: (from, to) => scroll.between(from, to),
-    scrollBy: (rows) => { const moved = scroll.scrollBy(rows); drawSoon(); return moved; },
-    hold: (held) => { scroll.hold(held, false, true); if (!held) drawSoon(); },
-    foundMoved: (from, to) => { find.moved(from, to); },
-    foundLost: () => { queueMicrotask(() => find.rowsChanged()); },
-    rests: (isResting) => { if (scroll.rest(isResting)) drawSoon(); },
-    repaint: () => { if (viewportRef.current !== null) inkRootOf(viewportRef.current).onRender?.(); },
-    copy: (text) => outside.current.copy(text),
-    said: (word) => outside.current.copySaid(word),
-    columns: () => outside.current.columns,
-    linkAt: (id, row, col, onScreen) => { const box = outside.current.opensNow?.() === false ? undefined : boxOf(id); return box === undefined || screenRow(box) + row !== onScreen ? undefined : linkAt(box, row, col); },
-    open: (address) => outside.current.open?.(address) === true,
+    goToPart: (part) => {
+      scroll.toPart(part);
+      drawSoon();
+    },
   }));
   const searched = useRef(messages);
   searched.current = messages;
+  // The row that is covered is beyond the edge for the marks: held there, the chat scrolls on.
+  const selection = (selectionRef.current ??= new ChatSelection({
+    pointAt: (row) => scroll.pointAt(row + coveredRows()),
+    window: () => {
+      const { top, rows: height } = windowRows(),
+        covered = coveredRows();
+      return { top: top + covered, rows: Math.max(0, height - covered) };
+    },
+    drawn: () => scroll.drawnIds(),
+    textOf: (id, within) => {
+      const box = boxOf(id);
+      return box === undefined ? undefined : drawnRows(box, within);
+    },
+    rawTextOf: (id) => searched.current.find((m) => m.id === id)?.text,
+    order: (id) => scroll.order(id),
+    between: (from, to) => scroll.between(from, to),
+    scrollBy: (rows) => {
+      const moved = scroll.scrollBy(rows);
+      drawSoon();
+      return moved;
+    },
+    hold: (held) => {
+      scroll.hold(held, false, true);
+      if (!held) drawSoon();
+    },
+    foundMoved: (from, to) => {
+      find.moved(from, to);
+    },
+    foundLost: () => {
+      queueMicrotask(() => find.rowsChanged());
+    },
+    rests: (isResting) => {
+      if (scroll.rest(isResting)) drawSoon();
+    },
+    repaint: () => {
+      if (viewportRef.current !== null) inkRootOf(viewportRef.current).onRender?.();
+    },
+    copy: (text) => outside.current.copy(text),
+    copyOnSelect: () => outside.current.copyOnSelect !== false,
+    said: (word) => outside.current.copySaid(word),
+    columns: () => outside.current.columns,
+    linkAt: (id, row, col, onScreen) => {
+      const box = outside.current.opensNow?.() === false ? undefined : boxOf(id);
+      return box === undefined || screenRow(box) + row !== onScreen ? undefined : linkAt(box, row, col);
+    },
+    open: (address) => outside.current.open?.(address) === true,
+  }));
   const find = (findRef.current ??= new ChatFind({
     messages: () => searched.current,
     ids: () => scroll.ids(),
-    textOf: (id) => { const box = scroll.drawnIds().includes(id) ? boxOf(id) : undefined; return box === undefined ? undefined : drawnRows(box); },
+    textOf: (id) => {
+      const box = scroll.drawnIds().includes(id) ? boxOf(id) : undefined;
+      return box === undefined ? undefined : drawnRows(box);
+    },
     lastSeen: () => scroll.pointAt((viewportRef.current?.yogaNode?.getComputedHeight() ?? 1) - 1),
-    show: (id, row) => { const isSeen = scroll.show(id, row, coveredRows()); drawSoon(); return isSeen; },
-    remember: () => { const back = scroll.remember(); return () => { back(); drawSoon(); }; },
-    hold: (held, stays) => { scroll.hold(held, stays); drawSoon(); },
-    mark: (from, to) => { selection.showFound(from, to); },
+    show: (id, row) => {
+      const isSeen = scroll.show(id, row, coveredRows());
+      drawSoon();
+      return isSeen;
+    },
+    remember: () => {
+      const back = scroll.remember();
+      return () => {
+        back();
+        drawSoon();
+      };
+    },
+    hold: (held, stays) => {
+      scroll.hold(held, stays);
+      drawSoon();
+    },
+    mark: (from, to) => {
+      selection.showFound(from, to);
+    },
   }));
-  // In another width the same rows hold other words.
-  const markedLayout = useRef(`${columns}:${layoutKey}`);
-  if (markedLayout.current !== `${columns}:${layoutKey}`) { markedLayout.current = `${columns}:${layoutKey}`; selection.clear(); wasLaidOutAnew.current = true; }
-  const barLayout = useRef(`${columns}:${windowHeight}:${layoutKey}`);
-  if (barLayout.current !== `${columns}:${windowHeight}:${layoutKey}`) { barLayout.current = `${columns}:${windowHeight}:${layoutKey}`; rows.clear(); }
+  // In another width or layout key, preserve the content-addressed scroll anchor across reflows.
+  const markedLayout = useRef(`${columns}:${effectiveLayoutKey}`);
+  if (markedLayout.current !== `${columns}:${effectiveLayoutKey}`) {
+    markedLayout.current = `${columns}:${effectiveLayoutKey}`;
+    if (anchorRef.current !== undefined && !scroll.atEnd) {
+      pendingReanchorRef.current = anchorRef.current;
+    }
+    selection.clear();
+    wasLaidOutAnew.current = true;
+  }
+  const barLayout = useRef(`${columns}:${windowHeight}:${effectiveLayoutKey}`);
+  if (barLayout.current !== `${columns}:${windowHeight}:${effectiveLayoutKey}`) {
+    barLayout.current = `${columns}:${windowHeight}:${effectiveLayoutKey}`;
+    rows.clear();
+  }
 
   // At the end of the chat a place that was found is held there again: what is written now would push it out.
   const findPlaced = (): void => {
     if (!find.isOpen) return;
-    if (wasLaidOutAnew.current) { wasLaidOutAnew.current = false; queueMicrotask(() => find.rowsChanged()); }
+    if (wasLaidOutAnew.current) {
+      wasLaidOutAnew.current = false;
+      queueMicrotask(() => find.rowsChanged());
+    }
     scroll.hold(true);
     find.placed();
   };
@@ -503,9 +854,17 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     const item = (id: string, node: (typeof boxes)[number] | undefined): DrawnItem | undefined => {
       if (node?.yogaNode === undefined) return undefined;
       const first = (node as DOMElement).childNodes.find((child): child is DOMElement => child.nodeName === "ink-box");
-      return { id, top: node.yogaNode.getComputedTop(), rows: node.yogaNode.getComputedHeight(), above: first?.yogaNode?.getComputedTop(), hasEdge: first !== undefined && beginsWithEdge(first) };
+      return {
+        id,
+        top: node.yogaNode.getComputedTop(),
+        rows: node.yogaNode.getComputedHeight(),
+        above: first?.yogaNode?.getComputedTop(),
+        hasEdge: first !== undefined && beginsWithEdge(first),
+      };
     };
-    const drawn = [...ids.map((id, at) => item(id, boxes[at])), item(RUNNING_ANSWER, boxes.at(-1))].filter((one) => one !== undefined);
+    const drawn = [...ids.map((id, at) => item(id, boxes[at])), item(RUNNING_ANSWER, boxes.at(-1))].filter(
+      (one) => one !== undefined,
+    );
     if (drawn.length !== ids.length + 1) {
       resetSteps();
       return;
@@ -514,14 +873,42 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     // Read aloud the place says nothing, and every row that moves is said again.
     const steps = outside.current.isRead ? undefined : found;
     const live = {
-      rows: liveRef.current?.yogaNode?.getComputedHeight() ?? 0, window: windowHeight, hasSteps: steps !== undefined, hasWords: steps?.words !== undefined,
-      firstWords: (id: string) => { const box = boxOf(id); return box === undefined ? undefined : firstWordsRow(box); },
+      rows: liveRef.current?.yogaNode?.getComputedHeight() ?? 0,
+      window: windowHeight,
+      hasSteps: steps !== undefined,
+      hasWords: steps?.words !== undefined,
+      firstWords: (id: string) => {
+        const box = boxOf(id);
+        return box === undefined ? undefined : firstWordsRow(box);
+      },
     };
     const place = (): number => scroll.layout(drawn, columnRows, free, live);
     let top = place();
+
+    // Content-addressed re-anchor after terminal resize reflow, history prepend, or inline disclosure toggle.
+    const pendingAnchor = pendingReanchorRef.current;
+    if (pendingAnchor !== undefined) {
+      const targetItem = drawn.find((entry) => entry.id === pendingAnchor.messageId);
+      if (targetItem !== undefined) {
+        const targetBox = boxOf(pendingAnchor.messageId);
+        const targetDrawn = targetBox === undefined ? undefined : drawnRows(targetBox);
+        const resolvedRow = resolveTranscriptAnchorRow(pendingAnchor, targetDrawn, targetItem.rows);
+        pendingReanchorRef.current = undefined;
+        // Align the anchored logical line smoothly at the top reading offset.
+        const currentPoint = scroll.pointAt(coveredRows());
+        if (currentPoint !== undefined && (currentPoint.id !== pendingAnchor.messageId || currentPoint.row !== resolvedRow)) {
+          scroll.show(pendingAnchor.messageId, resolvedRow, coveredRows());
+          top = place();
+        }
+      }
+    }
+
     // An answer that is written has got another form above marked words: they stay where they are on the screen.
     const moved = selection.stay();
-    if (moved !== 0 && !scroll.atEnd) { scroll.follow(moved); top = place(); }
+    if (moved !== 0 && !scroll.atEnd) {
+      scroll.follow(moved);
+      top = place();
+    }
     isCutAbove.current = top < 0;
     // At the end the window holds the column at its last row by itself. A second layout of a long answer for each of its
     // lines would cost as much as the first. A chat that is lower than the window stands at its top, and one that keeps rows empty above them.
@@ -533,7 +920,9 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     }
     if (found !== undefined) {
       // Only where nothing else stands between the chat and them. One row stays empty above them, as it does below the chat.
-      const from = windowRows().top, height = free, end = top + columnRows;
+      const from = windowRows().top,
+        height = free,
+        end = top + columnRows;
       const isBelowChat = steps !== undefined && screenRow(found.box) + stepsPlace.upOf(found.box) === from + height + 1;
       if (stepsPlace.put(found.box, isBelowChat && end < free ? height - end : 0)) layout();
       scroll.wordsStandAt(steps?.words === undefined ? undefined : screenRow(steps.words) - from);
@@ -541,6 +930,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     if (drawWholeStarOnly((box) => windowRows().top + free - screenRow(box))) layout();
     selection.placed();
     findPlaced();
+    refreshAnchor();
     // The running answer grows without the App: when its beginning is news, or was seen, the way back says so.
     if (scroll.isUp !== shown.current.isUp || scroll.saysNews !== shown.current.saysNews) drawSoon();
     noteNews();
@@ -557,27 +947,56 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
       root.onComputeLayout = placed;
       // The right side comes last: nothing is painted over it, and no row of the chat is measured with it.
       root.onRows = (output) => side.paint(withRows(selection.paint(output)), outside.current);
-      hooked.current = { repaint: () => root.onRender?.(), remove: () => { selection.end(); endLanding(); delete root.onRows; if (root.onComputeLayout === placed) root.onComputeLayout = layout; } };
+      hooked.current = {
+        repaint: () => root.onRender?.(),
+        remove: () => {
+          selection.end();
+          endLanding();
+          delete root.onRows;
+          if (root.onComputeLayout === placed) root.onComputeLayout = layout;
+        },
+      };
       draw(); // the frame before this one was not measured
       return;
     }
     // The real heights can ask for more messages than were drawn.
     const next = scroll.window();
     if (next.start >= start && next.end <= end) return;
-    if (chain.current === 0) queueMicrotask(() => { chain.current = 0; });
+    if (chain.current === 0) queueMicrotask(() => {
+      chain.current = 0;
+    });
     if (chain.current >= MAX_MEASURE_RENDERS_PER_CHAIN) return;
     chain.current += 1;
     draw();
   });
-  const toLatest = (): void => { wheel.settle(); scroll.toEnd(); drawSoon(); };
-  useLayoutEffect(() => () => {
-    wheelRef.current?.forget();
-    side.stop();
-    painter.current?.stop();
-    painter.current = undefined;
-    hooked.current?.remove();
-    hooked.current = undefined;
-  }, []);
+  const toLatest = (): void => {
+    wheel.settle();
+    anchorRef.current = undefined;
+    pendingReanchorRef.current = undefined;
+    scroll.toEnd();
+    drawSoon();
+  };
+  useLayoutEffect(
+    () => () => {
+      wheelRef.current?.forget();
+      side.stop();
+      painter.current?.stop();
+      painter.current = undefined;
+      hooked.current?.remove();
+      hooked.current = undefined;
+    },
+    [],
+  );
+
+  const selectMode: TranscriptSelectModeController = {
+    isActive: () => selection.isSelectMode,
+    mode: () => selection.selectModeKind,
+    state: () => selection.selectModeState(),
+    enter: (kind) => selection.enterSelectMode(kind),
+    exit: () => selection.exitSelectMode(),
+    yank: () => selection.yankSelectMode(),
+    handleKey: (ch, key) => selection.handleSelectModeKey(ch, key),
+  };
 
   return {
     visible,
@@ -585,26 +1004,100 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     viewportRef,
     contentRef,
     atEnd: () => scroll.atEnd,
-    scrollBy: (rows) => { scroll.scrollBy(rows); drawSoon(); },
-    wheelBy: (rows, isUsual) => { side.wheelCame(); wheel.add(rows, isUsual); },
+    anchor: () => anchorRef.current,
+    scrollToAnchor,
+    expandedPartIds,
+    togglePartExpanded,
+    setPartExpanded,
+    isPartExpanded: (id: string) => expandedRef.current.has(id),
+    scrollBy: (rows) => {
+      scroll.scrollBy(rows);
+      drawSoon();
+    },
+    wheelBy: (rows, isUsual) => {
+      side.wheelCame();
+      wheel.add(rows, isUsual);
+    },
     page: (direction) => {
       wheel.settle();
       // The own message and the empty row below it, at the newest line also the rows that the name of Omega took.
       const hasRoom = scroll.rows >= APART_FROM_ROWS;
-      const above = isRead || scroll.rows < OWN_MESSAGE_FROM_ROWS ? 0 : Math.max(coveredRows(), 1 + (hasRoom && pictureRows.current >= AIR_BELOW_OWN_FROM ? 1 : 0));
+      const above =
+        isRead || scroll.rows < OWN_MESSAGE_FROM_ROWS
+          ? 0
+          : Math.max(coveredRows(), 1 + (hasRoom && pictureRows.current >= AIR_BELOW_OWN_FROM ? 1 : 0));
       scroll.page(direction, above);
       drawSoon();
     },
     toOwnMessage: goToOwnMessage,
-    clicked: (event) => { wheel.give(); const isOurs = side.mouse(event, outside.current.opensNow?.() !== false) || rows.mouse(event); if (isOurs) selection.clear(); return isOurs; },
+    clicked: (event) => {
+      wheel.give();
+      const isOurs = side.mouse(event, outside.current.opensNow?.() !== false) || rows.mouse(event);
+      if (isOurs) selection.clear();
+      return isOurs;
+    },
+    openerAt: (row, col) => {
+      const { top, rows: high } = windowRows();
+      const line = row - 1 - top;
+      if (!enabled || line < coveredRows() || line >= high || outside.current.opensNow?.() === false) return undefined;
+      const point = scroll.pointAt(line);
+      const box = point === undefined ? undefined : boxOf(point.id);
+      return point === undefined || box === undefined || screenRow(box) + point.row !== row - 1
+        ? undefined
+        : partAt(box, point.row, col - 1)?.address;
+    },
+    openers: () => {
+      const { top, rows: high } = windowRows();
+      return scroll.drawnIds().flatMap((id) => {
+        const box = boxOf(id);
+        if (box === undefined) return [];
+        const from = screenRow(box);
+        return partsIn(box).map(({ address, row }) => ({ address, isSeen: from + row >= top + coveredRows() && from + row < top + high }));
+      });
+    },
+    showOpener: (address) => {
+      for (const id of scroll.drawnIds()) {
+        const box = boxOf(id);
+        const here = box === undefined ? undefined : partsIn(box).find((one) => one.address === address);
+        if (here === undefined) continue;
+        scroll.show(id, here.row, coveredRows());
+        drawSoon();
+        return;
+      }
+    },
+    keepPlace: () => {
+      if (!scroll.atEnd) return;
+      wheel.settle();
+      scroll.hold(true);
+      scroll.hold(false, true);
+      drawSoon();
+    },
     toLatest,
-    toOldest: () => { wheel.settle(); scroll.scrollBy(TOP_ROWS); drawSoon(); },
+    toOldest: () => {
+      wheel.settle();
+      scroll.scrollBy(TOP_ROWS);
+      drawSoon();
+    },
     scrollToBottom: toLatest,
     hasNewBelow: () => enabled && scroll.saysNews,
     unreadBelowCount,
-    remember: () => { const back = scroll.remember(); return () => { wheel.settle(); back(); drawSoon(); }; },
-    drawn: (id = RUNNING_ANSWER) => { const box = boxOf(id); return box === undefined ? undefined : withoutMargin(forTerminal(drawNode(box)), marginOf(outside.current.columns)); },
+    remember: () => {
+      const savedAnchor = anchorRef.current;
+      const back = scroll.remember();
+      return () => {
+        wheel.settle();
+        anchorRef.current = savedAnchor;
+        pendingReanchorRef.current = savedAnchor;
+        back();
+        drawSoon();
+      };
+    },
+    drawn: (id = RUNNING_ANSWER) => {
+      const box = boxOf(id);
+      return box === undefined ? undefined : withoutMargin(forTerminal(drawNode(box)), marginOf(outside.current.columns));
+    },
     find,
+    selectMode,
     selection,
   };
 }

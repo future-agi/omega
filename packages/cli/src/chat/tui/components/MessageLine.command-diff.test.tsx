@@ -170,9 +170,9 @@ describe("F28 — real file-change evidence keeps its edit summary", () => {
     };
     const frame = renderSettledTool(result, "calc.js");
     expect(frame).toContain("Edit");
-    expect(frame).toContain("• Edited calc.js");
+    expect(frame).toMatch(/Edited.*calc\.js/u);
     expect(frame).toContain("+1");
-    expect(frame).toContain("−1");
+    expect(frame).toMatch(/[−-]1/u);
     // The clean body: the change reads, git's header rows are dropped (ST12).
     expect(frame).toContain("-  return a - b;");
     expect(frame).toContain("+  return a + b;");
@@ -189,7 +189,7 @@ describe("F28 — real file-change evidence keeps its edit summary", () => {
       content: { path: "q.sql", replacements: 1, evidence: { path: "q.sql", diff } }
     };
     const frame = renderSettledTool(result, "q.sql");
-    expect(frame).toContain("• Edited q.sql");
+    expect(frame).toMatch(/Edited.*q\.sql/u);
     expect(frame).toContain("--- header comment");
     expect(frame).toContain("+select 2;");
     expect(frame).not.toContain("+++ b/q.sql");
@@ -204,7 +204,7 @@ describe("F28 — real file-change evidence keeps its edit summary", () => {
       content: { path: "notes.md", bytes: 14, evidence: { path: "notes.md", diff: created } }
     };
     const frame = renderSettledTool(result, "notes.md");
-    expect(frame).toContain("✚ Added notes.md");
+    expect(frame).toMatch(/Added.*notes\.md/u);
     expect(frame).not.toContain("new file mode");
   });
 

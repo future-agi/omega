@@ -1,19 +1,22 @@
 /**
- * The one form for everything that broke off: what happened (one word in red, one sentence), what is safe, and the ways on. The
- * sentence is folded, never cut. All of it stands on the surface of every card; where none can be drawn the same rows stand on the page.
+ * The one form for everything that broke off: what happened (`✗` + one word in red + one sentence), what is safe, and the ways on. The word,
+ * its sign and a thin rail are the only red in it. Where no surface can be drawn the same rows stand on the page.
  */
+import { Box } from "ink";
 import { cellWidth } from "../../../cell-width.js";
+import { rolesOf } from "../../theme.js";
 import type { WithTheme } from "../../types.js";
 import { commandsWhole, withCommands } from "./commands-in-words.js";
-import { usePlace } from "./place.js";
+import { fillOf, InWords, usePlace } from "./place.js";
+import { RailCard } from "./RailCard.js";
 import { Row } from "./Row.js";
 import { STEP_COLUMNS } from "./StepRow.js";
-import { Surface } from "./Surface.js";
-import type { Tone } from "./Words.js";
+import { toneColour, type Tone } from "./Words.js";
 import { foldLine } from "./YouBlock.js";
 
 /** Below this the rows under the head begin at its first word. */
 const HANGS_FROM_COLUMNS = 70;
+const MARK = "✗ ";
 
 export interface TroubleBlockProps extends WithTheme {
   readonly columns?: number | undefined;
@@ -28,8 +31,6 @@ export interface TroubleBlockProps extends WithTheme {
   readonly keys?: readonly string[];
   /** What else is known, in the words of the service. */
   readonly more?: readonly string[];
-  /** Of callers that still give it: there are no empty rows inside in any window. */
-  readonly isLow?: boolean;
 }
 
 export function TroubleBlock({
@@ -43,8 +44,11 @@ export function TroubleBlock({
   more = [],
 }: TroubleBlockProps) {
   const place = usePlace(columns);
+  const roles = rolesOf(theme);
+  const hasSurface = fillOf(roles, "failed") !== undefined;
   const room = place.room;
-  const sentenceAt = Math.max(STEP_COLUMNS.thing, cellWidth(word) + 2);
+  const headLabel = `${MARK}${word}`;
+  const sentenceAt = Math.max(STEP_COLUMNS.thing, cellWidth(headLabel) + 2);
   const bodyAt = place.columns < HANGS_FROM_COLUMNS ? 0 : sentenceAt;
   const head = foldLine(what, Math.max(10, room - sentenceAt));
   const rowsOf = (lines: readonly string[], tone: Tone) =>
@@ -57,14 +61,14 @@ export function TroubleBlock({
     ...rowsOf(keys.length === 0 ? [] : [keys.join(" · ")], "dim"),
     ...rowsOf(more, "dim"),
   ];
-  return (
-    <Surface theme={theme} columns={columns} isTight>
+  const innerRows = (
+    <>
       {head.map((text, index) => (
         <Row
           key={index}
           theme={theme}
           pieces={[
-            { at: 0, words: index === 0 ? word : "", tone: "bad", bold: true },
+            { at: 0, words: index === 0 ? headLabel : "", tone: "bad", bold: true },
             { at: sentenceAt, words: text, tone: "bright", bold: true },
           ]}
         />
@@ -76,6 +80,22 @@ export function TroubleBlock({
           pieces={[{ at: bodyAt, words: withCommands(text), tone }]}
         />
       ))}
-    </Surface>
+    </>
+  );
+
+  if (!hasSurface) {
+    return (
+      <Box flexDirection="column" flexShrink={0} marginLeft={place.left} width={place.width} paddingX={place.pad}>
+        <InWords columns={place.columns} on={place.on}>
+          {innerRows}
+        </InWords>
+      </Box>
+    );
+  }
+
+  return (
+    <RailCard theme={theme} columns={columns} fill="failed" rail={toneColour(theme, "bad", "failed")}>
+      {innerRows}
+    </RailCard>
   );
 }

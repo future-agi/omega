@@ -54,7 +54,7 @@ describe("ChatApp approval interaction", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     await promptTakesEnter();
@@ -85,7 +85,7 @@ describe("ChatApp approval interaction", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     await promptTakesEnter();
@@ -106,7 +106,7 @@ describe("ChatApp approval interaction", () => {
     const { lastFrame } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={48} rows={20} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     harness.emit({ ...REMOTE_REQUEST, id: "ap-2", command: "pnpm publish" });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
@@ -138,7 +138,7 @@ describe("ChatApp approval interaction", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     harness.emit({ ...REMOTE_REQUEST, id: "ap-2", command: "pnpm publish" });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
@@ -162,7 +162,7 @@ describe("ChatApp approval interaction", () => {
     const { lastFrame } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} env={{}} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit({ ...REMOTE_REQUEST, requestedAt: new Date(Date.now() - 300_000).toISOString() });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     await promptTakesEnter(); // longer than a clock would need to appear
@@ -177,7 +177,7 @@ describe("ChatApp approval interaction", () => {
     const { lastFrame } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} env={{ OMEGA_TUI_APPROVAL_TIMEOUT_MS: "60" }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit({ ...REMOTE_REQUEST, requestedAt: new Date().toISOString() });
     await vi.waitFor(() => expect(harness.resolveApproval).toHaveBeenCalledWith("ap-1", "deny", "timed_out"), { timeout: 2000 });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("auto-denied after timeout"));
@@ -191,7 +191,7 @@ describe("ChatApp approval interaction", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     await promptTakesEnter();
@@ -221,7 +221,7 @@ describe("ChatApp approval interaction", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} approvalSubmitTimeoutMs={80} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     await promptTakesEnter();
@@ -239,7 +239,7 @@ describe("ChatApp approval interaction", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.setBusy(true);
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
@@ -259,7 +259,7 @@ describe("ChatApp approval interaction", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.setBusy(true);
     harness.emit(REMOTE_REQUEST);
     harness.emit({ ...REMOTE_REQUEST, id: "ap-2", command: "pnpm publish" });
@@ -292,7 +292,7 @@ describe("ChatApp approval interaction", () => {
       const view = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={44} />);
       const frame = (): string => view.lastFrame() ?? "";
       const open = async (before: string, ...cards: readonly TuiApprovalRequest[]): Promise<void> => {
-        await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+        await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
         harness.setBusy(true);
         if (before !== "") {
           view.stdin.write(before);
@@ -418,7 +418,7 @@ describe("ChatApp approval interaction", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     harness.emit({ ...REMOTE_REQUEST, id: "ap-2", command: "pnpm publish" });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
@@ -441,7 +441,7 @@ describe("ChatApp approval interaction", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit({ ...REMOTE_REQUEST, allowedDecisions: ["once"] });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     await settleKey();
@@ -474,11 +474,11 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     // The choices stand there from the first frame, in words and without their keys; the digit works all the same.
-    expect(lastFrame() ?? "").toMatch(/^ *(?:You +)?Yes *$/mu);
+    expect(lastFrame() ?? "").toMatch(/^ *(?:❯ )?Yes *$/mu);
     expect(lastFrame() ?? "").toMatch(NO_MARKED);
     await promptTakesEnter();
     expect(lastFrame() ?? "").not.toMatch(/1 once|esc deny/u);
@@ -488,7 +488,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     expect(harness.resolveApproval).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("rm -rf tmp"));
     // the digit was a decision, not typing: the draft is still empty (its placeholder is showing)
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
   });
 
   it("a digit that lands right as the card appears is not used and says so; the next one answers", async () => {
@@ -496,7 +496,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
 
@@ -506,7 +506,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     expect(harness.resolveApproval).not.toHaveBeenCalled();
     stdin.write("1");
     await vi.waitFor(() => expect(harness.resolveApproval.mock.calls).toEqual([["ap-1", "once"]]));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
   });
 
   it("the end of a message that is being typed when the card comes stays in the message, with its digit and its Enter", async () => {
@@ -514,7 +514,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     const typing = async (text: string): Promise<void> => {
       for (const ch of text) {
         stdin.write(ch);
@@ -545,7 +545,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     const typing = async (text: string): Promise<void> => {
       for (const ch of text) {
         stdin.write(ch);
@@ -578,7 +578,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     await promptTakesEnter();
@@ -598,7 +598,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     expect(lastFrame() ?? "").toContain("1 is held down");
     expect(lastFrame() ?? "").not.toContain("back in the box after this");
     stdin.write(ESC);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
   }, 15_000);
 
   it("a sentence at a card says no and goes to Omega at once", async () => {
@@ -606,7 +606,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     await promptTakesEnter();
@@ -631,7 +631,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     await promptTakesEnter();
@@ -651,7 +651,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     expect(harness.resolveApproval).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("rm -rf tmp"));
     // the pasted text is in the draft, so the empty-draft placeholder is not showing
-    expect(lastFrame() ?? "").not.toContain("What should we do?");
+    expect(lastFrame() ?? "").not.toContain("Ask anything");
   });
 
   // F20 — Esc after stray typing closes the card on the FIRST press; the typing stays in the draft.
@@ -660,7 +660,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     await promptTakesEnter();
@@ -685,7 +685,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     harness.emit({ ...REMOTE_REQUEST, id: "ap-2", command: "pnpm publish" });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
@@ -705,7 +705,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("\u0010"); // Ctrl-P opens an overlay
     await new Promise((resolve) => setTimeout(resolve, 300));
     harness.emit(REMOTE_REQUEST);
@@ -727,7 +727,7 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     await promptTakesEnter();
@@ -821,7 +821,7 @@ describe("ChatApp tiered approval default", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(EDIT_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("dedupe.js"));
     await promptTakesEnter();
@@ -835,7 +835,7 @@ describe("ChatApp tiered approval default", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     const { fromLocalGate: _local, ...relayed } = EDIT_REQUEST;
     harness.emit({ ...relayed, id: "ap-remote-edit" });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("dedupe.js"));
@@ -851,7 +851,7 @@ describe("ChatApp tiered approval default", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(REMOTE_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
     await promptTakesEnter();
@@ -868,7 +868,7 @@ describe("ChatApp tiered approval default", () => {
       const { lastFrame, stdin } = render(
         <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       harness.emit(EDIT_REQUEST);
       harness.emit({ ...EDIT_REQUEST, id: "ap-next", command: "edit second.js" });
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("dedupe.js"));
@@ -887,7 +887,7 @@ describe("ChatApp tiered approval default", () => {
       const { lastFrame, stdin } = render(
         <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       for (const ch of "draft") stdin.write(ch);
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("draft"));
       stdin.write(esc);
@@ -905,7 +905,7 @@ describe("ChatApp tiered approval default", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     harness.emit(EDIT_REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("dedupe.js"));
     await promptTakesEnter();
@@ -916,7 +916,7 @@ describe("ChatApp tiered approval default", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Enter: yes, this one time"));
     stdin.write("\r");
     await vi.waitFor(() => expect(harness.resolveApproval.mock.calls).toEqual([["ap-edit", "once"]]));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
   });
 });
 
@@ -936,7 +936,7 @@ describe("ChatApp approval, and which keys answer it", () => {
   const open = async () => {
     const harness = approvalHarness(() => Promise.resolve());
     const view = render(<ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Ask anything"));
     return { harness, ...view };
   };
   const shown = (lastFrame: () => string | undefined) =>

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, hasEmptyChatPromptArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, splitBackendAndModelFlags, withContinueFlag, withoutScriptTitle } from "./launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, hasEmptyChatPromptArgument, pluginDirectoriesFromChatArgs, normalizeChatShortFlags, separateFlagValues, singleTurnInput, splitAtPromptText, splitBackendAndModelFlags, withContinueFlag, withoutScriptTitle } from "./launch-args.js";
 import { PASSED_OVER_TOKEN, passedOverFlag, passedOverLines } from "./joined-flags.js";
 import { chatContinueWord, parseChatContinueFlag } from "../chat/session-switch.js";
 import { valueAfter } from "../chat/utils.js";
@@ -495,5 +495,22 @@ describe("chatArgsWithResume", () => {
     for (const args of [["-p", "hi"], ["--json", "--", "--resume"], ["--continue", "--resume"], ["--session", "s", "--resume"]]) {
       expect(elsewhere(args)).toEqual({ args, named: false });
     }
+  });
+});
+
+describe("normalizeChatShortFlags (-c / -r short-flag parity for omega chat)", () => {
+  it("normalizes -c, -c=query, and -c query to --continue", () => {
+    expect(normalizeChatShortFlags(["-c"])).toEqual(["--continue"]);
+    expect(normalizeChatShortFlags(["-c=release notes"])).toEqual(["--continue=release notes"]);
+    expect(normalizeChatShortFlags(["-c", "release notes"])).toEqual(["--continue", "release notes"]);
+    expect(normalizeChatShortFlags(["--model", "m", "-c", "hi"])).toEqual(["--model", "m", "--continue", "hi"]);
+    expect(separateFlagValues(["-c"])).toEqual(["--continue"]);
+    expect(separateFlagValues(["-c=notes"])).toEqual(["--continue=notes"]);
+  });
+
+  it("leaves -c untouched after -- so -p -- \"-c\" stays literal prompt text", () => {
+    expect(normalizeChatShortFlags(["-p", "--", "-c"])).toEqual(["-p", "--", "-c"]);
+    expect(separateFlagValues(["-p", "--", "-c"])).toEqual(["-p", "--", "-c"]);
+    expect(chatPromptArgument(separateFlagValues(["-p", "--", "-c"]))?.text).toBe("-c");
   });
 });

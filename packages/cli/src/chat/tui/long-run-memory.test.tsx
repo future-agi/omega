@@ -120,7 +120,7 @@ it("is not much more than before it, also after three of them", async () => {
     },
   );
   cleanups.push(() => app.unmount());
-  await vi.waitFor(() => expect(stdout.written).toContain("What should we do?"), {
+  await vi.waitFor(() => expect(stdout.written).toContain("Ask anything"), {
     timeout: 10_000,
   });
   stdin.type("/verbose on");

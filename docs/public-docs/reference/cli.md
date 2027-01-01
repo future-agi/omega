@@ -1782,6 +1782,8 @@ Source: `omega help --all`.
 ```text
 omega mcp add <name> <command> [args…] [--env K=V] [--trusted] [--scope user|project]   (local/stdio MCP server)
 omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
+omega mcp discover [--source hermes|claude|codex|all] [--json]
+omega mcp import [hermes|claude|codex|all] [--server <name>] [--allow-secrets] [--overwrite] [--scope user|project] [--json]
 omega mcp list | get <name> | edit <name> | tools <name> | remove <name> | connect <name> | add-json <name> '{…}'
 omega mcp enable <name> [--scope user|project]
 omega mcp disable <name> [--scope user|project]

@@ -4,7 +4,7 @@
  * the edges, elsewhere it takes the `columns` of the window that it is given.
  */
 import { createContext, useContext, type ReactNode } from "react";
-import { insideMargins, namesHang, surfaceEdge, surfacePad, surfaceWidth } from "../../page.js";
+import { insideMargins, surfaceEdge, surfacePad, surfaceWidth } from "../../page.js";
 import type { Roles } from "../../theme.js";
 
 /** A surface by its name in {@link Roles}. */
@@ -31,8 +31,6 @@ export interface Place {
   readonly pad: number;
   /** Cells for words. In a narrow frame they reach up to its right side, so that they have the same room as on a surface. */
   readonly room: number;
-  /** The names of the two who speak have a column of their own, left of the words. */
-  readonly hangs: boolean;
   /** What the part stands on; undefined on the page. */
   readonly on: Fill | undefined;
   /** Inside the thin frame that stands for a surface: its edges are then the inner sides of that frame, and nothing is written over it. */
@@ -73,7 +71,6 @@ function placeInWords(columns: number, on: Fill | undefined, isFramed: boolean):
       width,
       pad,
       room: hasPad ? insideMargins(columns) : width,
-      hangs: namesHang(columns),
       on,
       isFramed,
     };
@@ -93,7 +90,6 @@ export function usePlace(columns: number | undefined): Place {
     width: surfaceWidth(window),
     pad: surfacePad(window),
     room: insideMargins(window),
-    hangs: namesHang(window),
     on: undefined,
     isFramed: false,
   };

@@ -239,3 +239,100 @@ export function withoutRepeats(text: string): string {
   }
   return out.join("\n");
 }
+
+const MCP_DOUBLE_UNDERSCORE = /^(?:mcp__)?([a-z0-9][a-z0-9_-]*)__(.+)$/iu;
+const MCP_COLON_PREFIX = /^mcp:([a-z0-9][a-z0-9_-]*)[:_](.+)$/iu;
+const MCP_UNDERSCORE_PREFIX = /^mcp_([a-z0-9][a-z0-9-]*)_(.+)$/iu;
+
+/**
+ * True when `raw` names an MCP server tool (`mcp__superhuman__search`, `superhuman__search`,
+ * `mcp:linear:list_issues`, `mcp_github_get_pr`). Excludes internal `society:` / `elastic:` lanes.
+ */
+export function isMcpToolName(raw: string | undefined): boolean {
+  if (raw === undefined) return false;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return false;
+  if (/^(?:society|elastic):/iu.test(trimmed)) return false;
+  return (
+    MCP_DOUBLE_UNDERSCORE.test(trimmed) ||
+    MCP_COLON_PREFIX.test(trimmed) ||
+    MCP_UNDERSCORE_PREFIX.test(trimmed)
+  );
+}
+
+/**
+ * Scannable MCP display label: `mcp__superhuman__search` → `mcp:superhuman search`,
+ * `superhuman__search_threads` → `mcp:superhuman search threads`.
+ */
+export function formatMcpToolLabel(raw: string): string {
+  const trimmed = raw.trim();
+  const match =
+    MCP_DOUBLE_UNDERSCORE.exec(trimmed) ??
+    MCP_COLON_PREFIX.exec(trimmed) ??
+    MCP_UNDERSCORE_PREFIX.exec(trimmed);
+  if (match === null) return toolDisplayName(trimmed);
+  const server = match[1]!.toLowerCase();
+  const action = match[2]!.replace(/[_\-.]+/gu, " ").replace(/\s+/gu, " ").trim().toLowerCase();
+  return action.length > 0 ? `mcp:${server} ${action}` : `mcp:${server}`;
+}
+
+/**
+ * Compact lowercase step label for live trails and settled activity trees:
+ * `read src/auth.ts`, `mcp:superhuman search "Hermes"`, `shell pnpm test`.
+ */
+export function compactToolActionLabel(
+  name: string | undefined,
+  detail?: string,
+  maxDetail = 56,
+): string {
+  const verb =
+    name !== undefined && isMcpToolName(name)
+      ? formatMcpToolLabel(name)
+      : toolDisplayName(name).toLowerCase();
+  const cleanDetail = detail !== undefined ? cap(detail, maxDetail) : "";
+  return cleanDetail.length > 0 ? `${verb} ${cleanDetail}` : verb;
+}
+
+const URL_IN_DETAIL = /https?:\/\/[^\s"'<>]+/gu;
+
+/** Shrink a single URL by eliding middle path segments while keeping scheme + host + leaf segment/query. */
+function shrinkUrlToWidth(url: string, maxWidth: number): string {
+  if (url.length <= maxWidth) return url;
+  try {
+    const parsed = new URL(url);
+    const origin = `${parsed.protocol}//${parsed.host}`;
+    const segments = parsed.pathname.split("/").filter((s) => s.length > 0);
+    const search = parsed.search;
+    if (segments.length >= 2) {
+      const leaf = segments.at(-1)!;
+      const candidate = `${origin}/…/${leaf}${search}`;
+      if (candidate.length <= maxWidth) return candidate;
+      const noSearch = `${origin}/…/${leaf}`;
+      if (noSearch.length <= maxWidth) return noSearch;
+    }
+    if (origin.length + 2 <= maxWidth) {
+      const tailRoom = maxWidth - origin.length - 2;
+      const tail = `${parsed.pathname}${search}`.slice(-Math.max(1, tailRoom));
+      return `${origin}/…${tail}`;
+    }
+  } catch {
+    // Malformed URL — fall back to plain cap below.
+  }
+  return cap(url, maxWidth);
+}
+
+/**
+ * URL-aware detail fitter: preserves hostnames and trailing command/query args by shrinking long URL
+ * paths first (`https://api.example.com/v2/…/events`) before falling back to plain capping.
+ */
+export function fitToolDetail(detail: string, maxWidth: number): string {
+  const flat = detail.replace(/\s+/gu, " ").trim();
+  const limit = Math.max(8, Math.floor(maxWidth));
+  if (flat.length <= limit) return flat;
+  const shrunk = flat.replace(URL_IN_DETAIL, (matched) => {
+    const otherLen = flat.length - matched.length;
+    const urlBudget = Math.max(16, limit - otherLen);
+    return shrinkUrlToWidth(matched, urlBudget);
+  });
+  return cap(shrunk, limit);
+}

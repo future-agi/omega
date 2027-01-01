@@ -687,7 +687,7 @@ describe("Esc in the chat while helpers work", () => {
     );
     stdin.write("h");
     await vi.waitFor(() => expect(frame()).toMatch(/Waiting for the agents/u));
-    expect(frame()).toMatch(/^[ │]*(?:You +)?h▍?/mu);
+    expect(frame()).toMatch(/^ *❯ h▍?/mu);
     expect(interrupt).not.toHaveBeenCalled();
     stdin.write(ESC);
     await vi.waitFor(() => expect(frame()).toContain("Stop the agent?"));

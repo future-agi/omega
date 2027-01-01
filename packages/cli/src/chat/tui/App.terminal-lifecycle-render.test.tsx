@@ -82,19 +82,19 @@ describe("terminal mode writes stay ordered with the frames", () => {
       />,
     );
 
-  it("closing an overlay mid-session turns mouse reporting off on the stdout stream, never by a direct TTY write", async () => {
+  it("closing an overlay mid-session turns mouse reporting off on the TTY channel", async () => {
     const { written, restore } = fakeTtyStdout();
     try {
       const view = renderApp();
-      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Ask anything"));
       view.stdin.write(CTRL_T);
-      await vi.waitFor(() => expect(written).toContain(MOUSE_ENABLE));
-      expect(ttyWrites()).not.toContain(MOUSE_ENABLE);
+      await vi.waitFor(() => expect(ttyWrites()).toContain(MOUSE_ENABLE));
+      expect(written).not.toContain(MOUSE_ENABLE);
       view.stdin.write("q");
-      await vi.waitFor(() => expect(written).toContain(MOUSE_DISABLE));
-      expect(ttyWrites()).not.toContain(MOUSE_DISABLE);
+      await vi.waitFor(() => expect(ttyWrites()).toContain(MOUSE_DISABLE));
+      expect(written).not.toContain(MOUSE_DISABLE);
       view.unmount();
-      expect(ttyWrites()).not.toContain(MOUSE_DISABLE);
+      expect(written).not.toContain(MOUSE_DISABLE);
     } finally {
       restore();
     }
@@ -104,9 +104,9 @@ describe("terminal mode writes stay ordered with the frames", () => {
     const { written, restore } = fakeTtyStdout();
     try {
       const view = renderApp();
-      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Ask anything"));
       view.stdin.write(CTRL_T);
-      await vi.waitFor(() => expect(written).toContain(MOUSE_ENABLE));
+      await vi.waitFor(() => expect(ttyWrites()).toContain(MOUSE_ENABLE));
       view.unmount();
       expect(ttyWrites()).toContain(MOUSE_DISABLE);
       expect(written.join("")).not.toContain("\x1b[?1000l");
@@ -119,13 +119,13 @@ describe("terminal mode writes stay ordered with the frames", () => {
     const { written, restore } = fakeTtyStdout();
     try {
       const view = renderApp();
-      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Ask anything"));
       await vi.waitFor(() =>
-        expect(written.join("")).toContain(`\x1b[?2004h${KEYBOARD_ENHANCE_ENABLE}`),
+        expect(written.join("")).toContain(`\x1b[?2004h\x1b[?1004h${KEYBOARD_ENHANCE_ENABLE}`),
       );
       expect(ttyWrites()).not.toContain("\x1b[?2004h");
       view.unmount();
-      expect(ttyWrites()).toContain("\x1b[?2004l");
+      expect(ttyWrites()).toContain("\x1b[?1004l\x1b[?2004l");
     } finally {
       disableKeyboardEnhance(process.stdout);
       restore();
@@ -150,11 +150,11 @@ describe("terminal mode writes stay ordered with the frames", () => {
           inputModesEnabled
         />,
       );
-      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Ask anything"));
       expect(ttyWrites()).not.toContain("\x1b[?2004h");
       expect(written.join("")).not.toContain(KEYBOARD_ENHANCE_ENABLE);
       view.unmount();
-      expect(ttyWrites()).toContain("\x1b[?2004l");
+      expect(ttyWrites()).toContain("\x1b[?1004l\x1b[?2004l");
       expect(written.join("")).toContain(KEYBOARD_ENHANCE_DISABLE);
     } finally {
       disableKeyboardEnhance(process.stdout);
@@ -179,17 +179,17 @@ describe("idle Ctrl-C exit hint", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     const nowSpy = vi.spyOn(Date, "now");
     for (let press = 0; press < 3; press += 1) {
       nowSpy.mockReturnValue(1_000_000 + press * (IDLE_CTRL_C_EXIT_WINDOW_MS + 100));
       stdin.write(CTRL_C);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("press Ctrl-C again to exit"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ctrl+C again leaves"));
       await pause();
     }
     expect(stopSpy).not.toHaveBeenCalled();
     const frame = lastFrame() ?? "";
-    expect(frame.split("press Ctrl-C again to exit").length - 1).toBe(1);
+    expect(frame.split("Ctrl+C again leaves").length - 1).toBe(1);
     expect(frame).not.toContain("(or type /exit)");
   });
 });
@@ -212,7 +212,7 @@ describe("bare ! in the composer", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("!");
     await pause(COMPOSER_ALT_ENTER_MS + 50);
     stdin.write("\r");

@@ -107,7 +107,7 @@ try:
     if ask:
       seen=b''.join(parts)
       # The folder is trusted first: Enter takes the marked Yes, and is pressed again when it came too early to count.
-      if asked is None and behind and b'What should we do?' in seen[behind:]: os.write(master,ask.encode()); asked=now
+      if asked is None and behind and b'Ask anything' in seen[behind:]: os.write(master,ask.encode()); asked=now
       elif asked is None and b'Do you trust the folder' in seen and (trusted is None or now-trusted > 3):
         if trusted is not None: os.write(master,b'\r'); behind=len(seen)
         trusted=now

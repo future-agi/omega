@@ -226,34 +226,34 @@ async function open(
 }
 
 describe("the upper edge of the chat", () => {
-  it("has the own message, an empty row, and Omega's star beside the first words that one sees", async () => {
+  it("has the own message, an empty row, and the words as they stand further up: no star that is not in the chat there", async () => {
     const { seen } = await open(
       [said("u1", "user", "explain it"), said("a1", "assistant", PARAGRAPHS(20))],
       120,
       40,
     );
-    expect(seen()[0]).toMatch(/^You {5}explain it$/u);
+    expect(seen()[0]).toMatch(/^ {2}❯ explain it$/u);
     expect(seen()[1]).toBe("");
     const first = seen()
       .slice(2)
       .find((row) => row !== "")!;
-    expect(first).toMatch(/^ *◆ {5}\S/u);
-    expect(seen().filter((row) => row.includes("◆"))).toHaveLength(1);
+    expect(first).toMatch(/^ {4}\S/u);
+    expect(seen().join("\n")).not.toMatch(/Omega|✦/u);
   });
 
   it("the star is away while the turn runs, and no window gives a row of the text for it", async () => {
     const messages = [said("u1", "user", "explain it"), said("a1", "assistant", PARAGRAPHS(20))];
     const wide = await open(messages, 120, 40, { busy: true });
-    expect(wide.seen().join("\n")).not.toMatch(/Omega|◆/u);
+    expect(wide.seen().join("\n")).not.toMatch(/Omega|✦/u);
     const narrow = await open(messages, 60, 24);
-    expect(narrow.seen()[0]).toMatch(/^ {3}You {2}explain it$/u);
+    expect(narrow.seen()[0]).toMatch(/^ ❯ explain it$/u);
     expect(narrow.seen()[1]).toBe("");
     expect(narrow.seen()[2]).toMatch(/^ {3}\S/u);
     expect(narrow.seen().join("\n")).not.toContain("Omega");
     // A low window gives no row for air.
     const low = await open(messages, 60, 20);
     expect(low.seen().slice(0, 2)).toEqual([
-      expect.stringMatching(/^ {3}You {2}explain it/u),
+      expect.stringMatching(/^ ❯ explain it/u),
       expect.stringMatching(/^ {3}\S/u),
     ]);
   });
@@ -275,7 +275,7 @@ describe("the upper edge of the chat", () => {
         const all = seen().join("\n");
         const name = seen().find((row) => row.includes("Omega"));
         const isThere = all.includes("http://localhost:8123");
-        if (name !== undefined) expect(name.trim(), `${rows}, ${points}:\n${all}`).toBe("◆ Omega");
+        if (name !== undefined) expect(name.trim(), `${rows}, ${points}:\n${all}`).toBe("✦ Omega");
         saw.add(isThere ? "there" : "cut");
         // Its row is the fifth of the chat: it goes when the person's own row, and in a high window the empty one below that, need the place.
         expect(isThere, `${rows}, ${points}:\n${all}`).toBe(points <= (rows === 24 ? 15 : 14));
@@ -335,9 +335,9 @@ describe("the upper edge of the chat", () => {
         24,
       );
       const all = seen().join("\n");
-      const isWhole = all.includes("What");
+      const isWhole = all.includes("┌");
       starts.add(String(isWhole));
-      expect(all, all).toMatch(isWhole ? /◆ What/u : /^ +You {2}how fast is it\n\n {4}part/u);
+      expect(all, all).toMatch(isWhole ? /✦ ┌/u : /^ *❯ how fast is it\n\n {4}│ /u);
     }
     expect(starts).toEqual(new Set(["true", "false"]));
   }, 120_000);
@@ -364,7 +364,7 @@ describe("the upper edge of the chat", () => {
     for (let card = 6; card <= 34; card += 1) {
       const { seen } = await open(messages, 60, 40, { card });
       expect(
-        seen().filter((row) => row.includes("You  explain it")),
+        seen().filter((row) => row.includes("❯ explain it")),
         `${card}:\n${seen().join("\n")}`,
       ).toHaveLength(1);
     }
@@ -390,7 +390,7 @@ describe("the upper edge of the chat", () => {
           .slice(1)
           .find((row) => /\w/u.test(row) && !row.includes("Omega"));
         expect(first, `${rows}, ${card}:\n${seen().join("\n")}`).toMatch(
-          /^ {3}(?:The code is here\.|const line1 = 1;(?: +JavaScript)?)$/u,
+          /^(?: {3}The code is here\.|▕ {2}JavaScript)$/u,
         );
       }
   }, 60_000);
@@ -400,7 +400,7 @@ describe("the upper edge of the chat", () => {
     // Whatever the height of the card is, the first row that one sees is the beginning of a paragraph.
     for (let card = 12; card <= 20; card += 1) {
       const { seen } = await open(messages, 60, 40, { card });
-      expect(seen()[0], String(card)).toMatch(/^ {3}You {2}explain it$/u);
+      expect(seen()[0], String(card)).toMatch(/^ ❯ explain it$/u);
       const first = seen()
         .slice(1)
         .filter((row) => row !== "" && !row.includes("Omega"))[0]!;
@@ -412,7 +412,7 @@ describe("the upper edge of the chat", () => {
           .slice(1)
           .find((row) => row !== ""),
         String(card),
-      ).toMatch(/^ *◆ {5}The paragraph number \d+ begins/u);
+      ).toMatch(/^ {4}The paragraph number \d+ begins/u);
     }
     const { api, seen } = await open(messages, 60, 40);
     const starts = new Set<boolean>();

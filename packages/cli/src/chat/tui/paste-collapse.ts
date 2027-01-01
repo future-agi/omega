@@ -300,3 +300,20 @@ export function expandPastePlaceholders(text: string, ledger: readonly Collapsed
   out += text.slice(at);
   return { text: out, expanded };
 }
+
+/**
+ * Adopted from Codex paste_input.rs: when pasting multiline text onto a line starting with `> `
+ * (Markdown blockquote, including nested `> > `), auto-prepend the same quote prefix to every
+ * subsequent pasted line before paste collapse runs.
+ */
+export function continueBlockquotePaste(pasted: string, draft: string, cursor: number): string {
+  if (!pasted.includes("\n")) return pasted;
+  const lineStart = draft.lastIndexOf("\n", Math.max(0, cursor - 1)) + 1;
+  const beforeCursor = draft.slice(lineStart, cursor);
+  const match = /^(\s*(?:>\s?)+)/u.exec(beforeCursor);
+  if (match === null) return pasted;
+  const rawPrefix = match[1]!;
+  const prefix = rawPrefix.endsWith(" ") ? rawPrefix : `${rawPrefix} `;
+  const lines = pasted.split("\n");
+  return [lines[0]!, ...lines.slice(1).map((line) => (line.startsWith(prefix) ? line : `${prefix}${line}`))].join("\n");
+}

@@ -5,9 +5,17 @@ import {
   askedBackground,
   type BackgroundQuestionIo,
   ordinaryStartAsks,
+  onBackgroundChange,
+  reprobeAskedBackground,
+  reprobeTerminalBackgroundOnFocus,
 } from "./background-question.js";
 import { answerFor } from "./drawn-colour-depth.js";
-import { DA1_QUERY, OSC11_QUERY } from "./terminal-background.js";
+import {
+  DA1_QUERY,
+  OSC11_QUERY,
+  registerAutoThemeBackgroundApplier,
+  resetFocusReprobeState,
+} from "./terminal-background.js";
 import { createTerminalInputGuard } from "./terminal-input-guard.js";
 
 const ESC = "\x1b";
@@ -280,5 +288,61 @@ describe("whether an ordinary start asks", () => {
       { TERM: "xterm", OMEGA_TUI_BACKGROUND: "light" },
     ])
       expect(ordinaryStartAsks({ ...start, env }), JSON.stringify(env)).toBe(false);
+  });
+});
+
+describe("live focus-in OSC-11 re-probe through BackgroundQuestion.replies", () => {
+  it("hot-updates background from dark to light on focus-in without leaking escape replies into input", () => {
+    resetFocusReprobeState();
+    let clock = 1_000;
+    const writes: string[] = [];
+    const question = askBackground(
+      {
+        isTTY: true,
+        write: (data) => writes.push(data),
+        subscribe: () => () => undefined,
+      },
+      () => clock,
+      { colour: true, widths: false },
+    );
+    question.handOver();
+
+    // Initial startup answer: dark background.
+    expect(question.replies.filter("\x1b]11;rgb:1010/1010/1010\x07\x1b[?62;c")).toBeUndefined();
+    expect(question.answer()?.background).toBe("dark");
+
+    // Simulate OS Light mode switch + terminal focus-in after debounce window.
+    const updates: string[] = [];
+    const applied: string[] = [];
+    const off = onBackgroundChange((m) => updates.push(m.background));
+    registerAutoThemeBackgroundApplier((bg) => applied.push(bg));
+    try {
+      clock += 3_000;
+      const result = reprobeTerminalBackgroundOnFocus({
+        theme: "auto",
+        env: { TERM: "xterm-256color" },
+        isTTY: true,
+        platform: "darwin",
+        now: () => clock,
+      });
+      expect(result).toEqual({ triggered: true, reason: "probed" });
+      expect(writes.at(-1)).toBe("\x1b]11;?\x07\x1b[c");
+
+      // Reply arrives in chunks through Ink's key filter — zero bytes leak into composer!
+      expect(question.replies.filter("\x1b]11;rgb:f8f8/")).toBeUndefined();
+      expect(question.replies.filter("f8f8/f8f8\x07")).toBeUndefined();
+      expect(question.replies.filter("\x1b[?62;c")).toBeUndefined();
+      // Ordinary user keystroke right after still passes through untouched.
+      expect(question.replies.filter("h")).toBe("h");
+
+      expect(question.answer()?.background).toBe("light");
+      expect(updates).toEqual(["light"]);
+      expect(applied).toEqual(["light"]);
+      expect(reprobeAskedBackground()).toBe(true);
+    } finally {
+      off();
+      registerAutoThemeBackgroundApplier(undefined);
+      resetFocusReprobeState();
+    }
   });
 });

@@ -150,7 +150,7 @@ describe("G3 real Ink input journeys", () => {
     const ready = controllerReady(controller);
     const ui = render(<ChatApp controller={controller} initialStatus={STATUS} fullscreen columns={80} rows={35} />);
     await ready;
-    await vi.waitFor(() => expect(ui.lastFrame()).toContain("What should we do?"), { timeout: 20_000 });
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain("Ask anything"), { timeout: 20_000 });
     controller.setWorkflowMode?.("direct");
     burst(ui.stdin, route === "slash" ? "/task-tree run add a CONTRIBUTING file and review it" : "use the task tree: add a CONTRIBUTING file and review it"); ui.stdin.write("\r");
     await vi.waitFor(() => expect(ui.frames.join("\n")).toMatch(/plan \d+\/\d+/), { timeout: 30_000 });
@@ -163,7 +163,7 @@ describe("G3 real Ink input journeys", () => {
     const ready = controllerReady(controller);
     const ui = render(<ChatApp controller={controller} initialStatus={STATUS} fullscreen columns={80} rows={35} />);
     await ready;
-    await vi.waitFor(() => expect(ui.lastFrame()).toContain("What should we do?"), { timeout: 20_000 });
+    await vi.waitFor(() => expect(ui.lastFrame()).toContain("Ask anything"), { timeout: 20_000 });
     controller.setWorkflowMode?.("direct");
     burst(ui.stdin, "use the task tree: add a CONTRIBUTING file and review it"); ui.stdin.write("\r");
     await vi.waitFor(() => expect(ui.lastFrame()).toContain("Omega wants to let agents work on this"), { timeout: 30_000 });

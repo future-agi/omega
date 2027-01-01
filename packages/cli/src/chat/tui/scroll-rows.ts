@@ -1,10 +1,8 @@
 /**
- * The rows that stand while one scrolls through the chat: at its top the person's own message to which the text below it belongs, below that
- * Omega's name at the first words that one sees, and above the message box a word when something new was said further down. At the right of
- * the chat a thin bar shows where in the whole chat that is. Their words and their look are in this file and nowhere else. They are painted into the finished picture (use-fullscreen-transcript.ts): for a scrolled row nothing is laid
+ * The rows that stand while one scrolls through the chat: at its top the person's own message to which the text below it belongs, and above the
+ * message box a word when something new was said further down. At the right of the chat a thin bar shows where in the whole chat that is. Their words and their look are in this file and nowhere else. They are painted into the finished picture (use-fullscreen-transcript.ts): for a scrolled row nothing is laid
  * out or drawn again.
  */
-import { stripVTControlCharacters } from "node:util";
 import { bidiVisualText } from "./bidi.js";
 import { cellWidth, cutToCells } from "../cell-width.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
@@ -12,12 +10,11 @@ import {
   FROM_COLUMNS,
   FROM_ROWS,
   insideMargins,
-  marginOf,
-  namesHang,
   surfaceEdge,
   surfacePad,
   surfaceWidth,
 } from "./page.js";
+import { PERSON_MARK } from "./components/surface/marks.js";
 import { rolesOf, tuiColourDepth, type TuiTheme } from "./theme.js";
 
 /** The key that goes to the own message, as its row names it. */
@@ -34,8 +31,8 @@ export const LANDING_STEPS = 3;
 /** From this height of the window on an empty row stands below the own message. */
 export const AIR_BELOW_OWN_FROM = FROM_ROWS.medium;
 
-/** Free between a name in the margin and the surfaces, as in components/surface/InMargin.tsx. */
-const BEFORE_SURFACE = 2;
+/** The mark of the person stands so many columns before the words, as in components/surface/Row.tsx. */
+const SIGN_BEFORE = 2;
 
 const RESET = "\u001B[0m";
 const BOLD = "\u001B[1m";
@@ -75,34 +72,34 @@ interface Part {
   readonly isBold?: boolean;
 }
 
-const widthOf = (parts: readonly Part[]): number =>
-  parts.reduce((sum, { text }) => sum + cellWidth(text), 0);
-
 /**
- * One row exactly as wide as the window: a band from edge to edge of the page, with some words at its left and some at its right, and a name
- * beside it in the margin. Without such a colour bold words are enough: reversed is only the row that Enter takes.
+ * One row exactly as wide as the window: a band from edge to edge of the page with a sign two columns before its words. Without such a colour
+ * bold words are enough: reversed is only the row that Enter takes.
  */
 function band(
   columns: number,
   ground: string | undefined,
-  left: readonly Part[],
-  right: readonly Part[],
-  name: Part | undefined = undefined,
+  sign: Part,
+  words: Part,
 ): string {
   const on = inColour(ground, true) ?? "";
   const write = ({ text, colour, isBold = false }: Part, fill: string): string =>
     `${RESET}${fill}${isBold ? BOLD : ""}${inColour(colour, false) ?? ""}${text}`;
   const blank = (cells: number): Part => ({ text: " ".repeat(Math.max(0, cells)), colour: "" });
   const edge = surfaceEdge(columns);
-  const pad = blank(surfacePad(columns));
-  const margin =
-    name === undefined
-      ? [blank(edge)]
-      : [blank(edge - BEFORE_SURFACE - cellWidth(name.text)), name, blank(BEFORE_SURFACE)];
-  const between = blank(insideMargins(columns) - widthOf(left) - widthOf(right));
+  const pad = surfacePad(columns);
+  // Where no column before the words is free the sign takes two of theirs.
+  const before = Math.max(pad, SIGN_BEFORE);
+  const end = surfaceWidth(columns) - before - cellWidth(words.text);
   return [
-    ...margin.map((part) => write(part, "")),
-    ...[pad, ...left, between, ...right, pad].map((part) => write(part, on)),
+    write(blank(edge), ""),
+    ...[
+      blank(before - SIGN_BEFORE),
+      sign,
+      blank(SIGN_BEFORE - cellWidth(sign.text)),
+      words,
+      blank(end),
+    ].map((part) => write(part, on)),
     write(blank(columns - edge - surfaceWidth(columns)), ""),
   ].join("");
 }
@@ -117,19 +114,9 @@ export interface OwnMessageRow {
   readonly hasKeys?: boolean;
 }
 
-/**
- * `You  why is the checkout so slow?`, and at the right, all of it quiet, how to go there. In a wide window the name stands in the margin; in
- * a narrow one the hint gives way to the words, and they end with "\u2026" where the message goes on.
- */
-export function drawOwnMessage({
-  text,
-  columns,
-  theme,
-}: OwnMessageRow): string {
-  const { youLanding, you, bright } = rolesOf(theme);
-  const name = { text: "You", colour: you, isBold: true };
-  const isBeside = namesHang(columns) && hasBand(youLanding);
-  const before = isBeside ? [] : [name, { text: "  ", colour: "" }];
+/** `❯ why is the checkout so slow?`: as the message itself looks, one step lighter. It ends with "…" where the message goes on. */
+export function drawOwnMessage({ text, columns, theme }: OwnMessageRow): string {
+  const { youLanding, accent, bright } = rolesOf(theme);
   // This row is not drawn by Ink, which leaves such signs out of the chat: no escape sequence, and nothing that turns the direction round.
   const lines = sanitizeExternalTerminalText(text)
     .split("\n")
@@ -137,77 +124,13 @@ export function drawOwnMessage({
     .filter((line) => line !== "");
   const first = lines[0] ?? "";
   const words = lines.length > 1 ? `${first} \u2026` : first;
-  const room = Math.max(1, insideMargins(columns) - widthOf(before));
+  const room = Math.max(1, insideMargins(columns) - Math.max(0, SIGN_BEFORE - surfacePad(columns)));
   return band(
     columns,
     youLanding,
-    [
-      ...before,
-      {
-        text: bidiVisualText(cutToCells(words, room)),
-        colour: bright,
-        isBold: !hasBand(youLanding),
-      },
-    ],
-    [],
-    isBeside ? name : undefined,
+    { text: PERSON_MARK, colour: accent, isBold: true },
+    { text: bidiVisualText(cutToCells(words, room)), colour: bright, isBold: !hasBand(youLanding) },
   );
-}
-
-const STAR = "\u25c6";
-/** `\u25c6 Omega` once the turn is finished; while it runs the star is beside the live row and nowhere else. */
-const nameOf = (isDone: boolean): string => (isDone ? `${STAR} Omega` : "Omega");
-/** The name as the margin has room for it: the star alone where it is small, and nothing while the star is beside the live row. */
-const nameInMargin = (edge: number, isDone: boolean): string => {
-  const name = nameOf(isDone);
-  return cellWidth(name) + BEFORE_SURFACE <= edge ? name : isDone ? STAR : "";
-};
-
-/**
- * Whether a painted row says already whose words these are: a name in the margin. Where the names have none, the person's own message at the
- * top of the window says whose turn it is, and what stands on no band is Omega's: a name over it would take rows from the text.
- */
-export function isNamed(row: string, columns: number): boolean {
-  const plain = stripVTControlCharacters(row);
-  return namesHang(columns)
-    ? plain.slice(0, surfaceEdge(columns)).trim() !== ""
-    : surfacePad(columns) >= 2 || /^\S? ?Omega$/u.test(plain.trim());
-}
-
-/** The first words that one sees of what Omega said, with its name beside them in the margin. The row is as it was painted, only its empty margin is written anew. */
-export function withOmegasName(
-  row: string,
-  columns: number,
-  theme: TuiTheme,
-  isDone: boolean,
-): string {
-  const edge = surfaceEdge(columns);
-  const codes: string[] = [];
-  let [at, cells] = [0, 0];
-  while (cells < edge && at < row.length) {
-    const code = /^\u001b\[[\d;:]*m/u.exec(row.slice(at))?.[0];
-    if (code !== undefined) codes.push(code);
-    else if (row[at] !== " ")
-      return row; // something else stands there
-    else cells += 1;
-    at += code?.length ?? 1;
-  }
-  const colour = inColour(rolesOf(theme).accent, false) ?? "";
-  const name = nameInMargin(edge, isDone);
-  return `${RESET}${" ".repeat(Math.max(0, edge - BEFORE_SURFACE - cellWidth(name)))}${BOLD}${colour}${name}${RESET}${" ".repeat(BEFORE_SURFACE)}${codes.join("")}${row.slice(at)}`;
-}
-
-/** The same in a row of its own, where the names have no margin. */
-export function drawOmegasName(
-  columns: number,
-  theme: TuiTheme,
-  isDone: boolean,
-  _isCut = false,
-): string {
-  const at = marginOf(columns) - (isDone ? Math.min(2, surfacePad(columns)) : 0);
-  const words = nameOf(isDone);
-  const { accent } = rolesOf(theme);
-  return `${RESET}${" ".repeat(at)}${BOLD}${inColour(accent, false) ?? ""}${words}${RESET}${" ".repeat(Math.max(0, columns - at - cellWidth(words)))}`;
 }
 
 /** Where one reads: the rows of the chat above the window, in it, and all of them. */

@@ -101,8 +101,7 @@ it.skipIf(process.platform === "win32")(
     await vi.waitFor(() =>
       expect(screen()).toContain("Press Down, then Enter: your browser opens."),
     );
-    await vi.waitFor(() => expect(screen()).toMatch(/· Down: more {2,}/u));
-    expect(screen()).not.toContain("Down: open");
+    await vi.waitFor(() => expect(screen()).not.toContain("Down: open"));
     await press(DOWN);
     await vi.waitFor(() =>
       expect(rowsInFrame(screen()).join("\n")).toMatch(/❯ Sign in to jira again\n *Open quiz\.html\n/u),

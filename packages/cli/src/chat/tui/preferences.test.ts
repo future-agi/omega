@@ -3,9 +3,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  DEFAULT_COPY_ON_SELECT,
+  DEFAULT_MOUSE_CAPTURE,
+  DEFAULT_STATUS_LINE_ITEMS,
+  DEFAULT_STATUS_LINE_THEME_COLORS,
   fileTuiPreferencesStore,
   memoryTuiPreferencesStore,
   noColorThemeNotice,
+  resolveCopyOnSelect,
+  resolveMouseCapture,
+  resolveStatusLineItems,
+  resolveStatusLineThemeColors,
   sanitizeTuiPreferences,
   seedTuiAppearance,
   tuiPreferencesFilePath,
@@ -302,5 +310,65 @@ describe("seedTuiAppearance (W1-06 mount seeding)", () => {
 describe("noColorThemeNotice (broken-window 4)", () => {
   it("names the mechanism, exactly", () => {
     expect(noColorThemeNotice("color")).toBe('theme "color" needs a color terminal — NO_COLOR is set, staying plain.');
+  });
+});
+
+describe("statusLine, copyOnSelect, and mouseCapture preferences", () => {
+  it("sanitizes statusLineItems (deduped, lowercased), statusLineThemeColors, copyOnSelect, and mouseCapture", () => {
+    expect(
+      sanitizeTuiPreferences({
+        statusLineItems: ["MODEL", "cwd", "model", "not-real", "cache-hit", 42],
+        statusLineThemeColors: false,
+        copyOnSelect: false,
+        mouseCapture: false,
+      }),
+    ).toEqual({
+      statusLineItems: ["model", "cwd", "cache-hit"],
+      statusLineThemeColors: false,
+      copyOnSelect: false,
+      mouseCapture: false,
+    });
+
+    // Explicit empty statusLineItems is preserved; pure garbage array is dropped.
+    expect(sanitizeTuiPreferences({ statusLineItems: [] })).toEqual({ statusLineItems: [] });
+    expect(sanitizeTuiPreferences({ statusLineItems: ["bogus", 123] })).toEqual({});
+    expect(
+      sanitizeTuiPreferences({ statusLineThemeColors: "yes", copyOnSelect: 1, mouseCapture: "off" }),
+    ).toEqual({});
+  });
+
+  it("provides backwards-compatible defaults and round-trips through fileTuiPreferencesStore", () => {
+    expect(resolveStatusLineItems({})).toEqual(DEFAULT_STATUS_LINE_ITEMS);
+    expect(resolveStatusLineThemeColors({})).toBe(DEFAULT_STATUS_LINE_THEME_COLORS);
+    expect(resolveCopyOnSelect({})).toBe(DEFAULT_COPY_ON_SELECT);
+    expect(resolveMouseCapture({})).toBe(DEFAULT_MOUSE_CAPTURE);
+
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-statusline-prefs-"));
+    try {
+      const file = path.join(dir, "tui-preferences.json");
+      const store = fileTuiPreferencesStore(file);
+      expect(
+        store.save({
+          statusLineItems: ["thread-name", "model", "branch-diff", "active-agents"],
+          statusLineThemeColors: false,
+          copyOnSelect: false,
+          mouseCapture: false,
+        }),
+      ).toBe(true);
+      const loaded = fileTuiPreferencesStore(file).load();
+      expect(loaded).toEqual({
+        statusLineItems: ["thread-name", "model", "branch-diff", "active-agents"],
+        statusLineThemeColors: false,
+        copyOnSelect: false,
+        mouseCapture: false,
+      });
+      const seeded = seedTuiAppearance(loaded, { noColor: false, fallbackTheme: defaultTuiTheme });
+      expect(seeded.statusLineItems).toEqual(["thread-name", "model", "branch-diff", "active-agents"]);
+      expect(seeded.statusLineThemeColors).toBe(false);
+      expect(seeded.copyOnSelect).toBe(false);
+      expect(seeded.mouseCapture).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

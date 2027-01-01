@@ -42,7 +42,7 @@ async function chat() {
     <ChatApp controller={controller} initialStatus={status} columns={110} />,
   );
   const frame = (): string => lastFrame() ?? "";
-  await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
   const say = async (words: string): Promise<void> => {
     stdin.write(words);
     await vi.waitFor(() => expect(frame()).toContain(words));
@@ -66,7 +66,7 @@ describe("words without a slash", () => {
     await say("an old one");
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     settle();
-    await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+    await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
     const before = times();
     stdin.write("\u001b[A");
     await vi.waitFor(() => expect(times()).toBeGreaterThan(before));
@@ -85,7 +85,7 @@ describe("words without a slash", () => {
     await say(words);
     await vi.waitFor(() => expect(frame()).not.toContain(words));
     await vi.waitFor(() => expect(frame()).toMatch(/Esc/u));
-    expect(frame()).not.toContain("What should we do?");
+    expect(frame()).not.toContain("Ask anything");
     expect(sent).toEqual([]);
     stdin.write("\u001b");
     await vi.waitFor(() => expect(frame()).toContain(words));
@@ -98,7 +98,7 @@ describe("words without a slash", () => {
     await say("help me with the exit code");
     await vi.waitFor(() => expect(sent).toEqual(["help me with the exit code"]));
     settle();
-    await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+    await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
     await say("quit smoking tips");
     await vi.waitFor(() => expect(sent).toHaveLength(2));
     expect(stop).not.toHaveBeenCalled();

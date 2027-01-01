@@ -105,7 +105,7 @@ describe("TUI2 supported onboarding and reason paths", () => {
     const fixture = ["sk", "ant", "test", "PRIVATEVALUE"].join("-");
     const reason = `provider refused\nAuthorization: Bearer ${fixture}\u001b[31m`;
     const { stdin, lastFrame } = mount(controller({ loginApiKey: async () => ({ ok: false, reason }) }));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?")); await slash(stdin, lastFrame, "/login");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything")); await slash(stdin, lastFrame, "/login");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("more accounts, your own server")); await new Promise((r) => setTimeout(r, 60)); stdin.write("4"); await paste(stdin, lastFrame);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("provider refused"));
     expect(lastFrame() ?? "").not.toContain(fixture); expect(lastFrame() ?? "").not.toContain("\u001b[31m");
@@ -114,7 +114,7 @@ describe("TUI2 supported onboarding and reason paths", () => {
   });
   for (const reason of [undefined, "", "   "]) it(`missing reason ${JSON.stringify(reason)} retains the recovery fallback`, async () => {
     const { stdin, lastFrame } = mount(controller({ loginApiKey: async () => ({ ok: false, ...(reason !== undefined ? { reason } : {}) }) }));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?")); await slash(stdin, lastFrame, "/login");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything")); await slash(stdin, lastFrame, "/login");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("more accounts, your own server")); await new Promise((r) => setTimeout(r, 60)); stdin.write("4"); await paste(stdin, lastFrame);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Saving the key couldn't complete"));
     expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("Pick another way to connect below");
@@ -135,7 +135,7 @@ describe("TUI2 vim precedence and remote display settings", () => {
     const seen: TuiDisplayPreferences[] = []; const sent: string[] = [];
     const c = controller({ controllerIdentity: { kind: "remote", origin: "https://example.invalid" }, syncDisplayPreferences(p) { seen.push(p); }, dispatchSlash(text) { sent.push(text); } });
     const { stdin, lastFrame } = mount(c);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await slash(stdin, lastFrame, "/config vim=on"); await vi.waitFor(() => expect(seen.at(-1)?.vim).toBe(true));
     await slash(stdin, lastFrame, "/settings keymap=default"); await vi.waitFor(() => expect(seen.at(-1)?.vim).toBe(false));
     expect(sent).toEqual([]);
@@ -144,7 +144,7 @@ describe("TUI2 vim precedence and remote display settings", () => {
   it("keymap default when vim is already off does not toggle it on", async () => {
     const seen: TuiDisplayPreferences[] = [];
     const { stdin, lastFrame } = mount(controller({ syncDisplayPreferences(p) { seen.push(p); } }));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?")); await slash(stdin, lastFrame, "/keymap default");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything")); await slash(stdin, lastFrame, "/keymap default");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Vim keys are already off")); expect(seen.at(-1)?.vim).toBe(false);
   });
 });

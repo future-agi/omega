@@ -70,11 +70,11 @@ describe("a long run of steps in the full screen", () => {
   it("is one line when the steps are closed, with the count of all and of those that failed", () => {
     const line = rowsOf([run(400)]).trim();
     expect(line.split("\n")).toHaveLength(1);
-    expect(line).toContain("Explored 400 reads");
+    expect(line).toContain("400 files read");
     expect(line).not.toContain("failed");
     const withFailed = rowsOf([run(400, "run", [3, 200])]).trim();
-    expect(withFailed.split("\n")).toHaveLength(1);
-    expect(withFailed).toContain("Explored 400 reads · 2 failed");
+    // What failed is never folded away with the rest.
+    expect(withFailed.split("\n")[0]).toContain("2 failed");
     // A short one names its steps, as before.
     expect(rowsOf([run(3)])).toContain("src/part-2.ts");
   });

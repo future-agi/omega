@@ -11,6 +11,7 @@ import { ENTER_KEY, LoneEnter, QUESTION_NEW_MS, QUESTION_OVER_WINDOW_MS, Questio
 import {
   APPROVAL_SAFE_DECISION as SAFE_DECISION,
   APPROVAL_SHORTCUT_DIGITS,
+  APPROVAL_TELL_KEY,
   approvalDigitDecision,
   approvalOpeningIndex,
   approvalOptionKey,
@@ -20,9 +21,12 @@ import {
   enterAgainNotice,
   keyArrivedNotice,
   keyNotUsedNotice,
+  normalizeTellInsteadReason,
   PERSISTED_DECISIONS,
   youWereTyping
 } from "./approval-keys.js";
+import { ApprovalWaitingBanner } from "./ApprovalWaitingBanner.js";
+import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { approvalNeedsCare, isEditsFirst } from "./approval-default-tier.js"; import { yesToGit } from "../../git-work-card.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { coveredPagerKey } from "./approval-covered-pager.js";
@@ -55,11 +59,15 @@ import { omegaCommandTruncation } from "@omega/core";
 export {
   APPROVAL_PERMISSION_RANK,
   APPROVAL_SHORTCUT_DIGITS,
+  APPROVAL_TELL_KEY,
   PERSISTED_DECISIONS,
   approvalOpeningIndex,
   approvalOptionKey,
   approvalOptionsForRequest,
-  approvalWords
+  approvalPrimaryChoicesSummary,
+  approvalWords,
+  isTellInsteadKey,
+  normalizeTellInsteadReason
 } from "./approval-keys.js";
 export {
   APPROVAL_DENY_TIER_FACTORS,
@@ -322,6 +330,16 @@ export interface ApprovalOverlayProps extends WithTheme {
   readonly pageChat?: (direction: "up" | "down") => void;
   /** The pager's `q` reached this card: close the pager underneath (the card stays). */
   readonly onClosePager?: () => void;
+  /**
+   * Draft-safe waiting mode (Claude Code 2.1.339): when true, renders the polite non-stealing
+   * {@link ApprovalWaitingBanner} and releases stdin focus so composer typing is never hijacked
+   * into `y`/`n`/`1`/`2` approval shortcuts.
+   */
+  readonly hasComposerDraft?: boolean;
+  /** Optional shortcut label advertised in the draft-safe waiting banner (default `Ctrl+S`). */
+  readonly draftStashShortcut?: string;
+  /** Hermes `t` Tell-instead callback invoked alongside `onDecide("deny", undefined, reason)`. */
+  readonly onTellInstead?: (reason: string) => void;
 }
 
 /** An SGR mouse report after Ink has stripped its ESC: `[<button;col;row` then `M` (press) or `m`. */
@@ -362,7 +380,10 @@ export function ApprovalOverlay({
   preempted = false,
   coversPager = false,
   pageChat,
-  onClosePager
+  onClosePager,
+  hasComposerDraft = false,
+  draftStashShortcut,
+  onTellInstead
 }: ApprovalOverlayProps) {
   const { paintPending } = useStdout();
   const roles = rolesOf(theme);
@@ -578,6 +599,19 @@ export function ApprovalOverlay({
   const pagerUnderRef = useRef(coversPager);
   if (coversPager) { pagerUnderRef.current = true; }
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  /** Hermes `t` Tell-instead inline rejection-with-steering input box state. */
+  const [tellMode, setTellMode] = useState(false);
+  const tellModeRef = useRef(false);
+  const [tellText, setTellText] = useState("");
+  const tellTextRef = useRef("");
+  const setTellActive = (active: boolean): void => {
+    tellModeRef.current = active;
+    setTellMode(active);
+    if (!active) {
+      tellTextRef.current = "";
+      setTellText("");
+    }
+  };
   /** A choice that is saved was asked for, and waits for its second key. */
   const awaitingRef = useRef<TuiApprovalDecision | undefined>(undefined);
   /** What went to the message line from here, for a host that does not say what stands there. */
@@ -667,6 +701,7 @@ export function ApprovalOverlay({
     // A second press of the key that answered the card before came while no card stood here: the person hears of it.
     const missed = missedAnswerKey();
     setRefusal(missed === undefined ? undefined : keyNotUsedNotice(missed, "new", ""));
+    setTellActive(false);
     awaitingRef.current = undefined;
     gaveRef.current = "";
     mountedRequestRef.current = request.id;
@@ -966,7 +1001,13 @@ export function ApprovalOverlay({
       openView(transactionViewAvailable ? "transaction" : "request");
       return say(undefined);
     }
-    if (key === "?") return say(`${keysInWords()} · or type what Omega should do instead, then Enter`);
+    if (key === APPROVAL_TELL_KEY && !browserLoginTakeover && opts.includes(SAFE_DECISION) && draftNow().trim().length === 0) {
+      keys.clear();
+      setTyped({ line: "" });
+      setTellActive(true);
+      return say(undefined);
+    }
+    if (key === "?") return say(`${keysInWords()} · ${APPROVAL_TELL_KEY} tell instead · or type what Omega should do instead, then Enter`);
     if (isScriptCard && key === "d") return decide(SAFE_DECISION);
     if (isScriptCard && key === "a") {
       // The compact card does not show every row: the first `a` opens the whole script, a second one approves.
@@ -990,6 +1031,7 @@ export function ApprovalOverlay({
     return say(whatEnterChooses(decision));
   };
   const isKey = (key: string): boolean => /^\d$/u.test(key) || key === "?" || pagerUnderRef.current
+    || (key === APPROVAL_TELL_KEY && !browserLoginTakeover && opts.includes(SAFE_DECISION) && draftNow().trim().length === 0)
     || (key === "v" && fullViewAvailableRef.current)
     || (isScriptCard && (key === "a" || key === "d"));
   /** What a second Enter may give while a message waits: yes for this one time, or no. A wider yes only by its digit alone. */
@@ -1090,6 +1132,43 @@ export function ApprovalOverlay({
     if (key.ctrl === true && ch === "c") {
       clock.tookKey();
       interruptCard();
+      return;
+    }
+    // Inline Hermes `t` Tell-instead input mode: capture the user's exact steering correction,
+    // deny the tool call on Enter with that reason, or return to the approval card on Esc.
+    if (tellModeRef.current) {
+      clock.tookKey();
+      if (key.escape === true) {
+        setTellActive(false);
+        setRefusal(undefined);
+        return;
+      }
+      if (key.return === true) {
+        const reason = normalizeTellInsteadReason(tellTextRef.current);
+        if (reason === undefined) {
+          setRefusal("Type what Omega should do instead, then Enter · Esc back");
+          return;
+        }
+        setTellActive(false);
+        onTellInstead?.(reason);
+        onWish?.(reason);
+        decide(SAFE_DECISION, reason);
+        return;
+      }
+      if (key.backspace === true || key.delete === true) {
+        tellTextRef.current = tellTextRef.current.slice(0, -1);
+        setTellText(tellTextRef.current);
+        setRefusal(undefined);
+        return;
+      }
+      if (key.ctrl !== true && key.meta !== true && key.tab !== true) {
+        const clean = sanitizeStrayPromptText(ch.replace(NAKED_SGR_MOUSE_REPORT, ""));
+        if (clean !== undefined) {
+          tellTextRef.current += clean;
+          setTellText(tellTextRef.current);
+          setRefusal(undefined);
+        }
+      }
       return;
     }
     if (key.ctrl === true && ch === "s" && key.meta !== true && onSteer !== undefined) {
@@ -1199,7 +1278,7 @@ export function ApprovalOverlay({
     isShiftTab.current = key.tab === true && key.shift === true && !session;
     keys.press(session ? "2" : text, session ? {} : key);
     isShiftTab.current = false;
-  });
+  }, { isActive: !hasComposerDraft });
 
   // A digit that waits to be alone already shows what it chooses.
   const pressed = typed.pressed === undefined ? undefined : digitChoice(typed.pressed);
@@ -1253,7 +1332,7 @@ export function ApprovalOverlay({
       : taken !== undefined
         ? taken
       : typed.line.trim().length > 0
-        ? `${approvalTypedRow(typed.stands ?? typed.line, Math.max(1, cardWidth(panelWidth) - (isQuestion ? YOU_CELLS : 0)))}\n${whatEnterDoes(typed.line)}`
+        ? `${approvalTypedRow(typed.stands ?? typed.line, Math.max(1, cardWidth(panelWidth)))}\n${whatEnterDoes(typed.line)}`
         : refusal;
   const viewKey = !browserLoginTakeover && typed.line.trim().length === 0;
   const commandTruncation = (shown: readonly string[]) => omegaCommandTruncation(
@@ -1618,7 +1697,7 @@ export function ApprovalOverlay({
   const shownMark: QuestionLine = pressed === undefined || viewTop !== undefined ? marked : lines.includes(pressed) ? pressed : "rest";
   // What a key decides on is on the terminal first: the highlight, the typed text, a notice, and the rows the review below counts as seen. Frames wait their turn on a slow screen; these do not.
   const shownRows = viewTop === undefined ? plan.body.map((row) => row.text).join("\n") : `${viewStart}+${viewRows}`;
-  usePaintAtOnce(JSON.stringify([reviewKey, shownRows, marked, lines, typed, refusal, viewNote, takesKeys]));
+  usePaintAtOnce(JSON.stringify([reviewKey, shownRows, marked, lines, typed, refusal, viewNote, takesKeys, tellMode, tellText]));
   useLayoutEffect(() => {
     const isResized = review.size !== undefined && review.size !== size;
     if (isResized) {
@@ -1710,6 +1789,51 @@ export function ApprovalOverlay({
     return <ChangedLine key={key} theme={theme} kind={row.tone === "plain" ? "context" : row.tone} number={row.tone === "hunk" && text !== BETWEEN_PLACES ? "" : number} text={text} width={plan.bodyWidth} changed={row.changed} isAiry isAcross isWholeFile={isNewFile} file={row.file ?? fileOf(displayRequest.command)} {...(row.goesOn === true ? { goesOn: true } : {})} />;
   };
 
+  if (hasComposerDraft) {
+    return (
+      <ApprovalWaitingBanner
+        theme={theme}
+        request={request}
+        pendingCount={pendingCount}
+        columns={panelWidth}
+        hasComposerDraft
+        {...(draftStashShortcut !== undefined ? { stashShortcut: draftStashShortcut } : {})}
+      />
+    );
+  }
+
+  if (tellMode) {
+    const tellWidth = Math.max(16, cardWidth(panelWidth));
+    return (
+      <Box flexDirection="column" flexShrink={0} marginTop={1}>
+        <QuestionCard
+          theme={theme}
+          columns={panelWidth}
+          head={wrapWords("Tell Omega what to do instead", tellWidth)}
+          rows={rows}
+          hasFrame
+        >
+          <Text color={roles.muted}>
+            {wrapWords(`Denies: ${displayRequest.command.replace(/\s+/g, " ").trim()}`, tellWidth).join("\n")}
+          </Text>
+          <Box marginTop={1} flexDirection="column" flexShrink={0}>
+            <Text color={roles.bright}>
+              <Text bold color={roles.you}>{"› "}</Text>
+              {tellText.length > 0 ? tellText : <Text color={roles.dim}>Type your instruction and press Enter…</Text>}
+            </Text>
+          </Box>
+          <Box marginTop={1} flexDirection="column" flexShrink={0}>
+            {refusal !== undefined ? (
+              <Text color={roles.waits}>{refusal}</Text>
+            ) : (
+              <HintRow theme={theme} hints={["Enter deny & tell agent · Esc back to approval"]} />
+            )}
+          </Box>
+        </QuestionCard>
+      </Box>
+    );
+  }
+
   if (plan.question !== undefined) {
     const { width, reasons: why, body, choices, foot, gap, lead, isFramed, saysCounts } = plan.question;
     const isOpen = viewTop !== undefined;
@@ -1749,7 +1873,7 @@ export function ApprovalOverlay({
             {footOf(line, isOpen || notice === undefined ? "hint" : visibleError !== undefined && !submitting ? "bad" : typed.line.trim() !== "" && pressed === undefined ? "typed" : "said", noteFirst)
               .map((words, i) => rowsOf(words.text, width).map((text, j) => words.tone === "dim"
                 ? <HintRow key={`foot-${i}-${j}`} theme={theme} hints={[text]} />
-                : <Text key={`foot-${i}-${j}`} color={roles[words.tone]}>{words.name === undefined || j > 0 ? null : <Text bold color={roles.you}>{words.name}</Text>}{text || " "}</Text>
+                : <Text key={`foot-${i}-${j}`} color={roles[words.tone]}>{words.name === undefined || j > 0 ? null : <Text bold color={roles.accent}>{words.name}</Text>}{text || " "}</Text>
               ))}
           </Box>}
         </QuestionCard>
@@ -1939,16 +2063,14 @@ function noteBeside(head: readonly string[], notes: readonly Wording[] | undefin
   return some?.find((note) => wordsWidth(note) <= left);
 }
 
-/** Stands before what the person writes on the card, as in the chat. */
-const YOU = "You  ";
-/** What it is wider than the sign that {@link approvalTypedRow} gives the row. */
-const YOU_CELLS = YOU.length - 2;
+/** Stands before what the person writes on the card, as in the chat: as wide as the sign that {@link approvalTypedRow} gives the row. */
+const PERSON = "› ";
 interface FootRow { readonly text: string; readonly tone: "muted" | "dim" | "waits" | "bad" | "bright"; readonly name?: string }
 const inOneRow = (text: string): string => text.replace(/\s+/gu, " ").trim();
 /** The rows below the choices, each with its job. */
 const footOf = (text: string, kind: "hint" | "said" | "bad" | "typed", note?: string): readonly FootRow[] => text.split("\n").map((row, index) =>
   row === note ? { text: row, tone: "muted" } : kind === "hint" ? { text: row, tone: index === 0 && (row.startsWith(QUESTION_HINT) || row.startsWith(EDITS_LEAVE_OUT)) ? "muted" : "dim" }
-    : kind === "typed" && index === 0 && row.startsWith("› ") ? { text: row.slice(2), tone: "bright", name: YOU }
+    : kind === "typed" && index === 0 && row.startsWith("› ") ? { text: row.slice(2), tone: "bright", name: PERSON }
       : { text: row, tone: kind === "bad" ? "bad" : "waits" });
 const asSentence = (text: string): string => text === "" ? text : `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/u.test(text) ? "" : "."}`;
 

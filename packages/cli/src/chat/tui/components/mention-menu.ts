@@ -1,4 +1,5 @@
-import { markedMention, type MentionRows } from "../../input-completion.js";
+import { cellWidth, cutToCells } from "../../cell-width.js";
+import { markedMention, type MentionRows, type UnifiedMentionItem, type UnifiedMentionKind } from "../../input-completion.js";
 import type { SlashMenuAction, SlashMenuKey } from "./SlashMenu.js";
 
 /**
@@ -79,4 +80,59 @@ interface MovingKey {
  */
 export function mentionEnterSends(token: string, picked: string): boolean {
   return !picked.endsWith("/") && token === picked;
+}
+
+export type MentionBadgeKind = UnifiedMentionKind;
+
+export interface FormattedMentionRow {
+  readonly candidate: string;
+  readonly badge: MentionBadgeKind;
+  readonly left: string;
+  readonly right: string;
+  readonly gap: number;
+  readonly line: string;
+}
+
+/** Crisp right-aligned badge label for a unified `@` dropdown entry (`skill` / `agent` / `file`). */
+export function mentionBadgeLabel(kind: MentionBadgeKind): "skill" | "agent" | "file" {
+  return kind;
+}
+
+/**
+ * Format one row of the unified `@` mention dropdown with a crisp right-aligned `skill` / `agent` / `file`
+ * badge inside `width` terminal cells (pure, zero Ink overhead).
+ */
+export function formatUnifiedMentionRow(
+  item: Pick<UnifiedMentionItem, "candidate" | "badge" | "why">,
+  width: number,
+  isMarked = false,
+): FormattedMentionRow {
+  const safeWidth = Math.max(12, Math.floor(width));
+  const prefix = isMarked ? "❯ " : "  ";
+  const badge = mentionBadgeLabel(item.badge);
+  const badgeCells = cellWidth(badge);
+  const minGap = 2;
+  const maxLeft = Math.max(4, safeWidth - badgeCells - minGap);
+  const rawLeft = item.why !== undefined && item.why.trim().length > 0
+    ? `${prefix}${item.candidate}  ${item.why.trim()}`
+    : `${prefix}${item.candidate}`;
+  const left = cellWidth(rawLeft) > maxLeft ? cutToCells(rawLeft, maxLeft) : rawLeft;
+  const gap = Math.max(1, safeWidth - cellWidth(left) - badgeCells);
+  return {
+    candidate: item.candidate,
+    badge,
+    left,
+    right: badge,
+    gap,
+    line: `${left}${" ".repeat(gap)}${badge}`,
+  };
+}
+
+/** Format a slice of unified `@` mention items for rendering inside a popup of `width` cells. */
+export function formatUnifiedMentionMenu(
+  items: readonly Pick<UnifiedMentionItem, "candidate" | "badge" | "why">[],
+  width: number,
+  selectedIndex = 0,
+): readonly FormattedMentionRow[] {
+  return items.map((item, index) => formatUnifiedMentionRow(item, width, index === selectedIndex));
 }

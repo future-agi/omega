@@ -37,6 +37,8 @@ export interface StepRow {
   readonly outputPath?: string;
   /** What the rows say about the whole output of a command. */
   readonly facts?: OutputFacts;
+  /** How a command came out in a few words, when its output says so: `3 tests pass`, `works now, 2nd try`. */
+  verdict?: string;
   output?: string;
   /** Where its output stands on the disk, for a step from before the chat was opened again (kept-steps.ts). */
   readonly outputAt?: { readonly file: string; readonly from: number; readonly bytes: number };

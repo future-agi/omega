@@ -338,7 +338,7 @@ describe("text sent while /resume switches the session", () => {
     expect(sent(provider, ["saved in the target"])).toEqual([]);
     ui.stdin.write("draft after the switch");
     await vi.waitFor(() => expect(ui.frame()).toContain("draft after the switch"));
-    expect(ui.frame()).toMatch(/^ *You +typed during the switch/mu); // its bubble survives the redraw of the transcript
+    expect(ui.frame()).toMatch(/^ *❯ typed during the switch/mu); // its bubble survives the redraw of the transcript
     await controller.shutdown!();
     expect(await savedPrompts(store, "chat-switch-from")).toEqual([]);
     expect(await savedPrompts(store, target)).toEqual([]);
@@ -672,7 +672,7 @@ describe("what must be in force before the first turn", () => {
         );
         await vi.waitFor(() =>
           expect(rowsWith(ui.frame(), "second question"), ui.frame()).toEqual([
-            "You second question back in the box",
+            "❯ second question back in the box",
             "second question",
           ]),
         ); // its row in the chat says that it was not sent, and it is in the box once
@@ -793,8 +793,8 @@ describe("what must be in force before the first turn", () => {
       expect(queued(controller)).toEqual([]);
       await vi.waitFor(() =>
         expect(rowsWith(ui.frame(), "second question"), ui.frame()).toEqual([
-          "You second question back in the box",
-          "You second question",
+          "❯ second question back in the box",
+          "❯ second question",
         ]),
       ); // its row in the chat says that it was not sent, and it is in the box once
       expect(controller.permissionMode!()).toBe("default");

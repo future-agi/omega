@@ -461,8 +461,13 @@ describe("Composer (Ink render states)", () => {
       <Composer theme={defaultTuiTheme} value={"first line\nsecond line"} onChange={() => {}} onSubmit={() => {}} />
     );
     const frame = lastFrame() ?? "";
-    const [upper, lower] = ["▄", "▀"].map((half) => ` ${half.repeat(78)}`);
-    expect(frame.split("\n").map((row) => row.trimEnd())).toEqual(["", upper, "    first line", "    second line▍", lower]);
+    expect(frame.split("\n").map((row) => row.trimEnd())).toEqual([
+      "",
+      ` ${"─".repeat(78)}`,
+      "  ❯ first line",
+      "    second line▍",
+      ` ${"─".repeat(78)}`,
+    ]);
   });
 });
 
@@ -500,7 +505,12 @@ describe("Composer rendered states", () => {
   it("names no key beside an empty message, idle or busy", () => {
     for (const busy of [false, true])
       expect((render(<Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} busy={busy} columns={40} />).lastFrame() ?? "").split("\n").map((row) => row.trimEnd()))
-        .toEqual(["", "▄".repeat(40), "  ▍", "▀".repeat(40)]);
+        .toEqual([
+          "",
+          "─".repeat(40),
+          "❯ ▍",
+          "─".repeat(40),
+        ]);
   });
 
   it("renders multiline value with continuation indentation", () => {
@@ -1735,7 +1745,7 @@ describe("Composer — I7 reverse history search (rendered)", () => {
     await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe("he"));
     stdin.write("\r"); // accept — loads the match, does NOT submit
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("Your earlier messages"));
-    expect(lastFrame() ?? "").toMatch(/^ *hello world▍/mu); // in the composer box, ready to edit
+    expect(lastFrame() ?? "").toMatch(/^ *❯ hello world▍/mu); // in the composer box, ready to edit
   });
 
   it("lists the newest first, Down marks an older one, and nothing found keeps what was typed", async () => {
@@ -2175,7 +2185,7 @@ describe("cursor blink cost (WOW-7 — an idle prompt must not repaint forever)"
     vi.useFakeTimers();
     try {
       const { lastFrame } = render(
-        <Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} placeholder="What should we do?" />
+        <Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} placeholder="Ask anything" />
       );
       const before = lastFrame() ?? "";
       vi.advanceTimersByTime(2000);
@@ -2189,7 +2199,7 @@ describe("cursor blink cost (WOW-7 — an idle prompt must not repaint forever)"
     vi.useFakeTimers();
     try {
       const { lastFrame } = render(
-        <Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} placeholder="What should we do?" />
+        <Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} placeholder="Ask anything" />
       );
       vi.advanceTimersByTime(2000);
       expect(lastFrame() ?? "").toContain("▍");
@@ -2602,5 +2612,26 @@ describe("a draft with more rows than the terminal", () => {
     [50, 25, 8, 24, 27],
   ])("of %i rows with the cursor on %i, in %s: %i to %i", (total, cursorRow, rows, start, end) => {
     expect(draftWindow(total, cursorRow, rows)).toEqual({ start, end });
+  });
+});
+
+describe("Composer — blockquote paste continuation, and the colour of the level", () => {
+  it("auto-prepends `> ` to every pasted line when pasting onto a blockquote line", async () => {
+    const { continueBlockquotePaste } = await import("../paste-collapse.js");
+    expect(continueBlockquotePaste("alpha\nbeta\ngamma", "> ", 2)).toBe("alpha\n> beta\n> gamma");
+    expect(continueBlockquotePaste("nested1\nnested2", "> > ", 4)).toBe("nested1\n> > nested2");
+    expect(continueBlockquotePaste("single line", "> ", 2)).toBe("single line");
+    expect(continueBlockquotePaste("a\nb", "plain ", 6)).toBe("a\nb");
+  });
+
+  it("gives ❯ and the hairlines the colour of the level, and no name of it: the row below says that", async () => {
+    const { composerModeTone } = await import("./surface/WriteBox.js");
+    const modes = ["default", "on-request", undefined, "plan", "read-only", "auto-edit", "full-access"];
+    expect(modes.map(composerModeTone)).toEqual(["accent", "accent", "accent", "waits", "waits", "good", "bad"]);
+    const frame = render(
+      <Composer theme={defaultTuiTheme} value="" onChange={() => {}} onSubmit={() => {}} mode="plan" />
+    ).lastFrame() ?? "";
+    expect(frame).not.toMatch(/plan|You|[│┃┌┐└┘]/u);
+    expect(frame.split("\n").filter((row) => /^ *─+$/u.test(row))).toHaveLength(2);
   });
 });

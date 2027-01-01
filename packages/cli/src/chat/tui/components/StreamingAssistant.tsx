@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Text, useStdout } from "ink";
 import type { TuiThinking, TuiTool, TuiToolCard, WithTheme } from "../types.js";
 import { MarkdownParts } from "./MarkdownParts.js";
@@ -8,16 +8,14 @@ import { Shimmer } from "./Shimmer.js";
 import { fileFinder, type FindFile } from "../answer-files.js";
 import { isMatchingFenceClose, parseFenceOpen, parseTableAt } from "../markdown-format.js";
 import { parseBlockMathAt } from "../math-format.js";
-import { splitStreamForRender } from "../stream-format.js";
+import { splitFrozenMarkdownBlocks, splitStreamForRender } from "../stream-format.js";
 import { classifyJsonDocumentPrefix } from "../json-document-prefix.js";
-import { advanceReveal } from "../stream-reveal.js";
+import { AdaptiveRevealPolicy } from "../stream-reveal.js";
 import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "../motion.js";
 import { screenToolDetail, screenToolName, screenToolOutcome } from "../plain-screen.js";
 import { salientToolDetail } from "../tool-format.js";
 import { fitLiveBody, fullRows, planLiveBlock, tailWrappedRows, textRowCount } from "../live-viewport.js";
 import { insideMargins, unmarkedTools, withoutMark, wordMargins } from "../page.js";
-import { beginsWithBlock } from "../who-speaks.js";
-import { OmegaPart, omegaRows } from "./surface/OmegaRow.js";
 import { InWords } from "./surface/place.js";
 import { codeAir } from "./Markdown.js";
 import { ChatPictures } from "./Picture.js";
@@ -48,8 +46,8 @@ export interface StreamingAssistantProps extends WithTheme {
   /** Spinner frame set for the activity lane (ST7). */
   readonly frames?: readonly string[];
   /**
-   * Incremental reveal cadence in ms (ST1a). When set, the body reveals its committed prefix a whole
-   * line at a time on this tick instead of repainting the whole accumulated markdown every delta.
+   * Incremental reveal cadence in ms (ST1a). When set, the body reveals its committed prefix using
+   * the two-gear {@link AdaptiveRevealPolicy} (Smooth 1 line/tick, CatchUp batch drain under load).
    * Undefined (the default) keeps the current behavior — every complete line renders as soon as it arrives.
    */
   readonly revealCadenceMs?: number;
@@ -71,28 +69,12 @@ export interface StreamingAssistantProps extends WithTheme {
    * block then drops its own pre-answer shimmer.
    */
   readonly activityLine?: boolean;
-  /** Omega begins to speak with it: its name stands above, as it will above the finished answer. */
-  readonly beginsOmega?: boolean;
 }
 
 /** Cells a tool-lane row needs besides its label: the spinner/glyph, separators and the elapsed clock. */
 const TOOL_ROW_CHROME_CELLS = 10;
 /** The blinking cursor glyph, counted where it shares a wrapped `<Text>` with the thoughts. */
 const CURSOR_CELL = "▍";
-
-/** While Omega works its star is beside the live row, so its name has none. */
-function Named({ theme, hasName, isApart, children }: WithTheme & { readonly hasName: boolean; readonly isApart: boolean; readonly children: ReactNode }) {
-  return hasName ? (
-    <OmegaPart theme={theme} isApart={isApart} hasStar={false}>
-      {children}
-    </OmegaPart>
-  ) : (
-    <Box flexDirection="column">{children}</Box>
-  );
-}
-
-/** A lower live block has no room for the name; it stands above the finished answer. */
-const LEAST_ROWS_FOR_NAME = 6;
 
 function earlierNote(count: number, noun: string): string {
   return `${count} earlier ${noun}${count === 1 ? "" : "s"}`;
@@ -155,12 +137,36 @@ const MemoSettledToolRow = memo(function MemoSettledToolRow({
 });
 
 /**
+ * Memoized finalized Markdown block sibling: once a top-level block is separated by a blank line
+ * from the mutable tail, its `text` never changes across subsequent streaming deltas, so React
+ * skips re-rendering it (O(tail) streaming work).
+ */
+const MemoFrozenMarkdownBlock = memo(function MemoFrozenMarkdownBlock({
+  theme,
+  text,
+  columns,
+  files,
+  marginTop,
+}: WithTheme & {
+  readonly text: string;
+  readonly columns: number;
+  readonly files: FindFile;
+  readonly marginTop: number;
+}) {
+  return (
+    <Box flexDirection="column" marginTop={marginTop}>
+      <MarkdownParts theme={theme} text={text} columns={columns} files={files} />
+    </Box>
+  );
+});
+
+/**
  * The live in-flight assistant block: optional muted thinking (with a "thinking…"
  * header and a blinking cursor while streaming), the tool activity lane, then the
  * live streaming markdown body. It is drawn by the same hand as the finished answer, and only what stays as it is stands there: whole
  * lines, and of the line that is being written its full rows. So nothing moves and nothing is exchanged when the turn ends.
  */
-export const StreamingAssistant = memo(function StreamingAssistant({ theme, streamingText: givenText, thinking: givenThinking, tools: givenTools, settledRun: givenRun, frames, revealCadenceMs, motion = DEFAULT_MOTION_LEVEL, maxRows, columns, fullscreen = false, activityLine = false, beginsOmega = false }: StreamingAssistantProps) {
+export const StreamingAssistant = memo(function StreamingAssistant({ theme, streamingText: givenText, thinking: givenThinking, tools: givenTools, settledRun: givenRun, frames, revealCadenceMs, motion = DEFAULT_MOTION_LEVEL, maxRows, columns, fullscreen = false, activityLine = false }: StreamingAssistantProps) {
   // Drawn without the mark of the person's words, as the settled answer is (page.ts).
   const streamingText = useMemo(() => withoutMark(givenText), [givenText]);
   const thinking = useMemo(() => (givenThinking === undefined ? undefined : { ...givenThinking, text: withoutMark(givenThinking.text) }), [givenThinking]);
@@ -168,12 +174,12 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
   const settledRun = useMemo(() => (givenRun === undefined ? undefined : unmarkedTools(givenRun)), [givenRun]);
   const { stdout, paintPending } = useStdout();
   const cadenceOn = revealCadenceMs !== undefined && revealCadenceMs > 0;
-  // ST1a — paced reveal: `committedLength` trails `streamingText`, advanced one whole line per tick so the
-  // markdown body isn't re-parsed+repainted on every delta. The clamp on render (revealed-slice below) keeps
-  // it whole-line even when the cadence steps into a partial tail. On settle the whole component unmounts and
-  // the Transcript renders the full message, so there's no lag-on-end to flush here (no streamEnded needed).
+  // ST1a — adaptive paced reveal: `committedLength` trails `streamingText`, driven by the two-gear
+  // `AdaptiveRevealPolicy` (Smooth 1 line/tick normally, CatchUp batch drain under high throughput).
   const [committedLength, setCommittedLength] = useState(0);
   const lastTickAtRef = useRef(0);
+  const policyRef = useRef<AdaptiveRevealPolicy | null>(null);
+  if (policyRef.current === null) policyRef.current = new AdaptiveRevealPolicy();
   const streamingTextRef = useRef(streamingText);
   streamingTextRef.current = streamingText;
   useEffect(() => {
@@ -183,11 +189,17 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
     const id = setInterval(() => {
       setCommittedLength((prev) => {
         const now = Date.now();
-        const next = advanceReveal({ fullText: streamingTextRef.current, committedLength: prev, now, lastTickAt: lastTickAtRef.current, tickMs: revealCadenceMs });
-        if (next !== prev) {
+        const decision = policyRef.current!.step({
+          fullText: streamingTextRef.current,
+          committedLength: prev,
+          now,
+          lastTickAt: lastTickAtRef.current,
+          tickMs: revealCadenceMs,
+        });
+        if (decision.nextCommittedLength !== prev) {
           lastTickAtRef.current = now;
         }
-        return next;
+        return decision.nextCommittedLength;
       });
     }, revealCadenceMs);
     return () => clearInterval(id);
@@ -198,6 +210,7 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
     if (streamingText.length === 0 && committedLength !== 0) {
       setCommittedLength(0);
       lastTickAtRef.current = 0;
+      policyRef.current?.reset();
     }
   }, [streamingText, committedLength]);
 
@@ -247,10 +260,6 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
     () => (showThinking ? textRowCount(thinkingShown + thinkingCursor, bodyWidth) : 0),
     [showThinking, thinkingShown, thinkingCursor, bodyWidth]
   );
-  // The rows of the name count, too. In a very small window the answer needs them more.
-  const hasName = beginsOmega && (!budgeted || maxRows >= LEAST_ROWS_FOR_NAME);
-  const isApartFromName = showThinking || visibleSettled.length > 0 || tools.length > 0 || showShimmer || beginsWithBlock(streamingText);
-  const nameRows = hasName ? omegaRows(terminalColumns, isApartFromName) : 0;
   const plan = budgeted
     ? planLiveBlock({
         maxRows,
@@ -259,7 +268,7 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
         thinking: showThinking,
         thinkingTextRows: thinkingTextRowCount,
         hasAnswer: streamingText.length > 0,
-        extraRows: (showShimmer ? 1 : 0) + nameRows
+        extraRows: showShimmer ? 1 : 0
       })
     : undefined;
   const settledShown = plan !== undefined ? visibleSettled.slice(visibleSettled.length - plan.settledShown) : visibleSettled;
@@ -279,6 +288,8 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
   const body = useMemo(() => bodyRowBudget !== undefined
     ? fitLiveBody({ stable: answer, air, width: bodyWidth, columns: bodyWidth, maxRows: bodyRowBudget })
     : { stable: answer, tailRows: [] as readonly string[], hiddenLines: 0, rows: 0 }, [answer, air, bodyWidth, bodyRowBudget]);
+  // Partition completed blocks from the mutable trailing block for O(tail) memoized rendering.
+  const partitioned = useMemo(() => splitFrozenMarkdownBlocks(body.stable), [body.stable]);
   // A clamped body is also HARD-clipped to the rows it was fitted into: the estimate mirrors Markdown's
   // layout, and the clip (newest rows pinned to the bottom) holds the budget even where it would not.
   const bodyClip = plan !== undefined && body.hiddenLines > 0 ? Math.max(0, Math.min(body.rows, plan.bodyRows - 1)) : undefined;
@@ -290,15 +301,42 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
           {row.length > 0 ? row : " "}
         </Text>
       ))}
-      {body.stable.trim().length > 0 ? <ChatPictures.Provider value={undefined}><MarkdownParts theme={theme} text={body.stable} columns={bodyWidth} files={files} /></ChatPictures.Provider> : null}
+      {body.stable.trim().length > 0 ? (
+        <ChatPictures.Provider value={undefined}>
+          {partitioned.frozen.map((block, index) => (
+            <MemoFrozenMarkdownBlock
+              key={`frozen-${index}`}
+              theme={theme}
+              text={block.text}
+              columns={bodyWidth}
+              files={files}
+              marginTop={index > 0 && partitioned.frozen[index - 1]?.hasGapAfter === true ? 1 : 0}
+            />
+          ))}
+          {partitioned.tail.trim().length > 0 ? (
+            <Box
+              flexDirection="column"
+              marginTop={
+                partitioned.frozen.length > 0 &&
+                partitioned.frozen[partitioned.frozen.length - 1]?.hasGapAfter === true
+                  ? 1
+                  : 0
+              }
+            >
+              <MarkdownParts theme={theme} text={partitioned.tail} columns={bodyWidth} files={files} />
+            </Box>
+          ) : null}
+        </ChatPictures.Provider>
+      ) : null}
     </>
   );
 
-  // The same place and width as the finished answer (MessageLine), so nothing moves when the turn ends.
+  // The same place and width as the finished answer (MessageLine), so nothing moves when the turn ends. The star of Omega is beside the live
+  // row meanwhile, and comes to rest beside the answer when it is finished.
   return (
     <Box flexDirection="column" marginTop={1} {...wordMargins(terminalColumns)}>
       <InWords columns={terminalColumns}>
-      <Named theme={theme} hasName={hasName} isApart={isApartFromName}>
+      <Box flexDirection="column">
         {thinkingVisible ? (
           <Box flexDirection="column" marginBottom={1} width={bodyWidth}>
             <Text color={theme.muted} wrap="truncate-end">
@@ -344,7 +382,7 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
             </Box>
           </Box>
         ) : bodyContent}
-      </Named>
+      </Box>
       </InWords>
     </Box>
   );

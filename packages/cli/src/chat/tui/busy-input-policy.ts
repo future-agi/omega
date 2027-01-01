@@ -202,3 +202,60 @@ export function resolveEnterDisposition(context: {
   if (!context.busy) return "send";
   return context.whom ?? "queue";
 }
+
+/** Explicit queue vs steer vs redirect classification while a turn is running (Hermes PR #180684). */
+export type BusyInputAction = "steer" | "queue" | "redirect" | "send";
+
+export function resolveBusyInputAction(
+  context: BusyInputContext & { readonly redirect?: boolean }
+): BusyInputAction {
+  if (context.redirect === true && context.busy) {
+    return "redirect";
+  }
+  return resolveSteerDisposition(context);
+}
+
+/**
+ * Slash commands that only inspect state, open a side panel, or change presentation and can safely
+ * run while a turn is active without racing session history mutations (adopted from Codex #70205).
+ */
+export const BUSY_SAFE_READ_ONLY_SLASH_COMMANDS: ReadonlySet<string> = new Set([
+  "/activity",
+  "/btw",
+  "/cost",
+  "/diff",
+  "/effort",
+  "/help",
+  "/keymap",
+  "/keys",
+  "/model",
+  "/now",
+  "/overview",
+  "/processes",
+  "/ps",
+  "/queue",
+  "/side",
+  "/status",
+  "/tasks",
+  "/team",
+  "/theme",
+]);
+
+/** True when `command` is a read-only or preview slash command safe to execute mid-turn. */
+export function isBusySafeSlashCommand(command: string): boolean {
+  const trimmed = command.trim();
+  if (!trimmed.startsWith("/")) {
+    return false;
+  }
+  if (sessionMutatingBackendSlash(trimmed) !== undefined) {
+    return false;
+  }
+  const verb = trimmed.split(/\s+/, 1)[0]?.toLowerCase() ?? "";
+  if (verb === "/compact") {
+    return !isHistoryRewritingSlash(trimmed);
+  }
+  if (verb === "/rewind" || verb === "/checkpoint") {
+    return /\s--dry-run(?:\s|$)/u.test(trimmed);
+  }
+  return BUSY_SAFE_READ_ONLY_SLASH_COMMANDS.has(verb);
+}

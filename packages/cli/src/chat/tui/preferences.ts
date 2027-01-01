@@ -1,12 +1,15 @@
 import { existsSync, writeFileSync } from "node:fs";
-import { scrollSpeedIn } from "./wheel-step.js";
-import { isEditorChoice, type EDITORS, type NO_EDITOR } from "./editor-links.js";
-import { versionIn } from "../../cli-version.js";
-import { ensurePrivateOmegaDir } from "../config.js";
 import path from "node:path";
+import { versionIn } from "../../cli-version.js";
 import { connectHomeDir } from "../../connect/store.js";
+import { ensurePrivateOmegaDir } from "../config.js";
+import { LIST_KNOWN_AFTER } from "./bottom-rows.js";
+import { isEditorChoice } from "./editor-links.js";
+import { DEFAULT_MOTION_LEVEL, MOTION_LEVELS, type MotionLevel, resolveMotionLevel } from "./motion.js";
+import { applySkin, DEFAULT_SKIN_NAME, resolveSkin, SKIN_NAMES } from "./skin.js";
 import {
-  DEFAULT_TUI_THEME_NAME, plainTuiTheme,
+  DEFAULT_TUI_THEME_NAME,
+  plainTuiTheme,
   resolveSpinnerFrames,
   resolveTuiTheme,
   SPINNER_STYLE_NAMES,
@@ -14,17 +17,56 @@ import {
   TUI_THEME_NAMES,
   type TuiTheme,
 } from "./theme.js";
-import { LIST_KNOWN_AFTER } from "./bottom-rows.js";
-import { applySkin, DEFAULT_SKIN_NAME, resolveSkin, SKIN_NAMES } from "./skin.js";
-import { DEFAULT_MOTION_LEVEL, MOTION_LEVELS, resolveMotionLevel, type MotionLevel } from "./motion.js";
-import { loadPersistedThemeFromConfig } from "./themes.js"; import { savePersistedThemeToConfig } from "./theme-config-write.js";
+import { savePersistedThemeToConfig } from "./theme-config-write.js";
+import { loadPersistedThemeFromConfig } from "./themes.js";
+import { scrollSpeedIn } from "./wheel-step.js";
 
 /**
- * W1-06 — durable terminal preferences. `/theme`, `/skin`, `/indicator`, `/vim`, and `/verbose`
- * used to live in session `useState` and silently revert every launch. This module is the one
- * store (`~/.omega/tui-preferences.json`, 0600, corrupt file → defaults) plus the pure seeding
- * logic the TUI reads at mount. Persistence is fail-soft: a save that cannot land keeps the live
- * session working and only durability is lost.
+ * Canonical customizable status-line items (adopted from Codex `/statusline` picker `#17827`).
+ * Order in {@link TuiPreferences.statusLineItems} determines left-to-right rendering order.
+ */
+export const STATUS_LINE_ITEM_IDS = [
+  "model",
+  "cwd",
+  "git-branch",
+  "branch-diff",
+  "context-remaining",
+  "context-used",
+  "session-cost",
+  "cache-hit",
+  "active-agents",
+  "approval-mode",
+  "thread-name",
+] as const;
+
+export type StatusLineItemId = (typeof STATUS_LINE_ITEM_IDS)[number];
+
+const STATUS_LINE_ITEM_SET: ReadonlySet<string> = new Set(STATUS_LINE_ITEM_IDS);
+
+/** Backwards-compatible default status-line items when the user has not customized `/statusline`. */
+export const DEFAULT_STATUS_LINE_ITEMS: readonly StatusLineItemId[] = [
+  "approval-mode",
+  "model",
+  "cwd",
+  "git-branch",
+  "session-cost",
+  "context-remaining",
+];
+
+export const DEFAULT_STATUS_LINE_THEME_COLORS = true;
+export const DEFAULT_COPY_ON_SELECT = true;
+export const DEFAULT_MOUSE_CAPTURE = true;
+
+export function isStatusLineItemId(value: string): value is StatusLineItemId {
+  return STATUS_LINE_ITEM_SET.has(value);
+}
+
+/**
+ * W1-06 — durable terminal preferences. `/theme`, `/skin`, `/indicator`, `/vim`, `/verbose`, and
+ * `/statusline` used to live in session `useState` and silently revert every launch. This module is
+ * the one store (`~/.omega/tui-preferences.json`, 0600, corrupt file → defaults) plus the pure
+ * seeding logic the TUI reads at mount. Persistence is fail-soft: a save that cannot land keeps the
+ * live session working and only durability is lost.
  *
  * `save` is a read-MERGE-write, per key: it re-reads the file at write time and only the keys the
  * caller passes (with currently-valid values) overwrite what is on disk. Two concurrent TUIs
@@ -84,6 +126,14 @@ export interface TuiPreferences {
    * whole map, so callers must merge the current entries first.
    */
   readonly backgrounds?: Readonly<Record<string, "light" | "dark">>;
+  /** Ordered list of enabled `/statusline` items (absent → {@link DEFAULT_STATUS_LINE_ITEMS}). */
+  readonly statusLineItems?: readonly StatusLineItemId[];
+  /** Whether `/statusline` applies colors from the active `/theme` (absent → true). */
+  readonly statusLineThemeColors?: boolean;
+  /** Whether releasing a mouse selection copies automatically to the clipboard (absent → true). */
+  readonly copyOnSelect?: boolean;
+  /** Whether fullscreen mode captures mouse scroll/click/selection events (absent → true). */
+  readonly mouseCapture?: boolean;
 }
 
 export interface TuiPreferencesStore {
@@ -117,8 +167,29 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   const input = raw as Record<string, unknown>;
   const out: {
-    theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; stepsOpen?: boolean; stepsClosedSaid?: boolean; ownMarkingSaid?: boolean; editor?: string; listOpened?: number; scrollSpeed?: number | null; startedVersion?: string; focus?: boolean; messageBox?: "bottom" | "end"; motion?: string; progressGrouping?: boolean; tips?: boolean;
-    hardwareCursor?: boolean; backgrounds?: Record<string, "light" | "dark">;
+    theme?: string;
+    skin?: string;
+    indicator?: string;
+    vim?: boolean;
+    verbose?: boolean;
+    stepsOpen?: boolean;
+    stepsClosedSaid?: boolean;
+    ownMarkingSaid?: boolean;
+    editor?: string;
+    listOpened?: number;
+    scrollSpeed?: number | null;
+    startedVersion?: string;
+    focus?: boolean;
+    messageBox?: "bottom" | "end";
+    motion?: string;
+    progressGrouping?: boolean;
+    tips?: boolean;
+    hardwareCursor?: boolean;
+    backgrounds?: Record<string, "light" | "dark">;
+    statusLineItems?: StatusLineItemId[];
+    statusLineThemeColors?: boolean;
+    copyOnSelect?: boolean;
+    mouseCapture?: boolean;
   } = {};
   if (typeof input.theme === "string" && TUI_THEME_NAMES.includes(input.theme.toLowerCase())) {
     out.theme = input.theme.toLowerCase();
@@ -188,7 +259,56 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
       out.backgrounds = Object.fromEntries(entries);
     }
   }
+  if (Array.isArray(input.statusLineItems)) {
+    const seen = new Set<StatusLineItemId>();
+    const valid: StatusLineItemId[] = [];
+    for (const item of input.statusLineItems) {
+      if (typeof item !== "string") continue;
+      const lowered = item.trim().toLowerCase();
+      if (isStatusLineItemId(lowered) && !seen.has(lowered)) {
+        seen.add(lowered);
+        valid.push(lowered);
+      }
+    }
+    // Preserve an explicit empty list `[]` (user unchecked every item), but drop an array of pure garbage.
+    if (input.statusLineItems.length === 0 || valid.length > 0) {
+      out.statusLineItems = valid;
+    }
+  }
+  if (typeof input.statusLineThemeColors === "boolean") {
+    out.statusLineThemeColors = input.statusLineThemeColors;
+  }
+  if (typeof input.copyOnSelect === "boolean") {
+    out.copyOnSelect = input.copyOnSelect;
+  }
+  if (typeof input.mouseCapture === "boolean") {
+    out.mouseCapture = input.mouseCapture;
+  }
   return out;
+}
+
+/** Resolve ordered status-line items from saved preferences, falling back to backwards-compatible defaults. */
+export function resolveStatusLineItems(prefs: TuiPreferences): readonly StatusLineItemId[] {
+  const sane = sanitizeTuiPreferences(prefs);
+  return sane.statusLineItems ?? DEFAULT_STATUS_LINE_ITEMS;
+}
+
+/** Resolve whether the status line uses active theme colors (default true). */
+export function resolveStatusLineThemeColors(prefs: TuiPreferences): boolean {
+  const sane = sanitizeTuiPreferences(prefs);
+  return sane.statusLineThemeColors ?? DEFAULT_STATUS_LINE_THEME_COLORS;
+}
+
+/** Resolve whether mouse selection automatically copies on release (default true). */
+export function resolveCopyOnSelect(prefs: TuiPreferences): boolean {
+  const sane = sanitizeTuiPreferences(prefs);
+  return sane.copyOnSelect ?? DEFAULT_COPY_ON_SELECT;
+}
+
+/** Resolve whether fullscreen mouse capture is enabled (default true). */
+export function resolveMouseCapture(prefs: TuiPreferences): boolean {
+  const sane = sanitizeTuiPreferences(prefs);
+  return sane.mouseCapture ?? DEFAULT_MOUSE_CAPTURE;
 }
 
 /** The real store: a small owner-only JSON file. Missing/corrupt file → defaults, never an error. */
@@ -200,9 +320,8 @@ export function fileTuiPreferencesStore(
   // the persisted config beside the preferences file when callers provide an explicit path.
   const omegaDirEnv: NodeJS.ProcessEnv = { ...env, OMEGA_HOME: path.dirname(filePath) };
   const launchTheme = env["OMEGA_THEME"]?.trim().toLowerCase();
-  const launchThemeOverride = launchTheme !== undefined && TUI_THEME_NAMES.includes(launchTheme)
-    ? launchTheme
-    : undefined;
+  const launchThemeOverride =
+    launchTheme !== undefined && TUI_THEME_NAMES.includes(launchTheme) ? launchTheme : undefined;
   // The raw on-disk object (not sanitized): unknown keys a newer binary wrote must survive a save.
   const readRaw = (): Record<string, unknown> => {
     try {
@@ -239,9 +358,12 @@ export function fileTuiPreferencesStore(
         const sanitized = sanitizeTuiPreferences(prefs);
         // App persistence passes the complete in-memory preference set. Do not turn a launch-only
         // OMEGA_THEME value into a durable choice when another preference is saved.
-        const persisted = launchThemeOverride !== undefined && sanitized.theme === launchThemeOverride
-          ? Object.fromEntries(Object.entries(sanitized).filter(([key]) => key !== "theme")) as TuiPreferences
-          : sanitized;
+        const persisted =
+          launchThemeOverride !== undefined && sanitized.theme === launchThemeOverride
+            ? (Object.fromEntries(
+                Object.entries(sanitized).filter(([key]) => key !== "theme"),
+              ) as TuiPreferences)
+            : sanitized;
         const next = { ...readRaw(), ...persisted };
         ensurePrivateOmegaDir(path.dirname(filePath));
         writeFileSync(filePath, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
@@ -290,6 +412,14 @@ export interface SeededTuiAppearance {
   readonly tips: boolean;
   /** Whether the hardware cursor is kept visible at the composer's insertion point (default on for IME support). */
   readonly hardwareCursor: boolean;
+  /** Customized `/statusline` item order (absent when using {@link DEFAULT_STATUS_LINE_ITEMS}). */
+  readonly statusLineItems?: readonly StatusLineItemId[];
+  /** Customized `/statusline` theme-color flag (absent when using {@link DEFAULT_STATUS_LINE_THEME_COLORS}). */
+  readonly statusLineThemeColors?: boolean;
+  /** Customized `copyOnSelect` preference (absent when using {@link DEFAULT_COPY_ON_SELECT}). */
+  readonly copyOnSelect?: boolean;
+  /** Customized `mouseCapture` preference (absent when using {@link DEFAULT_MOUSE_CAPTURE}). */
+  readonly mouseCapture?: boolean;
 }
 
 /**
@@ -323,7 +453,7 @@ export function seedTuiAppearance(
       : options.fallbackTheme;
   return {
     theme: skin !== undefined && !options.noColor ? applySkin(base, skin) : base,
-    themeName: options.noColor ? "plain" : sane.theme ?? DEFAULT_TUI_THEME_NAME,
+    themeName: options.noColor ? "plain" : (sane.theme ?? DEFAULT_TUI_THEME_NAME),
     skinName: skin?.name ?? DEFAULT_SKIN_NAME,
     spinnerFrames: sane.indicator !== undefined ? resolveSpinnerFrames(sane.indicator) : TUI_SPINNER_FRAMES,
     vimEnabled: (sane.vim ?? options.configVim?.()) === true,
@@ -334,6 +464,12 @@ export function seedTuiAppearance(
     progressGrouping: sane.progressGrouping !== false,
     tips: sane.tips === true,
     hardwareCursor: sane.hardwareCursor !== false,
+    ...(sane.statusLineItems !== undefined ? { statusLineItems: sane.statusLineItems } : {}),
+    ...(sane.statusLineThemeColors !== undefined
+      ? { statusLineThemeColors: sane.statusLineThemeColors }
+      : {}),
+    ...(sane.copyOnSelect !== undefined ? { copyOnSelect: sane.copyOnSelect } : {}),
+    ...(sane.mouseCapture !== undefined ? { mouseCapture: sane.mouseCapture } : {}),
   };
 }
 

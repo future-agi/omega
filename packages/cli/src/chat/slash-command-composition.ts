@@ -66,7 +66,7 @@ import {
 } from "./onboarding-wizard.js";
 import type { ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
 import { createBrowserSlashCommands, type ChatBrowserProfileControl, type ChatBrowserTakeover } from "./browser-surface.js";
-import { createSideQuestionSlashCommand, runSideQuestionTurn } from "./side-question-surface.js";
+import { askInSideThread, createSideQuestionSlashCommand, runSideQuestionTurn, type SideQuestionAnswer, type SideQuestionRequest, type SideThreadTurn } from "./side-question-surface.js";
 import { createTerminalPreferenceSlashCommands } from "./terminal-preferences-surface.js";
 import { createSafetyControlSlashCommands } from "./safety-controls-surface.js";
 import { backgroundLaneCommandsLater, capabilityCommandsLater, configSafetyCommandsLater, contextCommandsLater, dreamCommandLater, evalCommandsLater, evolveCommandLater, externalPlatformCommandsLater, feedbackCommandLater, localWorkflowCommandsLater, operatorControlCommandsLater, privacyCommandLater, promptWorkflowCommandsLater, realtimeCommandLater, sessionLifecycleCommandsLater, teamCommandsLater, tourCommandsLater, workflowModeCommandsLater, workflowRouteCommandLater } from "./commands-later.js";
@@ -911,6 +911,9 @@ export function createChatSlashComposition(
     getText: (ordinal) => ordinal === 1
       ? input.getLastAssistantMessage()
       : nthLatestAssistantMessageText(input.history, ordinal),
+    getRawText: (ordinal) => ordinal === 1
+      ? input.getLastAssistantMessage()
+      : nthLatestAssistantMessageText(input.history, ordinal),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const pasteSlashCommand = createPasteSlashCommand<ChatSlashContext>({
@@ -1055,25 +1058,25 @@ export function createChatSlashComposition(
     getEffortRoute: liveEffortRoute
   });
   // `/btw <question>`: one isolated turn on a copy of the history; nothing is written back.
+  const runSideQuestion = async (request: SideQuestionRequest, signal = input.getSignal?.()): Promise<SideQuestionAnswer> =>
+    // The side turn is session spend: /cost and the session token and cost budgets count it.
+    runAsSessionSpend(input.getSessionSpend?.(), "side", { id: "btw", model: input.getModel() }, () => runSideQuestionTurn({
+      runtime: input.app.runtime,
+      agent: input.getAgent().spec,
+      request,
+      sessionId: liveSessionId(),
+      workspaceId: input.projectId,
+      ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
+      ...(signal !== undefined ? { signal } : {})
+    }), (answer) => answer.usage);
   const sideQuestionSlashCommand = createSideQuestionSlashCommand<ChatSlashContext>({
     io: io,
     json: input.json,
+    // Only read: the side turn gets a copy.
     getHistory: () => input.history,
     getTools: () => input.tools,
     mcpToolNames: input.mcpToolNames,
-    runSideQuestion: async (request) => {
-      const signal = input.getSignal?.();
-      // The side turn is session spend: /cost and the session token and cost budgets count it.
-      return runAsSessionSpend(input.getSessionSpend?.(), "side", { id: "btw", model: input.getModel() }, () => runSideQuestionTurn({
-        runtime: input.app.runtime,
-        agent: input.getAgent().spec,
-        request,
-        sessionId: liveSessionId(),
-        workspaceId: input.projectId,
-        ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
-        ...(signal !== undefined ? { signal } : {})
-      }), (answer) => answer.usage);
-    }
+    runSideQuestion: (request) => runSideQuestion(request)
   });
   const isForPerson = !input.json && (input.inputLayer === "ink" || (input.isTty && personTypesLines(input.promptIo))), terminalPreferenceSlashCommands = createTerminalPreferenceSlashCommands<ChatSlashContext>({
     io: io, person: () => readsPlainly(input),
@@ -2627,7 +2630,7 @@ export function createChatSlashComposition(
   });
   return {
     ...runtime,
-    resumedSessionIsLive,
+    resumedSessionIsLive, askBeside: (question, { thread, signal }) => askInSideThread({ question, thread, history: input.history, run: (request) => runSideQuestion(request, signal) }),
     emptyLineWizardCommand: () =>
       onboardingWizardActiveStep(onboardingWizardInput) !== undefined ? "/getstarted next" : undefined
   };
@@ -2638,7 +2641,7 @@ export interface ChatSlashCompositionRuntime extends ChatSlashRuntime<ChatSlashC
   /** The command a bare Enter should dispatch (a /getstarted wizard is mid-flight), or undefined to ignore it. */
   readonly emptyLineWizardCommand: () => string | undefined;
   /** True while the live session is one restored from disk, whose earlier edits `/undo` cannot reach. */
-  readonly resumedSessionIsLive: () => boolean;
+  readonly resumedSessionIsLive: () => boolean; /** The panel beside the full-screen chat: the turn of `/btw` without tools, for a question or a follow-up to one. Rejects when the model call fails. */ readonly askBeside: (question: string, options: { readonly thread: readonly SideThreadTurn[]; readonly signal?: AbortSignal }) => Promise<string>;
 }
 
 export type ChatSlashComposition = ReturnType<typeof createChatSlashComposition>;

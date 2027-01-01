@@ -65,7 +65,7 @@ async function open(props: Partial<Parameters<typeof ChatApp>[0]> = {}) {
   const view = render(
     <ChatApp controller={controller} initialStatus={STATUS} columns={100} {...props} />,
   );
-  await vi.waitFor(() => expect(view.lastFrame() ?? "").toMatch(/What should we do\?|pasted (?:lines|letters)/u));
+  await vi.waitFor(() => expect(view.lastFrame() ?? "").toMatch(/Ask anything|pasted (?:lines|letters)/u));
   const box = (): string => messageBoxText(view.lastFrame() ?? "");
   const press = async (...keys: readonly string[]): Promise<void> => {
     for (const key of keys) {

@@ -131,9 +131,9 @@ describe("approval overlay priority", () => {
   it("an approval raised while the command palette is open preempts it and is answerable", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(CTRL_P);
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("Ask anything"));
     const palette = lastFrame() ?? "";
 
     h.setBusy(true);
@@ -148,9 +148,9 @@ describe("approval overlay priority", () => {
   it("↑⏎ meant for the palette answers nothing", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(CTRL_P);
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("Ask anything"));
     h.setBusy(true);
     h.emit(REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
@@ -171,9 +171,9 @@ describe("approval overlay priority", () => {
   it("who goes on with two keys in turn is told to rest, and an arrow and Enter behind that rest answer", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(CTRL_P);
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("Ask anything"));
     h.setBusy(true);
     h.emit(REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
@@ -194,7 +194,7 @@ describe("approval overlay priority", () => {
   it("↑⏎ meant for /manage answers nothing", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/manage");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What do you want to look at?"));
     h.setBusy(true);
@@ -217,7 +217,7 @@ describe("approval overlay priority", () => {
   it("an approval over the plain composer takes keys sooner (up to Yes, then Enter)", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     h.setBusy(true);
     h.emit(REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
@@ -233,7 +233,7 @@ describe("approval overlay priority", () => {
   it("typing and Ctrl-C at a card over the process panel never cancel the selected process; the panel returns", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/ps");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("long build"));
 
@@ -259,7 +259,7 @@ describe("approval overlay priority", () => {
   it("an approval over /ps that has stood for its moment takes the FIRST Esc; the panel returns after", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/ps");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("long build"));
 
@@ -284,7 +284,7 @@ describe("approval overlay priority", () => {
   it("a digit for the /model picker answers no card that came over it; a digit at the card that has stood there does", async () => {
     const h = harness({ models: MODELS });
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
     expect(lastFrame() ?? "").toContain("Opus 4.8");
@@ -308,9 +308,9 @@ describe("approval overlay priority", () => {
   it("Ctrl-C as the first key on a preempting card denies it and stops the turn", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(CTRL_P);
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("Ask anything"));
     h.setBusy(true);
     h.emit(REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
@@ -324,9 +324,9 @@ describe("approval overlay priority", () => {
   it("Esc after typing at a preempting card denies on the FIRST press and keeps the typing", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(CTRL_P);
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("Ask anything"));
     h.setBusy(true);
     h.emit(REQUEST);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
@@ -350,9 +350,9 @@ describe("approval overlay priority", () => {
   it("only the first card of a takeover waits longer; the next card takes the arrows and Enter as meant", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(CTRL_P);
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("Ask anything"));
     h.setBusy(true);
     h.emit(REQUEST);
     h.emit({ ...REQUEST, id: "ap-2", command: "pnpm publish" });
@@ -373,7 +373,7 @@ describe("approval overlay priority", () => {
   it("an approval waiting behind the masked secret prompt is a banner and never receives the secret", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/mcp key NOTION_TOKEN");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Paste the value of NOTION_TOKEN"));
 
@@ -424,7 +424,7 @@ describe("approval overlay priority", () => {
   it("pager keys at a card that replaced the transcript pager never type into the draft or decide", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(CTRL_T);
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/transcript · \d+ entr/u));
 
@@ -453,14 +453,14 @@ describe("approval overlay priority", () => {
     expect(h.resolveApproval).toHaveBeenCalledTimes(1);
     // The pager's q closed the pager underneath; the composer is back, and nothing was typed into it.
     h.setBusy(false);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     expect(lastFrame() ?? "").not.toMatch(/❯ q\b/u);
   });
 
   it("a card that replaced the pager still takes a deny: Esc well after the last pager key denies", async () => {
     const h = harness();
     const { lastFrame, stdin } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(CTRL_T);
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/transcript · \d+ entr/u));
     h.setBusy(true);
@@ -492,7 +492,7 @@ describe("approval overlay priority", () => {
     try {
       const h = harness();
       const { lastFrame, stdin, unmount } = render(<ChatApp controller={h.controller} initialStatus={STATUS} columns={110} rows={30} />);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       stdin.write(CTRL_T);
       await vi.waitFor(() => expect(writes).toContain(MOUSE_ENABLE));
       const beforeCard = writes.filter((w) => w === MOUSE_DISABLE).length;

@@ -7,6 +7,7 @@
  * Nothing here may stop a chat: what cannot be written is not kept, and what cannot be read is left out. How much is read is
  * fixed, so a chat with 10,000 steps opens like one with ten.
  */
+import { isWorkFacts, type WorkFacts } from "./work-flow.js";
 import { createHash, randomUUID } from "node:crypto";
 import {
   chmodSync,
@@ -51,7 +52,7 @@ export function workOf(kind: StepKind, end: StepEnd): StepWork | undefined {
 
 /** The rows that stay in the chat below an answer, and what they stand below. */
 export interface KeptRows {
-  readonly rows: readonly Pick<TuiMessage, "text" | "files">[];
+  readonly rows: readonly Pick<TuiMessage, "text" | "files" | "work">[];
   readonly run: number;
   readonly at: number;
   /** The number of the message in the chat. */
@@ -632,7 +633,12 @@ function entryOf(line: Line | undefined, list: string, base: number): KeptEntry 
       isText(asked) &&
       isText(answer) &&
       Array.isArray(rows) &&
-      rows.every((row) => isText(row?.text) && (row.files === undefined || areFiles(row.files))) &&
+      rows.every(
+        (row) =>
+          isText(row?.text) &&
+          (row.files === undefined || areFiles(row.files)) &&
+          (row.work === undefined || isWorkFacts(row.work)),
+      ) &&
       (made === undefined || (Array.isArray(made) && made.every((file) => isText(file?.name))));
     if (!isRight) return undefined;
     return {
@@ -660,7 +666,7 @@ function entryOf(line: Line | undefined, list: string, base: number): KeptEntry 
     STATES.has(row.state as StepState) &&
     areTexts(row.right) &&
     areTexts(row.tail) &&
-    [row.tool, row.summary].every((text) => text === undefined || isText(text)) &&
+    [row.tool, row.summary, row.verdict].every((text) => text === undefined || isText(text)) &&
     isCount(failed);
   if (!isRight) return undefined;
   const root = path.dirname(path.dirname(list));
@@ -706,7 +712,7 @@ function isWork(work: StepWork | undefined): work is StepWork {
 }
 
 /**
- * The rows of a chat that is opened again, with those about its work below the answers they belong to. `newest`: the number
+ * The rows of a chat that is opened again, with those about its work above the answers they belong to. `newest`: the number
  * of the last message among them. The number says which message it was and the marks that it still is the same one: people
  * write the same words again and again, and "Done." is an answer to all of them. Two windows on one chat count each for
  * itself; a row whose number stands for another message goes below the newest one with its words that has none yet.
@@ -741,20 +747,34 @@ export function withKeptRows(
   }
   let lines = 0;
   const drawn = ({ run, isLine, rows }: KeptRows): readonly TuiMessage[] =>
-    rows.map(({ text, files }) => ({
+    rows.map(({ text, files, work }) => ({
       id: isLine === true ? `run-kept-${(lines += 1)}` : `run-closed-${run}`,
       role: "system",
       text: safeTuiText(text),
       ...(files === undefined ? {} : { files }),
+      // In the open chat the runs have other numbers than on the disk.
+      ...(work === undefined ? {} : { work: { ...safeWork(work), run } }),
     }));
-  return turns.flatMap(({ rows, work, lines: more }) => [
-    ...(work === undefined ? rows : rows.map(withoutCount)),
-    ...(work === undefined ? [] : drawn(work)),
-    ...more.flatMap(drawn),
-  ]);
+  return turns.flatMap(({ rows, work, lines: more }) => {
+    if (work === undefined) return [...rows, ...more.flatMap(drawn)];
+    // The work came before the answer, and there it stands.
+    const answer = rows.map(({ role }) => role).lastIndexOf("assistant");
+    const at = answer < 0 ? rows.length : answer;
+    const counted = rows.map(withoutCount);
+    return [...counted.slice(0, at), ...drawn(work), ...counted.slice(at), ...more.flatMap(drawn)];
+  });
 }
 
-/** The row about the work below it says how many steps there were. */
+/** The words in it can come from a file that somebody else has written to. */
+function safeWork(work: WorkFacts): WorkFacts {
+  const safe = Object.entries(work).map(([name, value]: [string, unknown]) => [
+    name,
+    typeof value === "string" ? safeTuiText(value) : Array.isArray(value) ? value.map((one: string) => safeTuiText(one)) : value,
+  ]);
+  return Object.fromEntries(safe) as WorkFacts;
+}
+
+/** The row about the work beside it says how many steps there were. */
 const withoutCount = (row: TuiMessage): TuiMessage =>
   row.role === "system" ? { ...row, text: withoutStepCount(row.text) } : row;
 

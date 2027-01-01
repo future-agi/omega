@@ -47,7 +47,7 @@ it("Up in a new chat brings the last question back, not how the chat before was 
       workspaceRoot={home}
     />,
   );
-  await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("What should we do?"));
+  await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Ask anything"));
   view.stdin.write("\u001b[A");
   await vi.waitFor(() => expect(messageBoxText(view.lastFrame() ?? "")).toBe("make the box blue"));
   view.stdin.write("\u001b[A");

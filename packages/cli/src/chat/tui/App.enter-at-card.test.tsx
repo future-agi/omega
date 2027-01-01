@@ -59,7 +59,7 @@ async function play(
     <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={40} />,
   );
   const frame = (): string => lastFrame() ?? "";
-  await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
   for (const key of ["h", "i"]) {
     stdin.write(key);
     await pause(90);
@@ -226,7 +226,7 @@ async function playHeld(cardMs: number, keys: readonly (readonly [number, string
   const { lastFrame, stdin } = render(
     <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={40} />,
   );
-  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
   stdin.write("h");
   await pause(300);
   const sent = performance.now();

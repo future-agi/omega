@@ -61,7 +61,7 @@ describe("↑ recalls a collapsed paste as its token (flow-paste-big-log, f0027)
   it("↑ after sending a big paste brings back the short token, and sending it again still carries the full payload", async () => {
     const { controller, submitted } = recordingController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("why does this fail: ");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("why does this fail:"));
     const paste = Array.from({ length: 20 }, (_, i) => `FAIL t${String(i).padStart(3, "0")} got -1 MARK_${i}`).join("\n");
@@ -94,7 +94,7 @@ describe("↑ recalls a collapsed paste as its token (flow-paste-big-log, f0027)
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30}
         {...(readClipboard !== undefined ? { readClipboard } : {})} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     for (let turn = 1; turn <= 2; turn += 1) {
       deliver(stdin);
       await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(TOKEN_900));
@@ -129,7 +129,7 @@ describe("↑ recalls a collapsed paste as its token (flow-paste-big-log, f0027)
   ): Promise<readonly string[]> {
     const { controller, submitted } = recordingController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     if (firstPrefix !== "") {
       stdin.write(firstPrefix);
       await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(firstPrefix.trimEnd()));
@@ -189,7 +189,7 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
     const originalStop = controller.stop.bind(controller);
     controller.stop = () => { stop(); originalStop(); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(DRAFT);
     await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(DRAFT));
 
@@ -212,7 +212,7 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
   it.each([["kitty", CTRL_SHIFT_Z], ["modifyOtherKeys", "\u001b[27;6;90~"]])("⌃⇧Z (%s) also brings the cleared draft back", async (_name, chord) => {
     const { controller } = recordingController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(DRAFT);
     await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(DRAFT));
     stdin.write(CTRL_C);
@@ -224,7 +224,7 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
   it("⌃Z after clearing a big paste brings back its token and still sends the payload", async () => {
     const { controller, submitted } = recordingController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("C".repeat(900));
     await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(TOKEN_900));
     await pause(COMPOSER_ALT_ENTER_MS + 20);
@@ -244,7 +244,7 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
     const originalStop = controller.stop.bind(controller);
     controller.stop = () => { stop(); originalStop(); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(CTRL_C);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ctrl+C again leaves"));
     expect(lastFrame() ?? "").not.toMatch(/Cleared\. Up brings it back\./u);
@@ -268,7 +268,7 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
         <ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30}
           workspaceRoot={home} env={{ OMEGA_HOME: path.join(home, "omega-home") } as NodeJS.ProcessEnv} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       handlers!.onStatus({ busy: true, statusLabel: "running /delegate" });
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Running \/delegate/u));
       stdin.write("next I want the tests fixed");
@@ -299,7 +299,7 @@ describe("Ctrl-D: forward delete on a draft, EOF on an empty prompt", () => {
     const { controller } = recordingController();
     const stop = stopSpy(controller);
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("ab");
     await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe("ab"));
     stdin.write(CTRL_A);
@@ -316,7 +316,7 @@ describe("Ctrl-D: forward delete on a draft, EOF on an empty prompt", () => {
     const { controller } = recordingController();
     const stop = stopSpy(controller);
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(CTRL_D);
     await vi.waitFor(() => expect(stop).toHaveBeenCalled());
   });
@@ -339,7 +339,7 @@ describe("⌥, / ⌥. on an Option-as-Meta terminal (flow-effort-permission-keys
   it("ESC+'.' steps effort up and ESC+',' steps it down; neither types into the composer", async () => {
     const { controller, dispatched } = effortController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     // What iTerm2 / Terminal.app / xterm with Option-as-Meta write for ⌥. — one ESC-prefixed chunk.
     stdin.write("\u001b.");
     // Measured on the sweep build: the composer showed "❯ ." and effort stayed medium.
@@ -353,7 +353,7 @@ describe("⌥, / ⌥. on an Option-as-Meta terminal (flow-effort-permission-keys
   it("a plain '.' is still text", async () => {
     const { controller, dispatched } = effortController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("v1.2");
     await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe("v1.2"));
     expect(dispatched).toEqual([]);
@@ -378,7 +378,7 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={60} keymapStore={keymapStore} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await runSlash(stdin, lastFrame, "/keymap set palette ctrl+n");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/keymap: palette → ctrl\+n/u));
     await runSlash(stdin, lastFrame, "/keys");
@@ -397,7 +397,7 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={60} keymapStore={{ load: () => ({ palette: chord }), save: () => {} }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await pause(150);
     const letter = chord.at(-1)!;
     stdin.write(chord.startsWith("ctrl+") ? String.fromCharCode(letter.charCodeAt(0) & 31) : `\u001b${letter}`);
@@ -413,7 +413,7 @@ describe("/keys shows the active keymap (flow-keymap-rebind f0000, flow-keymap-c
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={60} keymapStore={{ load: () => ({}), save }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await runSlash(stdin, lastFrame, "/keymap set palette ctrl+d");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("keymap: ctrl+d is reserved (leaves the chat). Free: ctrl+n, ctrl+q"));
     expect(save).not.toHaveBeenCalled();
@@ -436,7 +436,7 @@ describe("/paste puts the clipboard in the next prompt (flow-mz-context-pin, f00
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} readClipboard={readClipboard} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/paste");
     // Measured on the sweep build: "Clipboard contents (57 chars) — copy into the next prompt:" and the
     // text were printed into the transcript, and the composer stayed empty.
@@ -454,7 +454,7 @@ describe("/paste puts the clipboard in the next prompt (flow-mz-context-pin, f00
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30}
         readClipboard={() => Promise.resolve({ kind: "text" as const, text: big })} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/paste");
     await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe("[12 pasted lines]"));
     await pause(COMPOSER_ALT_ENTER_MS + 20);
@@ -467,7 +467,7 @@ describe("/paste puts the clipboard in the next prompt (flow-mz-context-pin, f00
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} readClipboard={() => ({ kind: "empty" as const })} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/paste");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/nothing to paste/u));
     expect(messageBoxText(lastFrame() ?? "")).toBe("");
@@ -522,7 +522,7 @@ describe("enhanced keyboard reporting lifecycle and Kitty/modifyOtherKeys end-to
     controller.cyclePermissionMode = () => { modeCycles += 1; return "auto-edit"; };
 
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     stdin.write("first");
     stdin.write("\x1b[13;2:1u"); // Kitty Shift+Enter press
@@ -565,7 +565,7 @@ describe("⌃R finds a sent paste by its content in the same session", () => {
   it("typing a word from the paste matches the line that carried it, shown as its token", async () => {
     const { controller, submitted } = recordingController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(`PASTED ${"q".repeat(887)} OSCAR`);
     await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toBe(TOKEN_900));
     await pause(COMPOSER_ALT_ENTER_MS + 20);

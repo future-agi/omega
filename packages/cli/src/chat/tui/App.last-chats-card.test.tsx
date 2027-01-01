@@ -108,7 +108,7 @@ function chat(
   };
 }
 const box = (rows: readonly string[]): number =>
-  rows.findIndex((row) => row.includes("What should we do?"));
+  rows.findIndex((row) => row.includes("Ask anything"));
 
 describe("the last chats on the first screen", () => {
   it("are three, with what is known of each, and the way to all; the box stays where it is when they come", async () => {
@@ -175,7 +175,7 @@ describe("the last chats on the first screen", () => {
     await press("h");
     await vi.waitFor(() => expect(marked()).toBeUndefined());
     await vi.waitFor(() =>
-      expect(rows().some((row) => /^[│ ]*(?:You +)?h(?:[│▏ ]|$)/u.test(row))).toBe(true),
+      expect(rows().some((row) => /^ *❯ h▍?/u.test(row))).toBe(true),
     );
     expect(opened).toEqual([]);
   });
@@ -197,15 +197,15 @@ describe("the last chats on the first screen", () => {
     await vi.waitFor(() => expect(all()).toContain("Down: open one of them"));
     expect([box(rows()), marked()]).toEqual([at, undefined]);
     say({ id: "u-1", role: "user", text: "hello" });
-    await vi.waitFor(() => expect(all()).toContain("Down: more"));
-    expect(all()).not.toContain("Down: open one of them");
+    await vi.waitFor(() => expect(all()).not.toContain("Down: open one of them"));
   });
 
   it("leave the hint below the box alone where there are none", async () => {
     const { rows, say } = chat({}, [], false);
     await vi.waitFor(() => expect(box(rows())).toBeGreaterThan(0));
     say(SAFETY);
-    await vi.waitFor(() => expect(rows().join("\n")).toContain("Down: more"));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(rows().join("\n")).not.toContain("Down: ");
   });
 
   it("open nothing with an Enter alone, also when the newest one is not finished", async () => {

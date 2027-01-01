@@ -1,7 +1,7 @@
 import { memo, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { Box, Text } from "ink";
 import type { MotionLevel } from "../motion.js";
-import { insideMargins, namesHang } from "../page.js";
+import { insideMargins } from "../page.js";
 import type { BlockRow } from "../run-block.js";
 import type { DownOffers } from "../run-state.js";
 import type { RunTally } from "../run-status.js";
@@ -9,7 +9,7 @@ import { PLACED } from "../steps-place.js";
 import { rolesOf, TUI_SPINNER_FRAMES } from "../theme.js";
 import type { WithTheme } from "../types.js";
 import { LiveRow } from "./surface/LiveRow.js";
-import { InMargin, Row, StepRow, STEP_COLUMNS, Surface, usePlace, type Word, type Wording } from "./surface/index.js";
+import { Row, StepRow, STEP_COLUMNS, Surface, usePlace, type Word, type Wording } from "./surface/index.js";
 
 export interface RunStatusProps extends WithTheme {
   readonly tally: RunTally;
@@ -24,10 +24,10 @@ export interface RunStatusProps extends WithTheme {
   readonly stepsKey: boolean;
   /** Esc closes something else first. */
   readonly escIsTaken: boolean;
-  /** Omega has not spoken since the person's message: its name stands above the first step. */
-  readonly beginsOmega?: boolean;
   /** What the first rows under Down do now. */
   readonly down?: DownOffers | undefined;
+  /** The steps stand in the chat, in the open card of this work (WorkFlowCard.tsx): here only the live row is drawn. */
+  readonly stepsAreAbove?: boolean;
 }
 
 /**
@@ -44,18 +44,16 @@ export const RunStatus = memo(function RunStatus({
   frames = TUI_SPINNER_FRAMES,
   stepsKey,
   escIsTaken,
-  beginsOmega = false,
   down,
+  stepsAreAbove = false,
 }: RunStatusProps) {
   const view = useSyncExternalStore(tally.subscribe, tally.getSnapshot);
   // The star takes two columns of its own where no margin is free before the words.
   const forWords = insideMargins(columns) - (columns < 40 ? 2 : 0);
-  // In a wide window the name stands beside the first row and takes none.
-  const hangs = namesHang(columns);
   useEffect(
     () =>
-      tally.fitTo({ columns: forWords, wide: columns, rows, calm, motion, key: stepsKey, escIsTaken, beginsOmega: beginsOmega && !hangs, down }),
-    [tally, columns, forWords, rows, calm, motion, stepsKey, escIsTaken, beginsOmega, hangs, down],
+      tally.fitTo({ columns: forWords, wide: columns, rows, calm, motion, key: stepsKey, escIsTaken, down }),
+    [tally, columns, forWords, rows, calm, motion, stepsKey, escIsTaken, down],
   );
   if (view.rows.length === 0) return null;
   const { hasSurfaces } = rolesOf(theme);
@@ -99,18 +97,14 @@ export const RunStatus = memo(function RunStatus({
       </Surface>,
     );
   }
+  if (stepsAreAbove) {
+    drawn.splice(0, steps);
+    steps = 0;
+  }
   if (drawn.length === 0) return null;
-  // While it works the star is beside the live row, and beside the name there is none. A row that only waits has no name.
-  const [first] = view.rows;
-  const isNamed = beginsOmega && hangs && first?.first === false && first.look !== "hint";
-  const inMargin = (rowsOfIt: readonly ReactNode[]): ReactNode => (
-    <InMargin theme={theme} columns={columns} words={isNamed ? "Omega" : ""} tone="accent" wordsAt={first?.look === "air" ? 1 : 0}>
-      {rowsOfIt}
-    </InMargin>
-  );
   return (
     <Box marginTop={1} flexDirection="column">
-      {steps === 0 ? inMargin(drawn) : <Box {...PLACED} flexDirection="column" flexShrink={0}>{inMargin(drawn.slice(0, steps))}</Box>}
+      {steps === 0 ? drawn : <Box {...PLACED} flexDirection="column" flexShrink={0}>{drawn.slice(0, steps)}</Box>}
       {steps === 0 ? null : drawn.slice(steps)}
     </Box>
   );
@@ -145,8 +139,6 @@ function BlockLine({ theme, columns, row }: WithTheme & { readonly columns?: num
     case "now":
     case "failed":
       return <Step theme={theme} {...(columns === undefined ? {} : { columns })} row={row} />;
-    case "name":
-      return at(0, words, "accent", true);
     case "earlier":
       return at(0, words, "muted");
     case "output":

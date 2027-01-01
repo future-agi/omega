@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
-import { CHAT_ONLY_LINE, FIRST_TRY } from "./components/Branding.js";
+import { ASKS_WHAT_TO_DO, CHAT_ONLY_LINE } from "./components/Branding.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
@@ -98,7 +98,7 @@ describe("claude-code chat-only onboarding copy", () => {
       />,
     );
 
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain(FIRST_TRY));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(ASKS_WHAT_TO_DO));
     expect(flat(lastFrame())).not.toContain(CHAT_ONLY_LINE);
     expect(flat(lastFrame())).not.toContain(CLAUDE_CODE_CHAT_ONLY_NOTE);
   });

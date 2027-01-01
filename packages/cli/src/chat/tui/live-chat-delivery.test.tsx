@@ -1046,7 +1046,7 @@ describe("Live busy chat message delivery (Section 3.1)", () => {
       "user:Steer Turn 3",
       "assistant:Turn 3 answer",
     ]);
-    // Every assistant turn gets its own `◆ Omega` speaker header.
+    // Every assistant turn gets its own `✦ Omega` speaker header.
     const begins = omegaBegins(state.messages, () => true);
     expect([...begins].map((m) => m.text)).toEqual([
       "Turn 1 answer",

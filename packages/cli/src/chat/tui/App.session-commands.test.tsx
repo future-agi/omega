@@ -112,7 +112,7 @@ describe("session-mutating commands never run under live work", () => {
     it(`${command} while a reply is running is refused with a one-line hint; nothing is cleared or dispatched`, async () => {
       const controller = scriptedController();
       const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       controller.fire((h) => {
         h.onMessage({ id: "a-earlier", role: "assistant", text: "the earlier answer stays on screen" });
         h.onStatus({ busy: true, statusLabel: "agent working" });
@@ -136,7 +136,7 @@ describe("session-mutating commands never run under live work", () => {
       transcripts: { "s-old": [{ id: "o1", role: "user", text: "old question" }] }
     });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     controller.fire((h) => h.onStatus({ busy: true, statusLabel: "agent working" }));
     await submitLine(stdin, lastFrame, "/resume 2");
     await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("Press Esc to stop it, then type /resume again."));
@@ -150,7 +150,7 @@ describe("session-mutating commands while the session is only starting", () => {
   it("/new has to wait a moment (Esc does not end the start); /clear still clears the view", async () => {
     const controller = scriptedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     controller.fire((h) => {
       h.onMessage({ id: "sys-early", role: "system", text: "an early startup line" });
       h.onStatus({ busy: true, statusLabel: "starting" });
@@ -172,7 +172,7 @@ describe("a remote session applies the same rule before its server shortcut", ()
     it(`remote ${command} while the remote turn runs is refused and never sent to the server`, async () => {
       const controller = scriptedController({ remote: true });
       const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       controller.fire((h) => h.onStatus({ busy: true, statusLabel: "agent working" }));
       await submitLine(stdin, lastFrame, command);
       const label = command === "/continue s-old" ? "/resume" : command;
@@ -185,7 +185,7 @@ describe("a remote session applies the same rule before its server shortcut", ()
   it("remote /new with nothing running still goes to the server", async () => {
     const controller = scriptedController({ remote: true });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/new");
     await vi.waitFor(() => expect(controller.dispatched).toEqual(["/new"]));
   });
@@ -206,7 +206,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
       }
     });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     controller.fire((h) => h.onMessage({ id: "a-now", role: "assistant", text: "current session reply" }));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("current session reply"));
     // Row 1 of the picker: the most recently active session that is not the current one (TUI-B04 X31).
@@ -228,7 +228,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
       ]
     });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/resume");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Open a saved chat"));
     await settleInkInput();
@@ -239,7 +239,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
     };
     const row = lines.findIndex((line) => line.includes("2 messages")) + 1;
     expect(row).toBeGreaterThan(0);
-    clickAt(5, row); // beside the list
+    clickAt(1, row); // beside the list
     await pause();
     expect(controller.dispatched).toEqual([]);
     clickAt(20, row);
@@ -268,7 +268,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
       controller.fire((h) => h.onMessage({ id: `cmd-${String(mayOpen)}`, role: "system", text: mayOpen ? "switched" : "it was not opened" }));
     };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     controller.fire((h) => h.onMessage({ id: "a-now", role: "assistant", text: "current session reply" }));
     await submitLine(stdin, lastFrame, "/resume 1");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("it was not opened"));
@@ -303,7 +303,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
       controller.fire((h) => h.onMessage({ id: "cmd", role: "system", text: "Your chat is open again: 1 message answered." }));
     };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/resume 1");
     await vi.waitFor(() => expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("old answer about parsers"));
     await pause();
@@ -328,7 +328,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
       }
     });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/resume 1");
     await vi.waitFor(() => {
       const screen = screenAfterLastRemount(lastFrame() ?? "");
@@ -354,7 +354,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
       }
     });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/resume 1");
     await vi.waitFor(() => {
       expect(screenAfterLastRemount(lastFrame() ?? "")).toContain("Your chat is open again: 1 message answered, plus a summary of earlier turns.");
@@ -366,7 +366,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
       sessions: [{ id: "s-now", turns: 1, createdAt: "2026-09-23T10:00:00Z", current: true }]
     });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/resume 4");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("no session #4 — there is 1 saved session"));
     expect(controller.dispatched).toEqual([]);
@@ -390,7 +390,7 @@ describe("typed /resume and /rewind keep the visible transcript in step with the
       }
     });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     controller.fire((h) => {
       h.onMessage({ id: "u1", role: "user", text: "first kept question" });
       h.onMessage({ id: "a1", role: "assistant", text: "first kept answer" });
@@ -413,7 +413,7 @@ describe("native command arguments do what their usage line says", () => {
   it("/vim off with vim already off stays off; /vim on turns it on; bare /vim toggles", async () => {
     const controller = scriptedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/vim off");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Vim keys are already off."));
     expect(lastFrame() ?? "").not.toContain("Vim keys are on");
@@ -425,7 +425,7 @@ describe("native command arguments do what their usage line says", () => {
     const cycle = vi.fn((): ChatPermissionMode => "auto-edit");
     const controller = scriptedController({ permissionMode: () => "default", cyclePermissionMode: cycle });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/mode");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What may Omega do without asking?"));
     expect(lastFrame() ?? "").toMatch(/❯ \S[^\n]* now/u);
@@ -439,7 +439,7 @@ describe("native command arguments do what their usage line says", () => {
   it("an unknown argument gets a one-line usage hint and changes nothing", async () => {
     const controller = scriptedController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/society-mode status-please");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("usage: /society-mode"));
     expect(controller.dispatched).toEqual([]);
@@ -448,7 +448,7 @@ describe("native command arguments do what their usage line says", () => {
   it("/import agents apply that rejects lands a receipt in the transcript instead of floating", async () => {
     const controller = scriptedController({ importLocalAgents: async () => { throw new Error("probe exploded"); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={160} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitLine(stdin, lastFrame, "/import agents apply");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("The local agent import couldn't complete."));
     expect(lastFrame() ?? "").toContain("probing MCP servers");

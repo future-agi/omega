@@ -243,7 +243,7 @@ describe.each([
       expect(side.join("\n")).toContain(words);
     // The own message, the empty rows, the row about the lines below and the rows below the chat are among them.
     const all = here.map(({ text }) => text.map((row) => row.slice(0, from)).join("\n")).join("\n");
-    for (const words of ["You", "under the chat"]) expect(all).toContain(words);
+    for (const words of ["❯ ", "under the chat"]) expect(all).toContain(words);
     expect(chat.pictures.length).toBeGreaterThan(10);
     for (const { text, grounds } of chat.pictures)
       for (let row = 0; row < rows; row += 1) {

@@ -66,6 +66,11 @@ const show = (
 ) =>
   drawn(<MessageLine theme={look(half)} message={message} columns={columns} {...more} />, columns);
 
+/** Where the sentence begins behind `✗ Not sent`. */
+const BEHIND_WORD = EDGE + "✗ Not sent  ".length;
+/** The words of a row without the rail beside them. */
+const unrailed = (row: Screen[number]): string => wordsIn(row).replace("▕", " ").trimEnd();
+
 const NOT_SENT = notice(
   "sys-3",
   "Message failed: couldn't reach the AI provider. [TUI-TURN-001]\nFix: check your internet connection.\nYour message is back in the box.",
@@ -78,34 +83,34 @@ describe("what broke off", () => {
       const screen = await show(NOT_SENT, 120, half);
       const head = screen.find((row) => wordsIn(row).includes("Not sent"))!;
       expect(wordsIn(head)).toBe(
-        at(EDGE, "Not sent   Omega does not reach the service of your model"),
+        `${at(surfaceEdge(120), "▕")}  ✗ Not sent  Omega does not reach the service of your model`,
       );
+      // The rail stands in the first column of the page, and the surface begins right behind it.
       expect(fillIn(head)).toEqual({
-        from: surfaceEdge(120),
+        from: surfaceEdge(120) + 1,
         to: surfaceEdge(120) + surfaceWidth(120),
         fill: theme.rolesOf(look(half)).surface,
       });
       const row = screen.indexOf(head);
-      // One surface without a hole, and no row of it is an edge.
-      expect([isEdge(screen[row - 1]), isEdge(screen.at(-1))]).toEqual([false, false]);
-      expect(new Set(screen.slice(row).map((cells) => fillIn(cells)?.fill))).toEqual(
+      // One surface without a hole between its two edges.
+      expect([isEdge(screen[row - 1]), isEdge(screen.at(-1))]).toEqual([true, true]);
+      expect(new Set(screen.slice(row, -1).map((cells) => fillIn(cells)?.fill))).toEqual(
         new Set([theme.rolesOf(look(half)).surface]),
       );
       const body = screen
-        .slice(row + 1)
-        .map(wordsIn)
-        .filter((words) => words !== "");
+        .slice(row + 1, -1)
+        .map(unrailed);
       expect(body).toEqual([
-        at(SENTENCE, "Your message is back in the box."),
-        at(SENTENCE, "Check your internet connection."),
-        at(SENTENCE, "Enter sends it again"),
+        at(BEHIND_WORD, "Your message is back in the box."),
+        at(BEHIND_WORD, "Check your internet connection."),
+        at(BEHIND_WORD, "Enter sends it again"),
       ]);
       const red = screen
         .flat()
         .filter(({ colour, sign }) => sign !== " " && colour === TOKENS.red[half].toLowerCase())
         .map(({ sign }) => sign)
         .join("");
-      expect(red).toBe("Notsent");
+      expect(red).toBe("▕✗Notsent▕▕▕");
       expect(faintIn(screen, PAGE[half])).toEqual([]);
     },
   );
@@ -117,7 +122,7 @@ describe("what broke off", () => {
         "sys-9",
         "Startup failed: no endpoint is selected for the requested provider. [TUI-STARTUP-002]\nFix: set OMEGA_MODEL_BASE_URL (with OMEGA_MODEL and OMEGA_MODEL_API_KEY), or choose another backend.",
       );
-      const text = (await show(long, columns)).map(wordsIn).join(" ").replace(/\s+/gu, " ");
+      const text = (await show(long, columns)).map(unrailed).join(" ").replace(/\s+/gu, " ");
       expect(text).toContain("Not started");
       expect(text).toContain("No endpoint is selected for the requested provider");
       expect(text).toContain("or choose another backend.");
@@ -129,7 +134,8 @@ describe("what broke off", () => {
     const high = await show(NOT_SENT),
       low = await show(NOT_SENT, 120, "dark", { isLow: true });
     expect(high.map(wordsIn)).toEqual(low.map(wordsIn));
-    expect(high.map(wordsIn).slice(1)).not.toContain("");
+    const inside = high.slice(high.findIndex((row) => isEdge(row)) + 1, -1);
+    expect(inside.map(unrailed)).not.toContain("");
   });
 
   it("takes the parts as the chat says them, where it says them", async () => {
@@ -145,10 +151,11 @@ describe("what broke off", () => {
         trouble,
       } as TuiMessage)
     )
-      .map(wordsIn)
+      .filter((row) => !isEdge(row))
+      .map(unrailed)
       .filter((row) => row !== "");
     expect(rows).toEqual([
-      at(EDGE, "Cut off    The line dropped before the answer was complete"),
+      at(EDGE, "✗ Cut off  The line dropped before the answer was complete"),
       at(SENTENCE, "What you read above is kept."),
       at(SENTENCE, "Enter goes on · Down shows more"),
     ]);
@@ -173,10 +180,11 @@ describe("what broke off", () => {
         ),
       )
     )
-      .map(wordsIn)
+      .filter((row) => !isEdge(row))
+      .map(unrailed)
       .filter((row) => row !== "");
     expect(rows).toEqual([
-      at(EDGE, "Stopped    /memory failed"),
+      at(EDGE, "✗ Stopped  /memory failed"),
       at(SENTENCE, "The file is damaged."),
       at(SENTENCE, "Try /memory again."),
     ]);
@@ -208,8 +216,8 @@ describe("a notice", () => {
       { beginsOmega: true },
     );
     const rows = screen.map(wordsIn);
-    const first = rows.findIndex((row) => row.includes("◆"));
-    expect(rows[first]).toMatch(/^ ◆ Tools {6}The server/u);
+    const first = rows.findIndex((row) => row.includes("✦"));
+    expect(rows[first]).toMatch(/^ ✦ Tools {6}The server/u);
     expect(rows[first + 1]).toMatch(/^ {14}\S/u);
   });
 
@@ -364,8 +372,8 @@ it("without colours the same words stand in the same columns", async () => {
       .filter((row) => row !== "")
       .slice(0, 2),
   ).toEqual([
-    at(EDGE, "Not sent   Omega does not reach the service of your model"),
-    at(SENTENCE, "Your message is back in the box."),
+    at(EDGE, "✗ Not sent  Omega does not reach the service of your model"),
+    at(BEHIND_WORD, "Your message is back in the box."),
   ]);
   expect(screen.flat().every(({ fill }) => fill === undefined)).toBe(true);
 });

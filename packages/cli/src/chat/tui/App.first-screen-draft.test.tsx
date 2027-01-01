@@ -72,7 +72,7 @@ async function open(
     />,
   );
   const frame = (): string => view.lastFrame() ?? "";
-  await vi.waitFor(() => expect(frame()).toMatch(/^ *(?:┌ You, write here ─*┐|▀+) *$/mu));
+  await vi.waitFor(() => expect(frame()).toMatch(/^ *─{20,} *$/mu));
   const box = (): string => messageBoxText(frame());
   const press = async (...keys: readonly string[]): Promise<void> => {
     for (const key of keys) {

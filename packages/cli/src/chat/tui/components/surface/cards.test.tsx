@@ -117,8 +117,8 @@ describe("a list", () => {
           .join(""),
       };
     };
-    expect(await at(all, "")).toEqual({ column: 8 + 18, bold: "" });
-    expect(await at(all.slice(0, 1), "/mo")).toEqual({ column: 8 + 18, bold: "mo" });
+    expect(await at(all, "")).toEqual({ column: 4 + 18, bold: "" });
+    expect(await at(all.slice(0, 1), "/mo")).toEqual({ column: 4 + 18, bold: "mo" });
     expect(foundIn("İstanbul", "stan")).toBe("İstanbul"); // small it is one letter longer: a mark at the wrong place would be worse
     expect(
       asWords(foundIn([{ text: "/mo", tone: "omega" }, "del"], "od")).map(({ text, bold }) => [
@@ -220,16 +220,15 @@ describe("a question", () => {
       {...more}
     />
   );
+  /** The rows with a sign before their words. */
   const beside = async (node: Parameters<typeof screenOf>[0]): Promise<readonly string[]> =>
-    (await screenOf(node, 120))
-      .map((row) => [wordsOf(row.slice(0, 5)).trim(), wordsOf(row.slice(5)).trim()])
-      .flatMap(([name, words]) => (name === "" ? [] : [`${name}: ${words}`]));
+    (await screenOf(node, 120)).map((row) => wordsOf(row).trim()).filter((row) => /^[✦❯]/u.test(row));
 
-  it("You stands beside the marked answer, moves with the mark, and is nowhere while none is marked", async () => {
-    expect(await beside(card(0))).toEqual(["◆: May I?", "You: ❯ Yes"]);
-    expect(await beside(card(1))).toEqual(["◆: May I?", "You: ❯ No"]);
-    expect(await beside(card(1, { isReady: false }))).toEqual(["◆: May I?"]);
-    expect(await beside(card(1, { typed: "why?" }))).toEqual(["◆: May I?"]);
+  it("the star asks beside its title, and ❯ is beside the marked answer alone and nowhere while none is marked", async () => {
+    expect(await beside(card(0))).toEqual(["✦ May I?", "❯ Yes"]);
+    expect(await beside(card(1))).toEqual(["✦ May I?", "❯ No"]);
+    expect(await beside(card(1, { isReady: false }))).toEqual(["✦ May I?"]);
+    expect(await beside(card(1, { typed: "why?" }))).toEqual(["✦ May I?"]);
   });
 
   it("gives up its empty rows only where the window has none to give, and what an answer means stands beside it as long as it has room", async () => {
@@ -250,7 +249,7 @@ describe("a question", () => {
       (await texts(node(columns, rows), columns))
         .slice(1, -1)
         .map((row) =>
-          row.trim() === "" ? "" : row.trim().replace(/^◆ */u, "").replace(/ {2,}/gu, " | "),
+          row.trim() === "" ? "" : row.trim().replace(/^✦ */u, "").replace(/ {2,}/gu, " | "),
         );
     expect(await shape(60, 24)).toEqual([
       "Where?",
@@ -293,7 +292,7 @@ describe("a question", () => {
     ).toBe("❯NeedsyouWhichcountryfirst?");
   });
 
-  it("the same for answers that a card draws itself, and for no row outside of a question", async () => {
+  it("the same for answers that a card draws itself", async () => {
     const theme = lookIn("dark");
     const answers = (marked: number, hasKeys = true) => (
       <Answers theme={theme}>
@@ -309,20 +308,10 @@ describe("a question", () => {
         ))}
       </Answers>
     );
-    expect(await beside(answers(0))).toEqual(["You: ❯ Yes"]);
-    expect(await beside(answers(1))).toEqual(["You: ❯ No"]);
-    expect(await beside(answers(1, false))).toEqual([]);
-    expect(await beside(<MarkedRow theme={theme} columns={120} words="a row of a list" />)).toEqual(
-      [],
-    );
-    expect(
-      await beside(<MarkedRow theme={theme} columns={120} words="an answer" isYours />),
-    ).toEqual(["You: ❯ an answer"]);
-    expect(
-      await beside(
-        <MarkedRow theme={theme} columns={120} words="an answer" isYours isMarked={false} />,
-      ),
-    ).toEqual([]);
+    expect(await beside(answers(0))).toEqual(["❯ Yes"]);
+    expect(await beside(answers(1))).toEqual(["❯ No"]);
+    expect(await beside(<MarkedRow theme={theme} columns={120} words="an answer" />)).toEqual(["❯ an answer"]);
+    expect(await beside(<MarkedRow theme={theme} columns={120} words="an answer" isMarked={false} />)).toEqual([]);
   });
 
   it("while no key counts the names of the keys are as quiet as the rest", async () => {
@@ -411,7 +400,7 @@ describe("trouble", () => {
         .filter((cell) => cell.colour === colour && cell.sign.trim() !== "")
         .map(({ sign }) => sign)
         .join("");
-    expect([inColour(bad), inColour(waits)]).toEqual(["Noanswer", "◆"]);
+    expect([inColour(bad), inColour(waits)]).toEqual(["Noanswer", "✦"]);
     expect(screen.map(wordsOf).filter((row) => row.includes("❯"))).toEqual([
       expect.stringMatching(/❯ Send it again$/u),
     ]);
@@ -458,48 +447,46 @@ describe("a notice", () => {
 
 describe("the message box", () => {
   it("whoever breaks the words has the room that the box gives them, in every window and with every kind of colour", async () => {
-    for (const [mode, isNamed] of MODES.flatMap(
-      (one) =>
-        [
-          [one, true],
-          [one, false],
-        ] as const,
-    ))
+    for (const mode of MODES)
       for (const columns of [140, 100, 99, 80, 60, 40, 39, 30]) {
         const theme = lookIn(mode);
-        const room = roomToWrite(theme, columns, isNamed);
+        const room = roomToWrite(columns);
         const drawn = await texts(
-          <WriteBox theme={theme} columns={columns} isNamed={isNamed}>
+          <WriteBox theme={theme} columns={columns}>
             <Text wrap="truncate-end">{"x".repeat(room)}</Text>
           </WriteBox>,
           columns,
         );
         expect(drawn.join("\n").match(/x/gu), `${mode} ${columns}`).toHaveLength(room);
         expect(drawn.join("\n"), `${mode} ${columns}`).not.toContain("…");
+        expect(drawn, `${mode} ${columns}`).toHaveLength(3);
       }
   });
 
-  it("is the one frame of the screen while it has the keys, and a plain row while something else has them", async () => {
-    const theme = lookIn("none");
-    const words = <Text>Esc: back to writing</Text>;
-    expect(
-      (
-        await texts(
-          <WriteBox theme={theme} columns={80}>
-            {words}
-          </WriteBox>,
-          80,
-        )
-      ).join("\n"),
-    ).toMatch(/┌─+┐\n *│ {2}You, write here +│\n *│ {2}Esc: back/u);
-    expect(
-      await texts(
-        <WriteBox theme={theme} columns={80} hasKeys={false}>
-          {words}
+  it("its hairlines and ❯ have the colour of the level, and are quiet while something else has the keys", async () => {
+    const theme = lookIn("dark");
+    const { accent, waits, good, bad, rest } = rolesOf(theme);
+    const colours = async (mode: string | undefined, hasKeys = true) => {
+      const screen = await screenOf(
+        <WriteBox theme={theme} columns={80} mode={mode} hasKeys={hasKeys}>
+          <Text>words</Text>
         </WriteBox>,
         80,
-      ),
-    ).toEqual(["    You  Esc: back to writing"]);
+      );
+      const lines = [screen[0]!, screen[2]!].map((row) => new Set(row.filter(({ sign }) => sign === "─").map(({ colour }) => colour)));
+      expect(lines[0]).toEqual(lines[1]);
+      expect(lines[0]!.size).toBe(1);
+      return { line: [...lines[0]!][0], mark: screen[1]!.find(({ sign }) => sign === "❯")!.colour };
+    };
+    expect(await colours("default")).toEqual({ line: rest, mark: accent });
+    expect(await colours(undefined)).toEqual({ line: rest, mark: accent });
+    for (const [mode, colour] of [["plan", waits], ["read-only", waits], ["auto-edit", good], ["full-access", bad]] as const) {
+      const { line, mark } = await colours(mode);
+      expect(mark, mode).toBe(colour);
+      // A breath of the colour: neither the quiet line nor the full one.
+      expect([rest, colour], mode).not.toContain(line);
+      expect(await colours(mode, false), mode).toEqual({ line: rest, mark: rest });
+    }
   });
 
   it("says at the right end what was just done, its first word white, and what did not work with a red word", async () => {
@@ -519,7 +506,7 @@ describe("the message box", () => {
         120,
       )
     )[1]!;
-    expect(wordsOf(row).trim()).toMatch(/^You +Copied 3 lines$/u);
+    expect(wordsOf(row).trim()).toMatch(/^❯ +Copied 3 lines$/u);
     expect(row.find(({ sign }) => sign === "C")).toMatchObject({ colour: bright, bold: true });
     expect(justDone("Not copied: the terminal said no", true)).toEqual([
       { text: "Not copied", tone: "bad", bold: true },

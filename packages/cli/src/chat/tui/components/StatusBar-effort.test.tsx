@@ -44,8 +44,8 @@ describe("StatusBar effort and fast tags", () => {
         "",
     );
     expect(frame.split("\n")).toHaveLength(2);
-    expect(frame).toContain("Opus 5.5 · effort max · fast");
-    expect(frame).toContain("99% of context left");
+    expect(frame).toContain("Opus 5.5 · max · fast");
+    expect(frame).toContain("99% of context left (988k of 1.0M)");
     for (const row of frame.split("\n")) expect(row.length).toBeLessThanOrEqual(80);
   });
 
@@ -64,7 +64,7 @@ describe("StatusBar effort and fast tags", () => {
       ).lastFrame() ?? "",
     );
     expect(frame).toContain("Opus 5.5");
-    expect(frame).toContain("Opus 5.5 · effort medium");
+    expect(frame).toContain("Opus 5.5 · medium");
     expect(frame).not.toContain("fast");
   });
 
@@ -80,10 +80,17 @@ describe("StatusBar effort and fast tags", () => {
         ).lastFrame() ?? "",
       );
       const [first, second] = frame.split("\n");
-      expect(first).toMatch(/^ *rarely asks(?: +| · )99% (?:of context )?left(?: +[━·]{8,20})?$/u);
+      expect(first).toMatch(/^ *⏵⏵ rarely asks(?: +| · )99% left(?: +[━─·]{6,10})?$/u);
       expect(second).toContain("Opus 5.5");
       expect(second!.length).toBeLessThanOrEqual(columns);
     }
+  });
+
+  it("says what is off, so that the word does not read as the model", () => {
+    const frame = plain(
+      render(<StatusBar theme={defaultTuiTheme} status={status({ effort: "off", fast: undefined })} columns={120} />).lastFrame() ?? "",
+    );
+    expect(frame).toContain("Opus 5.5 · effort off");
   });
 
   it("never tags the keyless fallback", () => {

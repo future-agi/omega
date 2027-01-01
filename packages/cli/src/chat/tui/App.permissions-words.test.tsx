@@ -51,7 +51,7 @@ async function open(command = "/permissions") {
       await new Promise((resolve) => setTimeout(resolve, 40));
     }
   };
-  await vi.waitFor(() => expect(screen()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(screen()).toContain("Ask anything"));
   await press(...command, ENTER);
   await vi.waitFor(() => expect(screen()).toContain(LEVELS));
   return { levels, sent, screen, press };

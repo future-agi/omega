@@ -374,10 +374,10 @@ describe("the default view holds no words for the model, the planner or support"
       screenOf(NOTICES[0]!)
         .trim()
         .split("\n")
-        .map((line) => line.trim())
+        .map((line) => line.trim().replace(/^▕ */u, ""))
         .filter((line) => !/^(?:▄+|▀+)$/u.test(line)),
     ).toEqual([
-      "Stopped    The service did not accept your key or sign-in",
+      "✗ Stopped  The service did not accept your key or sign-in",
       "Type /login to sign in again or choose an API key.",
     ]);
   });

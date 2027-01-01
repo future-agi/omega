@@ -61,7 +61,7 @@ async function open(out: { readonly ok: boolean; readonly note: string } = OUT) 
     />,
   );
   const screen = (): string => lastFrame() ?? "";
-  await vi.waitFor(() => expect(screen()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(screen()).toContain("Ask anything"));
   const row = (role: "user" | "assistant" | "system", text: string): void =>
     to?.onMessage({ id: `${role} ${text}`, role, text });
   row("user", "make a page");

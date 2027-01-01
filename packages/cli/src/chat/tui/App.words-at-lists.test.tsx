@@ -38,7 +38,7 @@ const [ENTER, ESC] = ["\r", "\u001b"];
 /** The command that opens the page, and words that only this page has. Not /auth: its list has a search, which takes the words. */
 const PAGES = [
   ["/help", "Just type what you want."],
-  ["/theme", "Colours"],
+  ["/theme", "Select Syntax Theme"],
   ["/skin", "Look"],
   ["/indicator", "The sign while Omega works"],
   ["/manage", "What do you want to look at?"],
@@ -80,7 +80,7 @@ async function open(command: string, title: string) {
       await new Promise((resolve) => setTimeout(resolve, 30));
     }
   };
-  await vi.waitFor(() => expect(screen()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(screen()).toContain("Ask anything"));
   await press(...command, ENTER);
   await vi.waitFor(() => expect(screen()).toContain(title), 5_000);
   did.length = 0; // the command itself

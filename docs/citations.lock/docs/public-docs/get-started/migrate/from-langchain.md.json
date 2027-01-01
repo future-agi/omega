@@ -52,7 +52,7 @@
       "packages/core/src/models.ts:7230-7241": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-6-luna\"` and no `providers`", "sha": "4ed5bb4fd55a" }],
       "packages/core/src/models.ts:7246-7247": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(withModelMaxRetryAfterFromEnv(typeof options.retry === \"object\" ? options.retry : {}, options.env ?? process.env)));", "sha": "7c0e799e80e0" }],
       "packages/core/src/models.ts:7248-7263": [{ "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "1a6492001a7b" }, { "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "1a6492001a7b" }],
-      "packages/core/src/open-router-options.ts:237-251": [{ "text": "wire.image_size = imageSize;", "sha": "cd1748af8e88" }],
+      "packages/core/src/open-router-options.ts:236-250": [{ "text": "wire.image_size = imageSize;", "sha": "cd1748af8e88" }],
       "packages/core/src/runtime-context-manager.ts:432-435": [{ "text": "/** Set ONLY when action === \"freshStart\": reseed transcript replacing the run's messages. */", "sha": "bc2584311493" }],
       "packages/core/src/runtime-tool-forge.ts:125-144": [{ "text": "/**", "sha": "1107b10048ca" }],
       "packages/core/src/runtime-tool-forge.ts:599-654": [{ "text": "export function makeTestExecutingValidator(): SandboxToolValidator {", "sha": "be0d2bd9cb91" }],

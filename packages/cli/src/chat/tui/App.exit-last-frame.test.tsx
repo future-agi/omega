@@ -38,10 +38,10 @@ it.each(["/exit", "/quit", "Ctrl+C twice", "Ctrl+D"])(
       />,
     );
     const frame = (): string => app.lastFrame() ?? "";
-    await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+    await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
     if (command.startsWith("/")) {
       app.stdin.write(command);
-      await vi.waitFor(() => expect(frame()).toMatch(new RegExp(`^[ │]*${command}`, "mu")));
+      await vi.waitFor(() => expect(frame()).toMatch(new RegExp(`^[ ❯]*${command}`, "mu")));
       app.stdin.write("\r");
     } else if (command === "Ctrl+D") app.stdin.write("\x04");
     else {
@@ -51,7 +51,7 @@ it.each(["/exit", "/quit", "Ctrl+C twice", "Ctrl+D"])(
     }
     await vi.waitFor(() => expect(atStop).not.toEqual([]));
     expect(atStop[0]).toMatch(/^ *Omega in /u);
-    expect(atStop[0]).not.toMatch(/What should we do|❯|─|again leaves|asks first/u);
+    expect(atStop[0]).not.toMatch(/Ask anything|❯|─|again leaves|asks first/u);
     expect(atStop[0]).not.toContain(command);
     app.unmount();
   },

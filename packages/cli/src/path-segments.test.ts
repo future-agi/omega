@@ -892,6 +892,10 @@ describe("request paths in the source", () => {
     // The address of an editor on this computer (`vscode://file/...`), which a click opens.
     "chat/tui/editor-links.ts": ["encodeURIComponent(part)"],
     "chat/tui/red-green-shell.ts": ["${base}/${target}"],
+    // Shortened URLs for display in a tool row.
+    "chat/tui/tool-format.ts": ["${origin}/…/${leaf}", "${origin}/…/${leaf}${search}"],
+    // Local omega://work/ addresses select cards in the TUI.
+    "chat/tui/work-flow-state.ts": ["${WORK}${parts[0]}/agent/${parts[2]}", "encodeURIComponent"],
     "chat/written-down.ts": ["encodeURIComponent(truncateText"], // the title of a new issue, a value behind `title=`
     "connect/token-error-body.ts": ["encodeURIComponent(value)"],
     "deploy-control-plane-token.ts": ["encodeURIComponent(id)"],

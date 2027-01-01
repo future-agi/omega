@@ -57,14 +57,16 @@ export const TOKENS = {
   /** First and second words on the marked row. */
   ink: token("#f6f7fb", "#12141b", 231, 233),
   ink2: token("#d2d5de", "#2b2e38", 252, 237),
-  // code: words of the language, what is called, words in quotes, numbers, brackets and comments
-  keyword: token("#bda9ee", "#6a40aa", 183, 55),
-  call: token("#8fb6f2", "#2858a8", 111, 25),
-  quoted: token("#a5cf9f", "#2f6333", 151, 22),
-  number: token("#e5b88f", "#8a4a13", 180, 94),
-  punctuation: token("#a3a8b8", "#575a66", 248, 240),
-  /** The empty part of a bar; never words. */
-  rest: token("#4a4f5e", "#b7bac6", 240, 249),
+  // code: high-contrast syntax tokens across TrueColor + 256-color (keyword, call, string, number, type, punctuation)
+  keyword: token("#c6a0f6", "#752fec", 183, 55),
+  call: token("#82aaff", "#1d4ed8", 111, 25),
+  quoted: token("#a6e3a1", "#126f35", 151, 22),
+  number: token("#fab387", "#9d4808", 216, 94),
+  type: token("#f9e2af", "#0369a1", 223, 24),
+  thinkingCode: token("#a0a5bb", "#575a66", 248, 240),
+  punctuation: token("#a0a5bb", "#575a66", 248, 240),
+  /** Subtle borders and the empty part of a bar; never body words. */
+  rest: token("#626a80", "#a0a6b8", 242, 248),
 } as const satisfies Readonly<Record<string, Token>>;
 
 /** The background of a terminal that has not said its own, for working out the surfaces. */

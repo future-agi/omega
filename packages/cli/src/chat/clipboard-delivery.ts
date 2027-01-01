@@ -14,7 +14,7 @@
  */
 
 import { spawnSync } from "../own-programs.js";
-import { clipboardWriteCommands, osc52Sequence } from "./tui/transcript-source.js";
+import { clipboardWriteCommands, osc52Sequence } from "./tui/osc52.js";
 
 /** How a copy actually landed. `none` means nothing carried it — never report success for this. */
 export type ClipboardDelivery = "clipboard" | "osc52" | "none";

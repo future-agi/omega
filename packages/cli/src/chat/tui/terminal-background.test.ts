@@ -23,6 +23,18 @@ import {
   typedDuringQuery,
   type TerminalBackground,
   type TerminalBackgroundIo,
+  createFocusReprober,
+  FOCUS_IN_SEQUENCE,
+  FOCUS_OUT_SEQUENCE,
+  FOCUS_REPORTING_DISABLE,
+  FOCUS_REPORTING_ENABLE,
+  FOCUS_REPROBE_DEBOUNCE_MS,
+  isFocusInSequence,
+  notifyBackgroundChange,
+  onBackgroundChange,
+  registerAutoThemeBackgroundApplier,
+  reprobeTerminalBackgroundOnFocus,
+  resetFocusReprobeState,
 } from "./terminal-background.js";
 import {
   defaultTuiTheme,
@@ -625,5 +637,110 @@ describe("text typed while the terminal is asked for its background", () => {
 
   it.each(["\r", "\n\n", "y", "1\r", " \r", "\x1b[A\r", "\x1b[A \r", reply])("a lone key is not a message, so nothing answers the first card unseen: %j", async (bytes) => {
     expect((await askWhileTyping([bytes])).read).toBe("later\r");
+  });
+});
+
+describe("live focus-in OSC-11 background re-probe", () => {
+  afterEach(() => {
+    resetFocusReprobeState();
+    registerAutoThemeBackgroundApplier(undefined);
+  });
+
+  it("exports standard DECSET 1004 focus reporting constants and focus-in detector", () => {
+    expect(FOCUS_REPORTING_ENABLE).toBe("\x1b[?1004h");
+    expect(FOCUS_REPORTING_DISABLE).toBe("\x1b[?1004l");
+    expect(FOCUS_IN_SEQUENCE).toBe("\x1b[I");
+    expect(FOCUS_OUT_SEQUENCE).toBe("\x1b[O");
+    expect(FOCUS_REPROBE_DEBOUNCE_MS).toBeGreaterThanOrEqual(2_000);
+    expect(isFocusInSequence("\x1b[I")).toBe(true);
+    expect(isFocusInSequence("[I")).toBe(true);
+    expect(isFocusInSequence("\x1b[O")).toBe(false);
+  });
+
+  it("debounces focus-in re-probes (>= 2000ms), skips non-auto themes and env overrides, and writes non-blockingly", () => {
+    let clock = 10_000;
+    const writes: string[] = [];
+    const reprober = createFocusReprober({
+      env: { TERM: "xterm-256color" },
+      isTTY: true,
+      platform: "darwin",
+      now: () => clock,
+      write: (data) => writes.push(data),
+    });
+
+    // Explicit non-auto themes skip re-probing.
+    expect(reprober.onFocusIn({ theme: "dark" })).toEqual({
+      triggered: false,
+      reason: "not-auto-theme",
+    });
+    expect(writes).toHaveLength(0);
+
+    // Env override skips re-probing.
+    expect(
+      reprober.onFocusIn({
+        theme: "auto",
+        env: { TERM: "xterm-256color", OMEGA_TUI_BACKGROUND: "light" },
+      }),
+    ).toEqual({ triggered: false, reason: "env-override" });
+
+    // Auto theme triggers OSC-11 + DA1 query non-blockingly.
+    expect(reprober.onFocusIn({ theme: "auto" })).toEqual({ triggered: true, reason: "probed" });
+    expect(writes).toEqual([OSC11_QUERY + DA1_QUERY]);
+
+    // Rapid focus-in within 2000ms is debounced.
+    clock += 1_500;
+    expect(reprober.onFocusIn({ theme: "auto" })).toEqual({ triggered: false, reason: "debounced" });
+    expect(writes).toHaveLength(1);
+
+    // After >= 2000ms, probes again.
+    clock += 500;
+    expect(reprober.onFocusIn({ theme: "auto" })).toEqual({ triggered: true, reason: "probed" });
+    expect(writes).toHaveLength(2);
+  });
+
+  it("notifies onBackgroundChange subscribers and hot-updates auto theme applier on background switch", () => {
+    const seen: string[] = [];
+    const applied: string[] = [];
+    const off = onBackgroundChange((m) => seen.push(`${m.background}:${m.colour}`));
+    registerAutoThemeBackgroundApplier((bg, colour) => applied.push(`${bg}:${colour ?? ""}`));
+    try {
+      expect(notifyBackgroundChange({ background: "dark", luma: 0.08, colour: "#141414" })).toBe(
+        true,
+      );
+      // Duplicate identical measurement does not re-fire subscribers.
+      expect(notifyBackgroundChange({ background: "dark", luma: 0.08, colour: "#141414" })).toBe(
+        false,
+      );
+      // Switching to light fires both subscriber and auto-theme applier.
+      expect(notifyBackgroundChange({ background: "light", luma: 0.96, colour: "#f5f5f5" })).toBe(
+        true,
+      );
+      expect(seen).toEqual(["dark:#141414", "light:#f5f5f5"]);
+      expect(applied).toEqual(["dark:#141414", "light:#f5f5f5"]);
+    } finally {
+      off();
+    }
+  });
+
+  it("reprobeTerminalBackgroundOnFocus uses module-level >= 2000ms debounce", () => {
+    let clock = 50_000;
+    const writes: string[] = [];
+    const opts = {
+      theme: "auto",
+      env: { TERM: "xterm-256color" },
+      isTTY: true,
+      platform: "darwin" as const,
+      now: () => clock,
+      write: (d: string) => writes.push(d),
+    };
+    expect(reprobeTerminalBackgroundOnFocus(opts).triggered).toBe(true);
+    clock += 1_000;
+    expect(reprobeTerminalBackgroundOnFocus(opts)).toEqual({
+      triggered: false,
+      reason: "debounced",
+    });
+    clock += 1_500;
+    expect(reprobeTerminalBackgroundOnFocus(opts).triggered).toBe(true);
+    expect(writes).toHaveLength(2);
   });
 });

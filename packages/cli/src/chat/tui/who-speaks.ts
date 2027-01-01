@@ -1,17 +1,25 @@
 /**
  * Who speaks, said once: what the person wrote is a block of its own, and everything after it is Omega's, until they write again. So the
- * name of Omega stands once in a turn, above the first thing that is really drawn.
+ * star of Omega stands once in a turn, beside the first thing that is really drawn.
  */
 import type { TuiMessage } from "./types.js";
 
 type IsDrawn = (message: TuiMessage) => boolean;
 
+/** What the start had to say comes when the chat is ready, and that can be behind the person's first message: it answers nothing. */
+const isOfStart = ({ id }: TuiMessage): boolean => /^(?:before-chat|start-safety)-/u.test(id);
+
+/** What was done stands between the two, with the sign of a row that opens: the star belongs to the first words of Omega after it. */
+const isWork = ({ id }: TuiMessage): boolean => id.startsWith("run-closed-");
+
 /** Omega begins to speak where the person has just spoken, or with the first answer or step of a chat. A notice of the start or a linked steer receipt is nobody's. */
 const opens = (message: TuiMessage, isAfterPerson: boolean): boolean =>
   message.steerEchoId === undefined &&
+  !isOfStart(message) &&
+  !isWork(message) &&
   (isAfterPerson || message.role === "assistant" || message.role === "tool");
 
-/** The messages above which the name stands. */
+/** The messages beside which the star stands. */
 export function omegaBegins(
   messages: readonly TuiMessage[],
   isDrawn: IsDrawn,
@@ -27,24 +35,6 @@ export function omegaBegins(
   }
   return begins;
 }
-
-/** Whether what is written now, below these messages, is the first of Omega's part. */
-export function omegaIsNext(messages: readonly TuiMessage[], isDrawn: IsDrawn): boolean {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index]!;
-    if (message.role === "user") return true;
-    // Any row of Omega's between the last words of the person and here has the name; a notice before them has none.
-    if (
-      isDrawn(message) &&
-      (message.role !== "system" || messages.slice(0, index).some(({ role }) => role !== "system"))
-    )
-      return false;
-  }
-  return true;
-}
-
-/** An answer that begins with code or a table has an empty row below the name; a sentence stands directly under it. */
-export const beginsWithBlock = (text: string): boolean => /^\s*(?:```|~~~|\|)/u.test(text);
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const two = (value: number): string => String(value).padStart(2, "0");

@@ -10,7 +10,7 @@
       "packages/core/src/models.ts:1085-1137": [{ "text": "}", "sha": "924b8bef6875" }],
       "packages/core/src/models.ts:1141-1142": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
       "packages/core/src/models.ts:1180": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/models.ts:1262-1309": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "93518cfceec3" }],
+      "packages/core/src/models.ts:1262-1309": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "e5ff9a749597" }],
       "packages/core/src/models.ts:1613-1735": [{ "text": "private chatBody(postUrl: string, request: ModelRequest, stream = false, names?: ToolWireNameMaps): JsonObject {", "sha": "257a56bfff87" }],
       "packages/core/src/models.ts:1717-1722": [{ "text": "...(() => {", "sha": "e52e0d58a60e" }],
       "packages/core/src/models.ts:8298-8318": [{ "text": "role: \"assistant\",", "sha": "6b5a639cda3a" }],

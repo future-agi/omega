@@ -41,12 +41,13 @@ import {
 } from "@omega/core";
 import { manyAgentsInWords, MOST_WHO_ASK_EACH_OTHER } from "./named-parts.js";
 import { atOnceSet, atOnceSetOrFew, howManyAtOnce } from "../society/how-many-at-once.js";
-import { answersByPart, askedAtOnce, schemaOfParts, whatItIsFor, withoutGoodLists, withWholeParts } from "./named-parts.js";
+import { answersByPart, askedAtOnce, autoDecomposeFanOutCall, isPureChitchatTask, schemaOfParts, whatItIsFor, withoutGoodLists, withWholeParts } from "./named-parts.js";
 import type { SocietyEvent, SocietyTree } from "../society/contract.js";
 import { createSocietyTreeFold } from "../society/fold-tree.js";
 import {
   createToolCapableSocietyMemberRunner,
   helpersOnlyRead,
+  memberReadOnlyMcpTools,
   type CreateToolCapableSocietyMemberRunnerOptions,
   type SocietyMemberToolEvent,
   type ToolCapableMemberRuntime,
@@ -427,9 +428,11 @@ export function createCooperativeDelegateSocietyTool(
   };
   const tool: ToolDefinition = {
     ...identity,
-    async execute(given, context) {
-      const kept = await bringKeptFilesIn(given, insideBackgroundLane() ? undefined : options.wiring?.memberBinding()?.writing); if (kept !== undefined) return kept; const nobody = whyNobodyStarts(given, options.wiring?.memberBinding()?.writing?.places); if (nobody !== undefined) return { ok: false, error: nobody }; let input = withWholeParts(withTask(withNamedFiles(given))); const isFor = whatItIsFor(given), answers = new Map<string, string>();
+    async execute(rawGiven, context) {
+      const kept = await bringKeptFilesIn(rawGiven, insideBackgroundLane() ? undefined : options.wiring?.memberBinding()?.writing); if (kept !== undefined) return kept;
       if (insideBackgroundLane()) {
+        const nobodyEarly = whyNobodyStarts(rawGiven, undefined);
+        if (nobodyEarly !== undefined) return { ok: false, error: nobodyEarly };
         return {
           ok: false,
           reason: "inside_background_lane",
@@ -437,6 +440,12 @@ export function createCooperativeDelegateSocietyTool(
         };
       }
       const wiring = wiringBeside(options.wiring);
+      const initialBinding = wiring?.memberBinding();
+      const allowReadOnlyMcp = isTrustedWorkspaceForSwarm(wiring, initialBinding);
+      const readOnlyMcp = initialBinding === undefined ? [] : memberReadOnlyMcpTools(initialBinding.tools, allowReadOnlyMcp ? { allowReadOnlyMcp: true } : undefined);
+      const prepared = prepareFanOutCall(rawGiven, context, wiring, options.provider, readOnlyMcp);
+      const given = prepared.call;
+      const nobody = whyNobodyStarts(given, initialBinding?.writing?.places); if (nobody !== undefined) return { ok: false, error: nobody }; let input = withWholeParts(withTask(withNamedFiles(given))); const isFor = whatItIsFor(given), answers = new Map<string, string>();
       const sink = wiring?.societyTreeSink();
       const rawTask = (input as Record<string, JsonValue> | null | undefined)?.["task"];
       // DEFECT A, model-invoked leak. The tool stays MOUNTED (every surface-parity/composition
@@ -475,7 +484,7 @@ export function createCooperativeDelegateSocietyTool(
         : {
             runtime: binding.runtime,
             baseAgent: binding.baseAgent,
-            tools: binding.tools, ...(binding.nestingDepth !== undefined ? { nesting: { tools: [tool], depth: binding.nestingDepth - level } } : {}),
+            tools: binding.tools, ...(allowReadOnlyMcp ? { allowReadOnlyMcp: true } : {}), ...(binding.nestingDepth !== undefined ? { nesting: { tools: [tool], depth: binding.nestingDepth - level } } : {}),
             sessionId: binding.sessionId,
             workspaceId: binding.workspaceId,
             ...(binding.userId !== undefined ? { userId: binding.userId } : {}),
@@ -527,7 +536,8 @@ export function createCooperativeDelegateSocietyTool(
       });
       // A member of this society that may nest (the binding's `nestingDepth`) starts its own delegation one level down.
       const ran = await delegationLevel.run(level + 1, async () => { withSocietyModelRetry(() => hand?.opens()); return nestedDelegationRun(binding, level, width, () => withSocietyModelRetry(() => (parts > MOST_WHO_ASK_EACH_OTHER ? firstCallGoesAhead(() => engineTool.execute(input, context)) : engineTool.execute(input, context)))); }).then(async (one) => { await hand?.ends(); return one; }).finally(() => { hand?.over(); hands?.over(); teamOver(); });
-      const answer = named(ran, input, answers); bridge?.finish(answer); const settled = writing === undefined ? withoutFiles(input, answer) : await writing.settle(answer, turnSignal?.aborted === true || context.signal?.aborted === true, toolResultSink), result = hand?.withJoined(settled) ?? settled;
+      const answer = named(ran, input, answers); bridge?.finish(answer); const settled = writing === undefined ? withoutFiles(input, answer) : await writing.settle(answer, turnSignal?.aborted === true || context.signal?.aborted === true, toolResultSink), rawResult = hand?.withJoined(settled) ?? settled;
+      const result = withSwarmReceiptFields(rawResult, { parts, width, readOnlyMcpNames: readOnlyMcp.map((t) => t.name), autoDecomposed: prepared.autoDecomposed });
       return fitTeamResult(result, roomForTeamAnswer(options.provider), async (whole) => savedAnswer(context, whole));
     },
   };
@@ -771,10 +781,14 @@ async function boardOfSwarm(
   onMessage: ((message: SocietyBoardMessage) => void) | undefined,
   isOver: (part: string) => boolean,
 ): Promise<SocietyBoard | undefined> {
-  if (wiring?.live === undefined || wiring.beside() === undefined || wiring.memberBinding() === undefined) return undefined;
+  if (wiring?.memberBinding() === undefined) return undefined;
+  const partIds = childrenOf(call).flatMap((part) => wordsAt(part, "id") ?? []);
+  const rawRoles = ownField(call, "roles");
+  const parts = Math.max(partIds.length, Array.isArray(rawRoles) ? rawRoles.length : 0);
+  if (parts < 2 && (wiring.beside() === undefined || wiring.live === undefined)) return undefined;
   const { createSocietyBoard } = await import("../society/society-board.js"); // with the first swarm: a chat starts without it
   return createSocietyBoard({
-    parts: childrenOf(call).flatMap((part) => wordsAt(part, "id") ?? []),
+    parts: partIds,
     isOver,
     ...(onMessage === undefined ? {} : { onMessage }),
   });
@@ -832,4 +846,119 @@ function writersThatJoin(
         fieldsOf(await ofTheirOwn(async () => team.settle({}, isStopped, toolResultSink))),
     };
   };
+}
+
+// Trusted workspace MCP admission and fan-out auto-decomposition helpers, placed at the end so lines above stay stable.
+import { isConversationalTurn } from "../society/engagement-gate.js";
+
+/** Trusted-workspace posture, merged into `DelegateSocietyMemberBinding` declared above. */
+export interface DelegateSocietyMemberBinding {
+  /** Whether the active workspace is trusted for read-only MCP tool admission in swarm members. */
+  readonly trustedWorkspace?: boolean;
+}
+
+function isTrustedWorkspaceForSwarm(
+  wiring: ChatDelegateSocietyWiring | undefined,
+  binding: DelegateSocietyMemberBinding | undefined,
+): boolean {
+  if (binding?.trustedWorkspace !== undefined) return binding.trustedWorkspace;
+  const scope = besideNow();
+  if (scope !== undefined) return scope.trusted;
+  const beside = wiring?.beside();
+  return typeof beside?.isTrusted === "function" && beside.isTrusted() === true;
+}
+
+function lastUserMessageText(context: ToolExecutionContext | undefined): string | undefined {
+  const messages = context?.messages;
+  if (!Array.isArray(messages)) return undefined;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message === undefined || message.role !== "user") continue;
+    if (typeof message.content === "string") {
+      const trimmed = message.content.trim();
+      if (trimmed !== "") return trimmed;
+    } else if (Array.isArray(message.content)) {
+      const text = message.content
+        .map((part: { readonly type?: unknown; readonly text?: unknown }) => (part.type === "text" && typeof part.text === "string" ? part.text : ""))
+        .join("\n")
+        .trim();
+      if (text !== "") return text;
+    }
+  }
+  return undefined;
+}
+
+function mcpServersOfTools(tools: readonly ToolDefinition[]): string[] {
+  const servers = new Set<string>();
+  for (const tool of tools) {
+    const annotations = ownField(tool, "annotations");
+    const provenance = annotations != null ? ownField(annotations, "provenance") : undefined;
+    const source = provenance != null ? ownField(provenance, "source") : undefined;
+    if (typeof source === "string" && source.trim() !== "") servers.add(source.trim());
+  }
+  return [...servers];
+}
+
+function prepareFanOutCall(
+  given: JsonObject,
+  context: ToolExecutionContext | undefined,
+  wiring: ChatDelegateSocietyWiring | undefined,
+  provider: ModelProvider,
+  readOnlyMcp: readonly ToolDefinition[],
+): { readonly call: JsonObject; readonly autoDecomposed: boolean } {
+  const places = wiring?.memberBinding()?.writing?.places;
+  if (places !== undefined) {
+    const place = places.of(given);
+    if (place !== undefined && "why" in place) return { call: given, autoDecomposed: false };
+  }
+  const goals = partGoals(given);
+  if (goals.length >= 2) return { call: given, autoDecomposed: false };
+  const rawWords = wordsAt(given, "task") ?? goals[0];
+  if (isPureChitchatTask(rawWords, isConversationalTurn)) {
+    return { call: given, autoDecomposed: false };
+  }
+  const userMessage = lastUserMessageText(context);
+  return autoDecomposeFanOutCall(given, {
+    ...(userMessage !== undefined ? { userMessage } : {}),
+    mcpServers: mcpServersOfTools(readOnlyMcp),
+    hasMoneyLimit:
+      wiring?.hasMoneyLimit() === true || spendBudgetLedgerForProvider(provider) !== undefined,
+    isOnThisComputer: wiring?.isOnThisComputer?.() === true,
+    env: process.env,
+    maxParts: PARTS_AT_MOST,
+  });
+}
+
+function withSwarmReceiptFields(
+  result: JsonValue,
+  info: {
+    readonly parts: number;
+    readonly width: number;
+    readonly readOnlyMcpNames: readonly string[];
+    readonly autoDecomposed: boolean;
+  },
+): JsonValue {
+  if (typeof result !== "object" || result === null || Array.isArray(result)) return result;
+  if (ownField(result, "ok") !== true) return result;
+  const admission = ownField(result, "admission");
+  const admittedFromEngine =
+    admission !== null && typeof admission === "object" && !Array.isArray(admission)
+      ? ownField(admission, "admittedChildCount")
+      : undefined;
+  const admittedAgents =
+    typeof admittedFromEngine === "number" && admittedFromEngine > 0
+      ? admittedFromEngine
+      : info.parts;
+  const extra: Record<string, JsonValue> = {};
+  if (admittedAgents > 0) {
+    extra["admittedAgents"] = admittedAgents;
+    extra["activeConcurrency"] = Math.min(admittedAgents, info.width);
+  }
+  if (info.readOnlyMcpNames.length > 0) {
+    extra["readOnlyMcpTools"] = [...info.readOnlyMcpNames];
+  }
+  if (info.autoDecomposed) {
+    extra["autoDecomposed"] = true;
+  }
+  return Object.keys(extra).length === 0 ? result : { ...result, ...extra };
 }

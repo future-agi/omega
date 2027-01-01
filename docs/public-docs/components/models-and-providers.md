@@ -155,7 +155,7 @@ When an applied default can add a charge, `appliedDefaults` also carries `costs`
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/models.ts:7032-7033`, `packages/core/src/models.ts:705-792`; direct-route forwarding: `packages/core/src/models.ts:7267-7284`; gateway refusal: `packages/core/src/models.ts:10342-10347`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1202-1204`.
+The declaration: `packages/core/src/models.ts:7032-7033`, `packages/core/src/models.ts:705-792`; direct-route forwarding: `packages/core/src/models.ts:7267-7284`; gateway refusal: `packages/core/src/models.ts:10342-10347`; validation: `packages/core/src/open-router-options.ts:306-378`; hard-budget refusal: `packages/core/src/models.ts:1202-1204`.
 
 </details>
 

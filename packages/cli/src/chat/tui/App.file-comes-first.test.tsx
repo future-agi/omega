@@ -56,7 +56,7 @@ async function chat() {
     <ChatApp controller={controller} initialStatus={status} columns={110} />,
   );
   const frame = (): string => lastFrame() ?? "";
-  await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
   // The names of the commands come a moment later.
   stdin.write("/");
   await vi.waitFor(() => expect(frame()).toMatch(/Enter chooses · .*Esc back/u), { timeout: 10_000 });

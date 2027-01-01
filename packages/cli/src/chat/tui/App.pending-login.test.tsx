@@ -365,7 +365,7 @@ describe("finding where to connect a model", () => {
         columns={100}
       />,
     );
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("What should we do?"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Ask anything"));
     expect(flat(lastFrame())).not.toContain("/login to connect a model");
   });
 
@@ -387,7 +387,7 @@ describe("finding where to connect a model", () => {
         columns={100}
       />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
     await settle();
@@ -417,7 +417,7 @@ describe("finding where to connect a model", () => {
     await settle();
     stdin.write(ESC);
     await vi.waitFor(() =>
-      expect(lastFrame() ?? "").toMatch(/What should we do\?|First connect a model/u),
+      expect(lastFrame() ?? "").toMatch(/Ask anything|First connect a model/u),
     );
     expect(lastFrame() ?? "").not.toContain(WAYS);
     expect(flat(lastFrame())).not.toMatch(GUIDE);
@@ -587,7 +587,7 @@ describe("typing when the ways to connect open by themselves", () => {
     await pause(TYPING_PAUSE_MS + 100);
     stdin.write(ESC);
     await vi.waitFor(() =>
-      expect(lastFrame()).toMatch(/What should we do\?|First connect a model/u),
+      expect(lastFrame()).toMatch(/Ask anything|First connect a model/u),
     );
     expect(flat(lastFrame())).not.toMatch(GUIDE);
   });
@@ -667,7 +667,7 @@ describe("typing when the ways to connect open by themselves", () => {
         await pause(150);
         stdin.write(ESC);
         await vi.waitFor(() =>
-          expect(lastFrame()).toMatch(/What should we do\?|First connect a model/u),
+          expect(lastFrame()).toMatch(/Ask anything|First connect a model/u),
         );
         expect(saved).toEqual([]);
         expect(frames.join("")).not.toMatch(/sk-fake|0123456789|bugs/u);
@@ -882,7 +882,7 @@ describe("after every way in", () => {
     stdin.write("4");
     await pasteKey("sk-ant-fake-key-000");
     await sees("Opus 5.6 answers. /model changes it.");
-    await sees("What should we do?");
+    await sees("Ask anything");
     expect(calls.filter((call) => call.startsWith("bind:"))).toEqual([
       "bind:anthropic/claude-opus-5-6",
     ]);
@@ -1108,7 +1108,7 @@ describe("after every way in", () => {
       await sees("•");
       stdin.write("\r");
       await sees("GPT 6.3 Astra answers. /model changes it.");
-      await sees("What should we do?");
+      await sees("Ask anything");
       expect(calls.filter((call) => call.startsWith("bind:"))).toEqual([
         `bind:local-${port}/gpt-6.3-astra`,
       ]);
@@ -1174,7 +1174,7 @@ describe("after every way in", () => {
     await vi.waitFor(() =>
       expect(calls).toEqual(["submit:hello", "bind:anthropic/claude-opus-5-6"]),
     );
-    await sees("What should we do?");
+    await sees("Ask anything");
     expect(lastFrame()).not.toContain("Choose a model");
   });
 });

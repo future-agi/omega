@@ -12603,7 +12603,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega completions install [shell]   per-shell instructions for loading that script
   omega mcp add <name> <command> [args…] [--env K=V] [--trusted] [--scope user|project]   (local/stdio MCP server)
   omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
-  omega mcp list | get <name> | edit <name> | tools <name> | remove <name> | connect <name> | add-json <name> '{…}'
+  omega mcp discover [--source hermes|claude|codex|all] [--json]\n  omega mcp import [hermes|claude|codex|all] [--server <name>] [--allow-secrets] [--overwrite] [--scope user|project] [--json]\n  omega mcp list | get <name> | edit <name> | tools <name> | remove <name> | connect <name> | add-json <name> '{…}'
   omega plugins search <words> [--registry url] [--json]   (find reviewed community plugins)
   omega plugins add <dir|hub:publisher/name> [--registry url] [--yes] [--confine | --unconfined]   (install a local or reviewed omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>

@@ -3,8 +3,8 @@ import path from "node:path";
 import { memo, type ReactNode } from "react";
 import { Box, Text } from "ink";
 import { CARD_ROWS, CHATS_AT_START } from "../last-chats-card.js";
-import { inRows, insideMargins, marginOf, surfaceEdge, windowAround } from "../page.js";
-import { hasStartPage, rowsOfStart, STAR_GAP, starSize, type StartLook, type StartShow } from "../start-picture.js";
+import { inRows, insideMargins, marginOf, windowAround } from "../page.js";
+import { hasStartPage, rowsOfStart, STAR_GAP, starSize, type StartLook } from "../start-picture.js";
 import { STAR_CELLS, type StarSize } from "../start-star.js";
 import { readInEveryWindow, rolesOf, type TuiTheme } from "../theme.js";
 import type { WithTheme } from "../types.js";
@@ -12,6 +12,9 @@ import { ALL_NEWS } from "../whats-new.js";
 import { type StarPhase, StartStar } from "./StartStar.js";
 import { foldWords } from "./surface/fold.js";
 import { InWords } from "./surface/place.js";
+import { mixed } from "./surface/Words.js";
+import type { ServerNow } from "../../server-state.js"; // only the type: the first screen loads this file
+import { wholeParts } from "./surface/WriteBox.js";
 
 export interface BrandingProps extends WithTheme {
   readonly branch?: string;
@@ -23,6 +26,8 @@ export interface BrandingProps extends WithTheme {
   readonly version?: string;
   /** The model that answers. */
   readonly model?: string | undefined;
+  /** `3 MCP servers connected`: known a moment after the start. */
+  readonly mcp?: string | undefined;
   /** The model answers in words only: it runs no tool and edits no file here. */
   readonly chatOnly?: boolean;
   /** What Omega does without asking. */
@@ -44,15 +49,12 @@ export interface BrandingProps extends WithTheme {
 
 export interface StartPicture {
   readonly look: StartLook;
-  readonly show: StartShow;
   readonly phase: StarPhase;
   /** Called when the motion is over: by itself, for a key, or because the terminal is too slow. */
   readonly onRest?: () => void;
   readonly version: string;
   /** The height of the window. */
   readonly rows: number;
-  /** In the full-screen chat: the words begin beside the first row of the star, and a window that has room shows the whole start. */
-  readonly isOwnScreen?: boolean;
 }
 
 export const CHAT_ONLY_LINE = "This model can only talk: it runs nothing and changes no file.";
@@ -61,15 +63,14 @@ export const CHAT_ONLY_LINE = "This model can only talk: it runs nothing and cha
 export const WRITE_WHILE_IT_WORKS = "Write here";
 
 /** In the empty message box while Omega waits. */
-export const ASKS_WHAT_TO_DO = "What should we do?";
+export const ASKS_WHAT_TO_DO = "Ask anything…";
 
-/** Behind it on a person's very first start. */
-export const HOW_TO_LEAVE = " · /exit quits";
+/** The same for a person who has never sent a message, with something to begin with. */
+export const FIRST_TRY = `${ASKS_WHAT_TO_DO} try "explain this codebase"`;
 
-/** What a person may type who has never sent a message. */
-export const FIRST_TRY = "Try: explain this project";
-/** All of it in the box, where the window has room for the whole start: no row stands between that and the box. */
-export const FIRST_ON_PAGE = `${ASKS_WHAT_TO_DO}   ${FIRST_TRY}${HOW_TO_LEAVE}`;
+/** Below the first words of a start: the three things that lead to all others. In a narrow place the last ones give way. */
+export const START_KEYS = "? shortcuts · /help · shift+tab mode";
+const MAKER = "Future AGI";
 
 /** `shop, main`: the folder by its name, as people say it, and the branch. */
 export function placeName(
@@ -87,6 +88,16 @@ export function placeName(
 /** A name without the signs that change a terminal. */
 const fromOutside = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, "");
 
+/** `3 MCP servers connected`, of those that are on; undefined where there is none. */
+export function serversAtStart(servers: readonly Pick<ServerNow, "state">[] | undefined): string | undefined {
+  const on = (servers ?? []).filter(({ state }) => state !== "off");
+  if (on.length === 0) return undefined;
+  const working = on.filter(({ state }) => state === "works").length;
+  const all = `${on.length} MCP server${on.length === 1 ? "" : "s"}`;
+  if (working === on.length) return `${all} connected`;
+  return on.some(({ state }) => state === "connecting") ? `connecting ${all}` : `${working} of ${all} connected`;
+}
+
 /** The first line of a chat: `Omega in shop, main`. */
 export const Branding = memo(function Branding({
   theme,
@@ -95,6 +106,7 @@ export const Branding = memo(function Branding({
   name = "Omega",
   version,
   model,
+  mcp,
   chatOnly = false,
   safety,
   safetyComes = false,
@@ -110,47 +122,45 @@ export const Branding = memo(function Branding({
   const modelShown = model === undefined ? undefined : model === "none yet" ? "no model yet" : fromOutside(model);
   const place = [folderShown, modelShown].filter((part) => part !== undefined && part !== "").join(" · ") || undefined;
   const margin = marginOf(columns);
-  const isOwnScreen = picture?.isOwnScreen === true;
-  const size = picture === undefined || chatOnly ? undefined : starSize(picture.show, columns, picture.rows, isOwnScreen);
+  const size = picture === undefined || chatOnly ? undefined : starSize(columns, picture.rows);
   const below = card === undefined || card === true || !isCardBelow ? null : <Box marginTop={1}>{card}</Box>;
   if (picture !== undefined && size !== undefined) {
-    const isPage = isOwnScreen && hasStartPage(columns, picture.rows);
-    const width = widthBeside(size, columns, isPage);
-    const words = hasFacts(width) ? startFacts({ name: `${name} ${picture.version}`, cwd, branch, model, safety, news, width, isPage }) : startWords({ name: `${name} ${picture.version}`, place, hasFolder: folderShown !== undefined, safety, news, width });
-    const isBeside = notice === undefined || noticeStandsBeside(size, columns, news, notice, isPage), later = noticeWords(isBeside ? notice : undefined, width);
+    const width = widthBeside(size, columns);
+    const hasCard = card !== undefined && !isCardBelow;
+    const isTight = needsRows(size, columns, news);
+    const words = startWords({ name, version: picture.version, folder: isBareHome ? undefined : placeName(cwd), branch, model: modelShown, mcp, width, hasKeys: !hasCard, isTight });
+    const isBeside = notice === undefined || noticeStandsBeside(size, columns, news, notice);
+    const later = laterWords({ safety, safetyComes, news, notice: isBeside ? notice : undefined, width, isTight });
+    // Where that line comes, the sentence about usage data can come as well: the words stand from the first picture on where they will stand then.
+    const mayCome = safetyComes && size === "small" && notice === undefined ? (isTight ? 2 : NOTICE_ROWS_BELOW) : 0;
+    const isLight = picture.look !== "drawing" && picture.look.isLight;
     const star = (
       <StartStar
         look={picture.look}
         size={size}
         phase={picture.phase}
-        isAtTop={isOwnScreen}
-        gap={isPage ? PAGE_GAP : STAR_GAP}
+        gap={GAP[size]}
         {...(picture.onRest === undefined ? {} : { onRest: picture.onRest })}
         wordRows={rowsOf(words)}
-        laterRows={(later.length === 0 ? 0 : rowsOf(later) + moreForSafety(width)) + (card === undefined ? 0 : CARD_ROWS + 1)}
+        laterRows={rowsOf(later) + mayCome + (hasCard ? CARD_ROWS + 1 : 0)}
         words={(seconds) => (
           <Box flexDirection="column" width={width}>
             {[...words, ...later].map((word, index) => (
-              <Box key={index} minHeight={word.rows} paddingLeft={word.label === undefined ? word.indent : 0}>
-                {word.label === undefined ? null : (
-                  <Box width={word.indent} flexShrink={0}>
-                    <WokenText theme={theme} word={{ ...word, text: word.label, kind: "quiet" }} index={index} seconds={seconds} room={word.indent} isLight={picture.look !== "drawing" && picture.look.isLight} />
-                  </Box>
-                )}
-                <WokenText theme={theme} word={word} index={index} seconds={seconds} room={Math.min(word.room ?? Infinity, width - word.indent)} from={word.label === undefined ? 0 : word.indent} isLight={picture.look !== "drawing" && picture.look.isLight} />
+              <Box key={index} minHeight={word.rows} paddingLeft={word.indent}>
+                <WokenText theme={theme} word={word} index={index} seconds={seconds} room={width - word.indent} isLight={isLight} />
               </Box>
             ))}
             {/* As wide as a window whose words begin here: the parts find their edges by it. */}
             {card === undefined || card === true || isCardBelow ? null : (
               <Box marginTop={1}>
-                <InWords columns={windowAround(roomForChats(size, columns, isPage))}>{card}</InWords>
+                <InWords columns={windowAround(roomForChats(size, columns))}>{card}</InWords>
               </Box>
             )}
           </Box>
         )}
       />
     );
-    const edge = starEdge(columns, isPage);
+    const edge = starEdge(size, columns);
     const placed = edge === 0 ? star : <Box marginLeft={edge}>{star}</Box>;
     if (isBeside && below === null) return placed;
     return (
@@ -164,10 +174,12 @@ export const Branding = memo(function Branding({
   const beside = [...(chatOnly ? [CHAT_ONLY_LINE] : []), ...(safety === undefined ? [] : [safety])];
   const alone = (
     <Box flexDirection="column" marginLeft={margin} width={insideMargins(columns)}>
-      <Text color={readInEveryWindow(theme.muted)} wrap="truncate-end">
-        <Text color={rolesOf(theme).accent} bold>{name}</Text>
-        {version === undefined ? null : ` ${version}`}
-        {folderShown === undefined ? (modelShown === undefined ? null : ` · ${modelShown}`) : ` in ${place}`}
+      <Text wrap="truncate-end">
+        <Text color={rolesOf(theme).brightOnPage} bold>{name}</Text>
+        <Text color={readInEveryWindow(theme.muted)}>
+          {version === undefined ? null : ` v${version}`}
+          {folderShown === undefined ? (modelShown === undefined ? null : ` · ${modelShown}`) : ` in ${place}`}
+        </Text>
       </Text>
       {beside.map((line) => (
         <Text key={line} color={readInEveryWindow(theme.muted)} wrap="wrap">
@@ -182,71 +194,51 @@ export const Branding = memo(function Branding({
   return below === null ? alone : <Box flexDirection="column">{alone}{below}</Box>;
 });
 
-/** No line beside the star is wider: an eye finds the next one. */
-const WORDS_AT_MOST = 60;
-/** From this width on the words beside the star are facts in two columns, and the last chats have room below them. */
-const FACTS_FROM = 54;
-/** Where the second column begins. */
-const FACT_AT = 12;
-/** The picture of the star has so many free columns at its left: with them it begins where the page does. */
-const STAR_AIR = 2;
-/** On the whole start the star stands a little further out, and the words a little further from it. */
-const [PAGE_AIR, PAGE_GAP] = [4, 4] as const;
-/** There the facts have so many columns, that an eye finds the next row. */
-const PAGE_FACT_ROOM = 50;
-export const starEdge = (columns: number, isPage = false): number => Math.max(0, surfaceEdge(columns) - (isPage ? PAGE_AIR : STAR_AIR));
-
-const hasFacts = (width: number): boolean => width >= FACTS_FROM;
+/** Free columns between the star and the words. */
+const GAP: Readonly<Record<StarSize, number>> = { large: STAR_GAP + 1, small: STAR_GAP };
+/**
+ * The star and so many columns of words are one picture, and that stands in the middle of the window. It does not hang on what the words are,
+ * so nothing moves when more of them come. The longest line that Omega itself says at a start has room in it.
+ */
+const WORDS_IN_THE_PICTURE = 48;
+export const starEdge = (size: StarSize, columns: number): number =>
+  Math.max(0, (columns - STAR_CELLS[size].columns - GAP[size] - WORDS_IN_THE_PICTURE) >> 1);
 
 interface StartWord {
   readonly text: string;
-  readonly kind: "name" | "text" | "quiet";
+  /** `maker`: in the colours of the star. */
+  readonly kind: "name" | "maker" | "text" | "quiet";
   /** Rows that are kept for it from the first picture on. */
   readonly rows: number;
   /** The column where it begins. */
   readonly indent: number;
-  /** The columns that it takes at the most. */
-  readonly room?: number;
-  /** In the column before it, what the fact is about. */
-  readonly label?: string;
   /** So many first letters of a name are the name itself; behind it stands the version. */
   readonly lead?: number | undefined;
 }
 
 const word = (text: string, kind: StartWord["kind"], rows = 1, indent = 0): StartWord => ({ text, kind, rows, indent });
 const rowsOf = (words: readonly StartWord[]): number => words.reduce((rows, { rows: own }) => rows + own, 0);
-
-/** That usage data is sent. Only the chat itself knows whether it has to be said, so it comes with the chat and not with the first picture. */
-const noticeWords = (notice: string | undefined, width: number): readonly StartWord[] =>
-  notice === undefined ? []
-  : hasFacts(width) ? [
-      { ...word(notice.replace(SENDS, "").replace(/\n/gu, " "), "text", Math.ceil(notice.length / (width - FACT_AT)), FACT_AT), label: SENDS.test(notice) ? "Sends" : "" },
-    ]
-  : [word("", "quiet"), ...notice.split("\n").map((line) => word(line, "quiet", Math.ceil(line.length / width)))];
-const SENDS = /^It sends /u;
+const NO_WORDS = word("", "quiet");
+/** A sentence in as many rows as it needs at most, foldWords breaks it between words. */
+const sentence = (text: string, kind: StartWord["kind"], width: number, indent = 0): StartWord =>
+  word(text, kind, Math.max(1, foldWords(text, Math.max(1, width - indent)).length), indent);
 
 /** The columns from the left edge of the window to the words beside the star. */
-const wordsBegin = (size: StarSize, columns: number, isPage: boolean): number =>
-  starEdge(columns, isPage) + STAR_CELLS[size].columns + (isPage ? PAGE_GAP : STAR_GAP);
+const wordsBegin = (size: StarSize, columns: number): number =>
+  starEdge(size, columns) + STAR_CELLS[size].columns + GAP[size];
 
-function widthBeside(size: StarSize, columns: number, isPage = false): number {
-  const star = wordsBegin(size, columns, isPage);
-  // The facts end where all words of the chat end.
-  const facts = marginOf(columns) + insideMargins(columns) - star; // counted from the left edge of the window
-  return hasFacts(facts) ? facts : Math.min(WORDS_AT_MOST, columns - star);
-}
-
-/** The last chats end there at every width: their days stand at the right. */
-const roomForChats = (size: StarSize, columns: number, isPage = false): number =>
-  Math.min(widthBeside(size, columns, isPage), Math.max(1, marginOf(columns) + insideMargins(columns) - wordsBegin(size, columns, isPage)));
+/** No line beside the star is wider: an eye finds the next one. */
+const WORDS_AT_MOST = 60;
+/** From the words to where all words of the chat end. */
+const roomForChats = (size: StarSize, columns: number): number =>
+  Math.max(1, marginOf(columns) + insideMargins(columns) - wordsBegin(size, columns));
+const widthBeside = (size: StarSize, columns: number): number =>
+  Math.min(WORDS_AT_MOST, Math.max(1, columns - wordsBegin(size, columns)));
 
 /** Whether the last chats have room beside the star, under the words that stand there in any case. */
 export function cardFitsBeside(size: StarSize | undefined, columns: number, news: readonly string[]): boolean {
-  if (size === undefined) return false;
-  const width = widthBeside(size, columns);
-  if (!hasFacts(width)) return false;
-  const words = startFacts({ name: "Omega", cwd: "/here", branch: undefined, model: undefined, safety: undefined, news, width });
-  return rowsOf(words) + 1 + CARD_ROWS <= STAR_CELLS[size].rows;
+  if (size === undefined || roomForChats(size, columns) < CHATS_FROM) return false;
+  return rowsOf(wordsInAnyCase(widthBeside(size, columns), news, needsRows(size, columns, news))) + 1 + CARD_ROWS <= STAR_CELLS[size].rows;
 }
 
 /** In fewer columns a chat has no room beside its day. */
@@ -266,11 +258,8 @@ export function chatsAtStart({ size, columns, rows, news, notice }: {
   readonly size: StarSize | undefined; readonly columns: number; readonly rows: number; readonly news: readonly string[]; readonly notice?: string | undefined;
 }): { readonly place: "beside" | "below" | "row"; readonly chats: number; readonly isAiry: boolean } {
   if (size !== undefined && hasStartPage(columns, rows)) return { place: "beside", chats: CHATS_AT_START, isAiry: true };
-  const width = size === undefined ? 0 : widthBeside(size, columns);
   const isBeside = size !== undefined && roomForChats(size, columns) >= CHATS_FROM;
-  const words = hasFacts(width)
-    ? startFacts({ name: "Omega", cwd: "/here", branch: undefined, model: undefined, safety: undefined, news, width })
-    : startWords({ name: "Omega", place: "here", safety: undefined, news, width: Math.max(1, isBeside ? width : insideMargins(columns)) });
+  const words = wordsInAnyCase(isBeside ? widthBeside(size, columns) : insideMargins(columns), news, size !== undefined && needsRows(size, columns, news));
   const rowsOfNotice = notice === undefined ? 0 : NOTICE_ROWS_BELOW;
   const used = size !== undefined && !isBeside ? STAR_CELLS[size].rows : rowsOf(words);
   const chats = Math.min(CHATS_AT_START, rowsOfStart(size, columns, rows) + ROWS_OF_THE_HINT - used - rowsOfNotice - ROWS_AROUND_CHATS);
@@ -278,76 +267,68 @@ export function chatsAtStart({ size, columns, rows, news, notice }: {
   return { place: isBeside ? "beside" : "below", chats, isAiry: false };
 }
 
-/** The usual line about safety is so long. It is not known yet when the place of the notice is chosen. */
-const SAFETY_LENGTH = 86;
-/** Rows that it takes beside the star over the two that are kept for it. */
-const moreForSafety = (width: number): number => hasFacts(width) ? 0 : Math.max(0, Math.ceil(SAFETY_LENGTH / width) - 2);
 /** Rows that the notice takes below the star. */
 export const NOTICE_ROWS_BELOW = 3;
 
+/** The line about safety of an ordinary start (start-safety-line.ts), for the rows that it will take. */
+const USUAL_SAFETY = "It asks before it edits files and before most commands that change or send something.";
+
+/** Beside the small star there is no room for every word: what is new needs its rows, and in a narrow window each line takes two. */
+const needsRows = (size: StarSize, columns: number, news: readonly string[]): boolean =>
+  size === "small" && (news.length > 0 || widthBeside(size, columns) < WORDS_IN_THE_PICTURE);
+
 /** Whether the notice has room beside the star, under the other words. Else it stands below: neither the star nor a word that a person sees already gives way. */
-export function noticeStandsBeside(size: StarSize, columns: number, news: readonly string[], notice: string, isPage = false): boolean {
-  const width = widthBeside(size, columns, isPage);
-  const words = hasFacts(width)
-    ? startFacts({ name: "Omega", cwd: "/here", branch: undefined, model: undefined, safety: undefined, news, width, isPage })
-    : startWords({ name: "Omega", place: "here", safety: undefined, news, width });
-  return rowsOf(words) + moreForSafety(width) + rowsOf(noticeWords(notice, width)) <= STAR_CELLS[size].rows;
+export function noticeStandsBeside(size: StarSize, columns: number, news: readonly string[], notice: string): boolean {
+  const width = widthBeside(size, columns);
+  const isTight = needsRows(size, columns, news);
+  const words = [...startWords({ name: "Omega", version: "", width, isTight }), ...laterWords({ safety: USUAL_SAFETY, news, notice, width, isTight })];
+  return rowsOf(words) <= STAR_CELLS[size].rows;
 }
 
-/** The words beside the star, from the first picture on in their final places. */
-function startWords({ name, place, hasFolder = true, safety, news, width }: {
-  readonly name: string; readonly place: string | undefined; readonly hasFolder?: boolean; readonly safety: string | undefined; readonly news: readonly string[]; readonly width: number;
+/**
+ * The words beside the star, from the first picture on in their final places: whose it is, what answers, where it works, and the three keys
+ * that lead to all others. The last chats say their own keys, so beside them those are left out. `isTight`: {@link needsRows}.
+ */
+function startWords({ name, version, folder, branch, model, mcp, width, hasKeys = true, isTight = false }: {
+  readonly name: string; readonly version: string; readonly folder?: string | undefined; readonly branch?: string | undefined;
+  /** Undefined while it is not known. */ readonly model?: string | undefined; readonly mcp?: string | undefined; readonly width: number; readonly hasKeys?: boolean; readonly isTight?: boolean;
 }): readonly StartWord[] {
+  const place = folder === undefined || branch === undefined || branch === "" ? folder : `${folder} (${fromOutside(branch)})`;
+  const title = `${name} v${version}`;
+  // The model and the servers are known a moment later: behind the folder they move nothing, and what has no room is left out.
+  const inOneRow = (...parts: readonly (string | undefined)[]): StartWord =>
+    word(wholeParts(parts.filter((part) => part !== undefined && part !== "").join(" · "), width), "quiet");
+  if (isTight) return [{ ...word(`${title} · ${MAKER}`, "name"), lead: name.length }, inOneRow(place, model, mcp)];
   return [
-    { ...word(name, "name"), lead: name.lastIndexOf(" ") },
-    ...(place === undefined ? [] : [word(!hasFolder || place.startsWith("your home folder") ? place : `in ${place}`, "quiet")]),
-    word(safety ?? "", "quiet", 2), // it comes a moment later, and its usual sentence is 86 long
-    ...(news.length === 0
-      ? []
-      : [word("", "quiet"), word("New", "name"), ...news.map((line) => word(line, "text", Math.ceil(line.length / (width - 2)), 2)), word(ALL_NEWS, "quiet")]),
+    { ...word(title, "name"), lead: name.length },
+    word(MAKER, "maker"),
+    NO_WORDS,
+    word(model ?? "", "text"),
+    inOneRow(place, mcp),
+    ...(hasKeys ? [NO_WORDS, word(wholeParts(START_KEYS, width), "quiet")] : []),
   ];
 }
 
-/** What a chat does without asking, as the sentence says it (start-safety-line.ts): its first words name the level. */
-const LEVELS: readonly (readonly [begins: RegExp, label: string])[] = [
-  [/^(?:It|Omega) asks (?=before )/u, "Asks first"],
-  [/^(?:It|Omega) edits files (?=without asking)/u, "Edits files"],
-  [/^(?:It|Omega) only reads (?=and plans)/u, "Only reads"],
-  [/^(?:It|Omega) rarely asks: (?=it )/u, "Rarely asks"],
+/** What stands below them where there is something to say. */
+function laterWords({ safety, safetyComes = false, news, notice, width, isTight = false }: {
+  readonly safety?: string | undefined; /** Its rows are kept until then. */ readonly safetyComes?: boolean; readonly news: readonly string[]; readonly notice?: string | undefined; readonly width: number; readonly isTight?: boolean;
+}): readonly StartWord[] {
+  const gap = isTight ? [] : [NO_WORDS];
+  const said = sentence(safety ?? "", "quiet", width);
+  const usual = sentence(USUAL_SAFETY, "quiet", width).rows;
+  const rows = Math.max(said.rows, !safetyComes ? 0 : isTight ? Math.min(2, usual) : usual);
+  return [
+    ...(safety === undefined && !safetyComes ? [] : [...gap, { ...said, rows }]),
+    ...(news.length === 0 ? [] : [NO_WORDS, word("New", "name"), ...news.map((line) => sentence(line, "text", width, 2)), word(ALL_NEWS, "quiet")]),
+    ...(notice === undefined ? [] : [...gap, ...notice.split("\n").map((line) => sentence(line, "quiet", width))]),
+  ];
+}
+
+/** Before the last chats: the words that stand there in any case. */
+const wordsInAnyCase = (width: number, news: readonly string[], isTight: boolean): readonly StartWord[] => [
+  ...startWords({ name: "Omega", version: "", width, hasKeys: false, isTight }),
+  ...laterWords({ news, width, isTight }),
 ];
-/** So long is the usual sentence behind its label. */
-const ASKS_FIRST_LENGTH = 77;
-/** Behind its label the sentence begins with what one does, and a single one has no full stop. */
-const asFact = (sentence: string): string => {
-  const fact = sentence.replace(/^before it edits files(?= and)/u, "before changing files");
-  return /[.!?] /u.test(fact) ? fact : fact.replace(/\.$/u, "");
-};
-
-/** The same as facts in two columns, where the star leaves room for them. */
-function startFacts({ name, cwd, branch, model, safety, news, width, isPage = false }: {
-  readonly name: string; readonly cwd: string | undefined; readonly branch: string | undefined; /** Undefined while it is not known. */ readonly model: string | undefined;
-  readonly safety: string | undefined; readonly news: readonly string[]; readonly width: number; readonly isPage?: boolean;
-}): readonly StartWord[] {
-  const room = Math.min(isPage ? PAGE_FACT_ROOM : Infinity, width - FACT_AT);
-  const fact = (label: string, text: string, more: Partial<StartWord> = {}): StartWord => ({
-    label, text, kind: "text", indent: FACT_AT, room, rows: Math.max(1, Math.ceil(text.length / room)), ...more,
-  });
-  const isBareHome = cwd !== undefined && cwd !== "" && (branch === undefined || branch === "") && path.resolve(cwd) === path.resolve(homedir());
-  const folder = isBareHome ? "" : (placeName(cwd) ?? "");
-  const [begins, level] = LEVELS.find(([begins]) => begins.test(safety ?? "")) ?? [/^/u, "Allowed"];
-  return [
-    { ...word(name, "name"), lead: name.lastIndexOf(" ") },
-    word("", "quiet"),
-    ...(folder === "" ? [] : [fact("Folder", `${folder}${branch === undefined || branch === "" ? "" : `, branch ${fromOutside(branch)}`}`, { rows: 1 })]),
-    fact("Model", model === undefined ? "" : fromOutside(model)),
-    // It comes a moment later: its rows are kept.
-    safety === undefined
-      ? fact("", "", { rows: Math.ceil(ASKS_FIRST_LENGTH / room) })
-      : fact(level, asFact(safety.replace(begins, "")), { rows: Math.max(Math.ceil(ASKS_FIRST_LENGTH / room), Math.ceil((safety.length - 10) / room)) }),
-    ...news.map((line, index) => fact(index === 0 ? "New" : "", line)),
-    ...(news.length === 0 ? [] : [fact("", ALL_NEWS, { kind: "quiet" })]),
-  ];
-}
 
 /** When the light reaches the first letter, how long it takes from one to the next, and from one line to the next. */
 const WAKES_AT = 1.02, LETTER_S = 0.013, LINE_S = 0.055, CREST = 7;
@@ -366,36 +347,42 @@ function Rows({ text, room, look, isName }: { readonly text: string; readonly ro
 
 const ownLook = (theme: TuiTheme, kind: StartWord["kind"]): { readonly color: string; readonly bold?: boolean } =>
   kind === "quiet" ? { color: readInEveryWindow(theme.muted) }
+  : kind === "maker" ? { color: rolesOf(theme).accent }
   : { color: theme.text, bold: kind === "name" };
 
+/** A word in the colours of the star, from its indigo to its violet. */
+function StarWord({ theme, text }: WithTheme & { readonly text: string }) {
+  const { accent, violet } = rolesOf(theme);
+  const letters = [...text];
+  return (
+    <Text wrap="truncate-end">
+      {letters.map((letter, index) => (
+        <Text key={index} color={mixed(accent, violet, index / Math.max(1, letters.length - 1))}>{letter}</Text>
+      ))}
+    </Text>
+  );
+}
+
 /** A line that the light of the arriving star runs over: before it quiet but readable, then a bright crest, then as it stays. */
-function WokenText({ theme, word, index, seconds, isLight, room, from = 0 }: WithTheme & {
-  /** Letters that stand before it in its row. */ readonly from?: number; readonly word: StartWord; readonly index: number; readonly seconds: number; readonly isLight: boolean; /** A line that needs two rows wakes as a whole. */ readonly room: number;
+function WokenText({ theme, word, index, seconds, isLight, room }: WithTheme & {
+  readonly word: StartWord; readonly index: number; readonly seconds: number; readonly isLight: boolean; /** A line that needs two rows wakes as a whole. */ readonly room: number;
 }) {
   const quiet = readInEveryWindow(theme.muted);
   const own = ownLook(theme, word.kind);
-  const reached = Math.floor((seconds - WAKES_AT - index * LINE_S) / LETTER_S) - from;
-  if (reached <= 0) return <Rows text={word.text} room={room} look={{ color: quiet }} isName={word.kind === "name"} />;
-  if (reached >= word.text.length + CREST) {
+  const reached = Math.floor((seconds - WAKES_AT - index * LINE_S) / LETTER_S);
+  if (reached <= 0) return <Rows text={word.text === "" ? " " : word.text} room={room} look={{ color: quiet }} isName={word.kind === "name"} />;
+  if (reached >= word.text.length + CREST || (word.text.length > room && reached >= room)) {
+    if (word.kind === "maker") return <StarWord theme={theme} text={word.text} />;
     if (word.lead === undefined) return <Rows text={word.text} room={room} look={own} isName={word.kind === "name"} />;
     return (
-      <Text color={quiet} wrap="truncate-end">
-        <Text color={rolesOf(theme).accent} bold>{word.text.slice(0, word.lead)}</Text>
-        {word.text.slice(word.lead)}
+      <Text wrap="truncate-end">
+        <Text color={rolesOf(theme).brightOnPage} bold>{word.text.slice(0, word.lead)}</Text>
+        <Text color={quiet}>{word.text.slice(word.lead)}</Text>
       </Text>
     );
   }
+  if (word.text.length > room) return <Rows text={word.text === "" ? " " : word.text} room={room} look={{ color: quiet }} isName={word.kind === "name"} />;
   const letters = [...word.text];
-  if (reached >= letters.length + CREST || (letters.length > room && reached >= room)) {
-    if (word.lead === undefined) return <Rows text={word.text} room={room} look={own} isName={word.kind === "name"} />;
-    return (
-      <Text color={quiet} wrap="truncate-end">
-        <Text color={rolesOf(theme).accent} bold>{word.text.slice(0, word.lead)}</Text>
-        {word.text.slice(word.lead)}
-      </Text>
-    );
-  }
-  if (reached <= 0 || letters.length > room) return <Rows text={word.text} room={room} look={{ color: quiet }} isName={word.kind === "name"} />;
   const woken = Math.max(0, reached - CREST), crest = Math.max(0, reached);
   return (
     <Text wrap={word.kind === "name" ? "truncate-end" : "wrap"}>
@@ -428,7 +415,6 @@ function News({ theme, lines }: WithTheme & { readonly lines: readonly string[] 
 }
 
 export interface StartGapProps extends WithTheme {
-  readonly isFirst: boolean;
   /** The chat this folder was left with (last-chat.ts). It is known a moment later: its row is kept, so that the message box stays. */
   readonly lastChat?: string | undefined;
   readonly mayHaveLastChat?: boolean;
@@ -436,9 +422,9 @@ export interface StartGapProps extends WithTheme {
   readonly columns?: number | undefined;
 }
 
-/** Between the header and the message box, until the first message: what to type at the very first start, later the last chat. */
-export function StartGap({ theme, isFirst, lastChat, mayHaveLastChat = false, columns }: StartGapProps) {
-  const row = isFirst ? FIRST_TRY : (lastChat ?? (mayHaveLastChat ? " " : undefined));
+/** Between the header and the message box, until the first message: the last chat of this folder. */
+export function StartGap({ theme, lastChat, mayHaveLastChat = false, columns }: StartGapProps) {
+  const row = lastChat ?? (mayHaveLastChat ? " " : undefined);
   return (
     <Box marginTop={1} marginLeft={marginOf(columns ?? 80)} flexDirection="column">
       {row === undefined ? null : <Text color={readInEveryWindow(theme.muted)} wrap="truncate-end">{row}</Text>}

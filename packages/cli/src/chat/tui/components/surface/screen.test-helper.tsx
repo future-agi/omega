@@ -78,7 +78,7 @@ export const wordsOf = (row: readonly Cell[] | undefined): string =>
 /** Every letter on a fill has at least 4.5 to 1 there. A bar is no word. */
 export const tooFaint = (screen: Screen): readonly string[] =>
   screen.flat().flatMap(({ sign, colour, fill }) => {
-    if (/[ ━▄▀]/u.test(sign) || fill === undefined) return [];
+    if (/[ ━─▄▀]/u.test(sign) || fill === undefined) return [];
     if (colour === undefined) return [`${sign} has the terminal's own colour on ${fill}`];
     const reached = contrastRatio(colour, fill);
     return reached < 4.5 ? [`${sign} ${colour} on ${fill}: ${reached.toFixed(2)}`] : [];

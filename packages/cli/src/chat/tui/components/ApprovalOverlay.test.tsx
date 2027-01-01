@@ -480,7 +480,7 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
       );
       await promptTakesEnter();
       await type(stdin, sentence);
-      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain(`You ${sentence}▍ Enter: no, and Omega reads this`));
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain(`› ${sentence}▍ Enter: no, and Omega reads this`));
       expect(onDecide).not.toHaveBeenCalled();
       stdin.write("\r");
       await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny", undefined, sentence]]));
@@ -541,7 +541,7 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
       );
       await promptTakesEnter();
       await type(stdin, "hmm");
-      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("You hmm▍"));
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("› hmm▍"));
       for (const key of rubbed) stdin.write(key);
       await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain(OPENS_ON_NO));
       expect(plain(lastFrame() ?? "")).not.toContain("hmm");
@@ -836,7 +836,7 @@ describe("approval wait timer + one-card queue (UX, not the floor)", () => {
     expect(frame).not.toMatch(/T\d{2}:\d{2}:\d{2}/);
     // The question is whole: nothing is drawn over it.
     const first = frame.split("\n").find((row) => /[a-z]/iu.test(plain(row))) ?? "";
-    expect(plain(first).trim()).toMatch(/^(?:◆ )?Omega wants to run rm -rf \/tmp\/build && pnpm install$/u);
+    expect(plain(first).trim()).toMatch(/^(?:✦ )?Omega wants to run rm -rf \/tmp\/build && pnpm install$/u);
   });
 
   it("names the queued remainder without showing a second command", () => {
@@ -1214,7 +1214,7 @@ describe("approval card content by kind (F3/F4)", () => {
       />
     );
     const opening = readable(lastFrame() ?? "");
-    expect(opening).toMatch(/^(?:▄+ )?(?:◆ )?Omega wants to change src\/math\.ts /u);
+    expect(opening).toMatch(/^(?:▄+ )?(?:✦ )?Omega wants to change src\/math\.ts /u);
     expect(opening).toContain("Yes, and all edits in this folder in this chat");
     expect(opening).not.toMatch(KEYS_ON_CHOICES);
     expect(opening).not.toMatch(/tip:|⇧⇥/u);
@@ -1337,7 +1337,7 @@ describe("approval overlay footer matches the real keys (BLOCKER 4)", () => {
     );
     await takesKeys();
     stdin.write("o");
-    await vi.waitFor(() => expect(flattenFrame(lastFrame() ?? "")).toMatch(/You o▍ Enter: no answer.* · Backspace deletes/u));
+    await vi.waitFor(() => expect(flattenFrame(lastFrame() ?? "")).toMatch(/› o▍ Enter: no answer.* · Backspace deletes/u));
     expect(flattenFrame(lastFrame() ?? "")).not.toContain(HINT);
   });
 });
@@ -1538,7 +1538,7 @@ describe("ApprovalOverlay · one-key answers (F24) and a first-press Esc (F20)",
     }
     await alone();
     expect(onDecide).not.toHaveBeenCalled();
-    expect(plain(lastFrame() ?? "")).toContain(`You ${sentence}▍`);
+    expect(plain(lastFrame() ?? "")).toContain(`› ${sentence}▍`);
   }, 30_000);
 
 
@@ -1972,13 +1972,13 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     const sentence = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={() => {}} columns={80} rows={24} />);
     await promptTakesEnter();
     await type(sentence.stdin, "very good");
-    await vi.waitFor(() => expect(readable(sentence.lastFrame() ?? "")).toContain("You very good▍"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(sentence.lastFrame() ?? "")).toContain("› very good▍"), { timeout: 5_000 });
     sentence.unmount();
 
     const fits = render(<ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} onDecide={() => {}} columns={120} rows={40} />);
     await promptTakesEnter();
     fits.stdin.write("v");
-    await vi.waitFor(() => expect(readable(fits.lastFrame() ?? "")).toContain("You v▍"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(fits.lastFrame() ?? "")).toContain("› v▍"), { timeout: 5_000 });
     expect(readable(fits.lastFrame() ?? "")).not.toContain(OPENED);
   }, 30_000);
 

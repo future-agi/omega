@@ -122,9 +122,9 @@ describe("reading", () => {
     await pause();
     const lines = page.lines();
     expect(lines).toHaveLength(20);
-    expect(lines[0]).toMatch(/^ {8}src\/a\.ts {3}80 lines · 631 bytes +line 40 · \d+%/u);
+    expect(lines[0]).toMatch(/^ {4}src\/a\.ts {3}80 lines · 631 bytes +line 40 · \d+%/u);
     expect(lines.find((line) => line.includes("line 40") && !line.includes("src"))).toMatch(
-      /^ {9}40 {2}line 40/u,
+      /^ {5}40 {2}line 40/u,
     );
     expect(lines.at(-1)?.trim()).toBe("Up and Down read · Type to search · Enter: more · Esc back");
     await page.press(DOWN);
@@ -489,7 +489,7 @@ describe("what Omega does meanwhile", () => {
       expect(page.lines().slice(0, -1)).toEqual(before.slice(0, -1));
       return page.lines().at(-1)!;
     };
-    const keys = `${" ".repeat(8)}Up and Down read · Type to search · Enter: more · Esc back`;
+    const keys = `${" ".repeat(4)}Up and Down read · Type to search · Enter: more · Esc back`;
     const works = await last(workNow(runs));
     expect(works).toBe(`${keys}${"Running sleep 14 · 7s".padStart(96 - keys.length)}`);
     expect(await last(workOver(false))).toBe(

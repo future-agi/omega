@@ -739,3 +739,80 @@ describe("--model github-copilot/<model> exchanges the stored GitHub token for a
   });
 });
 
+
+describe("OpenRouter attribution headers through resolveModelSelection", () => {
+  function headerValue(headers: Record<string, string>, name: string): string | undefined {
+    const lower = name.toLowerCase();
+    return Object.entries(headers).find(([key]) => key.toLowerCase() === lower)?.[1];
+  }
+
+  async function resolveAndCaptureHeaders(
+    providerId: string,
+    modelId: string,
+    env: NodeJS.ProcessEnv
+  ): Promise<Record<string, string>> {
+    let captured: Record<string, string> = {};
+    const resolution = await resolveModelSelection({
+      selection: { ref: { providerId, modelId } },
+      registry: registryWithCatalog(),
+      store,
+      env,
+      fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        captured = { ...((init?.headers ?? {}) as Record<string, string>) };
+        return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }) as typeof fetch
+    });
+    expect(resolution.ok).toBe(true);
+    if (!resolution.ok) throw new Error(resolution.message);
+    await resolution.provider.generate(request());
+    return captured;
+  }
+
+  it("sends default OpenRouter attribution headers for resolved openrouter routes", async () => {
+    const headers = await resolveAndCaptureHeaders("openrouter", "vendor/warm-model", {});
+    expect(headerValue(headers, "HTTP-Referer")).toBe("https://github.com/future-agi/omega");
+    expect(headerValue(headers, "X-OpenRouter-Title")).toBe("Omega");
+    expect(headerValue(headers, "X-Title")).toBe("Omega");
+    expect(headerValue(headers, "X-OpenRouter-Categories")).toBe("cli-agent,programming-app");
+  });
+
+  it("honors OMEGA_OPENROUTER_ATTRIBUTION=0 opt-out via resolveModelSelection env", async () => {
+    const headers = await resolveAndCaptureHeaders("openrouter", "vendor/warm-model", {
+      OMEGA_OPENROUTER_ATTRIBUTION: "0"
+    });
+    expect(headerValue(headers, "HTTP-Referer")).toBeUndefined();
+    expect(headerValue(headers, "X-OpenRouter-Title")).toBeUndefined();
+    expect(headerValue(headers, "X-Title")).toBeUndefined();
+    expect(headerValue(headers, "X-OpenRouter-Categories")).toBeUndefined();
+  });
+
+  it("honors OMEGA_OPENROUTER_* env overrides via resolveModelSelection env without duplicate keys", async () => {
+    const headers = await resolveAndCaptureHeaders("openrouter", "vendor/warm-model", {
+      OMEGA_OPENROUTER_REFERER: "https://custom-cli.example.com",
+      OMEGA_OPENROUTER_TITLE: "CustomCLI",
+      OMEGA_OPENROUTER_CATEGORIES: "cli-agent"
+    });
+    expect(headerValue(headers, "HTTP-Referer")).toBe("https://custom-cli.example.com");
+    expect(headerValue(headers, "X-OpenRouter-Title")).toBe("CustomCLI");
+    expect(headerValue(headers, "X-Title")).toBe("CustomCLI");
+    expect(headerValue(headers, "X-OpenRouter-Categories")).toBe("cli-agent");
+    expect(Object.keys(headers).filter((k) => k.toLowerCase() === "x-openrouter-categories")).toHaveLength(1);
+  });
+
+  it("never sends OpenRouter attribution headers for non-OpenRouter providers", async () => {
+    await store.addAccount({
+      providerId: "groq",
+      label: "groq-test",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret(KEY, "groq") }
+    });
+    const headers = await resolveAndCaptureHeaders("groq", "llama-3.3-70b-versatile", {});
+    expect(headerValue(headers, "HTTP-Referer")).toBeUndefined();
+    expect(headerValue(headers, "X-OpenRouter-Title")).toBeUndefined();
+    expect(headerValue(headers, "X-Title")).toBeUndefined();
+    expect(headerValue(headers, "X-OpenRouter-Categories")).toBeUndefined();
+  });
+});

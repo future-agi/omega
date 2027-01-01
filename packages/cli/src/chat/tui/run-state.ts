@@ -100,8 +100,6 @@ export interface RunWindow {
   readonly columns: number;
   /** The whole window: from 100 columns on the steps have wide columns. */
   readonly wide?: number;
-  /** Omega has not spoken yet since the person's message: its name stands above the first step. */
-  readonly beginsOmega?: boolean;
   readonly down?: DownOffers | undefined;
   readonly rows: number;
   /** `/access on`: the rows change every ten seconds, and what matters is printed once as an ordinary line. */
@@ -338,6 +336,10 @@ export interface Run {
   readonly times: Record<StepKind, number>;
   /** Calls that a rule or the person said no to. */
   notRun: number;
+  /** The newest of them. */
+  lastNotRun: DoneStep | undefined;
+  /** Failed steps of the work itself: neither what Omega looked up about itself nor the end of a team, which has a row of its own. */
+  failedInWork: number;
   /** Those of them that were to open a page. */
   notOpenedCalls: number;
   /** Their pages: one that was tried in several ways is one page. */
@@ -438,6 +440,8 @@ export function newRun(id: number, text: string, startedAt: number): Run {
       use: 0,
     },
     notRun: 0,
+    lastNotRun: undefined,
+    failedInWork: 0,
     whyNotRunAll: new Set(),
     leftOpen: new LeftOpen(),
     notOpenedCalls: 0,

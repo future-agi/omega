@@ -6,6 +6,9 @@
  * the answer are not added to the chat history, not saved to the session transcript, not stored as
  * conversation memory, and so never sent with a later turn. The instruction feature that `/btw` used
  * to alias stays under its own name, `/side <note>`.
+ *
+ * The full-screen chat shows these questions beside the conversation, with follow-ups ({@link askInSideThread}). It is the same isolated turn,
+ * with no tools at all, and it also sees what was asked and answered beside the conversation before.
  */
 import type {
   AgentSpec,
@@ -37,6 +40,14 @@ export const SIDE_QUESTION_INSTRUCTIONS = [
   "The user is asking a quick side question about this conversation.",
   "Answer it briefly from the conversation so far. You may use read-only tools to look something up.",
   "Do not change files, run commands that change anything, or continue the main task.",
+  "This exchange is not added to the conversation.",
+].join("\n");
+
+/** The same for a side turn that gets no tools at all. */
+export const SIDE_QUESTION_INSTRUCTIONS_WITHOUT_TOOLS = [
+  "The user is asking a quick side question about this conversation.",
+  "Answer it briefly, from the conversation so far and from what you know. You have no tools here.",
+  "Do not continue the main task.",
   "This exchange is not added to the conversation.",
 ].join("\n");
 
@@ -93,10 +104,14 @@ export function sideQuestionAgentSpec(
   readOnlyTools: readonly string[],
 ): AgentSpec {
   const { toolAccess: _toolAccess, ...rest } = agent;
+  const ofSide =
+    readOnlyTools.length > 0
+      ? SIDE_QUESTION_INSTRUCTIONS
+      : SIDE_QUESTION_INSTRUCTIONS_WITHOUT_TOOLS;
   const instructions =
     agent.instructions !== undefined && agent.instructions.length > 0
-      ? `${agent.instructions}\n\n${SIDE_QUESTION_INSTRUCTIONS}`
-      : SIDE_QUESTION_INSTRUCTIONS;
+      ? `${agent.instructions}\n\n${ofSide}`
+      : ofSide;
   return {
     ...rest,
     instructions,
@@ -188,6 +203,36 @@ export function createSideQuestionSlashCommand<Ctx>(
       writeOut(input.io, formatSideAnswer(parsed, answer.text, readOnlyTools));
     },
   };
+}
+
+/** One question beside the conversation that has its answer. */
+export interface SideThreadTurn {
+  readonly question: string;
+  readonly answer: string;
+}
+
+/**
+ * A question of the panel beside the chat, or a follow-up to one: the turn of `/btw`, without any tool. `thread` is what was asked and answered
+ * there before, so that "and in one line?" means something. Nothing of it reaches the live history. Rejects with what the model call said.
+ */
+export async function askInSideThread(input: {
+  readonly question: string;
+  readonly thread: readonly SideThreadTurn[];
+  readonly history: readonly Message[];
+  readonly run: (request: SideQuestionRequest) => Promise<SideQuestionAnswer>;
+}): Promise<string> {
+  const { text } = await input.run({
+    question: input.question,
+    history: [
+      ...input.history.map(copyMessage),
+      ...input.thread.flatMap(({ question, answer }): readonly Message[] => [
+        { role: "user", content: question },
+        { role: "assistant", content: answer },
+      ]),
+    ],
+    readOnlyTools: [],
+  });
+  return sanitizeExternalTerminalText(text).trim();
 }
 
 /** A deep copy where the message allows one, so nothing the side turn does can reach the live history. */

@@ -71,9 +71,9 @@ async function open(columns: number, rows = 30, processes: readonly RunningProce
     (view.lastFrame() ?? "")
       .replace(/\u001b\[[0-9;]*m/gu, "")
       .split("\n")
-      // What stands between the two ends of a row, and the frame of the box, say nothing here.
-      .map((line) => line.replace(/^[│ ]*(?:● )?/u, "").replace(/[│ ]+$/u, "").replace(/ {2}[━·]{8,20}$/u, "").replace(/ {3,}/gu, " · "))
-      .filter((line) => line.trim() !== "" && !/^[┌└]/u.test(line));
+      // What stands between the two ends of a row, and the hairlines of the box, say nothing here.
+      .map((line) => line.replace(/^[│ ]*(?:● )?/u, "").replace(/[│ ]+$/u, "").replace(/ [━─·]{6,10}(?= |$)/u, "").replace(/ {2,}/gu, " · "))
+      .filter((line) => line.trim() !== "" && !/^─+$/u.test(line));
   await vi.waitFor(() => expect(lines().join("\n")).toMatch(/% (?:of context )?left/u));
   const press = async (keys: string): Promise<void> => {
     for (const key of keys) {
@@ -86,10 +86,10 @@ async function open(columns: number, rows = 30, processes: readonly RunningProce
 
 const FIRST: Readonly<Record<number, string>> = {
   // One row: the place and the model stand before the context, whose long words give way to what runs.
-  80: "asks first · npm run dev, 12m · shop, main · Opus 5.6 · 62% left",
+  80: "asks first · npm run dev, 12m · shop · main · Opus 5.6 · 62% left",
   40: "asks first · 1 running · 62% left",
 };
-const SECOND = "shop, main · Opus 5.6";
+const SECOND = "shop · main · Opus 5.6";
 /** The row that says what runs. */
 const rowAt = (columns: number): -1 | -2 => (columns === 80 ? -1 : -2);
 
@@ -111,8 +111,7 @@ describe.each([80, 40])("the rows at the bottom, %i columns", (columns) => {
     const { lines } = await open(columns);
     await standThere(lines);
     const at = rowAt(columns);
-    expect(lines().at(at - 1)).toMatch(/^▀+$/u); // the lower edge of the message box
-    expect(lines().at(at - 2)).toMatch(/^▍? ?What should we do\?$/u);
+    expect(lines().at(at - 1)).toMatch(/^❯ ▍?Ask anything…/u); // the hairline of the box between them is left out above
   });
 
   it("stay while Omega works", async () => {
@@ -141,7 +140,7 @@ describe.each([80, 40])("the rows at the bottom, %i columns", (columns) => {
     const { lines } = await open(columns, 30, processes);
     await vi.waitFor(() => expect(lines().at(rowAt(columns))).toContain(columns === 80 ? "npm run dev" : "1 running"));
     processes[0] = { ...started, status: "failed" };
-    const over = columns === 80 ? /· npm run dev failed after [678]s ·/u : /^asks first · 62%(?: of)? (?:context )?left$/u;
+    const over = columns === 80 ? /· npm run dev failed after [678]s ·/u : /^asks first(?: \(shift\+tab\))? · 62% left$/u;
     await vi.waitFor(() => expect(lines().at(rowAt(columns))?.replace(/ · Down: more$/u, "")).toMatch(over), { timeout: 2_000 });
   });
 

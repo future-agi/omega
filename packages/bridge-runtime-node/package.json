@@ -1,6 +1,6 @@
 {
   "name": "@omega/bridge-runtime-node",
-  "version": "1.17.4",
+  "version": "1.17.5",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",

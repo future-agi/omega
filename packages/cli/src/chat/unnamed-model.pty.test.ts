@@ -353,7 +353,7 @@ describe("--model auto after a no to a key in the environment (real PTY)", () =>
       const run = await drive(
         at,
         [
-          ["wait", args.length > 0 ? "Omega asks before it" : "What should we do?", 60],
+          ["wait", args.length > 0 ? "Omega asks before it" : "Ask anything", 60],
           ["sleep", 3],
           // Without a saved key the full screen opens on setup: closed, as a person does who wants to chat.
           ...(args.length === 0 && where !== "saved" ? [["send", "\\x1b"], ["sleep", 3]] : []),
@@ -424,7 +424,7 @@ describe("--model auto after a no to a key in the environment (real PTY)", () =>
       const at = await refused("fake-own-503");
       const run = await drive(
         at,
-        [["wait", "What should we do?", 60], ["sleep", 3], ...say("hello"), ["sleep", 30]],
+        [["wait", "Ask anything", 60], ["sleep", 3], ...say("hello"), ["sleep", 30]],
         at.env,
         args,
       );

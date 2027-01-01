@@ -207,3 +207,68 @@ describe("Object.prototype safety in language lookup", () => {
     }
   });
 });
+
+describe("expanded offline zero-dep scanners (yaml, toml, sql, dockerfile, enhanced bash)", () => {
+  it("recognizes language aliases and Dockerfile file names", () => {
+    expect(guessLanguage("yaml")).toBe("yaml");
+    expect(guessLanguage("yml")).toBe("yaml");
+    expect(guessLanguage("toml")).toBe("toml");
+    expect(guessLanguage("sql")).toBe("sql");
+    expect(guessLanguage("postgres")).toBe("sql");
+    expect(guessLanguage("dockerfile")).toBe("dockerfile");
+    expect(languageOfFile("Dockerfile")).toBe("dockerfile");
+    expect(languageOfFile("deploy/Dockerfile.prod")).toBe("dockerfile");
+    expect(languageOfFile("config.yaml")).toBe("yaml");
+    expect(languageOfFile("Cargo.toml")).toBe("toml");
+    expect(languageOfFile("schema.sql")).toBe("sql");
+  });
+
+  it("highlights YAML keys, booleans, numbers, anchors, and comments losslessly", () => {
+    const lines = ["service: &base", "  enabled: true", "  port: 8080 # default", "  ref: *base"];
+    const out = highlightLines(lines, "yaml");
+    expect(out.map((l) => l.map((t) => t.text).join(""))).toEqual(lines);
+    expect(out[0]!.some((t) => t.text === "service" && t.kind === "type")).toBe(true);
+    expect(out[0]!.some((t) => t.text === "&base" && t.kind === "builtin")).toBe(true);
+    expect(out[1]!.some((t) => t.text === "true" && t.kind === "keyword")).toBe(true);
+    expect(out[2]!.some((t) => t.text === "8080" && t.kind === "number")).toBe(true);
+    expect(out[2]!.some((t) => t.text === "# default" && t.kind === "comment")).toBe(true);
+  });
+
+  it("highlights TOML section headers, bare keys, strings, and booleans losslessly", () => {
+    const lines = ["[package]", 'name = "omega"', "edition = 2024", "publish = false"];
+    const out = highlightLines(lines, "toml");
+    expect(out.map((l) => l.map((t) => t.text).join(""))).toEqual(lines);
+    expect(out[0]!.some((t) => t.text === "[package]" && t.kind === "keyword")).toBe(true);
+    expect(out[1]!.some((t) => t.text === "name" && t.kind === "type")).toBe(true);
+    expect(out[1]!.some((t) => t.text === '"omega"' && t.kind === "string")).toBe(true);
+    expect(out[3]!.some((t) => t.text === "false" && t.kind === "keyword")).toBe(true);
+  });
+
+  it("highlights SQL keywords case-insensitively with types, builtins, and comments", () => {
+    const lines = ["-- top users", "SELECT id, COUNT(*) FROM users WHERE active = TRUE LIMIT 10;"];
+    const out = highlightLines(lines, "sql");
+    expect(out.map((l) => l.map((t) => t.text).join(""))).toEqual(lines);
+    expect(out[0]!.some((t) => t.kind === "comment")).toBe(true);
+    expect(out[1]!.some((t) => t.text === "SELECT" && t.kind === "keyword")).toBe(true);
+    expect(out[1]!.some((t) => t.text === "COUNT" && t.kind === "builtin")).toBe(true);
+    expect(out[1]!.some((t) => t.text === "10" && t.kind === "number")).toBe(true);
+  });
+
+  it("highlights Dockerfile instructions, flags, and env vars, and Bash flags/pipes/env", () => {
+    const docker = ["FROM node:22-slim AS build", "COPY --from=build $APP_DIR /app"];
+    const dOut = highlightLines(docker, "dockerfile");
+    expect(dOut.map((l) => l.map((t) => t.text).join(""))).toEqual(docker);
+    expect(dOut[0]!.some((t) => t.text === "FROM" && t.kind === "keyword")).toBe(true);
+    expect(dOut[1]!.some((t) => t.text === "--from" && t.kind === "type")).toBe(true);
+    expect(dOut[1]!.some((t) => t.text === "$APP_DIR" && t.kind === "builtin")).toBe(true);
+
+    const bash = ['curl -fsSL "$API_URL" | jq --raw-output .status && echo ${HOME}'];
+    const bOut = highlightLines(bash, "shell");
+    expect(bOut.map((l) => l.map((t) => t.text).join(""))).toEqual(bash);
+    expect(bOut[0]!.some((t) => t.text === "curl" && t.kind === "function")).toBe(true);
+    expect(bOut[0]!.some((t) => t.text === "-fsSL" && t.kind === "type")).toBe(true);
+    expect(bOut[0]!.some((t) => t.text === "|" && t.kind === "keyword")).toBe(true);
+    expect(bOut[0]!.some((t) => t.text === "&&" && t.kind === "keyword")).toBe(true);
+    expect(bOut[0]!.some((t) => t.text === "${HOME}" && t.kind === "builtin")).toBe(true);
+  });
+});

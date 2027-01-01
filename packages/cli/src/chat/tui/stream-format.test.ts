@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isCompleteJsonDocument, isIncompleteJsonDocument, splitStreamForRender } from "./stream-format.js";
+import {
+  isCompleteJsonDocument,
+  isIncompleteJsonDocument,
+  splitStreamForRender,
+  holdIncompleteInlineLinks,
+  splitFrozenMarkdownBlocks,
+} from "./stream-format.js";
 
 describe("splitStreamForRender (fence-safe streaming)", () => {
   it("returns all-stable when there is no fence", () => {
@@ -225,3 +231,58 @@ describe("a leading [ or { is JSON only while the text can still become JSON", (
   });
 });
 
+describe("incomplete inline Markdown link destination holdback", () => {
+  it("renders [label] cleanly while withholding partial (https://... destination on trailing line", () => {
+    expect(holdIncompleteInlineLinks("See [the guide](https://example.com/docs/v2")).toEqual({
+      visible: "See [the guide]",
+      held: "(https://example.com/docs/v2",
+    });
+    expect(splitStreamForRender("Intro line.\nSee [the guide](https://example.com/docs")).toEqual({
+      stable: "Intro line.\nSee [the guide]",
+      pending: "(https://example.com/docs",
+    });
+  });
+
+  it("releases the full link as stable once the closing parenthesis arrives", () => {
+    const complete = "See [the guide](https://example.com/docs/v2) now";
+    expect(holdIncompleteInlineLinks(complete)).toEqual({ visible: complete, held: "" });
+    expect(splitStreamForRender(complete)).toEqual({ stable: complete, pending: "" });
+  });
+
+  it("preserves earlier closed links on the same line, nested parens, and inline code spans", () => {
+    expect(
+      holdIncompleteInlineLinks("Read [one](https://a.test/f_(x)) and [two](https://b.test/in-prog"),
+    ).toEqual({
+      visible: "Read [one](https://a.test/f_(x)) and [two]",
+      held: "(https://b.test/in-prog",
+    });
+    const codeSpan = "Use `[label](https://not-a-link` literally";
+    expect(holdIncompleteInlineLinks(codeSpan)).toEqual({ visible: codeSpan, held: "" });
+  });
+});
+
+describe("splitFrozenMarkdownBlocks (O(tail) streaming memoization)", () => {
+  it("partitions finalized blocks from the mutable trailing block while keeping frozen strings stable", () => {
+    const part1 = "First paragraph.\n\nSecond paragraph.\n\nThird paragraph";
+    const s1 = splitFrozenMarkdownBlocks(part1);
+    expect(s1.frozen.map((b) => b.text)).toEqual(["First paragraph.", "Second paragraph."]);
+    expect(s1.tail).toBe("Third paragraph");
+
+    const part2 = `${part1} with more streamed words`;
+    const s2 = splitFrozenMarkdownBlocks(part2);
+    expect(s2.frozen.map((b) => b.text)).toEqual(s1.frozen.map((b) => b.text));
+    expect(s2.tail).toBe("Third paragraph with more streamed words");
+  });
+
+  it("never splits inside an open code fence or open block math", () => {
+    const openFence = "Intro\n\n```ts\nconst a = 1;\n\nconst b = 2;";
+    const sf = splitFrozenMarkdownBlocks(openFence);
+    expect(sf.frozen).toEqual([]);
+    expect(sf.tail).toBe(openFence);
+
+    const openMath = "Formula:\n\n$$\na^2\n\n+ b^2";
+    const sm = splitFrozenMarkdownBlocks(openMath);
+    expect(sm.frozen.map((b) => b.text)).toEqual(["Formula:"]);
+    expect(sm.tail).toBe("$$\na^2\n\n+ b^2");
+  });
+});

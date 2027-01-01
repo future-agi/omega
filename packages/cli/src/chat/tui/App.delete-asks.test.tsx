@@ -53,7 +53,7 @@ async function open() {
       await pause(40);
     }
   };
-  await vi.waitFor(() => expect(screen()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(screen()).toContain("Ask anything"));
   const type = (line: string) => press(...line, ENTER);
   return {
     commands,

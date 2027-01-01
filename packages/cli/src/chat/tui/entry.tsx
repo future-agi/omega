@@ -44,7 +44,7 @@ import { chatLaunchWorkspaceRoot } from "../workspace-root.js";
 import {
   backgroundFromEnvOverride, nodeTerminalBackgroundIo,
   persistTerminalBackgroundProfile,
-  backgroundWithoutAsking, queryTerminalBackground, registeredTerminalBackground, resolveTerminalBackground, shouldQueryTerminalBackground,
+  backgroundWithoutAsking, queryTerminalBackground, registerAutoThemeBackgroundApplier, registeredTerminalBackground, resolveTerminalBackground, shouldQueryTerminalBackground,
   terminalProfileKey,
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, goByGroundOf, resolveTuiTheme, setAutoThemeBackground, setTuiColourDepth, terminalHasSaid, withGround } from "./theme.js"; import { drawnColourDepth } from "./drawn-colour-depth.js";
@@ -469,7 +469,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     // queued, and the `process.exit` at the end of `terminate` throws the queue away. That is how a
     // SIGTERM/SIGHUP could leave the terminal in the alternate screen: the sequence was written and
     // silently discarded. Blocking again makes this write land before anything can exit.
-    const restore = `${options.restoreInputModes === true && options.alternateScreen ? "\x1b[?1002l" : ""}${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? `\x1b[H\x1b[J${leaveScreen()}` : ""}`;
+    const restore = `${options.restoreInputModes === true && options.alternateScreen ? "\x1b[?1003l\x1b[?1002l" : ""}${options.restoreInputModes === true ? ((options.restoreKeyboardEnhance?.() ?? true) ? TUI_INPUT_MODES_RESTORE : "\x1b[?1006l\x1b[?1000l\x1b[?2004l") : ""}${options.alternateScreen ? `\x1b[H\x1b[J${leaveScreen()}` : ""}`;
     if (restore.length > 0) {
       writeTerminalRestore(options.output, restore);
     }
@@ -862,6 +862,7 @@ export async function prepareChatTuiLaunch(
   // background: `auto` opens on the neutral palette, and an explicitly chosen (saved) theme is drawn
   // in full, fill included. Demo stays offline+instant.
   await inputTurn();
+  registerAutoThemeBackgroundApplier(setAutoThemeBackground);
   inkCountsWideSigns();
   let savedThemeName: string | undefined;
   if (!demo) {

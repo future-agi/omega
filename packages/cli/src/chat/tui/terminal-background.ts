@@ -17,6 +17,12 @@
  *   5. default — nothing detected (`source: "default"`, reported as dark): entry.tsx registers no
  *      background, so `auto` opens on the neutral palette; an explicitly chosen theme is drawn in full.
  *
+ * Live focus-in re-probe (beats startup-only cache when OS switches Light ↔ Dark mid-session):
+ *   Exports {@link FOCUS_REPORTING_ENABLE} (`\x1b[?1004h`), {@link FOCUS_REPORTING_DISABLE}
+ *   (`\x1b[?1004l`), {@link onBackgroundChange}, and debounced (>= 2000ms), non-blocking
+ *   {@link reprobeTerminalBackgroundOnFocus} so focus-in (`\x1b[I`) re-queries OSC-11 when
+ *   `theme === "auto"` and hot-updates the auto theme background without blocking input.
+ *
  * One concern: background detection + its per-profile persistence contract. The `auto` theme
  * resolution itself lives in theme.ts (`setAutoThemeBackground`); the raw-tty wiring lives in
  * entry.tsx, which runs the query BEFORE Ink attaches to stdin, so an answer that arrives in time is
@@ -48,6 +54,15 @@ export const OSC11_QUERY = "\x1b]11;?\x07";
  */
 export const DA1_QUERY = "\x1b[c";
 
+/** Enable/disable DECSET 1004 terminal focus reporting (`ESC[I` focus-in, `ESC[O` focus-out). */
+export const FOCUS_REPORTING_ENABLE = "\x1b[?1004h";
+export const FOCUS_REPORTING_DISABLE = "\x1b[?1004l";
+export const FOCUS_IN_SEQUENCE = "\x1b[I";
+export const FOCUS_OUT_SEQUENCE = "\x1b[O";
+
+/** Minimum debounce interval (ms) between live focus-in OSC-11 re-probes. */
+export const FOCUS_REPROBE_DEBOUNCE_MS = 2_000;
+
 /**
  * Upper bound on the whole query. A terminal answers DA1 within a round trip, so this is reached
  * only when nothing answers in time (a pseudo-terminal with no emulator, or a link slower than
@@ -59,6 +74,16 @@ const LATE_TIMER_MS = 20;
 
 /** Luma above this reads as a light background (≤ stays dark — the safe floor on the midpoint). */
 export const LIGHT_LUMA_THRESHOLD = 0.5;
+
+/** True when a raw stdin/Ink chunk represents a terminal focus-in report (`ESC[I` or stripped `[I`). */
+export function isFocusInSequence(chunk: string): boolean {
+  return chunk === FOCUS_IN_SEQUENCE || chunk === "[I" || chunk.includes(FOCUS_IN_SEQUENCE);
+}
+
+/** True when a raw stdin/Ink chunk represents a terminal focus-out report (`ESC[O` or stripped `[O`). */
+export function isFocusOutSequence(chunk: string): boolean {
+  return chunk === FOCUS_OUT_SEQUENCE || chunk === "[O" || chunk.includes(FOCUS_OUT_SEQUENCE);
+}
 
 /** `OMEGA_TUI_BACKGROUND=light|dark` (case-insensitive); anything else is ignored, not an error. */
 export function backgroundFromEnvOverride(env: NodeJS.ProcessEnv): TerminalBackground | undefined {
@@ -391,6 +416,204 @@ export function backgroundWithoutAsking(env: NodeJS.ProcessEnv, profiles: unknow
   const key = terminalProfileKey(env);
   const remembered = profiles !== null && typeof profiles === "object" && Object.hasOwn(profiles, key) ? (profiles as Record<string, unknown>)[key] : undefined;
   return remembered === "light" || remembered === "dark" ? remembered : undefined;
+}
+
+// ── Live Focus-In OSC-11 Re-Probe & Subscriber Bus ───────────────────────────────────────────────
+
+export type BackgroundChangeListener = (measured: MeasuredBackground) => void;
+
+const backgroundChangeListeners = new Set<BackgroundChangeListener>();
+let autoThemeApplier: ((background: TerminalBackground, colour?: string) => void) | undefined;
+let registeredReprobeTrigger: (() => boolean) | undefined;
+let lastMeasuredBackground: MeasuredBackground | undefined;
+
+/**
+ * Subscribe to live terminal background changes (e.g. OS Light ↔ Dark switch detected on focus-in).
+ * Returns an unsubscribe function.
+ */
+export function onBackgroundChange(listener: BackgroundChangeListener): () => void {
+  backgroundChangeListeners.add(listener);
+  return () => {
+    backgroundChangeListeners.delete(listener);
+  };
+}
+
+/**
+ * Register the auto-theme background updater (`setAutoThemeBackground` from `theme.ts`) without
+ * adding heavy module imports to startup-critical `terminal-background.ts`.
+ */
+export function registerAutoThemeBackgroundApplier(
+  applier: ((background: TerminalBackground, colour?: string) => void) | undefined,
+): void {
+  autoThemeApplier = applier;
+}
+
+/**
+ * Internal bridge registered by `background-question.ts` so `reprobeTerminalBackgroundOnFocus()`
+ * arms the active `BackgroundQuestion` reply filter automatically when no custom `trigger` is passed.
+ */
+export function registerFocusReprobeTrigger(trigger: (() => boolean) | undefined): void {
+  registeredReprobeTrigger = trigger;
+}
+
+/**
+ * Notify all {@link onBackgroundChange} subscribers and hot-update the auto theme applier when a
+ * live OSC-11 measurement arrives (only fires listeners when the background or colour changed, or
+ * on the first live measurement).
+ */
+export function notifyBackgroundChange(
+  measured: MeasuredBackground,
+  options?: { readonly force?: boolean; readonly applyAutoTheme?: (background: TerminalBackground, colour?: string) => void },
+): boolean {
+  const changed =
+    options?.force === true ||
+    lastMeasuredBackground === undefined ||
+    lastMeasuredBackground.background !== measured.background ||
+    lastMeasuredBackground.colour !== measured.colour;
+  lastMeasuredBackground = measured;
+  if (!changed) return false;
+  try {
+    (options?.applyAutoTheme ?? autoThemeApplier)?.(measured.background, measured.colour);
+  } catch {
+    // Fail-soft: never throw during a background refresh.
+  }
+  for (const listener of [...backgroundChangeListeners]) {
+    try {
+      listener(measured);
+    } catch {
+      // Isolate subscriber failures so all other listeners still update.
+    }
+  }
+  return true;
+}
+
+export type FocusReprobeSkipReason =
+  | "not-auto-theme"
+  | "env-override"
+  | "unsupported-terminal"
+  | "debounced"
+  | "write-failed";
+
+export interface FocusReprobeResult {
+  readonly triggered: boolean;
+  readonly reason: "probed" | FocusReprobeSkipReason;
+}
+
+export interface FocusReprobeOptions {
+  /** Active theme name; re-probing runs only when `"auto"` (or omitted/`undefined`). */
+  readonly theme?: string | undefined;
+  readonly env?: NodeJS.ProcessEnv | undefined;
+  readonly isTTY?: boolean | undefined;
+  readonly platform?: NodeJS.Platform | undefined;
+  /** Minimum ms between probes; floored to {@link FOCUS_REPROBE_DEBOUNCE_MS} (2000ms) unless explicitly overridden. */
+  readonly debounceMs?: number | undefined;
+  readonly now?: (() => number) | undefined;
+  /** Custom non-blocking trigger (e.g. `question.reprobe`). Takes precedence over raw `write`. */
+  readonly trigger?: (() => boolean) | undefined;
+  /** Custom non-blocking writer for `OSC11_QUERY + DA1_QUERY` (defaults to `writeToTerminal(stdout, ...)`). */
+  readonly write?: ((data: string) => void) | undefined;
+  readonly stdout?: NodeJS.WriteStream | undefined;
+}
+
+export interface FocusReprober {
+  /** Invoke on terminal focus-in (`\x1b[I`). Debounced, non-blocking, safe when Ink owns stdin. */
+  readonly onFocusIn: (override?: FocusReprobeOptions) => FocusReprobeResult;
+  /** Last timestamp (ms) a re-probe was emitted, or `undefined` if none yet. */
+  readonly lastProbedAt: () => number | undefined;
+  readonly reset: () => void;
+}
+
+/**
+ * Create an isolated, debounced (>= 2000ms), non-blocking focus-in OSC-11 re-prober.
+ * Emits `OSC11_QUERY + DA1_QUERY` only when `theme === "auto"` (or unset), no explicit
+ * `OMEGA_TUI_BACKGROUND` override is set, and the terminal supports escape queries.
+ */
+export function createFocusReprober(defaults: FocusReprobeOptions = {}): FocusReprober {
+  let lastAt: number | undefined;
+
+  const onFocusIn = (override: FocusReprobeOptions = {}): FocusReprobeResult => {
+    const theme = override.theme !== undefined ? override.theme : defaults.theme;
+    const env = override.env ?? defaults.env ?? process.env;
+    const stdout = override.stdout ?? defaults.stdout ?? process.stdout;
+    const isTTY = override.isTTY ?? defaults.isTTY ?? stdout.isTTY === true;
+    const platform = override.platform ?? defaults.platform ?? process.platform;
+    const now = override.now ?? defaults.now ?? Date.now;
+    const debounceMs = Math.max(
+      FOCUS_REPROBE_DEBOUNCE_MS,
+      override.debounceMs ?? defaults.debounceMs ?? FOCUS_REPROBE_DEBOUNCE_MS,
+    );
+
+    if (theme !== undefined && theme !== "auto") {
+      return { triggered: false, reason: "not-auto-theme" };
+    }
+    if (backgroundFromEnvOverride(env) !== undefined) {
+      return { triggered: false, reason: "env-override" };
+    }
+    if (
+      platform === "win32" ||
+      /^(?:linux|eterm.*)$/iu.test((env["TERM"] ?? "").trim()) ||
+      !shouldQueryTerminalBackground({ theme: "auto", env, isTTY })
+    ) {
+      return { triggered: false, reason: "unsupported-terminal" };
+    }
+
+    const currentNow = now();
+    if (lastAt !== undefined && currentNow - lastAt < debounceMs) {
+      return { triggered: false, reason: "debounced" };
+    }
+
+    const trigger = override.trigger ?? defaults.trigger;
+    const write = override.write ?? defaults.write;
+    try {
+      let sent = false;
+      if (trigger !== undefined) {
+        sent = trigger();
+      } else if (write !== undefined) {
+        answersDue();
+        write(OSC11_QUERY + DA1_QUERY);
+        sent = true;
+      } else if (registeredReprobeTrigger !== undefined) {
+        sent = registeredReprobeTrigger();
+      } else {
+        answersDue();
+        writeToTerminal(stdout, OSC11_QUERY + DA1_QUERY, platform);
+        sent = true;
+      }
+      if (!sent) return { triggered: false, reason: "write-failed" };
+      lastAt = currentNow;
+      return { triggered: true, reason: "probed" };
+    } catch {
+      forgetAnswers();
+      return { triggered: false, reason: "write-failed" };
+    }
+  };
+
+  return {
+    onFocusIn,
+    lastProbedAt: () => lastAt,
+    reset: () => {
+      lastAt = undefined;
+    },
+  };
+}
+
+const defaultFocusReprober = createFocusReprober();
+
+/**
+ * Debounced (>= 2000ms), non-blocking OSC-11 re-probe helper for terminal focus-in (`\x1b[I`).
+ * Safe to call directly from input handlers when `theme === "auto"`: never grabs stdin, never
+ * blocks input, and relies on the active reply filter to consume OSC-11 + DA1 responses cleanly.
+ */
+export function reprobeTerminalBackgroundOnFocus(
+  options: FocusReprobeOptions = {},
+): FocusReprobeResult {
+  return defaultFocusReprober.onFocusIn(options);
+}
+
+/** Reset module-level focus-reprobe debounce and cached measurement (intended for unit tests). */
+export function resetFocusReprobeState(): void {
+  defaultFocusReprober.reset();
+  lastMeasuredBackground = undefined;
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.

@@ -2,7 +2,7 @@ import { withoutRepeats } from "../tool-format.js";
 import { omegaDebugEnabled } from "../../debug-receipt-lines.js";
 import { NOT_SAVED_NOW } from "../../session-saves.js";
 import { cellWidth, frameSigns } from "../../cell-width.js";
-import { memo, useMemo } from "react";
+import { memo, useContext, useMemo } from "react";
 import { readInEveryWindow, rolesOf, textOnCard } from "../theme.js";
 import { EndRow } from "./EndRow.js";
 import { Box, Text } from "ink";
@@ -23,6 +23,8 @@ import {
   type DiffFileSummary,
 } from "../markdown-format.js";
 import { DiffLines } from "./DiffView.js";
+import { ToolCallActivityCard } from "./ToolCallActivityCard.js";
+import { ToolCallDiffCard } from "./ToolCallDiffCard.js";
 import {
   CARD_SIDES,
   changedFiles,
@@ -66,6 +68,8 @@ import {
 } from "../page.js";
 import { InWords } from "./surface/place.js";
 import { OmegaPart } from "./surface/OmegaRow.js";
+import { runOfRow, WorkFlow } from "../work-flow-state.js";
+import { WorkFlowCard } from "./WorkFlowCard.js";
 import { YouBlock } from "./surface/YouBlock.js";
 import { timeSaid } from "../who-speaks.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
@@ -717,9 +721,9 @@ export const isPlainNotice = (message: TuiMessage): boolean =>
   !noticeHasSurface(message, false);
 
 /**
- * One transcript entry. What the person said is a block of its own, with their name; the first thing of Omega after it has the name of
- * Omega above. Omega's words are plain text between the margins, with no sign in front of a line, so that they can be copied; everything
- * beside them is quiet.
+ * One transcript entry. What the person said is a band of its own that begins with `❯`; the first thing of Omega after it has the star
+ * beside its first row. Omega's words are plain text between the margins, with no sign in front of any other line, so that they can be
+ * copied; everything beside them is quiet.
  */
 export const MessageLine = memo(function MessageLine({
   message: given,
@@ -740,7 +744,6 @@ export const MessageLine = memo(function MessageLine({
           columns={columns}
           text={sanitizeExternalTerminalText(message.text)}
           time={timeSaid(message.at)}
-          isLow={isLow}
           saysWho={saysWho}
           note={deliveryLabel(message.delivery)}
         />
@@ -762,12 +765,12 @@ export const MessageLine = memo(function MessageLine({
     );
   }
   // A chat that is read aloud says the name in words before every answer.
-  const hasName = beginsOmega && !saysWho;
+  const hasStar = beginsOmega && !saysWho;
   const width = columns === undefined ? {} : { columns: insideMargins(columns) };
   const body = (
-    <MessageBody {...rest} message={message} {...width} underName={hasName} isLow={isLow} />
+    <MessageBody {...rest} message={message} {...width} underName={hasStar} isLow={isLow} />
   );
-  if (columns === undefined && !hasName) return body;
+  if (columns === undefined && !hasStar) return body;
   return (
     <Box
       flexDirection="column"
@@ -775,7 +778,7 @@ export const MessageLine = memo(function MessageLine({
       {...wordMargins(columns)}
     >
       <InWords columns={columns ?? 80}>
-        {hasName ? (
+        {hasStar ? (
           <Box marginTop={1} flexDirection="column">
             <OmegaPart theme={rest.theme}>{body}</OmegaPart>
           </Box>
@@ -803,13 +806,14 @@ function MessageBody({
   underName = false,
   isLow = false,
 }: MessageLineProps & { readonly underName?: boolean }) {
+  const workFlow = useContext(WorkFlow);
   if (message.role === "assistant") {
     const old = outputMax > TOOL_OUTPUT_MAX || plain ? undefined : oldFailure(message);
     if (old !== undefined)
       return (
         <Box flexDirection="column">
           <Box marginTop={underName ? 0 : 1} flexDirection="column">
-            <TroubleBlock theme={theme} {...troubleOf(message, old.failure)} isLow={isLow} />
+            <TroubleBlock theme={theme} {...troubleOf(message, old.failure)} />
           </Box>
           {old.rest === "" ? null : (
             <Box flexDirection="column" marginTop={1}>
@@ -868,9 +872,20 @@ function MessageBody({
           )
         : rawGroup;
     if (group.length === 0) return null;
-    // In the full screen a long run that is closed is one line, however many steps it has; what failed in it is counted there.
+    // In the full screen a long run that is closed renders a structured ToolCallActivityCard (breakdown + auto-expanded failures).
     const isOneLine =
       fullscreen && progressGrouping && outputMax <= TOOL_OUTPUT_MAX && isLongRun(message);
+    if (isOneLine) {
+      return (
+        <ToolCallActivityCard
+          theme={theme}
+          tools={group}
+          mode="settled"
+          collapsed={!group.some((tool) => tool.state === "failed")}
+          {...(columns !== undefined ? { columns } : {})}
+        />
+      );
+    }
     if (
       !isOneLine &&
       (!progressGrouping ||
@@ -1146,35 +1161,23 @@ function MessageBody({
             </Box>
           ) : diff !== undefined && diffSummary !== undefined ? (
             <>
-              <DiffSummaryHeader theme={theme} summary={diffSummary} />
-              {(() => {
-                const spans = changedWords(diff.rows.map((row) => row.text));
-                return diff.rows.map((row, j) =>
-                  row.kind === "hunk" && (j === 0 || diff.rows[j - 1]!.kind === "file") ? null : (
-                    <ToolDiffRow
-                      key={j}
-                      theme={theme}
-                      row={row}
-                      gutterWidth={diff.gutterWidth}
-                      width={diffWidth}
-                      changed={spans[j]}
-                      {...fileOfRow(diff.rows.slice(0, j), diffSummary.files)}
-                    />
-                  ),
-                );
-              })()}
+              {diffSummary.files.length > 1 ? <DiffSummaryHeader theme={theme} summary={diffSummary} /> : null}
+              <ToolCallDiffCard
+                theme={theme}
+                diff={fullDiffOutput}
+                diffSummary={diffSummary}
+                maxLines={outputMax}
+                {...(columns !== undefined ? { columns } : {})}
+                expandHint={
+                  fullscreen && !plain
+                    ? osc8Link("Ctrl+O full diff", OMEGA_STEPS_HREF)
+                    : "Ctrl+O full diff"
+                }
+              />
               {message.tool.diffTruncated === true ? (
                 <Box paddingLeft={OUTPUT_INDENT}>
                   <Text color={theme.dim}>
                     {`showing first ${diff.rows.length} of ${message.tool.diffTotalLines ?? diff.rows.length + diff.omitted} lines (preview truncated; totals reflect full diff)`}
-                  </Text>
-                </Box>
-              ) : diff.omitted > 0 ? (
-                <Box paddingLeft={OUTPUT_INDENT}>
-                  <Text color={theme.dim}>
-                    {fullscreen && !plain
-                      ? osc8Link(moreLines(diff.omitted, fullscreen), OMEGA_STEPS_HREF)
-                      : moreLines(diff.omitted, fullscreen)}
                   </Text>
                 </Box>
               ) : null}
@@ -1285,6 +1288,14 @@ function MessageBody({
     );
   }
 
+  if (workFlow !== undefined && fullscreen && runOfRow(message.id) !== undefined)
+    return (
+      <Box marginTop={underName ? 0 : 1} flexDirection="column">
+        <WorkFlowCard theme={theme} message={message} source={workFlow} files={finderOfRow(message.files)} />
+      </Box>
+    );
+  // Its numbers are for the card alone.
+  if (message.work !== undefined && message.text === "") return null;
   if (message.id.startsWith("run-"))
     return (
       <RunRow
@@ -1301,8 +1312,8 @@ function MessageBody({
   if (message.id.startsWith("before-chat-") && outputMax <= TOOL_OUTPUT_MAX)
     return (
       <Box marginTop={underName ? 0 : 1} {...(columns !== undefined ? { width: pageColumns(columns) } : {})}>
-        <Text color={readInEveryWindow(theme.muted)} wrap="wrap">
-          {message.text}
+        <Text color={readInEveryWindow(theme.dim)} wrap="wrap">
+          {startLine(message.text)}
         </Text>
       </Box>
     );
@@ -1359,9 +1370,17 @@ function MessageBody({
   );
 }
 
-/** Whether the ordinary view shows no row at all for a message, so that the name of Omega waits for the next one. */
+/** `--trust-directory trusted: chats use the memory that is in this folder: .omega/chat-memory.json`, said to a person: what holds now, and which file. */
+const startLine = (line: string): string =>
+  line.replace(
+    /^--trust-directory trusted: chats use the memory that is in this folder: (\S+)$/u,
+    "This folder is trusted · chats use its memory, $1",
+  );
+
+/** Whether the ordinary view shows no row at all for a message, so that the star of Omega waits for the next one. */
 export const hasNoRow = (message: TuiMessage): boolean =>
   drawsNothing(message) ||
+  (message.work !== undefined && message.text === "") ||
   (message.id.startsWith("start-safety-") && unsaidSafety(message.text) === "");
 
 /** The sentences of the safety line (start-safety-line.ts) that the rows at the bottom do not say. */

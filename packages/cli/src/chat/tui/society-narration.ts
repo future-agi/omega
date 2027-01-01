@@ -241,3 +241,17 @@ export function createSocietyNarrator(
     }
   };
 }
+
+/**
+ * Crisp Menlo-safe one-line board handoff formatter (`researcher-2 → board: found 7 warm investors`).
+ */
+export function formatBoardHandoffLine(
+  entry: { readonly from: string; readonly to: string; readonly content: string },
+  maxChars = 140,
+): string {
+  const from = entry.from.trim() || "agent";
+  const to = entry.to.trim() || "board";
+  const prefix = `${from} → ${to}: `;
+  const room = Math.max(16, maxChars - prefix.length);
+  return `${prefix}${clampNarrationLine(entry.content, room)}`;
+}

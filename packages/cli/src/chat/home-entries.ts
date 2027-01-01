@@ -108,6 +108,7 @@ export const HOME_ENTRIES: readonly string[] = [
   "skills-journal.key",
   "society-copies",
   "society-runs.sqlite",
+  "state",
   "state-copies",
   "state-version.json",
   "store.key",

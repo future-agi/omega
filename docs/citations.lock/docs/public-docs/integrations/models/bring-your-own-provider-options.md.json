@@ -37,7 +37,7 @@
       "packages/core/src/models.ts:3233": [{ "text": "keptItems: new WeakSet(),", "sha": "88e01986e5b1" }],
       "packages/core/src/models.ts:3282": [{ "text": "if (request.toolChoice === \"required\" && responsesToolList.length === 0) {", "sha": "ccb558d7dabf" }],
       "packages/core/src/models.ts:3285": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "4871155f7937" }],
-      "packages/core/src/open-router-options.ts:162-380": [{ "text": "export function openRouterBody(baseUrl: string, input: unknown, request?: ModelRequest): JsonObject {", "sha": "7487970b712b" }, { "text": "export function openRouterBody(baseUrl: string, input: unknown, request?: ModelRequest): JsonObject {", "sha": "7487970b712b" }, { "text": "export function openRouterBody(baseUrl: string, input: unknown, request?: ModelRequest): JsonObject {", "sha": "7487970b712b" }],
+      "packages/core/src/open-router-options.ts:161-379": [{ "text": "export function openRouterBody(baseUrl: string, input: unknown, request?: ModelRequest): JsonObject {", "sha": "7487970b712b" }, { "text": "export function openRouterBody(baseUrl: string, input: unknown, request?: ModelRequest): JsonObject {", "sha": "7487970b712b" }, { "text": "export function openRouterBody(baseUrl: string, input: unknown, request?: ModelRequest): JsonObject {", "sha": "7487970b712b" }],
       "packages/core/src/openai-responses-mcp.ts:112-119": [{ "text": "labels.add(label);", "sha": "e87d591fc40a" }],
       "packages/core/src/openai-responses-mcp.ts:50-65": [{ "text": "", "sha": "1d19c9890457" }],
       "packages/core/src/openai-responses-mcp.ts:7-11": [{ "text": "", "sha": "a5178030bdf6" }],

@@ -6,6 +6,11 @@
  * the colours for this window. An answer that comes later changes the colours of the first screen; without one the chat
  * looks as it does on any terminal that says nothing. The answer counts for this start only and nothing is saved.
  *
+ * Also supports live focus-in OSC-11 re-probing ({@link BackgroundQuestion.reprobe} and
+ * {@link reprobeAskedBackground}): re-opens the reply filter window briefly, emits OSC-11 + DA1
+ * non-blockingly, consumes replies without leaking bytes into Ink/composer, and publishes changes
+ * through {@link notifyBackgroundChange} / {@link onBackgroundChange}.
+ *
  * The answer comes through the keyboard's stream, and it can come in pieces. Two readers follow each other there: this
  * module until {@link BackgroundQuestion.handOver}, then Ink. So nothing is thrown away at the hand-over: typed keys and
  * an answer that has only begun go back into the stream in their order, and {@link BackgroundQuestion.replies}, which the
@@ -25,11 +30,20 @@ import {
 } from "./sign-widths.js";
 import {
   DA1_QUERY,
+  FOCUS_IN_SEQUENCE,
+  FOCUS_OUT_SEQUENCE,
+  FOCUS_REPORTING_DISABLE,
+  FOCUS_REPORTING_ENABLE,
+  FOCUS_REPROBE_DEBOUNCE_MS,
   type MeasuredBackground,
   measuredBackground,
   nodeTerminalBackgroundIo,
+  notifyBackgroundChange,
+  onBackgroundChange,
   OSC11_QUERY,
   queryTerminalBackground,
+  registerFocusReprobeTrigger,
+  reprobeTerminalBackgroundOnFocus,
   shouldQueryTerminalBackground,
   type TerminalBackgroundIo,
 } from "./terminal-background.js";
@@ -37,6 +51,16 @@ import { giveBack, isGround, isLeftBehind, setTo, TAKE_BACK_LEFT_BEHIND, toTry, 
 import { answersCame, answersDue, forgetAnswers, hearOutTerminal } from "./late-answers.js";
 import { createTerminalReplyFilter, type TerminalReplyFilter } from "./terminal-input.js";
 import { TOKENS } from "./theme-tokens.js";
+
+export {
+  FOCUS_IN_SEQUENCE,
+  FOCUS_OUT_SEQUENCE,
+  FOCUS_REPORTING_DISABLE,
+  FOCUS_REPORTING_ENABLE,
+  FOCUS_REPROBE_DEBOUNCE_MS,
+  onBackgroundChange,
+  reprobeTerminalBackgroundOnFocus,
+};
 
 /** So long after the question an answer is still expected, for a link that stands still for a while. */
 const ANSWER_EXPECTED_MS = 60_000;
@@ -80,6 +104,12 @@ export interface BackgroundQuestion {
   readonly giveUp: () => void;
   /** Takes the terminal's replies out of Ink's key events, in one piece or in many. */
   readonly replies: TerminalReplyFilter;
+  /**
+   * Non-blocking live OSC-11 + DA1 re-probe (e.g. on terminal focus-in `\x1b[I`). Arms the reply
+   * filter window without grabbing stdin so replies never leak into the composer and hot-updates
+   * `answer()`, `onAnswer`, and `onBackgroundChange` listeners when the terminal responds.
+   */
+  readonly reprobe?: () => boolean;
 }
 
 /** What a question needs beside the terminal itself. */
@@ -93,6 +123,14 @@ let asked: BackgroundQuestion | undefined;
 /** The question of this start, or `undefined` when nobody asked. */
 export function askedBackground(): BackgroundQuestion | undefined {
   return asked;
+}
+
+/**
+ * Trigger a live non-blocking OSC-11 re-probe on the active {@link askedBackground} question, if one
+ * exists. Returns `true` when the probe sequence was written cleanly.
+ */
+export function reprobeAskedBackground(): boolean {
+  return asked?.reprobe?.() === true;
 }
 
 /**
@@ -179,6 +217,8 @@ export function askBackground(
   /** The trial on the chat's screen has begun or waits for it (own-ground.ts): there is no third one. */
   let isLastTrial = false;
   let tookBack = false;
+  /** True while an explicit live focus-in re-probe is awaiting an OSC-11 reply. */
+  let reprobing = false;
   const isAskedAgain = (): void => {
     open += 1;
     answersDue();
@@ -207,7 +247,10 @@ export function askBackground(
   const replied = (reply: string): void => {
     if (heardPlace(reply)) return;
     if (reply.startsWith(`${ESC}[`)) {
-      open -= 1;
+      open = Math.max(0, open - 1);
+      if (open <= 0 && reprobing) {
+        reprobing = false;
+      }
       if (open <= 0 && tried !== undefined) {
         tried = undefined; // it has said nothing about it
         takesGround = false;
@@ -223,6 +266,17 @@ export function askBackground(
     }
     const said = measuredBackground(reply.replace("\x9c", "\x07")); // the 8-bit end says the same as BEL
     if (said === undefined) return;
+    if (reprobing) {
+      reprobing = false;
+      const changed =
+        measured === undefined ||
+        measured.background !== said.background ||
+        measured.colour !== said.colour;
+      measured = said;
+      notifyBackgroundChange(said);
+      if (changed) heardAll();
+      return;
+    }
     if (measured !== undefined) {
       if (tried === undefined) return;
       const ground = tried;
@@ -250,6 +304,7 @@ export function askBackground(
       return;
     }
     measured = said;
+    notifyBackgroundChange(said);
     if (asks.ground === true) {
       tried = toTry(TOKENS.page[said.background], said.colour);
       askAgain(tryGround(tried, said.colour, OSC11_QUERY));
@@ -281,9 +336,27 @@ export function askBackground(
   }
 
   let reading = true;
+  const reprobe = (): boolean => {
+    if (!io.isTTY) return false;
+    reprobing = true;
+    open += 1;
+    expectedUntil = now() + COLOUR_AFTER_DA1_MS;
+    answersDue();
+    try {
+      io.write(OSC11_QUERY + DA1_QUERY);
+      return true;
+    } catch {
+      reprobing = false;
+      open = Math.max(0, open - 1);
+      forgetAnswers();
+      return false;
+    }
+  };
+
   const question: BackgroundQuestion = {
     forget: () => {
       open = 0;
+      reprobing = false;
       forgetAnswers();
     },
     answer: () => measured,
@@ -307,8 +380,10 @@ export function askBackground(
       io.leave?.();
     },
     replies: replyReader(replied, () => now() < expectedUntil, now),
+    reprobe,
   };
   asked = question;
+  registerFocusReprobeTrigger(reprobe);
   return question;
 }
 
@@ -332,14 +407,25 @@ function replyReader(
   return {
     filter(event) {
       if (begun.length === 0 && !expected()) return usual.filter(event);
-      const text = (begun.length > 0 ? begun : escape ? ESC : "") + event;
+      let text = (begun.length > 0 ? begun : escape ? ESC : "") + event;
       if (begun.length === 0) givenOn = escape;
       escape = false;
-      const reply = (REPLY_FIRST.exec(text) ?? (awaitsPlaces() ? PLACE_FIRST.exec(text) : null))?.[0];
-      if (reply !== undefined) {
+      let consumedAny = false;
+      while (text.length > 0) {
+        const reply = (REPLY_FIRST.exec(text) ?? (awaitsPlaces() ? PLACE_FIRST.exec(text) : null))?.[0];
+        if (reply === undefined) break;
+        consumedAny = true;
         begun = "";
         replied(reply);
-        return text.length > reply.length ? text.slice(reply.length) : undefined;
+        text = text.slice(reply.length);
+      }
+      if (consumedAny) {
+        if (text.length === 0) return undefined;
+        if (expected() && (REPLY_BEGUN.test(text) || (awaitsPlaces() && PLACE_BEGUN.test(text)))) {
+          begun = text;
+          return undefined;
+        }
+        return text;
       }
       if (REPLY_BEGUN.test(text) || (awaitsPlaces() && PLACE_BEGUN.test(text))) {
         begun = text;

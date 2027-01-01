@@ -108,7 +108,7 @@ describe("a picture in an answer", () => {
   it.each(LONG)("is one row in a heading, a quote and a list: %s", (_name, text) => {
     for (const columns of [24, 40, 80]) {
       expect(rows(`# ${text}`, columns)).toHaveLength(1);
-      expect(shown(`> ${text}`, columns)).toEqual([expect.stringMatching(/^Picture: /u)]);
+      expect(shown(`> ${text}`, columns)).toEqual([expect.stringMatching(/^▎ {2}Picture: /u)]);
       expect(shown(`- ${text}`, columns)).toEqual([expect.stringMatching(/^• Picture: /u)]);
       expect(shown(`  - [x] ${text}`, columns)).toEqual([expect.stringMatching(/^☑ Picture: /u)]);
     }
@@ -159,7 +159,7 @@ describe("a picture in an answer", () => {
     const text =
       "![a\u001b]0;title\u0007b\u202ec\td](x\u001b[2J\u0000\u009b1m\u200b/\u2066y\r.png)";
     expect(shown(text)).toEqual(["Picture: abc d · x/y.png"]);
-    expect(shown(`| p |\n|---|\n| ${text} |`).at(-1)).toBe("Picture: abc d · x/y.png");
+    expect(shown(`| p |\n|---|\n| ${text} |`).at(-2)).toBe("│ Picture: abc d · x/y.png │");
   });
 
   it("says that a file is not there, and only when it has looked and may look", () => {
@@ -194,7 +194,7 @@ describe("a picture in an answer", () => {
       // Omega may not look there, or it is on another computer: no judgement.
       for (const elsewhere of [
         "/etc/gone.png",
-        "../../gone.png",
+        "../".repeat(dir.split(path.sep).length) + "gone.png",
         "https://example.com/gone.png",
         "//host.invalid/gone.png",
         "~another/gone.png",

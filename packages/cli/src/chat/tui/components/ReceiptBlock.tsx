@@ -30,9 +30,11 @@ export interface ReceiptBlockProps extends WithTheme {
   readonly columns?: number;
   /** In --fullscreen (inside overflow="hidden"), wrap JSON receipts cleanly and hint the Ctrl-T pager. */
   readonly fullscreen?: boolean;
+  /** The name of Omega stands directly above it. */
+  readonly underName?: boolean;
 }
 
-export function ReceiptBlock({ theme, text, columns, fullscreen = false }: ReceiptBlockProps) {
+export function ReceiptBlock({ theme, text, columns, fullscreen = false, underName = false }: ReceiptBlockProps) {
   const { stdout } = useStdout();
   const cols = Math.max(MIN_COLUMNS, columns ?? stdout?.columns ?? 80);
   const width = pageColumns(cols);
@@ -58,7 +60,7 @@ export function ReceiptBlock({ theme, text, columns, fullscreen = false }: Recei
   }
 
   return (
-    <Box marginTop={1} flexDirection="column">
+    <Box marginTop={underName ? 0 : 1} flexDirection="column">
       {rows.map((row, index) =>
         row.text.length === 0 ? (
           // A blank row still needs a child or Ink collapses it, but it must carry no color: a

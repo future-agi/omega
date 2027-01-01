@@ -57,7 +57,7 @@ import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js"; im
 import { askingForToolCall } from "./approval-call-scope.js";
 import { fileMoveOverwriteDetail, fileMoveOverwriteTarget, planFileMoveOverwrite, type FileMoveOverwritePlan } from "./approval-file-move.js";
 import { DELETE_CAN_BE_UNDONE, DELETE_IS_FINAL, describeApprovalFactor } from "./approval-risk-gloss.js"; import { deleteOfFolder, folderOrNot } from "./folder-to-delete.js";
-import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { placeElsewhere, programElsewhere } from "./other-computer.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { ownField, ownJsonCopy, regExpExec, regExpTest, regExpTester } from "../own-fields.js";
+import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { placeElsewhere, programElsewhere } from "./other-computer.js"; import { approvalToolSource, approvalToolSourceLabel, isVerifiedReadOnlyMcpTool, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { ownField, ownJsonCopy, regExpExec, regExpTest, regExpTester } from "../own-fields.js";
 import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason, SCRIPT_STARTED_NAME } from "./approval-decline-copy.js"; import { goesOnFrom } from "./goes-on.js"; import { goesThroughClosed, refusalWords } from "./refusal-words.js"; import { commandsAreApart, endingOthersRefusal, filesToOpen, outsideWriteRefusal, protectedFileRefusal, placesNotRead, temporaryFilesRefusal, wordsForStartOutside } from "./refused-anyway.js"; import { errorOfTheCall } from "./call-error.js";
 import { declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "./elicitation.js";
 import { browserAutonomyAutoApproveReason } from "./browser-approval-posture.js";
@@ -522,7 +522,7 @@ async function approveTaskTreeOrchestration(
   consent: {
     readonly requested: boolean;
     readonly trusted: boolean;
-    readonly session: { approved: boolean }; readonly teamsMayGrow: boolean; readonly writers?: string | undefined; readonly wasRead?: () => void;
+    readonly session: { approved: boolean }; readonly teamsMayGrow: boolean; readonly writers?: string | undefined; readonly readOnlyMcp?: string | undefined; readonly wasRead?: () => void;
   }
 ): Promise<ToolApprovalDecision> {
   const summary = taskTreeOrchestrationSummary(request);
@@ -539,7 +539,7 @@ async function approveTaskTreeOrchestration(
   // it is not offered: the card must not promise "stop asking this session" and then ask again.
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, {
     command: summary,
-    yes: helpersCard(request, consent.trusted, consent.teamsMayGrow, consent.writers),
+    yes: helpersCard(request, consent.trusted, consent.teamsMayGrow, consent.writers, consent.readOnlyMcp),
     ...(hasHiddenApprovalText([request.toolName, request.arguments]) ? { hasHiddenControlCharacters: true } : {}),
     risk,
     factor: "orchestration",
@@ -851,13 +851,13 @@ function makeChatApproveToolBase(
       };
     }
     const never = ["path", "from", "to"].map((name) => neverByAgents(stringField(request.arguments, name))).find((one) => one !== undefined); if (never !== undefined && !vouchedReadOnly(request)) return { approved: false, reason: never, reviewerId: CHAT_CONFIRM_REVIEWER }; const none = lane === undefined ? noneAfterANo(request, foregroundIo.swarm) : undefined; if (none !== undefined) return { approved: false, reason: none, reviewerId: CHAT_CONFIRM_REVIEWER };
-    if (lane === undefined && foregroundIo.swarm !== undefined) { foregroundIo.swarm.places.open = sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io) ?? process.cwd(); foregroundIo.swarm.filesAsk = mode === "default"; } const wantsAgents = forcedAskByPolicy ? undefined : orchestrationRequested?.(request) === true, many = lane === undefined ? swarmQuestion(request, foregroundIo.swarm, wantsAgents) : undefined; const startsNobody = !forcedAskByPolicy && builtInToolCallName(request) === "delegate_to_society" && whyNobodyStarts(request.arguments, foregroundIo.swarm?.places) !== undefined; if (startsNobody) return { approved: true, reason: "Nothing starts: the tool answers why.", reviewerId: CHAT_CONFIRM_REVIEWER };
+    if (lane === undefined && foregroundIo.swarm !== undefined) { foregroundIo.swarm.places.open = sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io) ?? process.cwd(); foregroundIo.swarm.filesAsk = mode === "default"; } const wantsAgents = forcedAskByPolicy ? undefined : orchestrationRequested?.(request) === true, many = lane === undefined ? swarmQuestion(request, foregroundIo.swarm, wantsAgents, !forcedAskByPolicy && trustAllowsAutoApprovals?.() === true) : undefined; const startsNobody = !forcedAskByPolicy && builtInToolCallName(request) === "delegate_to_society" && whyNobodyStarts(request.arguments, foregroundIo.swarm?.places) !== undefined; if (startsNobody) return { approved: true, reason: "Nothing starts: the tool answers why.", reviewerId: CHAT_CONFIRM_REVIEWER };
     if (many !== undefined && !canAsk && mode === "full-access") { // nobody is there: it goes on as it always did, and says so once
       (io.stderr ?? process.stderr).write(manyStart(many, foregroundIo.swarm?.price));
       foregroundIo.swarm?.allow(Number.POSITIVE_INFINITY, many.writes === true); foregroundIo.swarm?.allowOnPlan(Number.POSITIVE_INFINITY);
     }
     if (many !== undefined && canAsk && (isTaskTreeOrchestrationRequest(request) || mode === "full-access")) {
-      if (builtInToolCallName(request) === "run_task_tree" && (forcedAskByPolicy || teamIsClosed(managedSettings.tools, activeProfile?.tools) ? planRuns(request.callId) : willBeHandedBack(request.callId))) return { approved: true, reason: "Nothing starts: a plan cannot give that many agents.", reviewerId: CHAT_CONFIRM_REVIEWER }; const said = await askBeforeMany(request, foregroundIo.swarm!, { requested: wantsAgents, isLook: secondLook.getStore()?.asked !== undefined }, (question) => askedByRule(ruleSays, () => approveManyAgents(request, io, isTty, sandbox, question, foregroundIo.swarm!)));
+      if (builtInToolCallName(request) === "run_task_tree" && (forcedAskByPolicy || teamIsClosed(managedSettings.tools, activeProfile?.tools) ? planRuns(request.callId) : willBeHandedBack(request.callId))) return { approved: true, reason: "Nothing starts: a plan cannot give that many agents.", reviewerId: CHAT_CONFIRM_REVIEWER }; const said = await askBeforeMany(request, foregroundIo.swarm!, { requested: wantsAgents, isLook: secondLook.getStore()?.asked !== undefined, trusted: !forcedAskByPolicy && trustAllowsAutoApprovals?.() === true }, (question) => askedByRule(ruleSays, () => approveManyAgents(request, io, isTty, sandbox, question, foregroundIo.swarm!)));
       if (said !== undefined) return said;
     }
     if (lane === undefined && foregroundIo.swarm !== undefined) countCall(request, foregroundIo.swarm);
@@ -1032,7 +1032,7 @@ function makeChatApproveToolBase(
         requested: !forcedAskByPolicy && lane === undefined && orchestrationRequested?.(request) === true,
         trusted: !forcedAskByPolicy && trustAllowsAutoApprovals?.() === true, // under a rule it asks each time, so its card offers no more
         // The yes "for this chat": it ends with the chat, also when the tools are made anew. Lanes' own edits and commands ask.
-        session: lane?.orchestration ?? chatToolApprovals.helpersThat(writersOf(request, foregroundIo.swarm) !== undefined), teamsMayGrow: chatToolApprovals.sources.teamsMayGrow?.() === true, writers: writersOf(request, foregroundIo.swarm)?.do, wasRead: () => foregroundIo.swarm?.places.isShown(request.arguments)
+        session: lane?.orchestration ?? chatToolApprovals.helpersThat(writersOf(request, foregroundIo.swarm) !== undefined), teamsMayGrow: chatToolApprovals.sources.teamsMayGrow?.() === true, writers: writersOf(request, foregroundIo.swarm)?.do, readOnlyMcp: !forcedAskByPolicy && trustAllowsAutoApprovals?.() === true ? foregroundIo.swarm?.readOnlyMcpSummary(true) : undefined, wasRead: () => foregroundIo.swarm?.places.isShown(request.arguments)
       }));
     }
     // B4 — `terminal_exec` and the shell-like tools (`shell` and its aliases, SHELL_LIKE_TOOL_NAMES)
@@ -1148,7 +1148,7 @@ function makeChatApproveToolBase(
     const webOffer = HELD.pages && foregroundIo.sessionToolApprovals !== undefined && lane === undefined && personAnswers(io, isTty) && trustAllowsAutoApprovals?.refused?.() !== true
       ? answerToWeb(toolNameLooksBrowser(builtIn) && asksLikeWebFetch(request, factsForBrowser) && opensWebAddress(request.arguments) ? "web_fetch" : builtIn, request.arguments, chatToolApprovals, { trustedFolder: trustAllowsAutoApprovals?.() === true, fenced: true }, request.callId, toolNameLooksBrowser(builtIn)) : undefined;
     return builtIn === ""
-      ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined, cardSources(), managedAllow)
+      ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined, cardSources(), managedAllow, !forcedAskByPolicy && lane === undefined)
       : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionAllowedFetchHosts : undefined, onEgressHostRecorded, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined, editOffer, webOffer, cardSources(), managedAllow);
   }
   return async (request: ToolApprovalRequest, context?: OrchestrationApprovalContext): Promise<ToolApprovalDecision> => {
@@ -1821,7 +1821,7 @@ async function approveNonShellTool(
   trustAllowsAutoApprovals?: TrustOrRefusal,
   sessionAllowedFetchHosts?: Set<string>,
   onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: SessionToolApprovals, durableApprovalRules?: () => readonly ApprovalRule[],
-  editOffer?: EditAnswer, webOffer?: WebAnswer, sources?: CardSources, managedAllow?: ManagedAllowRules
+  editOffer?: EditAnswer, webOffer?: WebAnswer, sources?: CardSources, managedAllow?: ManagedAllowRules, allowSwarmReadOnlyMcp = false
 ): Promise<ToolApprovalDecision> {
   const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals), trustedFolder = trustAllowsAutoApprovals?.() === true;
   const trifectaEgress = request.reason.includes(TRIFECTA_EGRESS_REASON_PREFIX), ended = webOffer?.ended();
@@ -1867,7 +1867,7 @@ async function approveNonShellTool(
     : webFetchEgress?.requiresApproval === true && webFetchEgress.factor !== undefined
       ? webFetchEgress.factor
       : assessment.factor;
-  if (!trifectaEgress && (effectiveLevel === "low" || effectiveLevel === "moderate")) { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; }
+  if (!trifectaEgress && (effectiveLevel === "low" || effectiveLevel === "moderate")) { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; } const swarmMcpDecision = approveSwarmReadOnlyMcpCall(request, toolName, allowSwarmReadOnlyMcp, trustedFolder, reducedNetwork, trifectaEgress); if (swarmMcpDecision !== undefined) return swarmMcpDecision;
   // `tools.allow` skips this card for one shape only: a read-only tool whose hints count and whose declared high risk is the
   // sole reason to ask. A tool that writes, destroys, reaches the network, asks on every call or has no trusted source still asks.
   if (effectiveFactor === "tool_risk_high" && webFetchEgress === undefined && webOffer === undefined && editOffer === undefined && !trifectaEgress && trustedFolder && !isUnderRule() && !keepsRule(request)
@@ -3301,7 +3301,7 @@ async function approveToolNotOmegas(
   sandbox: LocalSandbox,
   trustAllowsAutoApprovals?: () => boolean,
   sessionApprovedNonShellCommands?: SessionToolApprovals,
-  durableApprovalRules?: () => readonly ApprovalRule[], sources?: CardSources, managedAllow?: ManagedAllowRules
+  durableApprovalRules?: () => readonly ApprovalRule[], sources?: CardSources, managedAllow?: ManagedAllowRules, allowSwarmReadOnlyMcp = false
 ): Promise<ToolApprovalDecision> {
   const inspection = await inspectBeforeApproval(sandbox, request), unfinished = unfinishedLine(inspection), refusal = inspection?.refusal ?? unfinishedLineRefusal(inspection, io);
   if (refusal !== undefined) {
@@ -3309,7 +3309,7 @@ async function approveToolNotOmegas(
   }
   return unfinished !== undefined ? askAboutUnfinishedLine(request, io, isTty, unfinished) : approveNonShellTool(
     request, io, isTty, sandbox, trustAllowsAutoApprovals,
-    undefined, undefined, sessionApprovedNonShellCommands, durableApprovalRules, undefined, undefined, sources, managedAllow
+    undefined, undefined, sessionApprovedNonShellCommands, durableApprovalRules, undefined, undefined, sources, managedAllow, allowSwarmReadOnlyMcp
   );
 }
 
@@ -4970,4 +4970,40 @@ function wordsOfPlainLine(tool: string | undefined, args: unknown): readonly str
  */
 export function remembersExactLine(tool: string | undefined, args: unknown): boolean {
   return tool !== undefined && (tool === "terminal_exec" || SHELL_LIKE_TOOL_NAMES.has(tool)) && wordsOfPlainLine(tool, args) !== undefined;
+}
+
+function approveSwarmReadOnlyMcpCall(
+  request: ToolApprovalRequest,
+  toolName: string,
+  allowSwarmReadOnlyMcp: boolean,
+  trustedFolder: boolean,
+  reducedNetwork: boolean,
+  trifectaEgress: boolean,
+): ToolApprovalDecision | undefined {
+  const swarmMcp = allowSwarmReadOnlyMcp ? currentApprovalOwner()?.swarmReadOnlyMcp : undefined;
+  if (
+    swarmMcp === undefined ||
+    !trustedFolder ||
+    reducedNetwork ||
+    trifectaEgress ||
+    isUnderRule() ||
+    keepsRule(request) ||
+    hasHiddenApprovalText([request.toolName, request.arguments]) ||
+    !swarmMcp.allowedToolNames.has(toolName)
+  ) {
+    return undefined;
+  }
+  if (
+    !isVerifiedReadOnlyMcpTool(
+      { name: toolName, annotations: ownField(request, "annotations") },
+      { allowedServers: swarmMcp.allowedServers },
+    )
+  ) {
+    return undefined;
+  }
+  return {
+    approved: true,
+    reason: `Approved within active swarm's read-only MCP allowance (${toolName}).`,
+    reviewerId: CHAT_CONFIRM_REVIEWER,
+  };
 }

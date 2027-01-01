@@ -86,7 +86,7 @@ async function open(
       env={{ OMEGA_SPEECH_API_KEY: "test" }}
     />,
   );
-  await vi.waitFor(() => expect(app.lastFrame() ?? "").toContain("What should we do?"));
+  await vi.waitFor(() => expect(app.lastFrame() ?? "").toContain("Ask anything"));
   let replies = 0;
   return {
     ...app,

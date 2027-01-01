@@ -219,13 +219,13 @@ class TerminalSession {
 /** Opens `omega chat` with no first questions and the trust question answered; returns at the composer. */
 async function chatAtComposer(machine: Machine, cols = 80, rows = 24): Promise<TerminalSession> {
   const session = new TerminalSession(machine, ["chat", "--no-onboarding", "--trust-directory", "reduced"], cols, rows);
-  await session.until(/What should we do\?|First connect a model/u, 240_000);
+  await session.until(/Ask anything|First connect a model/u, 240_000);
   await new Promise((resolve) => setTimeout(resolve, 1500));
   return session;
 }
 
-/** Whether `line` stands in the message box, whole and alone in its row. */
-const isInBox = (screen: string, line: string): boolean => screen.split("\n").some((row) => row.replace(/^ *│? *| *│? *$/gu, "") === line);
+/** Whether `line` stands in the message box, whole and alone in its row behind `❯`. */
+const isInBox = (screen: string, line: string): boolean => screen.split("\n").some((row) => row.replace(/^ *❯ *| *$/gu, "") === line);
 
 /**
  * Types a slash line and submits it: Esc closes the slash dropdown (the line stays), then Enter. Each key waits until the screen shows what
@@ -240,10 +240,12 @@ async function submitSlash(session: TerminalSession, line: string): Promise<void
   await session.send(ENTER);
 }
 
-/** The marked line of the open list, without the side of its frame, when the list is drawn whole on `screen`: its title, its hint and one `❯`. */
+/** The marked line of the open list, without the side of its frame, when the list is drawn whole on `screen`: its title, its hint and between them one `❯`. */
 function markedLine(screen: string): string | undefined {
-  const lines = screen.split("\n").filter((line) => /^ *│?❯ /u.test(line));
-  const whole = screen.includes("Choose a model") && /Enter chooses · .*Esc back/u.test(screen);
+  const rows = screen.split("\n");
+  const [title, hint] = [rows.findIndex((row) => row.includes("Choose a model")), rows.findIndex((row) => /Enter chooses · .*Esc back/u.test(row))];
+  const lines = rows.slice(title, Math.max(0, hint)).filter((line) => /^ *│?❯ /u.test(line));
+  const whole = title >= 0 && hint > title;
   return whole && lines.length === 1 ? lines[0]!.replace(/^ *│?❯ *| *│? *$/gu, "") : undefined;
 }
 
@@ -348,7 +350,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
     // The next plain `omega chat` asks nothing any more: the row below names the model before anything is typed.
     const chat = new TerminalSession(machine, ["chat", "--trust-directory", "reduced"], 100, 30);
     try {
-      const opened = await chat.until("What should we do?", 240_000);
+      const opened = await chat.until("Ask anything", 240_000);
       expect(opened).not.toMatch(/Connect a model|step 1\/6/u);
       const lastRow = (screen: string): string => screen.split("\n").filter((row) => row.trim().length > 0).at(-1) ?? "";
       const named = await chat.untilScreen((screen) => lastRow(screen).includes(LOCAL_MODEL), "the model in the lowest row");

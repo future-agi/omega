@@ -52,7 +52,7 @@ async function twoCards(more: Partial<TuiApprovalRequest>) {
   const { lastFrame, stdin } = render(
     <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={40} />,
   );
-  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
   handlers!.onApproval(asked("one", more));
   handlers!.onApproval(asked("two", more));
   await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/rm -rf one|src\/a\.ts/u));

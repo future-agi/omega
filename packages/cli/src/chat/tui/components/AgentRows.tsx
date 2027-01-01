@@ -9,7 +9,6 @@ import type { MotionLevel } from "../motion.js";
 import type { RowsBelow } from "../rows-below.js";
 import type { RowLook } from "../team-table.js";
 import type { WithTheme } from "../types.js";
-import { BEFORE_SURFACE } from "./surface/InMargin.js";
 import { LaidRows } from "./surface/LaidRows.js";
 import { LiveStar } from "./surface/LiveRow.js";
 import { usePlace } from "./surface/place.js";
@@ -48,10 +47,10 @@ export const AgentRows = memo(function AgentRows({
     () => below.current().sum.numbers.working > 0,
   );
   const isAlive = useSyncExternalStore(below.subscribe, () => below.isAlive(ALIVE_MS));
-  const { hangs, left, pad } = usePlace(columns);
-  const starAt = hangs ? left - BEFORE_SURFACE - 1 : left + pad - SIGN_BEFORE;
-  // In a narrow window the mark stands where the star would.
-  const showsStar = hasStar && working && starAt >= 0 && (hangs || rows[0]?.id !== marked);
+  const { left, pad } = usePlace(columns);
+  const starAt = left + pad - SIGN_BEFORE;
+  // The mark stands where the star would.
+  const showsStar = hasStar && working && starAt >= 0 && rows[0]?.id !== marked;
   return (
     <Box ref={boxRef} flexDirection="column" flexShrink={0} height={height} overflow="hidden">
       {showsStar ? (

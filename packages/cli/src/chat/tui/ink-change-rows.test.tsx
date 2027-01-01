@@ -92,7 +92,7 @@ const chat = Array.from({ length: 30 }, (_, index) => `chat ${index}`);
 
 describe("a frame of which some rows changed", () => {
   it("writes the new row only, and none that has settled", async () => {
-    const box = ["", "────────", "❯ What should we do?", "────────", "  asks first"];
+    const box = ["", "────────", "❯ Ask anything", "────────", "  asks first"];
     const text = (count: number) =>
       Array.from({ length: count }, (_, index) => `answer row ${index}`);
     const { screen, app, show } = mount([...text(3), ...box]);
@@ -100,7 +100,7 @@ describe("a frame of which some rows changed", () => {
       const written = await show([...text(count), ...box]);
       expect(written).toContain(`answer row ${count - 1}`);
       expect(written).not.toContain(`answer row ${count - 2}`);
-      expect(written).not.toContain("What should we do");
+      expect(written).not.toContain("Ask anything");
       expect(await screen.lines()).toEqual([...text(count), ...box]);
     }
     // The answer is higher than its place now: its first rows go, new ones come at the end.
@@ -108,7 +108,7 @@ describe("a frame of which some rows changed", () => {
       const written = await show([`${from} earlier lines`, ...text(12 + from).slice(from), ...box]);
       expect(written).toContain(`answer row ${11 + from}`);
       expect(written).not.toContain(`answer row ${10 + from}`);
-      expect(written).not.toContain("What should we do");
+      expect(written).not.toContain("Ask anything");
       expect(await screen.lines()).toEqual([
         `${from} earlier lines`,
         ...text(12 + from).slice(from),

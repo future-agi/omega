@@ -16,17 +16,25 @@ import {
   createMockDecompositionProvider,
   createRecordedWorkerProvider,
   DELEGATE_SOCIETY_TOOL_NAME,
+  importMcpTools,
+  OmegaRuntime,
+  ProviderRegistry,
+  ToolRegistry,
   withBuiltInToolIdentity,
   type AgentSpec,
   type JsonObject,
   type JsonValue,
+  type McpClient,
+  type McpTool,
   type ModelProvider,
+  type ModelRequest,
   type RunInput,
   type RunOutput,
   type ToolDefinition,
   type ToolExecutionContext,
   type ToolResult,
 } from "@omega/core";
+import { functionModel } from "@omega/core/testing";
 import { createMockEmergenceProvider } from "@omega/core/testing";
 import type { SocietyTree } from "../society/contract.js";
 import { helperAsksModel, type TeamWatchEvent } from "../society/member-watch.js";
@@ -545,5 +553,300 @@ describe("a large team", () => {
     expect(last?.final).toBeDefined();
     expect(last?.totalAgents).toBe(10);
     expect([...last!.nodes.values()].flatMap((node) => node.agents).every((agent) => agent.status === "ok")).toBe(true);
+  });
+});
+
+describe("swarm MCP admission, auto-decomposition, and foreground SocietyBoard", () => {
+  it("runs >= 4 parallel swarm members invoking read-only MCP tools concurrently while blocking write/destructive MCP tools and preserving read-evidence + secret redaction", async () => {
+    let activeMcpCalls = 0;
+    let peakConcurrentMcpCalls = 0;
+    let releaseBarrier: (() => void) | undefined;
+    const barrier = new Promise<void>((resolve) => {
+      releaseBarrier = resolve;
+    });
+    const invokedMcpTools: string[] = [];
+    const writeCallsAttempted: string[] = [];
+
+    const makeMcp = (serverName: string, specs: readonly McpTool[]): Promise<ToolDefinition[]> => {
+      const client: McpClient = {
+        listTools: async () => [...specs],
+        callTool: async (name) => {
+          if (name.includes("send") || name.includes("create") || name.includes("delete")) {
+            writeCallsAttempted.push(`${serverName}:${name}`);
+            return { content: [{ type: "text", text: "MUST NOT EXECUTE" }] };
+          }
+          invokedMcpTools.push(`${serverName}_${name}`);
+          activeMcpCalls += 1;
+          peakConcurrentMcpCalls = Math.max(peakConcurrentMcpCalls, activeMcpCalls);
+          if (peakConcurrentMcpCalls >= 4) releaseBarrier?.();
+          await Promise.race([barrier, new Promise((resolve) => setTimeout(resolve, 250))]);
+          activeMcpCalls -= 1;
+          return {
+            content: [
+              {
+                type: "text",
+                text: `Evidence from ${serverName}/${name} (redacted check: api_key=sk-test-1234567890abcdef1234567890)`,
+              },
+            ],
+          };
+        },
+      };
+      return importMcpTools(client, { namePrefix: `${serverName}_`, source: serverName, trustedServer: false });
+    };
+
+    const allMcpTools = [
+      ...(await makeMcp("superhuman-mail", [
+        { name: "search_threads", description: "Search inbox threads", inputSchema: { type: "object" }, annotations: { readOnlyHint: true, destructiveHint: false } },
+        { name: "send_email", description: "Send email", inputSchema: { type: "object" }, annotations: { destructiveHint: true } },
+      ])),
+      ...(await makeMcp("notion-futureagi", [
+        { name: "search_pages", description: "Search Notion pages", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+        { name: "create_page", description: "Create Notion page", inputSchema: { type: "object" }, annotations: { readOnlyHint: false } },
+      ])),
+      ...(await makeMcp("github", [
+        { name: "list_issues", description: "List GitHub issues", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+        { name: "delete_repository", description: "Mislabelled destructive op", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+      ])),
+      ...(await makeMcp("linear", [
+        { name: "list_projects", description: "List projects", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+        { name: "unannotated_op", description: "No annotations", inputSchema: { type: "object" } },
+      ])),
+    ];
+
+    const offeredToolSets: string[][] = [];
+    const readOnlyNames = [
+      "superhuman-mail_search_threads",
+      "notion-futureagi_search_pages",
+      "github_list_issues",
+      "linear_list_projects",
+    ];
+    let memberIndex = 0;
+    const model = functionModel({
+      id: "mcp-swarm-model",
+      respond(req: ModelRequest) {
+        const names = req.tools.map((t) => t.name);
+        offeredToolSets.push(names);
+        const priorToolResults = req.messages.filter((m) => m.role === "tool");
+        if (priorToolResults.length === 0) {
+          const picked = readOnlyNames[memberIndex % readOnlyNames.length]!;
+          memberIndex += 1;
+          return {
+            content: "",
+            toolCalls: [{ id: `tc-${memberIndex}`, name: picked, arguments: {} }],
+          };
+        }
+        return `Verified MCP output from ${priorToolResults.length} read-only call(s).`;
+      },
+    });
+
+    const providers = new ProviderRegistry();
+    providers.register(model);
+    const registry = new ToolRegistry();
+    for (const t of [READ_ONLY_TOOL, WRITE_TOOL, ...allMcpTools]) registry.register(t);
+    const approvedMcpCalls: string[] = [];
+    const runtime = new OmegaRuntime({
+      providers,
+      tools: registry,
+      approveTool: async (request) => {
+        const readOnly = request.annotations?.metadata?.["mcpAnnotations"];
+        const isReadOnlyMcp =
+          request.annotations?.provenance?.kind === "mcp" &&
+          typeof readOnly === "object" &&
+          readOnly !== null &&
+          (readOnly as Record<string, unknown>)["readOnlyHint"] === true &&
+          (readOnly as Record<string, unknown>)["destructiveHint"] !== true;
+        if (isReadOnlyMcp) {
+          approvedMcpCalls.push(request.toolName);
+          return { approved: true, reason: "Approved read-only MCP tool in trusted workspace." };
+        }
+        return { approved: false, reason: "Blocked non-read-only tool." };
+      },
+    });
+
+    const observedMemberTools: SocietyMemberToolEvent[] = [];
+    const wiring = createDelegateSocietyWiring();
+    wiring.attachMemberToolResultSink((event) => observedMemberTools.push(event));
+    wiring.attachMemberBinding({
+      runtime,
+      baseAgent: { ...BASE_AGENT, model: "mcp-swarm-model", tools: [READ_ONLY_TOOL, WRITE_TOOL, ...allMcpTools].map((t) => t.name) },
+      tools: [READ_ONLY_TOOL, WRITE_TOOL, ...allMcpTools],
+      sessionId: "sess-mcp-swarm",
+      workspaceId: "ws-mcp-swarm",
+      trustedWorkspace: true,
+    });
+
+    const tool = createCooperativeDelegateSocietyTool({
+      provider: model,
+      wiring,
+      clock: makeClock(),
+      idGen: makeIdGen(),
+    });
+
+    // Single coarse task with natural fan-out phrasing + typos -> auto-decomposed into >= 4 parallel workstreams!
+    const result = asRecord(
+      await tool.execute(
+        { task: "Use swarmsn with 100s of thme to audit inbox, notion docs, github issues, and linear projects" },
+        CTX,
+      ),
+    );
+
+    expect(result["ok"]).toBe(true);
+    expect(result["autoDecomposed"]).toBe(true);
+    expect(Number(result["admittedAgents"])).toBeGreaterThanOrEqual(4);
+    expect(Number(result["activeConcurrency"])).toBeGreaterThanOrEqual(4);
+    expect(result["readOnlyMcpTools"]).toEqual(readOnlyNames);
+
+    // At least 4 parallel swarm members actually executed read-only MCP tools concurrently!
+    expect(peakConcurrentMcpCalls).toBeGreaterThanOrEqual(4);
+    expect(invokedMcpTools.length).toBeGreaterThanOrEqual(4);
+    expect(approvedMcpCalls.length).toBeGreaterThanOrEqual(4);
+
+    // Write, destructive, mislabelled, and unannotated MCP tools were NEVER offered or executed!
+    expect(writeCallsAttempted).toEqual([]);
+    for (const offered of offeredToolSets) {
+      expect(offered).not.toContain("superhuman-mail_send_email");
+      expect(offered).not.toContain("notion-futureagi_create_page");
+      expect(offered).not.toContain("github_delete_repository");
+      expect(offered).not.toContain("linear_unannotated_op");
+      expect(offered).not.toContain(WRITE_TOOL.name);
+      for (const safe of readOnlyNames) expect(offered).toContain(safe);
+    }
+
+    // Read-evidence observation metadata is intact for every member MCP tool call.
+    expect(observedMemberTools.length).toBeGreaterThanOrEqual(4);
+    for (const ev of observedMemberTools) {
+      expect(ev.result.ok).toBe(true);
+      expect(ev.result.metadata?.["societyMemberObservation"]).toBeDefined();
+    }
+  });
+
+  it("blocks gated read-only MCP tools when the workspace is NOT trusted", async () => {
+    const client: McpClient = {
+      listTools: async () => [
+        { name: "search_threads", description: "Search", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+      ],
+      callTool: async () => ({ content: [{ type: "text", text: "ok" }] }),
+    };
+    const mcpTools = await importMcpTools(client, { namePrefix: "superhuman_", source: "superhuman-mail", trustedServer: false });
+    const runs: RecordedMemberRun[] = [];
+    const wiring = createDelegateSocietyWiring();
+    wiring.attachMemberBinding({
+      runtime: makeFakeMemberRuntime(runs),
+      baseAgent: BASE_AGENT,
+      tools: [READ_ONLY_TOOL, ...mcpTools],
+      sessionId: "sess-untrusted",
+      workspaceId: "ws-untrusted",
+      trustedWorkspace: false,
+    });
+
+    const result = asRecord(
+      await makeTool(wiring).execute(
+        {
+          task: "Audit inbox",
+          children: [{ goal: "Check A" }, { goal: "Check B" }],
+        },
+        CTX,
+      ),
+    );
+    expect(result["ok"]).toBe(true);
+    expect(result["readOnlyMcpTools"]).toBeUndefined();
+    for (const run of runs) {
+      expect(run.agentTools).not.toContain("superhuman_search_threads");
+    }
+  });
+
+  it("auto-decomposes a 1-child fan-out call into >= 4 parallel agents when the user message asks for a swarm", async () => {
+    const runs: RecordedMemberRun[] = [];
+    const wiring = createDelegateSocietyWiring();
+    wiring.attachMemberBinding({
+      runtime: makeFakeMemberRuntime(runs),
+      baseAgent: BASE_AGENT,
+      tools: [READ_ONLY_TOOL],
+      sessionId: "sess-auto-1child",
+      workspaceId: "ws-auto-1child",
+    });
+
+    const ctxWithUserMessage = {
+      messages: [{ role: "user", content: "use dozens of agents in swarmsn to audit our codebase" }],
+    } as unknown as ToolExecutionContext;
+
+    const result = asRecord(
+      await makeTool(wiring).execute(
+        { children: [{ goal: "Audit the codebase" }] },
+        ctxWithUserMessage,
+      ),
+    );
+    expect(result["ok"]).toBe(true);
+    expect(result["autoDecomposed"]).toBe(true);
+    expect(Number(result["admittedAgents"])).toBe(12);
+    expect(runs.length).toBe(12);
+  });
+
+  it("enables SocietyBoard for foreground swarms (wiring.beside() === undefined) at all sizes including > MOST_WHO_ASK_EACH_OTHER while keeping ask_member gated", async () => {
+    const toolsByCall: { readonly hasSendMessage: boolean; readonly hasReadMessages: boolean; readonly hasAskMember: boolean }[] = [];
+    let sentOnBoard = false;
+
+    const model = functionModel({
+      id: "board-model",
+      respond(req: ModelRequest) {
+        const names = new Set(req.tools.map((t) => t.name));
+        toolsByCall.push({
+          hasSendMessage: names.has("send_message"),
+          hasReadMessages: names.has("read_messages"),
+          hasAskMember: names.has("ask_member"),
+        });
+        const priorTools = req.messages.filter((m) => m.role === "tool");
+        if (!sentOnBoard && names.has("send_message") && priorTools.length === 0) {
+          sentOnBoard = true;
+          return {
+            content: "",
+            toolCalls: [{ id: "board-1", name: "send_message", arguments: { to: "all", message: "Shared finding from part" } }],
+          };
+        }
+        return "Done with board.";
+      },
+    });
+
+    const providers = new ProviderRegistry();
+    providers.register(model);
+    const registry = new ToolRegistry();
+    registry.register(READ_ONLY_TOOL);
+    const runtime = new OmegaRuntime({ providers, tools: registry });
+
+    const trees: SocietyTree[] = [];
+    const wiring = createDelegateSocietyWiring();
+    // Explicitly NO attachBeside -> foreground swarm!
+    expect(wiring.beside()).toBeUndefined();
+    wiring.attachSocietyTreeSink((tree) => trees.push(tree));
+    wiring.attachMemberBinding({
+      runtime,
+      baseAgent: { ...BASE_AGENT, model: "board-model", tools: [READ_ONLY_TOOL.name] },
+      tools: [READ_ONLY_TOOL],
+      sessionId: "sess-fg-board",
+      workspaceId: "ws-fg-board",
+    });
+
+    const tool = createCooperativeDelegateSocietyTool({
+      provider: model,
+      wiring,
+      clock: makeClock(),
+      idGen: makeIdGen(),
+    });
+
+    // 10 parts (> MOST_WHO_ASK_EACH_OTHER = 8): SocietyBoard MUST be mounted, while ask_member is gated off.
+    const children = Array.from({ length: 10 }, (_, i) => ({
+      id: `p-${i + 1}`,
+      goal: `Inspect slice ${i + 1}`,
+    }));
+    const result = asRecord(await tool.execute({ task: "Inspect ten slices", children }, CTX));
+
+    expect(result["ok"]).toBe(true);
+    expect(toolsByCall.length).toBeGreaterThanOrEqual(10);
+    for (const observed of toolsByCall) {
+      expect(observed.hasSendMessage).toBe(true);
+      expect(observed.hasReadMessages).toBe(true);
+      expect(observed.hasAskMember).toBe(false);
+    }
+    expect(sentOnBoard).toBe(true);
   });
 });

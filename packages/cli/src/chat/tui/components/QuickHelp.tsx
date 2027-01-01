@@ -1,8 +1,8 @@
 import { ChoiceHint, PAGE_HINT } from "./choice-hint.js";
 import { Box, Text, useInput, useStdout } from "ink";
 import { useRef } from "react";
-import { cellWidth } from "../../cell-width.js";
-import { isLowWindow } from "../page.js";
+import { cellWidth, cutToCells } from "../../cell-width.js";
+import { insideMargins, isLowWindow } from "../page.js";
 import { rolesOf } from "../theme.js";
 import type { WithTheme } from "../types.js";
 import { ListCard, listCardRows } from "./surface/ListCard.js";
@@ -45,8 +45,78 @@ export interface QuickHelpSheet {
   readonly mode: QuickHelpMode;
   readonly stateLabel: string;
   readonly keys: readonly QuickHelpKeyRow[];
+  readonly columns: readonly [QuickHelpColumn, QuickHelpColumn, QuickHelpColumn];
   readonly commands: readonly QuickHelpCommand[];
   readonly note?: string;
+}
+
+/** Codex-style 3-column grouped shortcut reference (`Compose | Session | Transcript`). */
+export type QuickHelpColumnId = "compose" | "session" | "transcript";
+
+export interface QuickHelpColumn {
+  readonly id: QuickHelpColumnId;
+  readonly title: string;
+  readonly rows: readonly QuickHelpKeyRow[];
+}
+
+/** Minimum terminal width to render the 3-column Codex-style grid; below this falls back cleanly. */
+export const QUICK_HELP_THREE_COLUMN_MIN_WIDTH = 96;
+
+const QUICK_HELP_COMPOSE_KEYS: readonly QuickHelpKeyRow[] = [
+  { keys: "/", label: "commands" },
+  { keys: "@", label: "files, skills, agents" },
+  { keys: "!", label: "shell command" },
+  { keys: "⌥⏎ ⇧⏎", label: "new line" },
+  { keys: "↑ · ⌃R", label: "recall or search", rebind: "history-search", rebindGlyph: "⌃R" },
+  { keys: "⌃S", label: "stash / steer busy" },
+  { keys: "Esc Esc", label: "edit last message" },
+];
+
+const QUICK_HELP_SESSION_IDLE_KEYS: readonly QuickHelpKeyRow[] = [
+  { keys: "⏎", label: "send message" },
+  { keys: "⇧Tab", label: "change mode" },
+  { keys: "⌃P", label: "command palette", rebind: "palette" },
+  { keys: "Alt+,/.", label: "less / more effort" },
+  { keys: "⌃A", label: "helpers & team" },
+  { keys: "Esc", label: "cancel / dismiss" },
+  { keys: "⌃C", label: "quit" },
+];
+
+const QUICK_HELP_SESSION_BUSY_KEYS: readonly QuickHelpKeyRow[] = [
+  { keys: "⏎", label: "queue follow-up" },
+  { keys: "⌃S", label: "steer next tool" },
+  { keys: "Esc", label: "steers from here" },
+  { keys: "⇧Tab", label: "change mode" },
+  { keys: "⌃P", label: "command palette", rebind: "palette" },
+  { keys: "⌃A", label: "active helpers" },
+  { keys: "⌃C", label: "stop the turn" },
+];
+
+const QUICK_HELP_TRANSCRIPT_KEYS: readonly QuickHelpKeyRow[] = [
+  { keys: "F4", label: "open the work steps" },
+  { keys: "⌃T", label: "transcript pager" },
+  { keys: "PgUp/Dn", label: "scroll transcript" },
+  { keys: "/btw", label: "ask beside the chat" },
+  { keys: "/diff", label: "split file diffs" },
+  { keys: "/rewind", label: "revert or keep files" },
+  { keys: "/copy", label: "copy answer / code" },
+  { keys: "/keymap", label: "customize shortcuts" },
+];
+
+/** Build the 3 grouped shortcut columns (`Compose | Session | Transcript`) with active keymap chords. */
+export function buildQuickHelpColumns(
+  mode: QuickHelpMode,
+  keymap?: TuiKeymap,
+): readonly [QuickHelpColumn, QuickHelpColumn, QuickHelpColumn] {
+  return [
+    { id: "compose", title: "Compose", rows: resolveQuickHelpKeys(QUICK_HELP_COMPOSE_KEYS, keymap) },
+    {
+      id: "session",
+      title: "Session",
+      rows: resolveQuickHelpKeys(mode === "busy" ? QUICK_HELP_SESSION_BUSY_KEYS : QUICK_HELP_SESSION_IDLE_KEYS, keymap),
+    },
+    { id: "transcript", title: "Transcript", rows: resolveQuickHelpKeys(QUICK_HELP_TRANSCRIPT_KEYS, keymap) },
+  ];
 }
 
 /**
@@ -199,6 +269,7 @@ export function buildQuickHelp(input: {
     mode,
     stateLabel: mode === "busy" ? "Omega is working" : "ready for your message",
     keys: resolveQuickHelpKeys(mode === "busy" ? QUICK_HELP_BUSY_KEYS : QUICK_HELP_IDLE_KEYS, keymap),
+    columns: buildQuickHelpColumns(mode, keymap),
     commands: pickUnderusedCommands(history, resolved, commandLimit),
     ...(mode === "busy" ? { note: QUICK_HELP_BUSY_NOTE } : {}),
   };
@@ -290,31 +361,76 @@ export function QuickHelp({ theme, mode, history, commands, columns, highValueNa
     if (action.kind === "type") { onType?.(action.text); }
   });
 
+  const cardCols = columns ?? stdout?.columns ?? 80;
+  const innerWidth = Math.max(20, insideMargins(cardCols));
+  const useThreeColumns = cardCols >= QUICK_HELP_THREE_COLUMN_MIN_WIDTH;
   const keyWidth = Math.max(...sheet.keys.map((row) => cellWidth(row.keys)), 6);
   const nameWidth = Math.max(...sheet.commands.map((command) => cellWidth(command.name)), keyWidth);
   const isLow = isLowWindow(stdout?.rows);
+  const gridRowCount = useThreeColumns
+    ? 1 + Math.max(...sheet.columns.map((col) => col.rows.length))
+    : sheet.keys.length;
   // The keys come first: where both have no room, the commands stand only in `/`.
-  const taken = sheet.keys.length + (sheet.note === undefined ? 0 : 1) + listCardRows(theme, stdout?.rows) + ROWS_AROUND;
+  const taken = gridRowCount + (sheet.note === undefined ? 0 : 1) + listCardRows(theme, stdout?.rows) + ROWS_AROUND;
   const hasCommands = sheet.commands.length > 0 && taken + sheet.commands.length + (isLow ? 1 : 2) <= (stdout?.rows ?? Number.POSITIVE_INFINITY);
+
+  // Compute crisp 3-column geometry (`Compose | Session | Transcript`) when wide enough.
+  const colGap = 3;
+  const colWidth = Math.max(24, Math.floor((innerWidth - colGap * 2) / 3));
+  const colStarts = [0, colWidth + colGap, (colWidth + colGap) * 2] as const;
+  const colKeyWidths = sheet.columns.map((col) => Math.min(11, Math.max(...col.rows.map((r) => cellWidth(r.keys)), 6)));
+  const maxColRows = Math.max(...sheet.columns.map((col) => col.rows.length));
+
+  const formatColLabel = (text: string, maxCells: number): string =>
+    cellWidth(text) <= maxCells ? text : cutToCells(text, Math.max(4, maxCells));
 
   return (
     <Box flexDirection="column" marginTop={1}>
-      <ListCard theme={theme} columns={columns ?? stdout?.columns ?? 80} rows={stdout?.rows} title="Keys" foot={<ChoiceHint theme={theme} text={PAGE_HINT} />}>
-        {sheet.keys.map((row) => (
-          <MarkedRow
-            key={row.keys}
-            theme={theme}
-            isMarked={false}
-            words={row.keys}
-            more={row.label}
-            moreAt={nameWidth + 3}
-          />
-        ))}
+      <ListCard theme={theme} columns={cardCols} rows={stdout?.rows} title="✦ Keys" foot={<ChoiceHint theme={theme} text={PAGE_HINT} />}>
+        {useThreeColumns ? (
+          <>
+            <Row
+              theme={theme}
+              columns={cardCols}
+              pieces={sheet.columns.map((col, ci) => ({
+                at: colStarts[ci]!,
+                words: col.title,
+                tone: "ice" as const,
+                bold: true,
+              }))}
+            />
+            {Array.from({ length: maxColRows }, (_, rowIdx) => {
+              const pieces = sheet.columns.flatMap((col, ci) => {
+                const entry = col.rows[rowIdx];
+                if (entry === undefined) return [];
+                const baseAt = colStarts[ci]!;
+                const kw = colKeyWidths[ci]!;
+                const labelBudget = Math.max(6, colWidth - kw - 2);
+                return [
+                  { at: baseAt, words: formatColLabel(entry.keys, kw), tone: "accent" as const, bold: true },
+                  { at: baseAt + kw + 2, words: formatColLabel(entry.label, labelBudget), tone: "text" as const },
+                ];
+              });
+              return <Row key={`grid-${rowIdx}`} theme={theme} columns={cardCols} pieces={pieces} />;
+            })}
+          </>
+        ) : (
+          sheet.keys.map((row) => (
+            <MarkedRow
+              key={row.keys}
+              theme={theme}
+              isMarked={false}
+              words={row.keys}
+              more={row.label}
+              moreAt={nameWidth + 3}
+            />
+          ))
+        )}
         {sheet.note === undefined ? null : <Text color={rolesOf(theme).muted}>{sheet.note}</Text>}
         {hasCommands ? (
           <>
             {isLow ? null : <Text> </Text>}
-            <Row theme={theme} pieces={[{ at: 0, words: "You have not used these yet", tone: "ice", bold: true }]} />
+            <Row theme={theme} columns={cardCols} pieces={[{ at: 0, words: "You have not used these yet", tone: "ice", bold: true }]} />
             {sheet.commands.map((command) => (
               <MarkedRow
                 key={command.name}

@@ -90,6 +90,8 @@ export class SwarmOfChat {
   constructor(readonly price?: SwarmPrice) {}
   /** Whether a team works under a limit of money: then fewer of them work at the same time. The team's own answer to it. */
   hasMoneyLimit: () => boolean = () => false;
+  /** Concise disclosure of verified read-only MCP tools admitted for a swarm in a trusted workspace. */
+  readOnlyMcpSummary: (trusted: boolean) => string | undefined = () => undefined;
   /** Whether the model runs on this computer: then few of them work at the same time. */
   isOnThisComputer: () => boolean = () => false;
   /** Whether agents of a team called with these arguments change files. */

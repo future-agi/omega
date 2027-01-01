@@ -1190,6 +1190,8 @@ export function whoToWhom(board: TeamBoardModel, message: TeamMessage): string {
     case "wish":
     case "allowed":
     case "said":
+    case "finding":
+    case "handoff":
       return `${from} → ${names}`;
     default:
       return `${from} → ${names} · ${message.kind}`;
@@ -3065,6 +3067,21 @@ export function teamBlock(
               ),
             },
           ]),
+    ...(board.boardFeed.length > 0 && !isLow
+      ? board.recentBoardFeed(2).map((entry): Laid => ({
+          row: lay(
+            [
+              { at: 0, text: `${entry.from} → ${entry.to}:`, tone: "title", bold: true },
+              {
+                at: Math.min(Math.floor(columns.room * 0.45), cells(`${entry.from} → ${entry.to}:`) + 1),
+                text: entry.content,
+                tone: "soft",
+              },
+            ],
+            columns.room,
+          ),
+        }))
+      : []),
     ...air,
     {
       row: [

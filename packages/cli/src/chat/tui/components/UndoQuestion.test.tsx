@@ -4,7 +4,7 @@ import type { UndoPlan } from "../../undo-plan.js";
 import { QUESTION_NEW_MS, TYPING_STOPS_MS } from "../consent-gesture.js";
 import { defaultTuiTheme } from "../theme.js";
 import { KEY_ALONE_MS, TYPING_PAUSE_MS } from "../typing-pause.js";
-import { UndoQuestion } from "./UndoQuestion.js";
+import { UNDO_KEEP_FILES_LABEL, UNDO_RESTORE_FILES_LABEL, UndoQuestion } from "./UndoQuestion.js";
 
 const PLAN: UndoPlan = {
   question: "Take back 6 files of your last message: 4 changed, 1 new, 1 deleted?",
@@ -55,7 +55,7 @@ async function ask(plan: UndoPlan, wait = READABLE_MS) {
   };
   /** As they read: the half rows above and below the card are empty, and the star before the title is left out. */
   const rows = () =>
-    (screen.lastFrame() ?? "").split("\n").map((row) => (/^\s*(?:▄+|▀+)\s*$/u.test(row) ? "" : row.replace(/^(\s*)◆ /u, "$1  ").trimEnd()))
+    (screen.lastFrame() ?? "").split("\n").map((row) => (/^\s*(?:▄+|▀+)\s*$/u.test(row) ? "" : row.replace(/^(\s*)✦ /u, "$1  ").trimEnd()))
       .filter((row, at, all) => row !== "" || at === 0 || all[at - 1] !== "");
   return {
     onAnswer,
@@ -291,4 +291,33 @@ describe("the question before /undo", () => {
       expect(typed.join("")).toBe(how === "pasted" ? "wait, y" : keys.join(""));
     },
   );
+
+  it("offers Revert chat & restore files vs Revert chat, keep file changes and restores prompt on confirm", async () => {
+    const onAnswer = vi.fn();
+    const onRestorePrompt = vi.fn();
+    const screen = render(
+      <UndoQuestion
+        theme={defaultTuiTheme}
+        plan={PLAN}
+        allowKeepFiles
+        revertedPrompt="refactor the auth middleware"
+        onRestorePrompt={onRestorePrompt}
+        onAnswer={onAnswer}
+        onStrayInput={() => {}}
+        draft={() => ""}
+      />,
+    );
+    await pause(READABLE_MS);
+    const frame = screen.lastFrame() ?? "";
+    expect(frame).toContain(UNDO_RESTORE_FILES_LABEL);
+    expect(frame).toContain(UNDO_KEEP_FILES_LABEL);
+
+    // Move down to "Revert chat, keep file changes" and confirm
+    screen.stdin.write(DOWN);
+    await pause(30);
+    screen.stdin.write("\r");
+    await pause(40);
+    expect(onAnswer.mock.calls).toEqual([["keep-files"]]);
+    expect(onRestorePrompt.mock.calls).toEqual([["refactor the auth middleware"]]);
+  });
 });

@@ -5,12 +5,12 @@
 import { Box, Text } from "ink";
 import { cutToCells } from "../../cell-width.js";
 import { draftOnScreen, nameOnScreen } from "../../terminal-text-sanitizer.js";
-import { insideMargins, isLowWindow } from "../page.js";
+import { isLowWindow } from "../page.js";
 import type { WithTheme } from "../types.js";
 import { toneColour } from "./surface/Words.js";
-import { WriteBox, type KeptMessage } from "./surface/WriteBox.js";
+import { roomToWrite, WriteBox, type KeptMessage } from "./surface/WriteBox.js";
 
-/** With one row of words: one empty row above it and its two edges. */
+/** With one row of words: one empty row above it and its two hairlines. */
 export const RESTING_ROWS = 4;
 
 export function RestingBox({
@@ -31,7 +31,7 @@ export function RestingBox({
   /** What cannot wait: `Ctrl+C again leaves`. */
   readonly note?: string | undefined;
 }) {
-  const room = insideMargins(columns);
+  const room = roomToWrite(columns);
   const lines = draftOnScreen(words)
     .split("\n")
     .slice(0, Math.max(1, height - 3 - kept.length));
@@ -47,7 +47,7 @@ export function RestingBox({
           {...(note === undefined ? {} : { note, noteTone: "waits" as const })}
         >
           {lines.map((line, index) => (
-            <Text key={index} color={toneColour(theme, "muted", "box")} wrap="truncate-end">
+            <Text key={index} color={toneColour(theme, "muted", undefined)} wrap="truncate-end">
               {line === "" ? " " : cutToCells(nameOnScreen(line), room)}
             </Text>
           ))}

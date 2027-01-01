@@ -121,6 +121,8 @@ test("the runtime image is only that tree, owned by and run as the node user", (
 
 test("compose runs the server and Studio by default, puts the CLI, sandbox and computer-use images behind profiles, and tags the sandbox", () => {
   const compose = read("docker-compose.yml");
+  const pkgVersion: string = JSON.parse(read("package.json")).version;
+  const tag = pkgVersion.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   // Every provider and Future AGI Gateway credential reaches the containers through one shared block.
   for (const name of [
     "OPENAI_API_KEY",
@@ -134,22 +136,30 @@ test("compose runs the server and Studio by default, puts the CLI, sandbox and c
   }
   assert.match(
     compose,
-    /omega-server:\n\s+image: ghcr\.io\/future-agi\/omega-server:\$\{OMEGA_VERSION:-1\.17\.4\}/,
+    new RegExp(
+      String.raw`omega-server:\n\s+image: ghcr\.io/future-agi/omega-server:\$\{OMEGA_VERSION:-${tag}\}`,
+    ),
   );
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_PORT:-4100\}:4100"/);
   assert.match(
     compose,
-    /omega-studio:\n\s+image: ghcr\.io\/future-agi\/omega-studio:\$\{OMEGA_VERSION:-1\.17\.4\}/,
+    new RegExp(
+      String.raw`omega-studio:\n\s+image: ghcr\.io/future-agi/omega-studio:\$\{OMEGA_VERSION:-${tag}\}`,
+    ),
   );
   assert.match(compose, /- "127\.0\.0\.1:\$\{OMEGA_STUDIO_PORT:-4110\}:4110"/);
   assert.match(
     compose,
-    /omega-cli:\n\s+profiles: \[cli\]\n\s+image: ghcr\.io\/future-agi\/omega-cli:\$\{OMEGA_VERSION:-1\.17\.4\}\n\s+command: \["help"\]/,
+    new RegExp(
+      String.raw`omega-cli:\n\s+profiles: \[cli\]\n\s+image: ghcr\.io/future-agi/omega-cli:\$\{OMEGA_VERSION:-${tag}\}\n\s+command: \["help"\]`,
+    ),
   );
   assert.match(compose, /omega-sandbox:\n\s+profiles: \[sandbox\]/);
   assert.match(
     compose,
-    /image: \$\{OMEGA_SANDBOX_IMAGE:-ghcr\.io\/future-agi\/omega-sandbox:\$\{OMEGA_VERSION:-1\.17\.4\}\}/,
+    new RegExp(
+      String.raw`image: \$\{OMEGA_SANDBOX_IMAGE:-ghcr\.io/future-agi/omega-sandbox:\$\{OMEGA_VERSION:-${tag}\}\}`,
+    ),
   );
   assert.match(compose, /network_mode: none\n\s+read_only: true/);
   assert.match(compose, /omega-computer-use:\n\s+profiles: \[computer-use\]/);

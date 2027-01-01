@@ -134,9 +134,9 @@ const count = (text: string, needle: string): number => text.split(needle).lengt
 const lastRow = (screen: string): string => screen.split("\n").filter((line) => line.trim().length > 0).at(-1) ?? "";
 
 /** An answer of the card, in its frame, or behind the margin where the frame gave its rows away. */
-const answerRow = (words: string): RegExp => new RegExp(`^ *(?:You +)?(?:❯ )?${words} *$`, "mu");
+const answerRow = (words: string): RegExp => new RegExp(`^ *(?:❯ )?${words} *$`, "mu");
 const NO_ROW = answerRow("No");
-const ANSWER_ROW = /^ *(?:You +)?(?:❯ )?(?:Yes|No|Show the )/u;
+const ANSWER_ROW = /^ *(?:❯ )?(?:Yes|No|Show the )/u;
 /** The rows of a question, from its headline to the last of its answers. */
 const cardRows = (screen: string): readonly string[] => {
   const rows = screen.split("\n");
@@ -190,7 +190,7 @@ async function mountApp(columns: number, rows: number): Promise<Harness> {
     { stdout: stdout as unknown as NodeJS.WriteStream, stdin: stdin as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false, patchConsole: false }
   );
   cleanups.push(() => { instance.unmount(); instance.cleanup(); terminal.dispose(); });
-  await vi.waitFor(() => expect(bufferText(terminal)).toContain("What should we do?"), { timeout: 10_000 });
+  await vi.waitFor(() => expect(bufferText(terminal)).toContain("Ask anything"), { timeout: 10_000 });
   handlers!.onMessage({ id: "marker", role: "system", text: MARKER });
   await vi.waitFor(() => expect(bufferText(terminal)).toContain(MARKER), { timeout: 10_000 });
   await pause(80);
@@ -246,7 +246,7 @@ describe("no live frame reaches the terminal height (X01: ROB-04, FR-09, LOOP-01
       await expectIntact(harness, "/help", { list: "open" });
       await press(harness, ESC);
       await pause(300);
-      expect(viewport(harness.terminal), "/help is closed").toContain("What should we do?");
+      expect(viewport(harness.terminal), "/help is closed").toContain("Ask anything");
       await expectIntact(harness, "/help closed");
     }, 30_000);
 

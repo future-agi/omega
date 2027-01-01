@@ -95,7 +95,7 @@ function controllerWithTrustSpy(): { controller: ChatTuiController; applied: Ret
 }
 
 async function submitLine(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined, line: string): Promise<void> {
-  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
   stdin.write(line);
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain(line));
   stdin.write("\r");
@@ -243,7 +243,7 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     stdin.write("\r");
     await answeredWithLine(lastFrame);
     expect(flat(lastFrame())).not.toMatch(/press enter once more/i);
-    expect(lastFrame() ?? "").toContain("What should we do?"); // the composer is back: the NEXT Enter sends
+    expect(lastFrame() ?? "").toContain("Ask anything"); // the composer is back: the NEXT Enter sends
     expect(applied).toHaveBeenCalledTimes(1);
     expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBe("trusted");
   });
@@ -511,8 +511,8 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBeUndefined();
     // The first one is with Omega, and this one waits behind it, whole.
     expect(submit.mock.calls.map(([text]) => text)).toEqual(["fix the login page"]);
-    expect(flat(lastFrame())).toContain(`You is this ${end} waits`);
-    expect(flat(lastFrame())).toContain(`You goes out next is this ${end}`);
+    expect(flat(lastFrame())).toContain(`❯ is this ${end} waits`);
+    expect(flat(lastFrame())).toContain(`goes out next is this ${end}`);
   }, 15_000);
 
   it("a message at /trust goes out and takes no trust away", async () => {
@@ -568,7 +568,7 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     await promptTakesEnter();
     stdin.write("\x1b");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("What should we do?"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Ask anything"));
   });
 
   it.each([
@@ -665,7 +665,7 @@ describe("the launch card with text on it: the card and Enter agree", () => {
     expect(screen()).toContain("Enter sends your message · Esc back");
     expect(screen()).not.toContain(HINT);
     stdin.write("\r");
-    await vi.waitFor(() => expect(screen()).toMatch(/You run the tests/u));
+    await vi.waitFor(() => expect(screen()).toMatch(/❯ run the tests/u));
     expect(screen()).not.toContain("Do you trust the folder");
     expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBeUndefined();
   });
@@ -678,7 +678,7 @@ describe("the launch card with text on it: the card and Enter agree", () => {
     }
     await vi.waitFor(() => expect(screen()).toContain("› is this ▍"));
     stdin.write(`${end}\r`);
-    await vi.waitFor(() => expect(screen()).toMatch(new RegExp(`You is this ${end}`, "u")));
+    await vi.waitFor(() => expect(screen()).toMatch(new RegExp(`❯ is this ${end}`, "u")));
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
     expect(savedDirectoryTrustDecision({ workspaceRoot: ws, env })).toBeUndefined();
   });

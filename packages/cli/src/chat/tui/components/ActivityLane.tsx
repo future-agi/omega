@@ -6,6 +6,7 @@ import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "../motion.js";
 import { fitOrchestrationChipText, isOrchestrationChipRow } from "../../orchestration-script-chip.js";
 import { screenToolDetail, screenToolName } from "../plain-screen.js";
 import { cardState } from "../step-words.js";
+import { compactToolActionLabel, formatMcpToolLabel, isMcpToolName } from "../tool-format.js";
 import { isPendingToolState } from "../tool-result-status.js";
 
 /**
@@ -36,6 +37,8 @@ export function pendingToolRowLabel(tool: Pick<TuiTool, "state">): string {
 
 export interface ActivityLaneProps extends WithTheme {
   readonly tools: readonly TuiTool[];
+  /** Optional bounded 2-row faded trail of recently settled tools during multi-step runs. */
+  readonly trail?: readonly TuiTool[];
   readonly frames?: readonly string[];
   /** Available terminal cells for the tool rows, including their spinner. */
   readonly columns?: number;
@@ -50,7 +53,16 @@ export interface ActivityLaneProps extends WithTheme {
 
 function fmtElapsed(ms: number): string {
   const sec = Math.max(0, ms) / 1000;
-  return sec < 10 ? `${sec.toFixed(1)}s` : `${Math.round(sec)}s`;
+  if (sec < 10) return `${sec.toFixed(1)}s`;
+  const rounded = Math.round(sec);
+  if (rounded < 60) return `${rounded}s`;
+  const mins = Math.floor(rounded / 60);
+  const rem = rounded % 60;
+  return `${mins}m ${String(rem).padStart(2, "0")}s`;
+}
+
+function displayLaneToolName(name: string): string {
+  return isMcpToolName(name) ? formatMcpToolLabel(name) : screenToolName(name);
 }
 
 /**
@@ -65,7 +77,8 @@ function RunningElapsed({ color, motion = DEFAULT_MOTION_LEVEL }: { readonly col
     const id = setInterval(() => setSec((s) => s + 1), 1000);
     return () => clearInterval(id);
   }, [motion]);
-  return <Text color={color}>{` (${sec}s)`}</Text>;
+  const label = sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, "0")}s`;
+  return <Text color={color}>{` (${label})`}</Text>;
 }
 
 /**
@@ -73,13 +86,28 @@ function RunningElapsed({ color, motion = DEFAULT_MOTION_LEVEL }: { readonly col
  * finished ones a green ✓ or red ✗, each on one row whatever its detail says. Muted, ephemeral feel — meant to live just
  * above the live assistant text while a turn is in flight.
  */
-export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, columns, motion = DEFAULT_MOTION_LEVEL, still = false }: ActivityLaneProps) {
+export const ActivityLane = memo(function ActivityLane({ theme, tools, trail, frames, columns, motion = DEFAULT_MOTION_LEVEL, still = false }: ActivityLaneProps) {
   const runningGlyph = (color: string) => (still ? <Text color={color}>{"•"}</Text> : <Spinner color={color} motion={motion} {...(frames !== undefined ? { frames } : {})} />);
-  if (tools.length === 0) {
+  const recentTrail = trail !== undefined && trail.length > 0 ? trail.slice(-2) : [];
+  if (tools.length === 0 && recentTrail.length === 0) {
     return null;
   }
   return (
     <Box flexDirection="column">
+      {recentTrail.map((step, idx) => {
+        const isLast = idx === recentTrail.length - 1;
+        const faded = recentTrail.length > 1 && idx === 0;
+        const failed = step.state === "failed";
+        const elapsed = step.elapsedMs !== undefined ? ` · ${fmtElapsed(step.elapsedMs)}` : "";
+        return (
+          <Text key={`trail-${step.id}`} color={failed ? theme.danger : faded ? theme.dim : theme.muted} wrap="truncate-end">
+            <Text color={theme.border}>{isLast ? "└─ " : "├─ "}</Text>
+            <Text color={failed ? theme.danger : theme.success}>{failed ? "✗" : "✓"}</Text>
+            {` ${compactToolActionLabel(step.name, step.detail, 60)}`}
+            <Text color={theme.dim}>{elapsed}</Text>
+          </Text>
+        );
+      })}
       {tools.map((tool) => {
         if (isOrchestrationChipRow(tool) && tool.detail !== undefined) {
           const chip = columns === undefined ? tool.detail : fitOrchestrationChipText(tool.detail, columns - 2);
@@ -91,18 +119,17 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
           );
         }
         const elapsed = tool.elapsedMs !== undefined ? ` (${fmtElapsed(tool.elapsedMs)})` : "";
-        // S4: use the same ` · ` separator the settled MessageLine card uses, so the row doesn't visibly
-        // restyle (a `·` appearing) the instant a tool settles — live lane + settled card read identically.
         const isSwarmLaunch = tool.name === "delegate_to_society" || tool.name === "run_task_tree_society" || tool.name === "run_agent_team";
         const about = still && isSwarmLaunch ? undefined : screenToolDetail(tool.name, tool.detail);
         const detail = about !== undefined ? ` · ${about}` : "";
         const state = cardState(tool);
+        const toolName = displayLaneToolName(tool.name);
         return (
           <Box key={tool.id}>
             {isPendingToolState(tool.state) ? (
               <Text color={theme.dim} wrap="truncate-end">
                 {"· "}
-                {screenToolName(tool.name)}
+                {toolName}
                 {` · ${pendingToolRowLabel(tool)}`}
                 {detail}
               </Text>
@@ -111,7 +138,7 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
                 <Box flexShrink={0}>{runningGlyph(theme.accent)}</Box>
                 <Text color={theme.muted} wrap="truncate-end">
                   {" "}
-                  {screenToolName(tool.name)}
+                  {toolName}
                   <Text color={theme.dim}>
                     {detail}
                   </Text>
@@ -128,7 +155,7 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
               <Text color={theme.muted} wrap="truncate-end">
                 <Text color={theme.success}>{"✓"}</Text>
                 {" "}
-                {screenToolName(tool.name)}
+                {toolName}
                 <Text color={theme.dim}>
                   {detail}
                   {elapsed}
@@ -138,7 +165,7 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
               <Text color={theme.muted} wrap="truncate-end">
                 <Text color={state === "unclear" ? theme.warn : theme.danger}>{state === "unclear" ? "·" : "✗"}</Text>
                 {" "}
-                {screenToolName(tool.name)}
+                {toolName}
                 <Text color={theme.dim}>
                   {detail}
                   {elapsed}

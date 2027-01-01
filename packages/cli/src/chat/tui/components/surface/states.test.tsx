@@ -15,7 +15,7 @@ const { forgetLook, lookIn, MODES, screenOf, screenOfText, tooFaint, WINDOWS, wo
   await import("./screen.test-helper.js");
 const { PARTS } = await import("./states.test-helper.js");
 const { rolesOf } = await import("../../theme.js");
-const { namesHang, surfaceEdge, surfaceWidth } = await import("../../page.js");
+const { surfaceEdge, surfaceWidth } = await import("../../page.js");
 
 beforeAll(() => {
   if (savedForceColor === undefined) delete process.env.FORCE_COLOR;
@@ -46,8 +46,7 @@ describe.each(Object.keys(PARTS))("%s", (part) => {
           expect(tooFaint(screen), where).toEqual([]);
           for (const row of screen) {
             expect(wordsOf(row.slice(end)), `${where}: beside the page`).toBe("");
-            if (!namesHang(columns))
-              expect(wordsOf(row.slice(0, edge)), `${where}: beside the page`).toBe("");
+            expect(wordsOf(row.slice(0, edge)), `${where}: beside the page`).toBe("");
           }
           const marked = screen.filter((row) =>
             row.some(
@@ -64,9 +63,11 @@ describe.each(Object.keys(PARTS))("%s", (part) => {
             const bottoms = text.split("\n").filter((row) => /^ *└─+┘$/u.test(row));
             expect(bottoms.length, `${where}: closed`).toBe(tops.length);
             expect(tops.length, `${where}: one frame`).toBeLessThanOrEqual(1);
-            if (HAS_KEYS.has(part) && !says.startsWith("a list or a question"))
+            // The message box is open at its sides everywhere: two hairlines, no frame.
+            if (part === "box") expect(tops.length, `${where}: no frame`).toBe(0);
+            else if (HAS_KEYS.has(part))
               expect(tops.length, `${where}: a frame round what has the keys`).toBe(1);
-          } else expect(text, `${where}: no line`).not.toMatch(/[│┌└─]/u);
+          } else if (!["box", "code", "table"].includes(part)) expect(text, `${where}: no line`).not.toMatch(/[│┌└]/u);
           if (hasSurfaces && plate !== undefined)
             for (const row of marked)
               expect(

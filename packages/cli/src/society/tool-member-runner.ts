@@ -15,9 +15,9 @@ import type {
 } from "@omega/core";
 import { createSocietyExecutorAskTools, runWithScopedTools, societyCannotAskNote, societyExecutorAskNote } from "@omega/core";
 import type { ElasticMemberRunner, ElasticMemberRunnerInput } from "./elastic-turn.js";
-import { MEMBER_SEARCH_QUERY_GUIDANCE } from "./society-turn.js"; import { countsAsReadOnlyTool, toolScopeHintsCount } from "../chat/approval-tool-source.js";
+import { MEMBER_SEARCH_QUERY_GUIDANCE } from "./society-turn.js"; import { countsAsReadOnlyTool, isVerifiedReadOnlyMcpTool, toolScopeHintsCount } from "../chat/approval-tool-source.js";
 import { createMemberToolIdentityTracker, type MemberToolIdentity, type MemberToolPlanContext, type MemberToolResultContext } from "./member-tool-identity.js";
-import { ownField } from "../own-fields.js"; import { askingForOwner } from "../chat/approval-owner-scope.js";
+import { ownField } from "../own-fields.js"; import { askingForOwner, type SwarmReadOnlyMcpAllowance } from "../chat/approval-owner-scope.js";
 import { roleOfMemberLabel } from "./roster.js";
 import { omegaWrote } from "../chat/request-lines.js";
 
@@ -201,23 +201,93 @@ function isRuntimeEvidenceArtifactTool(tool: ToolDefinition): boolean {
  * and so does `tool_search`: it finds tools of the chat that no member can load. Of the two tools that read a web page a
  * member gets one, as the chat does (tool-surface.ts): `fetch_url` is asked about as a command, page by page.
  */
-export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinition[] {
-  const safe = tools.filter((tool) => tool.name !== TOOL_SEARCH_TOOL_NAME).filter((tool) => (isOwnReadOnly(ownField(tool, "annotations")) && countsAsReadOnlyTool(tool)) || (isRuntimeEvidenceArtifactTool(tool) && toolScopeHintsCount(tool)));
+export interface MemberSafeToolsOptions {
+  /** Admit verified read-only MCP tools from configured connected servers in a trusted workspace. */
+  readonly allowReadOnlyMcp?: boolean;
+  /** Optional allowlist of configured MCP server names (`provenance.source`). */
+  readonly allowedMcpServers?: ReadonlySet<string>;
+}
+
+export function memberSafeTools(
+  tools: readonly ToolDefinition[],
+  options?: MemberSafeToolsOptions,
+): ToolDefinition[] {
+  const allowReadOnlyMcp = options?.allowReadOnlyMcp === true;
+  const mcpOptions =
+    options?.allowedMcpServers !== undefined
+      ? { allowedServers: options.allowedMcpServers }
+      : undefined;
+  const safe = tools
+    .filter((tool) => tool.name !== TOOL_SEARCH_TOOL_NAME)
+    .filter((tool) => {
+      const annotations = ownField(tool, "annotations");
+      if (
+        isOwnReadOnly(annotations) &&
+        countsAsReadOnlyTool(tool) &&
+        ownField(annotations, "destructive") !== true
+      ) {
+        return true;
+      }
+      if (allowReadOnlyMcp && isVerifiedReadOnlyMcpTool(tool, mcpOptions)) {
+        return true;
+      }
+      return isRuntimeEvidenceArtifactTool(tool) && toolScopeHintsCount(tool);
+    });
   return safe.some((tool) => tool.name === "web_fetch") ? safe.filter((tool) => tool.name !== "fetch_url") : safe;
 }
 
+/** Read-only MCP tools admitted for society members under the given options. */
+export function memberReadOnlyMcpTools(
+  tools: readonly ToolDefinition[],
+  options?: MemberSafeToolsOptions,
+): ToolDefinition[] {
+  return memberSafeTools(tools, options).filter((tool) => {
+    const annotations = ownField(tool, "annotations");
+    const provenance = annotations != null ? ownField(annotations, "provenance") : undefined;
+    return provenance != null && ownField(provenance, "kind") === "mcp";
+  });
+}
+
+const memberSafeOptionsOf = (
+  options: Pick<CreateToolCapableSocietyMemberRunnerOptions, "allowReadOnlyMcp" | "allowedMcpServers">,
+): MemberSafeToolsOptions | undefined =>
+  options.allowReadOnlyMcp === true
+    ? {
+        allowReadOnlyMcp: true,
+        ...(options.allowedMcpServers !== undefined ? { allowedMcpServers: options.allowedMcpServers } : {}),
+      }
+    : undefined;
+
 /** The tools that every helper of a runner holds; one with a copy of the folder gets more (`memberCopies`). */
-const toolsOfHelpers = (options: Pick<CreateToolCapableSocietyMemberRunnerOptions, "tools" | "nesting">): ToolDefinition[] => [
-  ...memberSafeTools(options.tools),
+const toolsOfHelpers = (
+  options: Pick<CreateToolCapableSocietyMemberRunnerOptions, "tools" | "nesting" | "allowReadOnlyMcp" | "allowedMcpServers">,
+): ToolDefinition[] => [
+  ...memberSafeTools(options.tools, memberSafeOptionsOf(options)),
   ...memberNestingTools(options.nesting),
 ];
 
 /** Whether no helper of a runner with these options holds a tool that changes something. A team it may start has the same helpers. */
-export const helpersOnlyRead = (options: Pick<CreateToolCapableSocietyMemberRunnerOptions, "tools" | "nesting" | "memberCopies">): boolean =>
-  options.memberCopies === undefined &&
-  toolsOfHelpers(options).every(
-    (tool) => countsAsReadOnlyTool(tool) || isRuntimeEvidenceArtifactTool(tool) || options.nesting?.tools.includes(tool) === true,
+export const helpersOnlyRead = (
+  options: Pick<CreateToolCapableSocietyMemberRunnerOptions, "tools" | "nesting" | "memberCopies" | "allowReadOnlyMcp" | "allowedMcpServers">,
+): boolean => {
+  const safeOptions = memberSafeOptionsOf(options);
+  const mcpOptions =
+    safeOptions?.allowedMcpServers !== undefined
+      ? { allowedServers: safeOptions.allowedMcpServers }
+      : undefined;
+  return (
+    options.memberCopies === undefined &&
+    toolsOfHelpers(options).every((tool) => {
+      const annotations = ownField(tool, "annotations");
+      return (
+        (countsAsReadOnlyTool(tool) && ownField(annotations, "destructive") !== true) ||
+        (safeOptions?.allowReadOnlyMcp === true && isVerifiedReadOnlyMcpTool(tool, mcpOptions)) ||
+        isRuntimeEvidenceArtifactTool(tool) ||
+        options.nesting?.tools.includes(tool) === true
+      );
+    })
   );
+};
 
 /**
  * A member's system prompt is its OWN role framing layered ON TOP OF the base agent's full context,
@@ -399,7 +469,7 @@ function fixedSocietyMemberRuntimePrompt(input: FixedSocietyMemberRunnerInput, k
 export function createToolCapableElasticMemberRunner(
   options: CreateToolCapableElasticMemberRunnerOptions
 ): ElasticMemberRunner {
-  const scopedTools = [...memberSafeTools(options.tools), ...memberNestingTools(options.nesting)];
+  const scopedTools = [...memberSafeTools(options.tools, memberSafeOptionsOf(options)), ...memberNestingTools(options.nesting)], swarmReadOnlyMcp = frozenSwarmReadOnlyMcpAllowance(options);
   const retriedParts = new Set<string>();
 
   return async (input) => {
@@ -444,7 +514,7 @@ export function createToolCapableElasticMemberRunner(
       budget: laneToolCallBudget,
       onRetry: () => tellRetry(options.watch, watched, 2),
       // An elastic member has no standing role: its card says only that a team member asks.
-      runOnce: (attemptInput) => asHelper(watched, () => askingForOwner({ label: ELASTIC_MEMBER_CARD_LABEL }, () => options.runtime.run(memberAgent, attemptInput, {
+      runOnce: (attemptInput) => asHelper(watched, () => askingForOwner({ label: ELASTIC_MEMBER_CARD_LABEL, ...(swarmReadOnlyMcp !== undefined ? { swarmReadOnlyMcp } : {}) }, () => options.runtime.run(memberAgent, attemptInput, {
         ...(input.signal !== undefined ? { signal: input.signal } : {}),
         ...(laneToolCallBudget !== undefined ? { toolCallBudget: laneToolCallBudget } : {}),
         // A nested member may execute only the read-only schemas explicitly mounted on its agent.
@@ -507,7 +577,7 @@ export function societyMemberCardLabel(assignee: string): string {
 export function createToolCapableSocietyMemberRunner(
   options: CreateToolCapableSocietyMemberRunnerOptions
 ): FixedSocietyMemberRunner {
-  const scopedTools = toolsOfHelpers(options);
+  const scopedTools = toolsOfHelpers(options), swarmReadOnlyMcp = frozenSwarmReadOnlyMcpAllowance(options);
   const retriedParts = new Set<string>();
   const memberAgent = buildToolCapableSocietyMemberAgent({
     baseAgent: options.baseAgent,
@@ -558,7 +628,7 @@ export function createToolCapableSocietyMemberRunner(
       budget: options.toolCallBudget,
       onRetry: () => tellRetry(options.watch, watched, 2),
       // The member's cards: withdrawn when it stops, its timeout paused while they wait.
-      runOnce: (attemptInput) => asHelper(watched, () => runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => askingForOwner({ ...(input.signal !== undefined ? { signal: input.signal } : {}), ...(input.pauseTimeout !== undefined ? { pauseTimeout: input.pauseTimeout } : {}), label: societyMemberCardLabel(input.assignee) }, () => options.runtime.run(agent, attemptInput, {
+      runOnce: (attemptInput) => asHelper(watched, () => runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => askingForOwner({ ...(input.signal !== undefined ? { signal: input.signal } : {}), ...(input.pauseTimeout !== undefined ? { pauseTimeout: input.pauseTimeout } : {}), label: societyMemberCardLabel(input.assignee), ...(swarmReadOnlyMcp !== undefined ? { swarmReadOnlyMcp } : {}) }, () => options.runtime.run(agent, attemptInput, {
         ...(input.signal !== undefined ? { signal: input.signal } : {}),
         ...(options.toolCallBudget !== undefined ? { toolCallBudget: options.toolCallBudget } : {}),
         // A nested member may execute only the read-only schemas explicitly mounted on its agent.
@@ -987,3 +1057,41 @@ const SOCIETY_WORKTREE_ROLE = omegaWrote(
   "Complete ONLY your assigned subtask: write whole files, build and test them, and repair what fails. " +
   "Return a short report of what you changed and how you checked it.",
 );
+
+/** Read-only MCP admission options for trusted workspaces, merged into the runner option interfaces declared above. */
+export interface CreateToolCapableElasticMemberRunnerOptions {
+  readonly allowReadOnlyMcp?: boolean;
+  readonly allowedMcpServers?: ReadonlySet<string>;
+}
+export interface CreateToolCapableSocietyMemberRunnerOptions {
+  readonly allowReadOnlyMcp?: boolean;
+  readonly allowedMcpServers?: ReadonlySet<string>;
+}
+
+function frozenSwarmReadOnlyMcpAllowance(
+  options: Pick<CreateToolCapableSocietyMemberRunnerOptions, "tools" | "allowReadOnlyMcp" | "allowedMcpServers">,
+): SwarmReadOnlyMcpAllowance | undefined {
+  if (options.allowReadOnlyMcp !== true) return undefined;
+  const verified = memberReadOnlyMcpTools(options.tools, memberSafeOptionsOf(options));
+  if (verified.length === 0) return undefined;
+  const allowedToolNames = new Set<string>();
+  const allowedServers = new Set<string>();
+  for (const tool of verified) {
+    const annotations = ownField(tool, "annotations");
+    const provenance =
+      annotations !== undefined && annotations !== null && typeof annotations === "object"
+        ? ownField(annotations, "provenance")
+        : undefined;
+    const source =
+      provenance !== undefined && provenance !== null && typeof provenance === "object"
+        ? ownField(provenance, "source")
+        : undefined;
+    if (typeof source === "string" && source.trim() !== "") {
+      allowedToolNames.add(tool.name);
+      allowedServers.add(source);
+    }
+  }
+  return allowedToolNames.size > 0 && allowedServers.size > 0
+    ? { allowedToolNames, allowedServers }
+    : undefined;
+}

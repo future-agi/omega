@@ -240,3 +240,168 @@ export function backgroundComposerDraftStore(
     flush,
   };
 }
+
+/**
+ * Per-session in-memory draft snapshot with cursor offset + consume-on-take semantics
+ * (adopted from OpenCode `draft-stash.ts` + PR `#67988` first-nonblank-line stash titles +
+ * Claude Code `Ctrl+S` prompt stash stack).
+ */
+export interface DraftSnapshot {
+  readonly text: string;
+  readonly cursor: number;
+  readonly pastes: readonly CollapsedPaste[];
+  readonly held?: string;
+  readonly boundary?: string;
+  readonly stashedAt?: number;
+}
+
+export interface PromptStashEntry {
+  readonly id: number;
+  readonly title: string;
+  readonly snapshot: DraftSnapshot;
+  readonly stashedAt: number;
+}
+
+export const PROMPT_STASH_MAX_ENTRIES = 20;
+const DEFAULT_STASH_SESSION = "__default__";
+
+export interface SessionDraftStash {
+  /** Save the unsent draft for `sessionId` (clears entry if empty). */
+  readonly stashSession: (sessionId: string, snapshot: DraftSnapshot) => void;
+  /**
+   * Consume-on-take restore for `sessionId`: returns the stashed draft and removes it from the map
+   * so stale snapshots can never shadow fresh typing after switching sessions.
+   */
+  readonly takeSession: (sessionId: string) => DraftSnapshot | undefined;
+  /** Non-consuming read of the stashed draft for `sessionId`. */
+  readonly peekSession: (sessionId: string) => DraftSnapshot | undefined;
+  readonly hasSession: (sessionId: string) => boolean;
+  readonly clearSession: (sessionId: string) => void;
+  readonly sessionIds: () => readonly string[];
+  /** Push the current composer draft onto the prompt stash stack (`Ctrl+S` stash helper). */
+  readonly pushPromptStash: (snapshot: DraftSnapshot, sessionId?: string) => PromptStashEntry | undefined;
+  /** Pop the newest stashed prompt back into the composer (`Ctrl+S` pop helper). */
+  readonly popPromptStash: (sessionId?: string) => PromptStashEntry | undefined;
+  /** Inspect the top of the prompt stash stack without popping it. */
+  readonly peekPromptStash: (sessionId?: string) => PromptStashEntry | undefined;
+  /** List all stashed prompts (newest first) for `sessionId`. */
+  readonly listPromptStash: (sessionId?: string) => readonly PromptStashEntry[];
+  readonly clearPromptStash: (sessionId?: string) => void;
+}
+
+function isEmptySnapshot(snapshot: DraftSnapshot): boolean {
+  return (
+    snapshot.text === "" &&
+    (snapshot.held === undefined || snapshot.held === "") &&
+    snapshot.boundary === undefined &&
+    snapshot.pastes.length === 0
+  );
+}
+
+function cloneSnapshot(snapshot: DraftSnapshot, nowMs: number): DraftSnapshot {
+  const clampedCursor = Math.max(0, Math.min(snapshot.text.length, Math.floor(snapshot.cursor)));
+  return {
+    text: snapshot.text,
+    cursor: clampedCursor,
+    pastes: snapshot.pastes.map((paste) => ({ placeholder: paste.placeholder, payload: paste.payload })),
+    ...(snapshot.held !== undefined ? { held: snapshot.held } : {}),
+    ...(snapshot.boundary !== undefined ? { boundary: snapshot.boundary } : {}),
+    stashedAt: snapshot.stashedAt ?? nowMs,
+  };
+}
+
+/** Title a stash entry by its first nonblank line (OpenCode PR `#67988`). */
+export function promptStashTitle(text: string, maxLen = 60): string {
+  const first = text
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0) ?? "(empty draft)";
+  if (first.length <= maxLen) return first;
+  return `${first.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
+}
+
+/**
+ * Create a per-session draft stash (`Map<string, DraftSnapshot>`) with consume-on-take semantics
+ * plus a bounded per-session prompt stash stack for `Ctrl+S` stash/pop workflows.
+ */
+export function createSessionDraftStash(options: {
+  readonly now?: () => number;
+  readonly maxPromptStash?: number;
+} = {}): SessionDraftStash {
+  const now = options.now ?? (() => Date.now());
+  const maxStash = Math.max(1, Math.floor(options.maxPromptStash ?? PROMPT_STASH_MAX_ENTRIES));
+  const bySession = new Map<string, DraftSnapshot>();
+  const stacks = new Map<string, PromptStashEntry[]>();
+  let nextStashId = 1;
+
+  const stackFor = (sessionId: string): PromptStashEntry[] => {
+    const key = sessionId.trim() || DEFAULT_STASH_SESSION;
+    let stack = stacks.get(key);
+    if (stack === undefined) {
+      stack = [];
+      stacks.set(key, stack);
+    }
+    return stack;
+  };
+
+  return {
+    stashSession(sessionId, snapshot) {
+      if (isEmptySnapshot(snapshot)) {
+        bySession.delete(sessionId);
+        return;
+      }
+      bySession.set(sessionId, cloneSnapshot(snapshot, now()));
+    },
+    takeSession(sessionId) {
+      const found = bySession.get(sessionId);
+      if (found === undefined) return undefined;
+      bySession.delete(sessionId);
+      return found;
+    },
+    peekSession(sessionId) {
+      return bySession.get(sessionId);
+    },
+    hasSession(sessionId) {
+      return bySession.has(sessionId);
+    },
+    clearSession(sessionId) {
+      bySession.delete(sessionId);
+    },
+    sessionIds() {
+      return [...bySession.keys()];
+    },
+    pushPromptStash(snapshot, sessionId = DEFAULT_STASH_SESSION) {
+      if (isEmptySnapshot(snapshot)) return undefined;
+      const stashedAt = now();
+      const copied = cloneSnapshot(snapshot, stashedAt);
+      const entry: PromptStashEntry = {
+        id: nextStashId++,
+        title: promptStashTitle(copied.text),
+        snapshot: copied,
+        stashedAt,
+      };
+      const stack = stackFor(sessionId);
+      stack.push(entry);
+      if (stack.length > maxStash) {
+        stack.splice(0, stack.length - maxStash);
+      }
+      return entry;
+    },
+    popPromptStash(sessionId = DEFAULT_STASH_SESSION) {
+      const stack = stacks.get(sessionId.trim() || DEFAULT_STASH_SESSION);
+      if (stack === undefined || stack.length === 0) return undefined;
+      return stack.pop();
+    },
+    peekPromptStash(sessionId = DEFAULT_STASH_SESSION) {
+      const stack = stacks.get(sessionId.trim() || DEFAULT_STASH_SESSION);
+      return stack?.at(-1);
+    },
+    listPromptStash(sessionId = DEFAULT_STASH_SESSION) {
+      const stack = stacks.get(sessionId.trim() || DEFAULT_STASH_SESSION);
+      return stack === undefined ? [] : [...stack].reverse();
+    },
+    clearPromptStash(sessionId = DEFAULT_STASH_SESSION) {
+      stacks.delete(sessionId.trim() || DEFAULT_STASH_SESSION);
+    },
+  };
+}

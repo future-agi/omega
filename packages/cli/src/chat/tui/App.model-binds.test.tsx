@@ -157,7 +157,7 @@ describe("a /model id alone goes back to the provider the chat came from", () =>
     let handlers: TuiEventHandlers | undefined;
     const controller = { ...base, start: (next: TuiEventHandlers) => { handlers = next; next.onModelOptions(BOTH); next.onStatus(onKey); } };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={onKey} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     for (const status of inTurn) { handlers!.onStatus(status); await settle(); await pause(); }
     base.start(handlers!); // its switches report to the same screen
     handlers!.onStatus({ model: "gemini-3-pro", vendor: "google", busy: false, autoModel: false, keylessFallback: false });
@@ -177,7 +177,7 @@ describe("a /model id alone goes back to the provider the chat came from", () =>
     const base = scriptedController(BOTH);
     const controller = { ...base, start: (next: TuiEventHandlers) => { next.onModelOptions(BOTH); next.onStatus(google); } };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={google} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/model gpt-5.5");
     await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalled());
     expect(controller.switchModel.mock.calls[0]![0]).toBe("openai");
@@ -241,7 +241,7 @@ describe("a /model id alone goes back to the provider the chat came from", () =>
     let handlers: TuiEventHandlers | undefined;
     const controller = { ...base, start: (next: TuiEventHandlers) => { handlers = next; base.start(next); next.onModelOptions(GROQ); next.onStatus(unnamed); } };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={unnamed} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     handlers!.onStatus({ model: "gemini-3-pro", vendor: "google", busy: false });
     await settle();
     await pause();
@@ -493,7 +493,7 @@ describe("a typed model name that no connected account is known to have", () => 
       const controller = { ...scriptedController(options), modelOptionsNow: () => options };
       vi.stubEnv("OMEGA_HOME", root);
       const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} env={env} detectReusableLogins={NO_SAVED_LOGIN} />);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/What should we do\?|connect a model/iu));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Ask anything|connect a model/iu));
       await submitSlashLine(stdin, lastFrame, "/model gpt-6.3-astra");
       await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("shop", "gpt-6.3-astra"));
       expect(asked).toEqual(["GET /v1/models"]);
@@ -547,7 +547,7 @@ describe("a saved model that its service does not have any more", () => {
       let handlers: TuiEventHandlers | undefined;
       controller.start = (h) => { handlers = h; void start(h); h.onStatus({ keylessFallback: false, vendor: "groq", model: "gone-1" }); };
       const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={{ ...STATUS, keylessFallback: false, vendor: "groq", model: "gone-1" }} columns={100} env={env} workspaceRoot={root} detectReusableLogins={NO_SAVED_LOGIN} />);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/What should we do\?|connect a model/iu));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Ask anything|connect a model/iu));
       handlers!.onTextReturned?.("hello again");
       handlers!.onModelRefused?.({ vendor: "groq", model: "gone-1" });
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Groq does not have gone-1 for you."));
@@ -580,7 +580,7 @@ describe("a message that was sent before any model was connected", () => {
       return switchNow(vendor, modelId);
     });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} detectReusableLogins={NO_SAVED_LOGIN} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/What should we do\?|First connect a model/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Ask anything|First connect a model/u));
     stdin.write("hello");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello"));
     await pause(COMPOSER_ALT_ENTER_MS + 10);
@@ -614,7 +614,7 @@ describe("a message that was sent before any model was connected", () => {
 describe("/login <provider>: the key a person pastes there", () => {
   /** `/login together`, then "API key": the key field of Together AI. */
   async function openLoginKeyField(stdin: { write: (s: string) => void }, lastFrame: () => string | undefined): Promise<void> {
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/What should we do\?|First connect a model/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Ask anything|First connect a model/u));
     await submitSlashLine(stdin, lastFrame, "/login together");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain('connect "together"'));
     await settle();
@@ -636,7 +636,7 @@ describe("/login <provider>: the key a person pastes there", () => {
     await paste(stdin, lastFrame, TEST_KEY);
     await vi.waitFor(() => expect(controller.switchModel).toHaveBeenCalledWith("together", TOGETHER_MODEL));
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(`${TOGETHER_MODEL} answers. /model changes it.`));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/What should we do\?/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Ask anything/u));
     expect(lastFrame() ?? "").not.toContain("Choose a model");
     expect(controller.switchModel).toHaveBeenCalledTimes(1);
     expect(flat(lastFrame())).not.toContain("Your project model is unchanged");

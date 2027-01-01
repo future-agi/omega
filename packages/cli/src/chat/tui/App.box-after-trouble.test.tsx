@@ -66,7 +66,7 @@ async function chat() {
   const view = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
   open.push(() => view.unmount());
   await vi.waitFor(() => expect(handlers).toBeDefined());
-  await vi.waitFor(() => expect(view.lastFrame()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(view.lastFrame()).toContain("Ask anything"));
   const frame = () => view.lastFrame() ?? "";
   return {
     ...view,

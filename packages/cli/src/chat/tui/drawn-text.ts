@@ -26,6 +26,8 @@ export interface LineRow {
   readonly goesOnWith?: string;
   /** Chrome row (such as a code-fence language label) skipped during mouse drag-selection copy. */
   readonly notCopied?: true;
+  /** A click on this part of the layout opens this address (`[Copy]` over code, a row of the work). It stays inside the chat. */
+  readonly opens?: string;
 }
 
 /** An address in one row of a message, with the first and the last cell of the words that open it. */
@@ -112,10 +114,10 @@ function textOf(node: InkNode): string {
 }
 
 /**
- * A row that says who speaks, and the edges of a surface or a frame round the words (components/surface): the chat's own, no text of anybody.
- * Such a row is never broken by the window, and the words of a message always may be; so a message that says just "You" is still a text.
+ * The edges of a surface or a frame round the words (components/surface): the chat's own, no text of anybody. Such a row is never broken by the
+ * window, and the words of a message always may be. The signs of who speaks say themselves that they are not copied (marks.ts).
  */
-const WHO_SPEAKS = /^\s*(?:◆ .*|Omega|You(?: {2}\S.*)?|[▄▀]+|[┌└+][─-].*|┌ You .*)$/u;
+const EDGES = /^\s*(?:[▄▀]+|[┌└+][─-].*)$/u;
 
 /** Painted rows for the shell: without the margin of the page and the name that hangs in it. `cells`: before the words. */
 export function withoutMargin(painted: string, cells: number): string {
@@ -153,7 +155,7 @@ export function drawnRows(
     const width = Math.max(1, layout.getComputedWidth());
     const wraps = (node.style.textWrap ?? "wrap") === "wrap";
     let row = y;
-    if (!wraps && WHO_SPEAKS.test(stripVTControlCharacters(textOf(node)).trimEnd())) return;
+    if (!wraps && EDGES.test(stripVTControlCharacters(textOf(node)).trimEnd())) return;
     const text = textOf(node);
     const lines = wraps ? keptRows(node, text, width, rowsOfLine) : text.split("\n").map((line) => [line]);
     for (const parts of lines) {
@@ -226,6 +228,26 @@ function eachTextIn(
   read(box, 0, 0);
 }
 
+/** The part of the layout itself in one cell that a click opens, and what: `[Copy]` over code. No word of it is a link. */
+export function partAt(box: DOMElement, row: number, col: number): DrawnLink | undefined {
+  const read = (node: InkNode, x: number, y: number): DrawnLink | undefined => {
+    const layout = node.yogaNode;
+    if (node.nodeName === "#text" || layout === undefined || node.style.display === "none") return undefined;
+    if (row < y || row >= y + layout.getComputedHeight()) return undefined;
+    const { opens } = node.style as LineRow;
+    const width = layout.getComputedWidth();
+    if (opens !== undefined && col >= x && col < x + width) return { address: opens, from: x, to: x + width - 1 };
+    if (node.nodeName === "ink-text") return undefined;
+    for (const child of node.childNodes) {
+      const { yogaNode } = child;
+      const found = read(child, x + (yogaNode?.getComputedLeft() ?? 0), y + (yogaNode?.getComputedTop() ?? 0));
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  return read(box, 0, 0);
+}
+
 /**
  * The link in one cell of a message, as it is drawn there now: its address and the cells of it in that row. Only the text that stands in this
  * row is laid out, and only when it holds a link at all: a click into a long pasted text costs nothing.
@@ -252,6 +274,20 @@ export function linkAt(box: DOMElement, row: number, col: number): DrawnLink | u
       at += parts.length;
     }
   });
+  // The name of a file in a row that opens is a link of its own.
+  return found ?? partAt(box, row, col);
+}
+
+/** Every part of the layout in `box` that a click opens, from the top, for the keys: its address, and the row in which it begins. */
+export function partsIn(box: DOMElement): readonly { readonly address: string; readonly row: number }[] {
+  const found: { address: string; row: number }[] = [];
+  const read = (node: InkNode, y: number): void => {
+    if (node.nodeName === "#text" || node.nodeName === "ink-text" || node.yogaNode === undefined || node.style.display === "none") return;
+    const { opens } = node.style as LineRow;
+    if (opens !== undefined) found.push({ address: opens, row: y });
+    for (const child of node.childNodes) read(child, y + (child.yogaNode?.getComputedTop() ?? 0));
+  };
+  read(box, 0);
   return found;
 }
 

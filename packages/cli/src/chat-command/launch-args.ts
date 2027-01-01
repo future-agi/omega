@@ -52,8 +52,25 @@ export function splitAtPromptText(args: readonly string[]): {
  * own reader or `chatLaunchError` to refuse, since a reader of the two words skips it. `--continue=<title>` is
  * {@link withoutScriptTitle}'s. What follows `--` is prompt text.
  */
-export function separateFlagValues(args: readonly string[]): readonly string[] {
+/**
+ * Normalize short chat launch flags (`-c` / `-c=<title>` -> `--continue` / `--continue=<title>`,
+ * `-r` / `-r=<title>` -> `--resume` / `--resume=<title>`) before `--` so `omega chat -c` matches
+ * `omega -c` and `omega chat --continue`, while leaving anything after `--` (e.g. `-p -- "-c"`) untouched.
+ */
+export function normalizeChatShortFlags(args: readonly string[]): readonly string[] {
   const { flags, promptText } = splitAtPromptText(args);
+  const normalized = flags.map((token) => {
+    if (token === "-c") return "--continue";
+    if (token.startsWith("-c=")) return `--continue=${token.slice(3)}`;
+    if (token === "-r") return "--resume";
+    if (token.startsWith("-r=")) return `--resume=${token.slice(3)}`;
+    return token;
+  });
+  return [...normalized, ...promptText];
+}
+
+export function separateFlagValues(args: readonly string[]): readonly string[] {
+  const { flags, promptText } = splitAtPromptText(normalizeChatShortFlags(args));
   return [
     ...flags.flatMap((token) => {
       if (passedOverFlag(token) !== undefined || token.trim() === "--continue=") return [PASSED_OVER_TOKEN];

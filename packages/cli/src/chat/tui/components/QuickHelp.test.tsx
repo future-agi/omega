@@ -12,6 +12,8 @@ import {
   resolveQuickHelpKeys,
   QUICK_HELP_BUSY_KEYS,
   QUICK_HELP_IDLE_KEYS,
+  QUICK_HELP_THREE_COLUMN_MIN_WIDTH,
+  buildQuickHelpColumns,
   type QuickHelpCommand,
 } from "./QuickHelp.js";
 import { defaultTuiTheme } from "../theme.js";
@@ -123,7 +125,7 @@ describe("QuickHelp (Ink shell)", () => {
     const frame = render(
       <QuickHelp theme={defaultTuiTheme} mode="idle" history={[]} commands={CATALOG} onClose={() => {}} />
     ).lastFrame() ?? "";
-    expect(frame).toMatch(/^\s*Keys$/mu);
+    expect(frame).toMatch(/^\s*(?:✦\s+)?Keys$/mu);
     expect(frame.trimEnd()).toMatch(/\n *Esc back *(?:\n[ ▄▀]*)?$/u);
     expect(frame).toContain("command palette");
     expect(frame).toContain("You have not used these yet");
@@ -160,7 +162,7 @@ describe("QuickHelp (Ink shell)", () => {
     const frame = render(
       <QuickHelp theme={defaultTuiTheme} mode="idle" history={[]} commands={[]} onClose={() => {}} />
     ).lastFrame() ?? "";
-    expect(frame).toMatch(/^\s*Keys$/mu);
+    expect(frame).toMatch(/^\s*(?:✦\s+)?Keys$/mu);
     expect(frame).not.toContain("You have not used these yet");
   });
 });
@@ -240,5 +242,34 @@ describe("quick help follows the active keymap", () => {
   it("buildQuickHelp threads the keymap into the sheet", () => {
     const sheet = buildQuickHelp({ mode: "idle", history: [], commands: CATALOG, keymap: keymapOf({ palette: "ctrl+o" }) });
     expect(sheet.keys.find((row) => row.label.startsWith("command palette"))?.keys).toBe("⌃O");
+  });
+
+  it("renders a Codex-style 3-column grouped shortcut reference (Compose | Session | Transcript) on wide terminals", () => {
+    const cols = buildQuickHelpColumns("idle", keymapOf({ palette: "ctrl+o" }));
+    expect(cols.map((c) => c.title)).toEqual(["Compose", "Session", "Transcript"]);
+    expect(cols[1].rows.find((r) => r.label === "command palette")?.keys).toBe("⌃O");
+
+    const frame = render(
+      <QuickHelp
+        theme={defaultTuiTheme}
+        mode="idle"
+        history={[]}
+        commands={CATALOG}
+        columns={Math.max(140, QUICK_HELP_THREE_COLUMN_MIN_WIDTH)}
+        keymap={keymapOf({ palette: "ctrl+o", "history-search": "meta+h" })}
+        onClose={() => {}}
+      />,
+    ).lastFrame() ?? "";
+
+    expect(frame).toContain("Compose");
+    expect(frame).toContain("Session");
+    expect(frame).toContain("Transcript");
+    // All three headers appear on the same horizontal grid header row
+    const headerRow = frame.split("\n").find((line) => line.includes("Compose") && line.includes("Session") && line.includes("Transcript"));
+    expect(headerRow).toBeDefined();
+    expect(frame).toContain("⌃O");
+    expect(frame).toContain("⌥H");
+    expect(frame).toContain("/btw");
+    expect(frame).toContain("/rewind");
   });
 });

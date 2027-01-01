@@ -128,7 +128,7 @@ describe("story: trust short-card", () => {
       await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
       const compactFrame = lastFrame() ?? "";
       expect(compactFrame).toContain("managed · active");
-      expect(compactFrame).toContain("What should we do?");
+      expect(compactFrame).toContain("Ask anything");
       expect(compactFrame).not.toContain("plans · runs tools");
       expect(compactFrame).not.toContain("browser · Browser");
       expect(compactFrame).not.toContain("artifact · fixture-report.txt");

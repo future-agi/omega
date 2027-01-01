@@ -145,7 +145,7 @@ describe("the chat with closed steps", () => {
     await step(shell("npm test"));
     await end("All tests pass.");
     expect(frame()).toMatch(
-      /All tests pass\.\n +(?:Took \d+s · )?(?:tests ran, result not seen|npm test ended well)/iu,
+      /(?:tests ran, result not seen|npm test ended well)[^\n]*\n\s*(?:✦ )?All tests pass\./iu,
     );
     expect(frame()).toContain("All tests pass.");
     expect(frame()).not.toContain("output line");
@@ -209,7 +209,7 @@ describe("the chat with closed steps", () => {
     const few = await until(5);
     const many = await until(5_000);
     const most = await until(100_000);
-    expect(frame()).toMatch(/◆ .* · (?:\d+m )?\d+s · Esc stops/u);
+    expect(frame()).toMatch(/✦ .* · (?:\d+m )?\d+s · Esc stops/u);
     // The rows grow to a third of the window and then stay.
     expect(most.lines).toBe(many.lines);
     expect(many.lines - few.lines).toBeLessThanOrEqual(12);
@@ -226,7 +226,7 @@ describe("the chat with closed steps", () => {
     await step(shell("npm run lint"));
     await pause(500);
     expect(frame()).toMatch(/^ +(?:Omega +)?Ran +npm run lint +200 lines/mu);
-    expect(frame()).toMatch(/◆ +Waiting for stub-model(?: · \d+s)? · Esc stops/u);
+    expect(frame()).toMatch(/✦ +Waiting for stub-model(?: · \d+s)? · Esc stops/u);
     expect(frame()).not.toMatch(/▌ Working|so far|Nothing needs you/u);
     expect(messageBoxRow(frame())).toMatch(/^▍? ?Write here$/u);
     expect(frame()).not.toMatch(/esc to interrupt|agent working|tip ·/iu);
@@ -248,7 +248,7 @@ describe("the chat with closed steps", () => {
     h.onStatus({ busy: true, statusLabel: "running /status" });
     await pause(400);
     await pause(800);
-    expect(frame()).toMatch(/◆ +Running \/status(?: · \ds)? · Esc stops/u);
+    expect(frame()).toMatch(/✦ +Running \/status(?: · \ds)? · Esc stops/u);
     await type("still here");
   });
 
@@ -287,7 +287,7 @@ describe("the chat with closed steps", () => {
     h.onStatus({ busy: false, statusLabel: "ready", settledTurn: true });
     h.onMessage({ id: "verify-caveat-1-x", role: "system", text: "Still open: it is 13 wide, not 12." });
     await pause(500);
-    expect(frame()).toMatch(/Changed\.\n[^✓✗\n]*token\.ts[^✓✗\n]*\n\n +Still open: it is 13 wide, not 12\./u);
+    expect(frame()).toMatch(/\n[^✓✗\n]*token\.ts[^✓✗\n]*\n\s*(?:✦ )?Changed\.\n\n +Still open: it is 13 wide, not 12\./u);
   });
 
   it("Ctrl+O never changes a saved setting; /verbose is saved under its own name", async () => {

@@ -11,19 +11,17 @@ import type { TuiMessage } from "./types.js";
 export const PAGE_COLUMNS = 120;
 /** Sentences are shorter: so many letters one reads without losing the row. */
 const READ_COLUMNS = 104;
-/** From this width of the window on the names of the two who speak hang in the margin at the left; then no name takes a row. */
-const NAMES_HANG_FROM = 100;
-/** The least margins then: for "You" or the star of Omega at the left, and one free column at the right. The words have all the rest. */
-const [NAME_MARGIN, END_MARGIN] = [5, 1] as const;
+/** From this width of the window on a step has four columns, and the groups of a list stand at its left. */
+const WIDE_FROM = 100;
+/** One free column at each side, from 80 columns on. Nobody's name stands there: `❯` and the star stand inside the page, two columns before the words. */
+const EDGE = 1;
 let hasFrames = false;
-/**
- * Where no surfaces can be drawn there are frames, and the names stand in their edges and in rows of their own at every width. Whoever
- * draws a whole screen says so before anything is laid out (use-own-ground.ts).
- */
+/** Where no surfaces can be drawn there are frames. Whoever draws a whole screen says so before anything is laid out (use-own-ground.ts). */
 export function pageHasFrames(on: boolean): void {
   hasFrames = on;
 }
-export const namesHang = (columns: number): boolean => !hasFrames && columns >= NAMES_HANG_FROM;
+/** No name hangs beside the chat at any width: a sign says who speaks. Kept for whoever still asks. */
+export const namesHang = (_columns: number): boolean => false;
 
 /** From edge to edge of a surface in a wide window. Sentences stay as wide as on a page of {@link PAGE_COLUMNS}. */
 const WIDE_PAGE_COLUMNS = 148;
@@ -35,16 +33,16 @@ const RIGHT_SIDE_BAND = 52;
 /** The free columns at the left and at the right of every surface. A wide window keeps the page in its middle, a narrow one has none. */
 function marginsOf(columns: number): readonly [number, number] {
   if (!hasFrames && columns >= FROM_COLUMNS.rightSide) {
-    const least = NAME_MARGIN + 2;
+    const least = EDGE + 1;
     const chat = Math.min(WIDEST_CHAT_COLUMNS, columns - least - RIGHT_SIDE_BAND);
-    const spread = chat + RIGHT_SIDE_BAND - END_MARGIN;
+    const spread = chat + RIGHT_SIDE_BAND - EDGE;
     const flushLeft = columns - chat - RIGHT_SIDE_BAND;
     const left = flushLeft <= 24 ? Math.max(least, flushLeft) : Math.max(least, Math.floor((columns - spread) / 2));
     return [left, columns - left - chat];
   }
-  const [least, end] = namesHang(columns) ? [NAME_MARGIN, END_MARGIN] : columns >= 80 ? [1, 1] : [0, 0];
-  const rest = columns - Math.min(hasFrames ? PAGE_COLUMNS : WIDE_PAGE_COLUMNS, columns - least - end);
-  const left = Math.max(least, Math.floor(rest / 2));
+  const least = columns >= 80 ? EDGE : 0;
+  const rest = columns - Math.min(hasFrames ? PAGE_COLUMNS : WIDE_PAGE_COLUMNS, columns - 2 * least);
+  const left = Math.floor(rest / 2);
   return [left, rest - left];
 }
 
@@ -61,7 +59,7 @@ export const surfacePad = (columns: number): number => (columns >= 60 ? 3 : colu
 export const marginOf = (columns: number | undefined): number =>
   columns === undefined ? 0 : surfaceEdge(columns) + surfacePad(columns);
 
-/** For the box round a column of words: at the right there can be fewer free columns than at the left, where the names hang. */
+/** For the box round a column of words. */
 export const wordMargins = (columns: number | undefined): { readonly paddingLeft: number; readonly paddingRight: number } => ({
   paddingLeft: marginOf(columns),
   paddingRight: columns === undefined ? 0 : marginsOf(columns)[1] + surfacePad(columns),
@@ -86,7 +84,7 @@ export const answerColumns = (columns: number): number => Math.min(insideMargins
 
 /** The window whose words have so many columns: for parts that stand in a column of their own, beside a picture. */
 export function windowAround(words: number): number {
-  for (let columns = words; columns <= words + NAME_MARGIN + END_MARGIN + 2 * surfacePad(Infinity); columns += 1)
+  for (let columns = words; columns <= words + 2 * EDGE + 2 * surfacePad(Infinity); columns += 1)
     if (insideMargins(columns) === words) return columns;
   return words;
 }
@@ -96,8 +94,8 @@ export const FROM_COLUMNS = {
   /** What runs in the chat, listed beside it (right-side.ts). */
   rightSide: 200,
   largeStar: 150,
-  /** Names in the margin, four columns of a step, groups at the left of a list. */
-  wide: NAMES_HANG_FROM,
+  /** Four columns of a step, groups at the left of a list. */
+  wide: WIDE_FROM,
   /** The bar of context, and whole sentences in the rows that stand while one scrolls. */
   barAndSentences: 90,
   secondColumn: 80,
@@ -119,7 +117,7 @@ export const FROM_ROWS = { full: 40, airy: 30, medium: 24, twoRows: 16 } as cons
 export interface Sizes {
   /** The large star on the first screen. */
   readonly hasLargeStar: boolean;
-  /** Names hang in the margin, a step has four columns, the groups of a list stand at its left. In a window with frames the names do not hang. */
+  /** A step has four columns, the groups of a list stand at its left. */
   readonly isWide: boolean;
   /** What a thing of a list does, and what a way leads to, stands behind its name. */
   readonly hasSecondColumn: boolean;
@@ -175,7 +173,7 @@ export const boxMargin = (columns: number): number => (columns < 60 ? 0 : 2);
  * and go with them, and the box would move while Omega works.
  */
 export const placeholderIn = (words: string, columns: number): string =>
-  cellWidth(words) <= columns ? words : words.split(/, | · | — /u, 1)[0]!;
+  cellWidth(words) <= columns ? words : words.split(/(?<=…) |, | · | — /u, 1)[0]!;
 
 /**
  * A text in rows of at most `columns` cells, broken between its words; a word that is longer than a row is left to Ink. Ink puts the space

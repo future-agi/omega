@@ -109,7 +109,7 @@ async function open(processes: RunningProcess[], more: Partial<ChatTuiController
       await new Promise((resolve) => setTimeout(resolve, 60));
     }
   };
-  await vi.waitFor(() => expect(screen()).toContain("62% of context left"));
+  await vi.waitFor(() => expect(screen()).toContain("62% left"));
   const write = (read: string): void => view.stdin.write(read);
   const signInAnswers = (next: typeof signIn): void => void (signIn = next);
   return { screen, press, write, slash, killed, answers, sent, signedIn, signInAnswers, ends, controller, handlers: () => handlers! };
@@ -133,7 +133,7 @@ describe("Down from the message", () => {
       ),
     );
     expect(screen()).toMatch(
-      /asks first · npm run dev, 12m · (?:shop, )?main · Opus 5\.6 · 62% of context left/u,
+      /asks first · npm run dev, 12m · (?:shop · )?main · Opus 5\.6 {2}62% left/u,
     );
   });
 
@@ -190,7 +190,7 @@ describe("Down from the message", () => {
 
   it("is named in the row while the message is empty, and no longer once the person has opened it three times", async () => {
     const { screen, press } = await open([server()]);
-    const named = /asks first · npm run dev, 12m · Down: more · (?:shop, )?main · Opus 5\.6 · 62% of context left$/mu;
+    const named = /asks first · npm run dev, 12m · shop · main · Down: more · Opus 5\.6 {2}62% left/u;
     expect(screen()).toMatch(named);
     await press("a");
     await vi.waitFor(() => expect(screen()).not.toContain("Down: more"));
@@ -204,11 +204,12 @@ describe("Down from the message", () => {
       await vi.waitFor(() => expect(screen()).not.toContain("Running now"));
       if (time < 3) await vi.waitFor(() => expect(screen()).toMatch(named));
     }
-    expect(screen()).toMatch(/62% of context left$/mu);
+    expect(screen()).toContain("62% left");
+    expect(screen()).not.toContain("Down: more");
   });
 
   it("is not named while older messages are searched, where Down goes to the next one", async () => {
-    const { screen, press, sent } = await open([]);
+    const { screen, press, sent } = await open([server()]);
     await press("an old message", ENTER);
     await vi.waitFor(() => expect(sent).toEqual(["an old message"]));
     await vi.waitFor(() => expect(screen()).toContain("Down: more"));
@@ -256,7 +257,7 @@ describe("Down from the message", () => {
       expect(screen()).toMatch(/Nothing runs beside this chat\n[^❯]*❯ Model: Opus 5\.6/u),
     );
     await press(ESC);
-    await vi.waitFor(() => expect(screen()).toContain("What should we do?"));
+    await vi.waitFor(() => expect(screen()).toContain("Ask anything"));
   });
 
   it("stops the server with Enter on it and Enter on the line that says so", async () => {
@@ -267,7 +268,7 @@ describe("Down from the message", () => {
     );
     await press(DOWN, ENTER);
     await vi.waitFor(() => expect(killed).toEqual(["job_1"]));
-    await vi.waitFor(() => expect(screen()).toContain("What should we do?"));
+    await vi.waitFor(() => expect(screen()).toContain("Ask anything"));
     // The row knows at once that it is over.
     await vi.waitFor(() => expect(screen()).not.toMatch(/npm run dev, 12m/u), { timeout: 700 });
   });
@@ -310,7 +311,7 @@ describe("Down from the message", () => {
     await press(ENTER);
     await vi.waitFor(() => expect(screen()).toContain("npm install"));
     expect(answers).toEqual([]);
-    expect(screen()).toMatch(/asks first · waiting for your answer · (?:npm run dev, 12m|1 running) · (?:(?:shop, )?main · )?Opus 5\.6 · 62% (?:of context )?left/u);
+    expect(screen(), screen()).toMatch(/asks first · waiting for your answer · (?:npm run dev, 12m|1 running) · (?:(?:shop · )?main · )?Opus 5\.6 {2}62% left/u);
   });
 
   it("comes back to the message with Esc or Up, and the message is as it was", async () => {
@@ -319,12 +320,12 @@ describe("Down from the message", () => {
     await press(DOWN);
     await vi.waitFor(() => expect(screen()).toContain("Running now"));
     await press(ESC);
-    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:You +)?fix the login/mu));
+    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:❯ )?fix the login/mu));
     expect(screen()).not.toContain("Running now");
     await press(DOWN);
     await vi.waitFor(() => expect(screen()).toContain("Running now"));
     await press(DOWN, UP, UP);
-    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:You +)?fix the login/mu));
+    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:❯ )?fix the login/mu));
   });
 
   it("gives what is typed to the message", async () => {
@@ -332,31 +333,31 @@ describe("Down from the message", () => {
     await press(DOWN);
     await vi.waitFor(() => expect(screen()).toContain("Running now"));
     await press("h", "i");
-    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:You +)?hi/mu));
+    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:❯ )?hi/mu));
   });
 
   const START = "\u001b[200~";
   const END = "\u001b[201~";
   it.each<[how: string, before: string[], paste: string[], box: RegExp]>([
-    ["one row", [DOWN], [`${START}second words${END}`], /^ *(?:You +)?second words/mu],
+    ["one row", [DOWN], [`${START}second words${END}`], /^ *(?:❯ )?second words/mu],
     [
       "behind what stands in the box",
       [..."fix ", DOWN],
       [`${START}second words${END}`],
-      /^ *(?:You +)?fix second words/mu,
+      /^ *(?:❯ )?fix second words/mu,
     ],
-    ["in pieces", [DOWN], [START, "second", " words", END], /^ *(?:You +)?second words/mu],
-    ["three rows", [DOWN], [`${START}one\rtwo\r\n\tthree${END}`], /^ *(?:You +)?one[\s│]+two[\s│]+three/mu],
+    ["in pieces", [DOWN], [START, "second", " words", END], /^ *(?:❯ )?second words/mu],
+    ["three rows", [DOWN], [`${START}one\rtwo\r\n\tthree${END}`], /^ *(?:❯ )?one[\s│]+two[\s│]+three/mu],
     ["200 rows", [DOWN], [`${START}${"a row\r".repeat(200)}${END}`], /20\d pasted lines/u],
-    ["without marks", [DOWN], ["one\rtwo\rthree"], /^ *(?:You +)?one[\s│]+two[\s│]+three/mu],
+    ["without marks", [DOWN], ["one\rtwo\rthree"], /^ *(?:❯ )?one[\s│]+two[\s│]+three/mu],
     [
       "with a line end, while the mark is on Stop it",
       [DOWN, ENTER, DOWN],
       [`${START}one\r${END}`],
-      /^ *(?:You +)?one/mu,
+      /^ *(?:❯ )?one/mu,
     ],
-    ["after Esc", [DOWN, ESC], [`${START}second words${END}`], /^ *(?:You +)?second words/mu],
-    ["whose end never comes", [DOWN], [`${START}second words`], /^ *(?:You +)?second words/mu],
+    ["after Esc", [DOWN, ESC], [`${START}second words${END}`], /^ *(?:❯ )?second words/mu],
+    ["whose end never comes", [DOWN], [`${START}second words`], /^ *(?:❯ )?second words/mu],
   ])("a paste goes to the message as it is: %s", async (_how, before, paste, box) => {
     const { screen, press, sent, killed } = await open([server()]);
     await press(...before);
@@ -378,7 +379,7 @@ describe("Down from the message", () => {
     await vi.waitFor(() => expect(screen()).toContain("Nothing runs beside this chat"));
     await press("row 2\r");
     await press(`three${END}`);
-    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:You +)?one[\s│]+row 1[\s│]+row 2[\s│]+three/mu));
+    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:❯ )?one[\s│]+row 1[\s│]+row 2[\s│]+three/mu));
     expect(sent).toEqual([]);
   });
 
@@ -391,7 +392,7 @@ describe("Down from the message", () => {
     await press("two\r");
     await new Promise((resolve) => setTimeout(resolve, 700));
     await press(`three${END}`);
-    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:You +)?one[\s│]+two[\s│]+three/mu));
+    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:❯ )?one[\s│]+two[\s│]+three/mu));
     expect(sent).toEqual([]);
   });
 
@@ -401,7 +402,7 @@ describe("Down from the message", () => {
     ["/ps", "/ps", /Running work/u],
     ["All steps, under Down", /❯ All steps of this chat/u, /steps/u],
     ["the context, under Down", /❯ 62% of context left/u, /this model holds/u],
-    ["/theme", "/theme", /Colours/u],
+    ["/theme", "/theme", /Select Syntax Theme/u],
   ])("a paste into a page without a field is kept for the message: %s", async (_page, way, shows) => {
     const { screen, press, sent, killed } = await open([server()]);
     if (typeof way === "string") await press(way);
@@ -410,8 +411,8 @@ describe("Down from the message", () => {
     await vi.waitFor(() => expect(screen()).toMatch(shows));
     await press(START, "kkk one\r", `two${END}`);
     await vi.waitFor(() => expect(screen()).toMatch(/kkk one[\s│]+two/u));
-    for (let i = 0; i < 4 && !/^ *(?:You +)?kkk one/mu.test(screen()); i += 1) await press(ESC);
-    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:You +)?kkk one[\s│]+two/mu));
+    for (let i = 0; i < 4 && !/^ *(?:❯ )?kkk one/mu.test(screen()); i += 1) await press(ESC);
+    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:❯ )?kkk one[\s│]+two/mu));
     expect([sent, killed]).toEqual([[], []]);
   });
 
@@ -420,10 +421,10 @@ describe("Down from the message", () => {
     await press(`${START}one\r`, "two");
     await vi.waitFor(() => expect(screen()).toContain("Your paste is still coming in · Esc takes what is there"));
     await press(ESC);
-    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:You +)?one[\s│]+two/mu));
+    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:❯ )?one[\s│]+two/mu));
     expect(screen()).not.toContain("still coming in");
     await press("three\rfour", END); // the rest is text too, and the late mark is nothing
-    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:You +)?one[\s│]+twothree[\s│]+four/mu));
+    await vi.waitFor(() => expect(screen()).toMatch(/^ *(?:❯ )?one[\s│]+twothree[\s│]+four/mu));
     expect(sent).toEqual([]);
   });
 
@@ -593,7 +594,7 @@ describe("Down from the message", () => {
     await press("\u000f");
     await vi.waitFor(() => expect(screen()).not.toBe(message));
     await press(ESC);
-    await vi.waitFor(() => expect(screen()).toContain("What should we do?"));
+    await vi.waitFor(() => expect(screen()).toContain("Ask anything"));
     expect(screen()).not.toContain("Running now");
   });
 

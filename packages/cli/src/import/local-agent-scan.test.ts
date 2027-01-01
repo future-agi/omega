@@ -77,6 +77,16 @@ describe("scanLocalAgents (real tmp fixtures)", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
+  it("keeps folder servers out of user settings imports while the MCP bridge can discover them", () => {
+    const workspaceRoot = path.join(home, "project");
+    mkdirSync(workspaceRoot);
+    writeFileSync(path.join(workspaceRoot, ".mcp.json"), JSON.stringify({ mcpServers: { local: { command: "node" } } }));
+    const options = { home, workspaceRoot, env: {} };
+    const own = collectLocalAgentImportables(options).find((agent) => agent.id === "claude-code")!;
+    expect(own.mcpServers.map((server) => server.name)).toEqual(["github"]);
+    expect(readClaudeCodeImportables(options).mcpServers.map((server) => server.name)).toEqual(["github", "local"]);
+  });
+
   it("summarizes every installed agent with names/counts/paths/presence only", () => {
     const scan = scanLocalAgents({ home, env: {} });
     expect(scan.home).toBe(home);

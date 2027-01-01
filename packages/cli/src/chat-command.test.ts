@@ -9569,7 +9569,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       copiedToClipboard: true,
       modelTurn: false
     });
-    expect(text).toContain("Command not run: /copy only accepts an optional positive response number, code [N], and --json.");
+    expect(text).toContain("Command not run: /copy only accepts an optional positive response number, raw [N], code [N], and --json.");
     expect(text).toContain("Extra arguments: now");
     const errorLine = text.split("\n").find((line) => line.startsWith("{\"commandError\":"));
     expect(errorLine, "a /copy invalid-args JSON line was emitted").toBeDefined();
@@ -9580,8 +9580,8 @@ describe("chatCommand (X7 /init + command palette)", () => {
         token: "/copy",
         reason: "unexpected-arguments",
         args: "now --json",
-        valid: ["[N]", "--json", "N --json", "code [N]"],
-        examples: ["/copy", "/copy --json", "/copy 2", "/copy 2 --json", "/copy code", "/copy code 2"]
+        valid: ["[N]", "--json", "N --json", "raw [N]", "code [N]"],
+        examples: ["/copy", "/copy --json", "/copy 2", "/copy 2 --json", "/copy raw", "/copy raw 2", "/copy code", "/copy code 2"]
       })
     });
     expect(provider.lastUserInput).toBe("hello");

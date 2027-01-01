@@ -10,7 +10,7 @@ import type { WithTheme } from "../../types.js";
 import { commandsWhole, withCommands } from "./commands-in-words.js";
 import { foldWords } from "./fold.js";
 import { HintRow } from "./HintRow.js";
-import { InAnswers, InMargin, OMEGA_STAR } from "./InMargin.js";
+import { OMEGA_STAR } from "./marks.js";
 import { keysOf } from "./keys.js";
 import { behindWays, WayRows, type Way } from "./PageCard.js";
 import { usePlace } from "./place.js";
@@ -53,8 +53,6 @@ export interface WaysCardProps extends TroubleSaid {
   readonly isReady?: boolean;
   /** At the right of the first row, from the third time on: `tried 3 times`. */
   readonly note?: string | undefined;
-  /** It stands in the place of the message box, so "You" stands beside the marked way. */
-  readonly isAnswer?: boolean;
   readonly keys?: readonly string[];
 }
 
@@ -88,7 +86,6 @@ function InsideWays({
   marked,
   isReady = true,
   note,
-  isAnswer = false,
   keys = keysOf(),
 }: Omit<WaysCardProps, "rows" | "columns"> & { readonly isLow: boolean }) {
   const place = usePlace(undefined);
@@ -101,42 +98,38 @@ function InsideWays({
     Math.max(10, cells - at - (beside === undefined ? 0 : cellWidth(beside) + 2)),
   );
   const kept = safe.flatMap((words) => inRows(words, pageColumns(cells)));
-  const hasSign = rolesOf(theme).hasSurfaces && !place.hangs;
+  const hasSign = rolesOf(theme).hasSurfaces;
   return (
     <>
-      <InMargin theme={theme} words={OMEGA_STAR} tone="waits">
-        {sentence.map((words, index) => (
-          <Row
-            key={index}
-            theme={theme}
-            {...(hasSign && index === 0
-              ? { sign: { text: OMEGA_STAR, tone: "waits" as const, bold: true } }
-              : {})}
-            pieces={[
-              ...(index === 0 && word !== undefined
-                ? [{ at: 0, words: word, tone: "bad" as const, bold: true }]
-                : []),
-              { at, words, tone: "bright", bold: true },
-              ...(index === 0 && beside !== undefined
-                ? [{ at: endingAt(beside, cells), words: beside, tone: "muted" as const }]
-                : []),
-            ]}
-          />
-        ))}
-      </InMargin>
+      {sentence.map((words, index) => (
+        <Row
+          key={index}
+          theme={theme}
+          {...(hasSign && index === 0
+            ? { sign: { text: OMEGA_STAR, tone: "waits" as const, bold: true } }
+            : {})}
+          pieces={[
+            ...(index === 0 && word !== undefined
+              ? [{ at: 0, words: word, tone: "bad" as const, bold: true }]
+              : []),
+            { at, words, tone: "bright", bold: true },
+            ...(index === 0 && beside !== undefined
+              ? [{ at: endingAt(beside, cells), words: beside, tone: "muted" as const }]
+              : []),
+          ]}
+        />
+      ))}
       {kept.length > 0 && !isLow ? <Text> </Text> : null}
       {kept.map((words, index) => (
         <Row key={index} theme={theme} pieces={[{ at: 0, words, tone: "text" }]} />
       ))}
-      <InAnswers.Provider value={isAnswer}>
-        <WayRows
-          theme={theme}
-          ways={ways}
-          marked={isReady ? marked : undefined}
-          moreAt={behindWays(ways)}
-          gap={<Text> </Text>}
-        />
-      </InAnswers.Provider>
+      <WayRows
+        theme={theme}
+        ways={ways}
+        marked={isReady ? marked : undefined}
+        moreAt={behindWays(ways)}
+        gap={<Text> </Text>}
+      />
       <Text> </Text>
       <HintRow theme={theme} hints={keys} isQuiet={!isReady} />
     </>

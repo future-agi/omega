@@ -30,6 +30,7 @@ export type Tone =
   | "call"
   | "quoted"
   | "number"
+  | "type"
   | "punctuation"
   | "plateInk"
   | "plateInkQuiet";
@@ -112,6 +113,20 @@ export function toneColour(theme: TuiTheme, tone: Tone, on: Fill | undefined): s
   if (tone === "waits" && on === "plate") return roles.plateWaits;
   if (tone === "waits" && (on === "box" || on === "youLanding")) return roles.boxWaits;
   return tone === "dim" && !DIM_ON.has(on) ? roles.muted : roles[tone];
+}
+
+const VALUE = /^#[\da-f]{6}$/iu;
+/** A colour between two of the palette's own, `part` of the way from the first to the second; the nearer one where the terminal has only names. */
+export function mixed(from: string, to: string, part: number): string {
+  if (!VALUE.test(from) || !VALUE.test(to)) return part < 0.5 ? from : to;
+  const channel = (colour: string, at: number): number => Number.parseInt(colour.slice(at, at + 2), 16);
+  return `#${[1, 3, 5]
+    .map((at) =>
+      Math.round(channel(from, at) + (channel(to, at) - channel(from, at)) * part)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
 }
 
 /** For the inside of a `<Text>`. */

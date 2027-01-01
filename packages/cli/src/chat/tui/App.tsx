@@ -1,6 +1,6 @@
 import path from "node:path";
 import { deviceOfTerminal, giveKeysAway } from "./give-terminal.js";
-import { useComposerDraft, type ComposerDraft } from "./composer-draft.js"; import { MessageLine, hasNoRow } from "./components/MessageLine.js"; import { omegaBegins, omegaIsNext } from "./who-speaks.js"; import { usePlace } from "./components/surface/place.js";
+import { useComposerDraft, type ComposerDraft } from "./composer-draft.js"; import { MessageLine, hasNoRow } from "./components/MessageLine.js"; import { omegaBegins } from "./who-speaks.js"; import { usePlace } from "./components/surface/place.js";
 import { backgroundComposerDraftStore, memoryComposerDraftStore, type ComposerDraftStore } from "./composer-draft-store.js";
 import { getProviderCredential } from "../../auth/keyring.js";
 import { resolveVendorArgument, unknownVendorMessage, withVendorIds } from "../../connect/vendor-argument.js";
@@ -10,7 +10,7 @@ import { NO_SESSION_STORE, registerTuiExitEpilogue, registerTuiLastWords, SAVE_D
 import { Box, Text, useApp, useInput, useStdin, useStdout, wrapsRows, type DOMElement, type Key } from "ink";
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { detectReusableLoginEntries, reusableLoginPaths, type ReusableLoginEntry, type ReusableLoginVendor } from "../reusable-login.js";
-import { ASKS_WHAT_TO_DO, Branding, cardFitsBeside, CardGap, chatsAtStart, FIRST_ON_PAGE, HOW_TO_LEAVE, NOTICE_ROWS_BELOW, noticeStandsBeside, StartGap, WRITE_WHILE_IT_WORKS } from "./components/Branding.js"; import { MARKED } from "./components/choice-hint.js";
+import { ASKS_WHAT_TO_DO, Branding, cardFitsBeside, CardGap, chatsAtStart, FIRST_TRY, NOTICE_ROWS_BELOW, noticeStandsBeside, serversAtStart, StartGap, WRITE_WHILE_IT_WORKS } from "./components/Branding.js"; import { MARKED } from "./components/choice-hint.js";
 import { FOCUS_DISABLE, FOCUS_ENABLE, noteTerminalFocus } from "./terminal-focus.js"; import { isClaudeCodeRoute } from "../claude-code-chat-only.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
@@ -23,7 +23,7 @@ import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { createLiveStreamStore, type LiveStreamSnapshot, type LiveStreamStore } from "./live-stream-store.js";
 import { TipsBar } from "./components/TipsBar.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
-import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, isUnambiguousEscape, sanitizePastedText, whenWritten, writeTtyControlSequence } from "./terminal-input.js";
+import { COMPOSER_ALT_ENTER_MS, disableFocusReporting, disableKeyboardEnhance, enableFocusReporting, enableKeyboardEnhance, isUnambiguousEscape, sanitizePastedText, whenWritten, writeTtyControlSequence } from "./terminal-input.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js"; import { slashArgInUse } from "./slash-args.js";
 import { HelpList } from "./components/HelpList.js";
@@ -36,6 +36,10 @@ const accountsScreen = laterScreen(() => import("./components/AccountsScreen.js"
 const gatewayModels = laterScreen(() => import("./components/GatewayModelPicker.js").then((m) => m.GatewayModelPicker)), GatewayModelPicker = gatewayModels.Screen;
 const signInCardScreen = laterScreen(() => import("./components/SignInCard.js").then((m) => m.SignInCard)), SignInCard = signInCardScreen.Screen;
 const ownServiceScreen = laterScreen(() => import("./components/OwnServiceScreen.js").then((m) => m.OwnServiceScreen)), OwnServiceScreen = ownServiceScreen.Screen;
+const themePickerScreen = laterScreen(() => import("./components/ThemePicker.js").then((m) => m.ThemePicker)), ThemePicker = themePickerScreen.Screen;
+const statusLinePickerScreen = laterScreen(() => import("./components/StatusLinePicker.js").then((m) => m.StatusLinePicker)), StatusLinePicker = statusLinePickerScreen.Screen;
+const sideThreadPanelScreen = laterScreen(() => import("./components/SideThreadPanel.js").then((m) => m.SideThreadPanel)), SideThreadPanel = sideThreadPanelScreen.Screen;
+const societyLiveCardScreen = laterScreen(() => import("./components/SocietyLiveCard.js").then((m) => m.SocietyLiveCard)), SocietyLiveCard = societyLiveCardScreen.Screen;
 const GatewayCreditsCard = lazy(() => import("./components/GatewayCreditsCard.js").then((m) => ({ default: m.GatewayCreditsCard })));
 const ToolsExplorerOverlay = lazy(() => import("./components/ToolsExplorerOverlay.js").then((m) => ({ default: m.ToolsExplorerOverlay })));
 const McpToolsChecklistOverlay = lazy(() => import("./components/McpToolsChecklistOverlay.js").then((m) => ({ default: m.McpToolsChecklistOverlay })));
@@ -230,7 +234,7 @@ import {
   type TuiPreferences,
   type TuiPreferencesStore,
 } from "./preferences.js";
-import { MOTION_LEVELS, type MotionLevel } from "./motion.js";
+import { MOTION_LEVELS, type MotionLevel, motionIntervalMs } from "./motion.js";
 import { runFeaturesCommand } from "../../features/feature-slash.js";
 import { accessAppearance, accessNotifyToggles, accessProfileReceipt, accessProfileStatusLine } from "./access-profile.js";
 import {
@@ -260,7 +264,7 @@ import {
 import type { ChatActiveTurnQueueItem } from "../active-turn-command-queue.js";
 import type { ChatTuiController, TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, TuiModelOption, TuiStatus } from "./types.js";
 import { TranscriptPager } from "./components/TranscriptPager.js";
-import { MARKING_DISABLE, MARKING_ENABLE, MOUSE_ENABLE, MOUSE_DISABLE, parseMouseButton, parseMouseEvent } from "./mouse.js";
+import { MARKING_DISABLE, MARKING_ENABLE, MOUSE_ENABLE, MOUSE_DISABLE, parseMouseButton, parseMouseEvent, parseMouseMove } from "./mouse.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 
 import { YesNoQuestion } from "./components/YesNoQuestion.js";
@@ -570,7 +574,21 @@ const ApprovalOverlayWithDraft = memo(function ApprovalOverlayWithDraft({
   const hasDraft = useSyncExternalStore(draftStore.subscribe, draftStore.hasNonWhitespace);
   // The list of commands under a "/" has keys of its own, like every other window that a card can come up over.
   const overMenu = useRef(draftStore.read().startsWith("/")).current;
-  return <ApprovalOverlay {...rest} preempted={rest.preempted === true || overMenu} rows={Math.max(6, baseRows - (hasDraft ? 1 : 0))} />;
+  return (
+    <>
+      {/* A "/" that has opened its list is no message that waits: the chat stands right above the question. */}
+      {hasDraft && !overMenu && rest.preempted !== true ? (
+        <ApprovalWaitingBanner
+          theme={rest.theme}
+          request={rest.request}
+          pendingCount={rest.pendingCount ?? 1}
+          columns={rest.columns ?? 80}
+          hasComposerDraft
+        />
+      ) : null}
+      <ApprovalOverlay {...rest} preempted={rest.preempted === true || overMenu} rows={Math.max(6, baseRows - (hasDraft ? (overMenu ? 1 : 2) : 0))} />
+    </>
+  );
 });
 
 const LiveStreamingRegion = memo(function LiveStreamingRegion({
@@ -639,8 +657,6 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
     const timer = setTimeout(() => { written.current = undefined; forget(); }, FINISHED_ANSWER_WAIT_MS);
     return () => { clearTimeout(timer); };
   }, [waitsForMessage]);
-  // With everything said out (`tally` is left out then) a quiet note is drawn as well.
-  const beginsOmega = useMemo(() => !isRead && omegaIsNext(messages, (message) => tally === undefined || !hasNoRow(message)), [messages, tally === undefined, isRead]);
   const thinkingActive = live.thinking !== undefined && (live.thinking.text.length > 0 || live.thinking.streaming);
   const streamingActive = live.streaming.length > 0 || tools.length > 0 || settledRun.length > 0 || thinkingActive;
   if (!streamingActive) return null;
@@ -659,7 +675,6 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
           {...(maxRows !== undefined ? { maxRows } : {})}
           fullscreen={fullscreen}
           activityLine={activityLine}
-          beginsOmega={beginsOmega}
         />
       </Box>
     </Box>
@@ -721,6 +736,7 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
 
 const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusLabel: undefined } as const;
 
+const SIDE_PART_OF_ROWS = 0.6; // in the place of the message box the panel of `/btw` takes at most so much of the window: the end of the chat stays above it
 /** The name of every chat until its session has an id. */
 const STARTING_SESSION_ID = "tui-session";
 
@@ -835,6 +851,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // point so IME candidate windows follow the caret. It is on by default; `/ime` controls it independently,
   // while `/access` still snapshots and restores it with the accessibility profile.
   const [hardwareCursor, setHardwareCursor] = useState<boolean>(seeded.hardwareCursor);
+  const [statusLineItems, setStatusLineItems] = useState<readonly StatusLineItemId[] | undefined>(() => preferencesRef.current?.statusLineItems);
+  const [statusLineThemeColors, setStatusLineThemeColors] = useState<boolean>(() => preferencesRef.current?.statusLineThemeColors ?? true);
+  const [copyOnSelectPref] = useState<boolean>(() => preferencesRef.current?.copyOnSelect ?? true);
+  const [statusLinePickerOpen, setStatusLinePickerOpen] = useState(false);
+  const [draftStash] = useState(() => createSessionDraftStash());
+  const [mentionFrecency] = useState(() =>
+    createMentionFrecencyStore({
+      env: env ?? process.env,
+      memoryOnly: workspaceRoot === undefined,
+    }),
+  );
+  const themeNameRef = useRef(themeName);
+  themeNameRef.current = themeName;
   // W2-12 — the notify-settings store `/access` narrows to "focus-only". Same file the live controller's
   // notify router reads per event (so the mute is immediate); file store on real launches, memory on bare
   // mounts/tests so they never touch the user's real notify-settings.json.
@@ -846,6 +875,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   }
   const { exit } = useApp();
   const { stdout, write: writeAroundFrame, holdFrames, whenAnswered, forgetPrinted, paintPending } = useStdout();
+  useEffect(() => {
+    if (stdout?.isTTY !== true) return undefined;
+    enableFocusReporting(stdout);
+    return () => {
+      disableFocusReporting(stdout);
+    };
+  }, [stdout]);
   // Resize-aware width: seed from the launch width, then track the terminal's `resize` events so the live chat
   // area (composer, status bar, overlays, streaming region) reflows when the window changes — Ink doesn't re-read
   // `stdout.columns` for us on resize. A fixed `columns` prop (tests) wins and skips the subscription.
@@ -887,7 +923,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         stdout.write("\x1b[2J\x1b[H");
         redrawnEnd.current = { key: keyNow.current + 1, columns: Math.max(nextCols, cutFrom.current) };
         cutFrom.current = undefined;
-        setTranscriptKey((k) => k + 1);
+        starAgainRef.current(); setTranscriptKey((k) => k + 1);
       }
     };
     const onResize = (): void => { setTermCols(stdout.columns ?? 80); setTermRows(stdout.rows ?? 24); };
@@ -900,8 +936,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       stdout.off("resize", onResize);
     };
   }, [columns, rowsProp, stdout, fullscreen]);
-  const cols = columns ?? termCols;
   const rows = rowsProp ?? termRows;
+  // The questions of `/btw` beside the chat. In a wide window their panel takes the right side, and the chat is laid out in what is left.
+  const side = useSideThread({
+    controller,
+    chat: controller.currentSessionId?.() ?? currentLiveChatSessionRef()?.sessionId ?? STARTING_SESSION_ID,
+    unnamed: STARTING_SESSION_ID, load: sideThreadPanelScreen.load,
+  });
+  const sideColumns = fullscreen && side.isOpen && rows >= FROM_ROWS.twoRows ? sideThreadDock(columns ?? termCols) : 0;
+  const cols = (columns ?? termCols) - sideColumns;
   // F16 — the live streaming block's row budget, derived from the measured layout of everything else in
   // Ink's repainting region, plus a hard Yoga cap on that region in scrollback mode (see
   // use-live-block-budget.ts). Applies in every mode, verbose included.
@@ -920,7 +963,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const modelActivityRef = useRef<NonNullable<RunTallyOptions["model"]>>(() => undefined);
   const modelNameRef = useRef<() => string | undefined>(() => undefined);
   modelNameRef.current = () => (state.status.keylessFallback === true ? undefined : modelOnScreen(state.status));
-  const tallyRef = useRef<RunTally | undefined>(undefined);
+  const tallyRef = useRef<RunTally | undefined>(undefined), teamsRef = useRef<{ readonly boards: readonly import("./team-rows.js").TeamBoardModel[] } | undefined>(undefined);
   if (tallyRef.current === undefined) {
     tallyRef.current = createRunTally({
       remote: remoteIdentity !== undefined,
@@ -931,6 +974,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // A chat that could not be saved, and one that is not bound yet, keeps no steps either.
       place: () => (currentLiveChatSessionRef()?.recordId.startsWith("chat-ephemeral-") === false ? teamLogPlaceOf(controller) : undefined),
       leftAs: (files) => controller.filesLeftAs?.(files),
+      agentsIn: (since, until) => teamsRef.current === undefined ? 0 : (teamBetween(teamsRef.current.boards, since, until)?.helpers.length ?? 0),
     });
   }
   const tally = tallyRef.current;
@@ -939,7 +983,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // The full screen makes room for the text when it may be seen, not only when it grows.
   useSyncExternalStore(tally.subscribe, () => fullscreen && tally.getSnapshot().showsText);
   const printRows = useCallback((rows: readonly TuiMessage[]): void => {
-    for (const message of workBelowAnswer(rows)) draw({ type: "message", message: { ...message, liveStream: "keep" } });
+    for (const message of workBeforeAnswer(rows)) draw({ type: "message", message: { ...message, liveStream: "keep" } });
   }, []);
   /** A command that the app itself runs is work too: the running rows name it. */
   const showStatus = (status: Partial<TuiStatus>): void => {
@@ -1607,7 +1651,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Esc-restore), cleared on commit/cancel.
   const [configurator, setConfigurator] = useState<ConfiguratorSession | undefined>(undefined);
   const openConfigurator = (kind: ConfiguratorSession["kind"]): void => {
-    setConfigurator({ kind, theme, themeName, skinName, spinnerFrames });
+    const open = (): void => setConfigurator({ kind, theme, themeName, skinName, spinnerFrames }); // The themes open once their code is there: a list that comes in later than the chat was measured covers the question above it.
+    if (kind === "theme") void themePickerScreen.load().then(open); else open();
   };
   // Build the picker's options + live preview/commit/restore closures for the open configurator. The
   // named-argument paths (`/theme nebula`, …) still commit directly below — this only powers the no-arg
@@ -1791,7 +1836,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [resourceManagerOpen, setResourceManagerOpen] = useState(false);
   const [resourceManagerTabs, setResourceManagerTabs] = useState<readonly ResourceManagerTab[]>([]);
   // Bumped to remount the transcript's <Static> (clear / resume reload, SE1b).
-  const [transcriptKey, setTranscriptKey] = useState(0); keyNow.current = transcriptKey;
+  const [transcriptKey, setTranscriptKey] = useState(0); keyNow.current = transcriptKey; const starAgainRef = useRef<() => void>(() => undefined);
   // Clear the screen + scrollback so /clear and resume redraw fresh; full-screen has Ink repaint its whole frame instead.
   const ESC = String.fromCharCode(27);
   // Ctrl+L. What stood in the terminal before stays above, in the chat and before it.
@@ -1975,6 +2020,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const deliverCopy = copyToClipboard ?? ((text: string): CopyDelivery =>
     deliverClipboardText(text, { env: env ?? process.env, writeEscape: (sequence: string) => { stdout?.write(sequence); } }));
 
+  /** A click on `[Copy]` over code. */
+  const copyCode = (code: string): void => {
+    const word = copiedWord(deliverCopy(code))[0]!, lines = code.split("\n").length;
+    sayInBox(word === "Copied" ? `Copied ${lines} line${lines === 1 ? "" : "s"} of code` : word);
+  };
+
   // I3 — Ctrl-G: hand the draft to $VISUAL/$EDITOR, then reload the edited text into the composer.
   // Ink's raw mode is suspended while the editor owns the TTY; afterwards the screen is cleared and
   // the transcript <Static> remounted (the editor scribbled over the frame). Re-entry guarded;
@@ -2097,7 +2148,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     onResume: () => {
       clearScreen();
       setTranscriptKey((key) => key + 1);
-      if (fullscreen) setFirstTranscript((key) => (key === transcriptKey ? key + 1 : key)); // the same chat, with the star at its beginning
+      if (fullscreen) { setFirstTranscript((key) => (key === transcriptKey ? key + 1 : key)); setStarTranscript((key) => (key === transcriptKey ? key + 1 : key)); } // the same chat, with the star at its beginning
     },
   }); const suspendToShell = (): boolean => { let isStopped = true; whenAnswered(() => { isStopped = stopNow(); }); return isStopped; };
 
@@ -3482,11 +3533,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Every overlay that owns the keyboard, other than an approval card. A card that takes over from any
   // of them opens behind the arrival barrier below, so this one list keeps the two in step.
-  const coversChat = editorAsked || keyQuestion.question !== undefined || asksToDelete || memoryShown !== undefined || things !== undefined || forgetAsked !== undefined || oldRulesShown || rewindPoints !== undefined || diffShown !== undefined || (guideShown && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || permissionsOpen || speedOpen || scrollSpeedOpen || effortOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || signInCard.view !== undefined || ownService !== undefined || pendingLogoutConfirm !== undefined || undoQuestion !== undefined || termsCard !== undefined || accessCardOpen || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || stepsRequested !== undefined || quickHelpOpen || team.open || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || accountsOpen;
-  const otherOverlayActive = coversChat || bottomPage !== undefined;
-  const overlayActive = otherOverlayActive || activeApproval !== undefined;
+  const othersCover = editorAsked || keyQuestion.question !== undefined || asksToDelete || memoryShown !== undefined || things !== undefined || forgetAsked !== undefined || oldRulesShown || rewindPoints !== undefined || diffShown !== undefined || (guideShown && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || permissionsOpen || speedOpen || scrollSpeedOpen || effortOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || signInCard.view !== undefined || ownService !== undefined || pendingLogoutConfirm !== undefined || undoQuestion !== undefined || termsCard !== undefined || accessCardOpen || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || stepsRequested !== undefined || quickHelpOpen || team.open || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || accountsOpen || statusLinePickerOpen;
+  /* The panel of `/btw` has the keys alone while it is open, unless something of the chat needs them first. Beside the chat it covers nothing. */ const sideIsAsked = side.isOpen && slashQuestion === undefined, sideIsBeside = sideIsAsked && sideColumns > 0, coversChat = othersCover || (sideIsAsked && !sideIsBeside), otherOverlayActive = coversChat || bottomPage !== undefined || sideIsBeside;
+  const overlayActive = otherOverlayActive || activeApproval !== undefined, /** Something stands over the chat or in the place of its message box. The panel beside it does not. */ isCovered = coversChat || bottomPage !== undefined || activeApproval !== undefined, sideHasKeys = sideIsAsked && !othersCover && bottomPage === undefined && activeApproval === undefined;
   overlayActiveRef.current = overlayActive;
-  const listOpen = editorAsked || memoryShown !== undefined || things !== undefined || forgetAsked !== undefined || oldRulesShown || rewindPoints !== undefined || diffShown !== undefined || pagerOpen || stepsRequested !== undefined || quickHelpOpen || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || permissionsOpen || speedOpen || scrollSpeedOpen || effortOpen || resourceManagerOpen || processPanelOpen || bottomPage !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || configurator !== undefined || accountsOpen;
+  const listOpen = editorAsked || memoryShown !== undefined || things !== undefined || forgetAsked !== undefined || oldRulesShown || rewindPoints !== undefined || diffShown !== undefined || pagerOpen || stepsRequested !== undefined || quickHelpOpen || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || permissionsOpen || speedOpen || scrollSpeedOpen || effortOpen || resourceManagerOpen || processPanelOpen || bottomPage !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || configurator !== undefined || accountsOpen || statusLinePickerOpen || (sideIsAsked && !sideIsBeside);
   useOverTheChat(listOpen && activeApproval === undefined);
   const lastQuestion = useMemo(() => questionAbove(state.messages, pageColumns(insideMargins(cols))), [state.messages, cols]);
   const underList = useQuestionUnderList({
@@ -3537,12 +3588,28 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     () => boundPendingBusyEchoes(pendingBusyEchoes, rows, cols),
     [pendingBusyEchoes, rows, cols],
   );
-  const drawnMessages = useMemo(() => (fullscreen ? fromTheStart(isRaw ? committedMessages : drawnOnOwnScreen(committedMessages, remoteOrigin === undefined)) : committedMessages), [committedMessages, fullscreen, isRaw, remoteOrigin]); const focusedMessages = useMemo(() => focusMessages(drawnMessages), [drawnMessages]);
+  // The work of each message stands above its answer as one row that opens (work-flow.ts). While it goes on that row is there already, in the
+  // place and under the id that it keeps. Read aloud, printed or with every step open the rows are plain sentences.
+  const hasWorkCards = fullscreen && !verbose && !plain && !accessProfileIsOn({ motion: motionLevel, theme: themeName, skin: skinName });
+  const [workFlow] = useState(() => new WorkFlowState());
+  teamsRef.current = team.boards;
+  const workSource = useMemo((): WorkFlowSource => ({
+    state: workFlow, everyMs: motionLevel === "full" ? 500 : (motionIntervalMs(motionLevel, 1_000, true) ?? 1_000), factsNow: tally.factsNow, isResting: tally.isResting, steps: tally.stepsOf, output: tally.steps.output, printed: tally.steps.live,
+    team: (since, until) => teamBetween(teamsRef.current?.boards ?? [], since, until), agents: ({ board }) => agentsInPicture(rowsNow.current?.current().jobs ?? [], board), onAgents: (listener) => rowsNow.current?.subscribe(listener) ?? (() => {}),
+  }), [workFlow, tally, motionLevel]);
+  const runAtWork = useSyncExternalStore(tally.subscribe, () => hasWorkCards ? tally.workNow() : undefined);
+  const workAtWork = useMemo((): TuiMessage | undefined => runAtWork === undefined ? undefined : { id: `run-closed-${runAtWork}`, role: "system", text: "", isAtWork: true }, [runAtWork]);
+  const workIsOpen = useSyncExternalStore(workFlow.subscribe, () => runAtWork !== undefined && workFlow.isOpen(workAddress(runAtWork)));
+  const workIsMarked = useSyncExternalStore(workFlow.subscribe, () => workFlow.markedNow !== undefined);
+  const drawnMessages = useMemo(() => {
+    const here = fullscreen ? fromTheStart(isRaw ? committedMessages : drawnOnOwnScreen(committedMessages, remoteOrigin === undefined)) : committedMessages;
+    return workAtWork === undefined || here.some(({ id }) => id === workAtWork.id) ? here : [...here, workAtWork];
+  }, [committedMessages, fullscreen, isRaw, remoteOrigin, workAtWork]); const focusedMessages = useMemo(() => focusMessages(drawnMessages), [drawnMessages]);
   // Where every step is drawn, a long run of them is drawn in pieces.
   const isOpenRun = fullscreen && !focusMode && (verbose || !progressGrouping), rowsInChat = useMemo(() => (isOpenRun ? inPieces(drawnMessages) : fullscreen && focusMode ? focusedMessages : drawnMessages), [isOpenRun, drawnMessages, focusedMessages, fullscreen, focusMode]);
   // The steps of a message open below its closing row, in the chat itself (open-steps.ts).
   const [openSteps, setOpenSteps, liveOpenSteps] = useLiveState<OpenSteps | undefined>(undefined), [stepsInChat] = useState(createStepsInChat);
-  const hasStepsInChat = fullscreen && !isOpenRun && !focusMode && !plain && !isRaw;
+  const hasStepsInChat = !hasWorkCards && fullscreen && !isOpenRun && !focusMode && !plain && !isRaw;
   const ownScreenMessages = useMemo(() => (hasStepsInChat ? stepsInChat(rowsInChat, { source: tally.steps, open: openSteps, width: insideMargins(cols), rows }) : rowsInChat), [hasStepsInChat, stepsInChat, rowsInChat, tally, openSteps, cols, rows]);
   const omegaRows = useMemo(() => (fullscreen ? omegaBegins(ownScreenMessages, (message) => isRaw || !hasNoRow(message)) : undefined), [ownScreenMessages, fullscreen, isRaw]);
   const waysDown = useRef<WaysDown>({ hasKeys: false, escStops: false, hasMouse: false }); // written below, where the keys are known
@@ -3558,7 +3625,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     messages: ownScreenMessages, // a note that is not drawn is no "older message"
     columns: cols,
     layoutKey: `${verbose ? "verbose" : "compact"}${isLowWindow(rows) ? " low" : ""}`,
-    fallbackViewportRows: rows - (overlayActive ? 16 : 10),
+    fallbackViewportRows: rows - (isCovered ? 16 : 10),
     boxRef: boxInChat, windowHeight: rows, liveRef: liveBlockRef,
     theme, waysDown, motion: motionLevel, isRead: accessProfileIsOn({ motion: motionLevel, theme: themeName, skin: skinName }),
     copy: (text) => {
@@ -3567,8 +3634,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const words = copiedWord(delivery);
       return own === undefined ? words : [...words.map((word) => `${word} · ${own}`), ...words]; // also where only the shorter word has room beside it
     },
+    copyOnSelect: copyOnSelectPref,
     copySaid: (word) => { if (word.includes(" · ") && preferencesRef.current?.ownMarkingSaid !== true) persistPreference({ ownMarkingSaid: true }); },
-    open: (address) => runAt(address) !== undefined ? (setOpenSteps(toggled(runAt(address)!, tally.steps, liveOpenSteps())), true) : address === "omega://steps" || address.startsWith("omega://steps/") ? (setStepsRequested({ kind: "all" }), true) : clicks.open(address), opensNow: () => !approvalShown, // while Omega asks, the mouse opens nothing
+    open: (address) => address.startsWith(COPY_CODE) ? (copyCode(address.slice(COPY_CODE.length)), true) : hasStepsInChat && runAt(address) !== undefined ? (setOpenSteps(toggled(runAt(address)!, tally.steps, liveOpenSteps())), true) : address === "omega://steps" || address.startsWith("omega://steps/") ? (setStepsRequested({ kind: "all" }), true) : isWorkAddress(address) ? (openWork(address), true) : clicks.open(address), opensNow: () => !approvalShown, // while Omega asks, the mouse opens nothing
     rightSide: {
       current: () => { if (!agentRows.below.isThere()) return undefined; const page = team.openPage(); return { jobs: agentRows.below.current(), onTop: agentRows.below.onTop(), open: page === "everything" ? undefined : page, at: agentRows.below.at(), marked: agentRows.markedOpens }; },
       onOpen: (page) => openJob(page),
@@ -3576,6 +3644,36 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       onDrawn: sideOnDrawn,
     },
   });
+  /** A row of the work opens or closes where it stands, or leads to the page of an agent. */
+  const openWork = (address: string): void => {
+    const page = pageIn(address);
+    if (page === undefined) { fsTranscript.keepPlace(); workFlow.turn(address); return; }
+    const opens = pageOfAgent(team.boards.boards, page.helper, page.isTeam);
+    if (opens !== undefined) { workFlow.mark(undefined); openJob(opens); }
+  };
+  /** F4 marks the newest work on the screen, and then the keys are for its rows: Up and Down go on, Enter opens and closes, Esc leads back to writing. */
+  const takesWorkKey = (raw: string): boolean => {
+    const marked = workFlow.markedNow;
+    const key = workKey(raw);
+    if (marked === undefined && key !== "begin") return false;
+    if (!hasWorkCards || overlayActive || approvalShown || slashQuestion !== undefined || searchActiveRef.current || pageInPlace) { workFlow.mark(undefined); return false; }
+    const rowsThere = fsTranscript.openers().filter(({ address }) => isWorkAddress(address)), all = rowsThere.map(({ address }) => address);
+    const goTo = (address: string | undefined): void => { workFlow.mark(address); if (address !== undefined) fsTranscript.showOpener(address); };
+    if (marked === undefined) {
+      const cards = rowsThere.filter(({ address }) => isCardAddress(address));
+      goTo((cards.filter(({ isSeen }) => isSeen).at(-1) ?? cards.at(-1))?.address);
+      return true;
+    }
+    // Whatever else is typed goes into the message.
+    if (key === undefined) { workFlow.mark(undefined); return false; }
+    if (key === "begin" || key === "leave") workFlow.mark(undefined);
+    else if (key === "up" || key === "down") goTo(nextMarked(all, marked, key));
+    else if (key === "turn") openWork(marked);
+    else if (key === "open") { if (pageIn(marked) === undefined && workFlow.isOpen(marked)) goTo(nextMarked(all, marked, "down")); else openWork(marked); }
+    else if (pageIn(marked) === undefined && workFlow.isOpen(marked)) openWork(marked);
+    else goTo(rowAround(marked) ?? marked);
+    return true;
+  };
   const jumpPill = useRef<JumpPill | null>(null), toLatestRef = useRef(fsTranscript.scrollToBottom);
   toLatestRef.current = fsTranscript.scrollToBottom;
   const jumpToBottom = useCallback(() => toLatestRef.current(), []);
@@ -3635,7 +3733,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const enterAgain = useEnterAgain(linesKept); const inputGuard = useTerminalInputGuard({
     // With something marked on the screen, Ctrl+C copies it and nothing else. The next one is an ordinary one.
     onCopy: () => { const copied = fsTranscript.selection.copySeen(); fsTranscript.selection.clear(); return copied; },
-    onKey: () => { fsTranscript.selection.clear(); agentRows.keyComes(); },
+    onKey: () => { fsTranscript.selection.clear(); agentRows.keyComes(); }, takesKey: takesWorkKey,
+    onFocusIn: () => {
+      reprobeTerminalBackgroundOnFocus({
+        theme: themeNameRef.current,
+        env: env ?? process.env,
+        ...(stdout !== undefined ? { stdout } : {}),
+      });
+    },
     // One press ends one thing: the voice first, then what is open, then the work.
     onEsc: () => { if (!speechOutput.isHeard()) return false; controller.personIsHere?.(); speechOutput.stop(); return true; }, find: findDoor,
     exitWindowMs: IDLE_CTRL_C_EXIT_WINDOW_MS, onSlowPaste: setPasteIsSlow, onEnterDropped: () => { trustEnterHold.dropped(); if (!overlayActive && composerDraft.hasNonWhitespace()) enterAgain.say(); },
@@ -3657,7 +3762,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return true;
     },
     onMouse: (event) => {
-      wheelMayBeKeys.current = false; if (agentRows.clicked(event)) return true; // also while a page stands in the place of the chat
+      const moved = parseMouseMove(event);
+      if (moved !== undefined) {
+        const under = hasWorkCards && chatHasMouse ? fsTranscript.openerAt(moved.row, moved.col) : undefined;
+        workFlow.light(under !== undefined && isWorkAddress(under) ? under : undefined);
+        return true;
+      }
+      workFlow.mark(undefined);
+      if (side.mouse.current?.(event) === true) return true; wheelMayBeKeys.current = false; if (agentRows.clicked(event)) return true; // also while a page stands in the place of the chat
       // Reports that were on their way when the last view that wanted them closed, or a question came: they are no text for anybody.
       if (!chatHasMouse) { const pressed = pageInPlace ? parseMouseButton(event) : undefined; if (pressed !== undefined && fsTranscript.clicked(pressed)) return true; return !mouseOverlayActiveRef.current; }
       const mouse = parseMouseEvent(event);
@@ -3735,7 +3847,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const saveOk = persistPreference({ scrollSpeed: set ?? null });
     dispatch({ type: "system", text: `The chat now moves ${stepsInWords(set, usualWheel())}${savedSuffix(saveOk)}.${where}` });
   };
-  const chatHasMouse = fullscreen && (approvalShown || !overlayActive || findIsOpen || scrollSpeedOpen) && (env ?? process.env).OMEGA_TUI_FULLSCREEN_MOUSE !== "0";
+  const chatHasMouse = fullscreen && (approvalShown || !isCovered || findIsOpen || scrollSpeedOpen) && (env ?? process.env).OMEGA_TUI_FULLSCREEN_MOUSE !== "0";
   // Something else owned the keyboard when the card took over, and the keys on their way were aimed at THAT
   // (↓↓⏎ in a picker would otherwise walk the card to a grant), so the card waits longer before it takes keys.
   const cardAfterBoard = useCardAfterBoard(team.open || findIsOpen || (agentRows.hadMark && !approvalShown), activeApproval?.id), approvalOverOtherOverlay = approvalShown && (otherOverlayActive || cardAfterBoard);
@@ -4572,7 +4684,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     // The steps of the newest message that has some, in the chat itself; where the rows of the chat cannot change, the list of all steps.
     if (key.ctrl && _input === "n" && ![...resolvedKeymap.values()].some((binding) => binding.ctrl && !binding.meta && binding.input === "n")) {
-      const newest = hasStepsInChat ? newestSteps(ownScreenMessages, tally.steps) : undefined;
+      const newest = hasStepsInChat || hasWorkCards ? newestSteps(ownScreenMessages, tally.steps) : undefined; if (hasWorkCards && newest !== undefined) { openWork(workAddress(newest.run)); return; }
       if (liveOpenSteps() !== undefined) setOpenSteps(undefined);
       else if (newest !== undefined) setOpenSteps(newest);
       else setStepsRequested({ kind: "all" });
@@ -4798,6 +4910,58 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (key.ctrl && _input === "s" && state.status.busy && steerController !== undefined) {
       steerNow(steerController);
       return;
+    }
+    // Idle Ctrl+S / Alt+S prompt stash & pop (OpenCode PR #67988) — never hijack active approval/question/busy-submit Ctrl+S
+    if (
+      !state.status.busy &&
+      !pendingTurnSubmitRef.current &&
+      !controllerBusyRef.current &&
+      activeApproval === undefined &&
+      undoQuestion === undefined &&
+      keyQuestion === undefined &&
+      !overlayActive &&
+      ((key.ctrl && !key.meta && _input === "s") || (key.meta && !key.ctrl && _input === "s"))
+    ) {
+      const sid = draftSessionIdRef.current;
+      const currentText = composerDraft.read();
+      if (currentText.trim().length > 0) {
+        const entry = draftStash.pushPromptStash({
+          text: currentText,
+          cursor: currentText.length,
+          pastes: composerDraft.pastes(),
+        }, sid);
+        if (entry !== undefined) {
+          composerDraft.setPastes([]);
+          composerDraft.clear();
+          sayInBox(`Stashed "${entry.title}" · Ctrl+S restores`);
+        }
+      } else {
+        const popped = draftStash.popPromptStash(sid);
+        if (popped !== undefined) {
+          composerDraft.setPastes(popped.snapshot.pastes);
+          composerDraft.edit(popped.snapshot.text);
+          sayInBox(`Restored "${popped.title}"`);
+        }
+      }
+      return;
+    }
+    // Keyboard Select Mode in fullscreen (Ctrl+Space enters; j/k/w/b/v/V move & select; y yanks; Esc exits)
+    if (fullscreen && fsTranscript.selectMode.isActive()) {
+      if (fsTranscript.selectMode.handleKey(_input, key)) {
+        return;
+      }
+    }
+    if (fullscreen && key.ctrl && (_input === " " || _input === "\x00")) {
+      if (fsTranscript.selectMode.enter("cursor")) {
+        return;
+      }
+    }
+    // Base-layout Cmd+C / Super+C copy for active fullscreen transcript selection (non-Latin / Kitty)
+    if (fullscreen && isBaseLayoutCmdC(_input, key)) {
+      if (fsTranscript.selection.copySeen()) {
+        fsTranscript.selection.clear();
+        return;
+      }
     }
     // Phase W — Shift+Tab cycles the permission posture (default→auto-edit→plan) in-place; the HUD tag updates
     // and a one-line confirmation lands in the transcript. (full-access is reachable only via `/mode full-access`.)
@@ -5318,7 +5482,27 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (name === "/skills") return skillThings(now.skills(), host);
       if (name === "/hooks") return hookThings(now.hooks(), host);
       if (name === "/plugins" || name === "/plugin") return pluginThings(now.plugins(), host);
-      if (name === "/mcp") { const servers = now.servers(); return servers === undefined ? undefined : serverThings(servers, host); }
+      if (name === "/mcp") {
+        const servers = now.servers();
+        if (servers === undefined) return undefined;
+        const initial = serverThings(servers, host);
+        void import("../mcp-external-bridge.js")
+          .then(({ discoverExternalMcpServers, formatExternalMcpHints }) => {
+            const discovery = discoverExternalMcpServers({
+              env: env ?? process.env,
+              ...(workspaceRoot !== undefined ? { workspaceRoot } : {}),
+              configuredNames: servers.map((s) => s.name),
+            });
+            const hints = formatExternalMcpHints(discovery, "chat");
+            if (hints.length === 0) return;
+            const sources = discovery.bySource
+              .filter((g) => g.unconfigured.length > 0)
+              .map((g) => ({ source: g.source, label: g.sourceLabel, count: g.unconfigured.length }));
+            setThings((cur) => (cur === initial ? serverThings(servers, host, { hints, sources }) : cur));
+          })
+          .catch(() => {});
+        return initial;
+      }
       const catalog = controller.listConnectors?.() ?? [];
       return catalog.length === 0 ? undefined : connectorThings(catalog, host);
     };
@@ -5327,6 +5511,56 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     setThings(found);
     return true;
   };
+
+  /**
+   * `/btw <question>` asks beside the chat, and `/btw` alone opens the panel again. False: the line goes its usual way. So does `/side <note>`,
+   * which is no question but an instruction for the next turns, and all of it where the controller cannot answer beside the chat.
+   */
+  const asksBeside = (line: string): boolean => {
+    const canAnswer = controller.askBeside !== undefined;
+    const aside = canAnswer ? sideQuestionIn(line) : undefined;
+    if (aside === undefined) return false;
+    const question = expandPastePlaceholders(aside, composerDraft.pastes()).text;
+    rememberInputLine(line);
+    composerDraft.retainCurrentPastes();
+    // The message box keeps the keys until the panel is there. Should it not come, the answer goes into the chat.
+    void side.begin(question).then((isThere) => {
+      if (!isThere) controller.dispatchSlash?.(line);
+    });
+    return true;
+  };
+
+  /** A follow-up. Like a message, one with a key in it waits until the person has said that it may go to the model. */
+  const askOnBeside = (question: string): void => {
+    const goOn = (): void => side.ask(question);
+    if (!keyQuestion.asks(question, goOn, true)) goOn();
+  };
+  /** It stands beside the chat, or in the place of the message box. */
+  const sidePanel = side.isOpen ? (
+    <SideThreadPanel
+      // Another chat has a thread and an unsent question of its own.
+      key={draftSessionId}
+      theme={theme}
+      turns={side.turns}
+      isDocked={sideColumns > 0}
+      columns={sideColumns > 0 ? sideColumns : cols}
+      rows={Math.max(8, sideColumns > 0 ? rows : Math.ceil(rows * SIDE_PART_OF_ROWS))}
+      // The box in it and the message box stand at one height.
+      rowsBelow={sideColumns > 0 ? bottomRowCount(rows, cols, isRaw) : 1}
+      isActive={sideHasKeys}
+      motion={motionLevel}
+      hardwareCursor={hardwareCursor}
+      draft={side.draft}
+      onDraft={side.keepDraft}
+      onAsk={askOnBeside}
+      onClose={side.close}
+      onCopy={(answer) => {
+        const [said = "Copied"] = copiedWord(deliverCopy(answer));
+        return said;
+      }}
+      mouse={sideColumns > 0 ? { ref: side.mouse, from: cols, step: rowsOfReport } : undefined}
+    />
+  ) : null;
 
   /** Put a line that was not sent back into the message box, after what is there, with the pastes in it. */
   const keepUnsent = (line: HeldLine): void => {
@@ -5365,6 +5599,27 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       else refusedMessage.commandSent();
     }
     if (!(options.asMessage !== true && fullscreen && /^\/scroll-speed$/iu.test(line))) fsTranscript.toLatest(); // a new turn jumps the full-screen transcript back to the bottom (newest)
+    // Record directly-typed @mentions for frecency ranking even when submitted faster than the popup opens
+    if (options.asMessage === true || !line.startsWith("/")) {
+      const direct = extractDirectMentions(line, { skills: controller.listSkillMentionNames?.() ?? [] });
+      for (const sk of direct.skills) mentionFrecency.record(sk, "skill");
+      for (const ag of direct.agents) mentionFrecency.record(ag, "agent");
+      for (const match of line.matchAll(/(?:^|\s)@([A-Za-z0-9._/\-]+)/gu)) {
+        const token = match[1];
+        if (token !== undefined && token.includes("/") || token?.includes(".")) {
+          mentionFrecency.record(token, "file");
+        }
+      }
+    }
+    if (options.asMessage !== true && asksBeside(line)) return;
+    // Interactive /statusline picker (bare `/statusline` or `/statusline config`); `/statusline on|off` stays backend-routed
+    if (options.asMessage !== true && /^\/statusline(?:\s+config)?$/iu.test(line)) {
+      // It opens once its code is there, as the themes do.
+      void statusLinePickerScreen.load().then(() => {
+        setStatusLinePickerOpen(true);
+      });
+      return;
+    }
     if (line === "/attach" || line.startsWith("/attach ")) {
       dispatch({ type: "localEcho", text: line });
       const setAttachments = controller.setManagedAttachments;
@@ -5499,7 +5754,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     /** The swarm that holds the answer hears it now, and Omega reads it with what the swarm found. */ const sayToSwarm = (echo: string, payload: string, isForAgents: boolean): void => { const echoId = nextEchoId(), intoTurn = isForAgents && steerController?.steer(payload, echo, echoId).registered === true; if (intoTurn) pendingSteerEchoIdsRef.current.push({ echoId, text: payload.trim() }); dispatch({ type: "localEcho", text: echo, ...(intoTurn ? { echoId, delivery: "steering" as const, steered: true as const } : {}) }); swarmLive?.hears(payload, intoTurn ? echoId : undefined); }; const sendAsMessage = (echo: string, payload: string): void => {
       // The ref knows about a busy period before it is painted: the start of the session, or a turn that
       // began just now.
-      if (state.status.busy || controllerBusyRef.current || drainsNextRef.current) { const goesTo = resolveEnterDisposition({ busy: true, whom: swarmLive?.whom(payload) }); if (goesTo === "agents" || goesTo === "swarm") sayToSwarm(echo, payload, goesTo === "agents"); else queueMessage(echo, payload); return; }
+      if ((state.status.busy || controllerBusyRef.current || drainsNextRef.current) && !(options.asMessage !== true && isBusySafeSlashCommand(line))) { const goesTo = resolveEnterDisposition({ busy: true, whom: swarmLive?.whom(payload) }); if (goesTo === "agents" || goesTo === "swarm") sayToSwarm(echo, payload, goesTo === "agents"); else queueMessage(echo, payload); return; }
       if (inPlaceOf === undefined || controller.takeLastOut === undefined) { sendNow(echo, payload); return; }
       pendingTurnSubmitRef.current = true; // until the old one is out no second message goes
       setPendingTurnSubmit(true);
@@ -5652,7 +5907,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         const delivery = deliverCopy(target.entry.rawText);
-        dispatch({ type: "system", text: json ? copyReceiptJson(target, delivery, ordinal) : copyReceiptLine(target.entry, delivery) });
+        const receipt = json
+          ? copyReceiptJson(target, delivery, ordinal)
+          : pagerCommand.raw === true
+            ? `${copyReceiptLine(target.entry, delivery)} (raw Markdown)`
+            : copyReceiptLine(target.entry, delivery);
+        dispatch({ type: "system", text: receipt });
       });
       return;
     }
@@ -5886,7 +6146,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         liveStreamStore.clearAll();
         dispatch({ type: "clear" }); controller.noteViewCleared?.(); // the terminal title's heading starts over
         setTodoModel(undefined);
-        setTranscriptKey((k) => k + 1);
+        starAgainRef.current(); setTranscriptKey((k) => k + 1);
         // A wipe with no receipt reads as "the session is gone" — say what happened on the first
         // line of the cleared screen, like /new's receipt does. OMEGA-QA-045: the wording lives in
         // `transcript-deletion-copy.ts` with the privacy screen's, so the screen can never again
@@ -5911,7 +6171,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         tally.clear(); setOpenSteps(undefined); restoredStepsRef.current = { after: 0, rows: [] };
         dispatch({ type: "clear" });
         setTodoModel(undefined); // W2-04 — a fresh conversation has no inherited plan
-        setTranscriptKey((k) => k + 1);
+        starAgainRef.current(); setTranscriptKey((k) => k + 1);
         if (controller.dispatchSlash !== undefined) {
           controller.dispatchSlash("/new");
         } else {
@@ -7041,6 +7301,99 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const res = controller.addMcpServer(parsed.entry);
         dispatch({ type: "system", text: safeTuiText(res.note ?? (res.ok ? "MCP server added." : "could not add MCP server.")) });
       },
+      mcpDiscover: (source) => {
+        dispatch({ type: "localEcho", text: `/mcp discover${source !== undefined ? ` ${source}` : ""}` });
+        void import("../mcp-external-bridge.js")
+          .then(({ discoverExternalMcpServers, formatExternalMcpDiscoveryReport, parseExternalMcpSource }) => {
+            const parsed = parseExternalMcpSource(source);
+            if (parsed === undefined) {
+              dispatch({ type: "system", text: `Unknown MCP origin "${source ?? ""}" — use hermes, claude, codex, or all.` });
+              return;
+            }
+            const discovery = discoverExternalMcpServers({
+              env: env ?? process.env,
+              ...(workspaceRoot !== undefined ? { workspaceRoot } : {}),
+              ...(parsed !== "all" ? { sources: [parsed] } : {}),
+            });
+            dispatch({ type: "system", text: safeTuiText(formatExternalMcpDiscoveryReport(discovery, "chat")) });
+          })
+          .catch((error: unknown) => {
+            dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-004", "MCP discover") });
+          });
+      },
+      mcpImport: (argv) => {
+        dispatch({ type: "localEcho", text: `/mcp import${argv.length > 0 ? ` ${argv.join(" ")}` : ""}` });
+        void import("../mcp-external-bridge.js")
+          .then(({ formatExternalMcpImportReceipt, importExternalMcpServers, parseExternalMcpSource }) => {
+            const allowSecrets = argv.includes("--allow-secrets");
+            const overwrite = argv.includes("--overwrite");
+            const pos = argv.filter((a) => !a.startsWith("--"));
+            const parsed = parseExternalMcpSource(pos[0]);
+            if (parsed === undefined) {
+              dispatch({ type: "system", text: `Unknown MCP origin "${pos[0] ?? ""}" — use hermes, claude, codex, or all.` });
+              return;
+            }
+            const result = importExternalMcpServers({
+              target: parsed,
+              scope: "user",
+              allowSecrets,
+              overwrite,
+              env: env ?? process.env,
+              ...(workspaceRoot !== undefined ? { workspaceRoot, cwd: workspaceRoot } : {}),
+            });
+            dispatch({ type: "system", text: safeTuiText(formatExternalMcpImportReceipt(result, "chat", "user")) });
+            const toConnect = result.imported.filter((item) => item.enabled);
+            if (toConnect.length > 0 && controller.reconnectMcp !== undefined) {
+              const reconnect = controller.reconnectMcp.bind(controller);
+              void liveActivity.handle
+                .track(
+                  `connecting ${toConnect.length} imported MCP server${toConnect.length === 1 ? "" : "s"}`,
+                  (async () => {
+                    const notes: string[] = [];
+                    for (const item of toConnect) {
+                      const res = await reconnect(item.name);
+                      notes.push(res.note);
+                    }
+                    return notes;
+                  })(),
+                )
+                .then((notes) => {
+                  if (notes.length > 0) dispatch({ type: "system", text: safeTuiText(notes.join("\n")) });
+                })
+                .catch((error: unknown) => {
+                  dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-004", "MCP reconnect") });
+                });
+            }
+          })
+          .catch((error: unknown) => {
+            dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-004", "MCP import") });
+          });
+      },
+      mcpBridge: (target, allowSecrets) => {
+        dispatch({ type: "localEcho", text: `/mcp bridge ${target}${allowSecrets ? " --allow-secrets" : ""}` });
+        void import("../mcp-external-bridge.js")
+          .then(({ formatExternalMcpImportReceipt, importExternalMcpServers }) => {
+            const result = importExternalMcpServers({
+              target: { serverName: target },
+              scope: "user",
+              allowSecrets,
+              env: env ?? process.env,
+              ...(workspaceRoot !== undefined ? { workspaceRoot, cwd: workspaceRoot } : {}),
+            });
+            dispatch({ type: "system", text: safeTuiText(formatExternalMcpImportReceipt(result, "chat", "user")) });
+            const imported = result.imported.find((item) => item.enabled);
+            if (imported !== undefined && controller.reconnectMcp !== undefined) {
+              dispatch({ type: "system", text: `Connecting to ${imported.name}…` });
+              void liveActivity.handle
+                .track(`bridging MCP ${safeTuiText(imported.name)}`, controller.reconnectMcp(imported.name))
+                .then((res) => { dispatch({ type: "system", text: safeTuiText(res.note) }); })
+                .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-004", "MCP reconnect") }); });
+            }
+          })
+          .catch((error: unknown) => {
+            dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-004", "MCP bridge") });
+          });
+      },
       mcpTools: (target) => {
         dispatch({ type: "localEcho", text: `/mcp tools ${target}` });
         if (controller.mcpToolSelection === undefined) {
@@ -7289,7 +7642,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const runRows = useSyncExternalStore(tally.subscribe, () => tally.getSnapshot().rows.length);
   /** The running rows say what the lines about a team, its plan and its helpers say, also while something covers them. */
   const runRowsSayIt = runRows > 0 && !verbose;
-  const listLeavesRoom = bottomPage !== undefined && bottomPage.kind !== "look" && !coversChat && rows >= TWO_ROWS_FROM, runRowsShown = runRowsSayIt && (!otherOverlayActive || findIsOpen || listLeavesRoom);
+  const listLeavesRoom = !coversChat && (bottomPage === undefined ? sideIsBeside : bottomPage.kind !== "look" && rows >= TWO_ROWS_FROM), runRowsShown = runRowsSayIt && (!otherOverlayActive || findIsOpen || listLeavesRoom);
   /** One of them names the team or counts the helpers; the rows of a stop, of a pause and of a small window do not. */
   const runRowsNameTeam = useSyncExternalStore(tally.subscribe, () => tally.getSnapshot().rows.some((row) => row.team === true));
   const stepsKey = ![...resolvedKeymap.values()].some((binding) => binding.ctrl && !binding.meta && binding.input === "o");
@@ -7329,20 +7682,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   }, [tally, plan, teamOfRunNow, state.status.bgTasks, state.status.usedTokens, state.status.usedUsd, state.status.costUsd, state.status.costPriced, sessionCostBudgetUsd]);
   const bottom = { tray: liveActivity.tray, scheduled: liveActivity.scheduled, broken: liveActivity.broken, boards: team.boards, below: agentRows.below, cardShown: approvalShown, hasRightSide: agentRows.sideOwnsRows, onTick: liveActivity.handle.tick };
   // Beside a list there is room for them in a higher window. A question of Omega has the rows for itself; the bottom row goes on counting.
-  const rowsBesideList = (listLeavesRoom || findIsOpen) && !isLowWindow(rows), rowsStand = agentRows.height > 0 && !approvalShown && (!overlayActive || pageInPlace || rowsBesideList);
+  const rowsBesideList = (listLeavesRoom || findIsOpen) && !isLowWindow(rows), rowsStand = agentRows.height > 0 && !approvalShown && (!isCovered || pageInPlace || rowsBesideList);
   /** The rows of the agents, and from 30 rows on an empty one below them. */
   const rowsBelowBox = rowsStand ? agentRows.height + (isLowWindow(rows) ? 0 : 1) : 0;
   /** With the first Esc: whether all agents of the message stop. Where the running rows do not say it, the box does. */
   const asksToStop = team.stopAsked(), stopWords = asksToStop && !runRowsSayIt && team.boards.message !== undefined ? stopRow(team.boards.message, insideMargins(cols) - 1).map(({ text }) => text).join("") : undefined;
   useInput((_, key) => { if (!key.escape) team.dropStop(); }, { isActive: asksToStop });
-  const activityLineShown = state.status.busy && !overlayActive && state.societyTree?.rootId === undefined && state.status.statusLabel !== "finalizing";
+  const activityLineShown = state.status.busy && !isCovered && state.societyTree?.rootId === undefined && state.status.statusLabel !== "finalizing";
   const workflowReceipt = state.status.workflowReceipt;
   // Post-turn run report: NEVER auto-rendered after an ordinary reply. Default is one plain settled
   // line (only when agents/planned tasks/background work actually ran — `workflowReceiptSettledLine`
   // returns undefined for a plain answer), with /verbose too: the rows below the box say the rest.
   const workflowReceiptSettled =
     !state.status.busy &&
-    !overlayActive &&
+    !isCovered &&
     workflowReceipt !== undefined &&
     state.societyTree?.rootId === undefined;
   // A failed or stopped turn leaves no receipt: the one still held is an earlier turn's.
@@ -7521,15 +7874,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const isEmpty = !state.messages.some((message) => isRaw || !drawsNothing(message)), headerPrintedRef = useRef<typeof transcriptKey>(undefined);
   // The star beside the words of a new chat. One that opens with its messages has none.
   const [mayHaveStar] = useState(() => isEmpty && remoteIdentity === undefined);
-  // The star and what is new belong to the start of the program: after `/clear` the header names the place, and no more.
+  // What is new, the notice and the last chats belong to the start of the program. The star belongs to every new page: it comes again after
+  // `/new` and `/clear`, and moves again.
   const [firstTranscript, setFirstTranscript] = useState(transcriptKey), isProgramStart = transcriptKey === firstTranscript;
+  const [starTranscript, setStarTranscript] = useState<number>(), isStarAgain = remoteIdentity === undefined && transcriptKey === starTranscript;
+  starAgainRef.current = () => { forgetStar(); setStarRests(false); setStarTranscript(keyNow.current + 1); };
   const signWidths = useSignWidths(); // the star is only drawn where its signs take one cell
   const starDrawn = useMemo(() => {
-    if (!mayHaveStar || !isProgramStart || show === undefined || version === undefined) return undefined;
+    if (!((mayHaveStar && isProgramStart) || isStarAgain) || show === undefined || version === undefined) return undefined;
     const isTTY = stdout?.isTTY === true, from = env ?? process.env;
     const look = startLook({ env: from, depth: tuiColourDepth(), skin: skinName, isTTY, isPlain: plain || accessProfileIsOn({ motion: motionLevel, theme: themeName, skin: skinName }) });
-    return look === undefined ? undefined : { look, show, version, rows, moves: show === "arrives" && startMoves(from, motionLevel, isTTY) };
-  }, [mayHaveStar, isProgramStart, show, version, env, stdout, skinName, themeName, plain, motionLevel, rows, theme, signWidths]);
+    return look === undefined ? undefined : { look, version, rows, moves: startMoves(from, motionLevel, isTTY) };
+  }, [mayHaveStar, isProgramStart, isStarAgain, show, version, env, stdout, skinName, themeName, plain, motionLevel, rows, theme, signWidths]);
   // While it moves it stands above the message box and is drawn again with it. As soon as it rests, by itself or for the first key, it is
   // printed as everything else: what opens over the box, or a window of another size, then finds the few rows of an ordinary chat.
   const [starRests, setStarRests] = useState(() => starIsStill() || (initialDraft ?? "") !== "" || (initialSubmits ?? []).length > 0), onStarRest = useCallback(() => setStarRests(true), []);
@@ -7537,8 +7893,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [notice] = useState(() => (telemetryNoticeIsDue(env ?? process.env, { workspaceRoot: workspaceRoot ?? process.cwd() }) ? CHAT_TELEMETRY_NOTICE : undefined));
   // A chat that is opened again stands at its end, and its first words are out of sight: there the notice is a line of its own.
   const isOpenedAgain = fullscreen && state.messages.some(({ id }) => id.startsWith("sys-resumed-")), saysNotice = notice !== undefined && isProgramStart && !isOpenedAgain;
-  const starSizeNow = starDrawn === undefined || (fullscreen && chatOnly) ? undefined : starSize(starDrawn.show, cols, rows, fullscreen);
-  const rowsOfNotice = !saysNotice || starSizeNow === undefined || noticeStandsBeside(starSizeNow, cols, news ?? NO_NEWS, notice, fullscreen && hasStartPage(cols, rows)) ? 0 : NOTICE_ROWS_BELOW;
+  const starSizeNow = starDrawn === undefined || (fullscreen && chatOnly) ? undefined : starSize(cols, rows);
+  const rowsOfNotice = !saysNotice || starSizeNow === undefined || noticeStandsBeside(starSizeNow, cols, news ?? NO_NEWS, notice) ? 0 : NOTICE_ROWS_BELOW;
   // With the notice below it the start can be higher than the window: then it is printed at once and goes up like any other text.
   const isTooHigh = starSizeNow !== undefined && rowsOfNotice > 0 && !hasRoomBelow(starSizeNow, rows, rowsOfNotice);
   const starMoves = starSizeNow !== undefined && starDrawn!.moves && !starRests && !isLastFrame && !isTooHigh;
@@ -7565,13 +7921,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // With the message box at the bottom the start stands in the same rows of the window on every screen, until somebody speaks. Where a
   // question or a list needs the rows of the star, its place is dark meanwhile, and the words beside it stay where they are.
   const isStart = isProgramStart && nobodySpoke && !hasSpokenRef.current;
-  const starIsAway = fullscreen && overlayActive && starSizeNow !== undefined && !cardFitsBelow(starSizeNow, cols, rows);
-  const phase = starIsAway ? "away" : (fullscreen ? isEmptyBelow : headerWaits) && starMoves ? "moves" : "printed";
-  const starHasLeft = fullscreen ? !isStart : !headerWaits && starStays;
-  const isStartPage = fullscreen && isStart && starSizeNow !== undefined && hasStartPage(cols, rows);
-  const emptyBox = !namesLastChat || !firstStart || hasSpokenRef.current ? ASKS_WHAT_TO_DO : isStartPage ? FIRST_ON_PAGE : ASKS_WHAT_TO_DO + HOW_TO_LEAVE;
-  const rowsAbove = fullscreen ? rowsAboveStart(isStart ? starSizeNow : undefined, cols, rows) : 0;
-  const picture = useMemo(() => (starDrawn === undefined || starHasLeft ? undefined : { ...starDrawn, phase, isOwnScreen: fullscreen, onRest: onStarRest } as const), [starDrawn, starHasLeft, phase, fullscreen, onStarRest]);
+  const starIsAway = fullscreen && isCovered && starSizeNow !== undefined && !cardFitsBelow(starSizeNow, cols, rows);
+  // What `/new` and `/clear` say of themselves stands below the star and moves nothing.
+  const phase = starIsAway ? "away" : (fullscreen ? isEmptyBelow || isStarAgain : headerWaits) && starMoves ? "moves" : "printed";
+  const isStarPage = isStart || (isStarAgain && nobodySpoke);
+  // Printed into the terminal, the star of a new chat stands above its first line and stays there.
+  const starHasLeft = fullscreen ? !isStarPage : !headerWaits && starStays && !isStarAgain;
+  const isStartPage = fullscreen && isStarPage && starSizeNow !== undefined && hasStartPage(cols, rows);
+  const emptyBox = !namesLastChat || !firstStart || hasSpokenRef.current ? ASKS_WHAT_TO_DO : FIRST_TRY;
+  const rowsAbove = fullscreen ? rowsAboveStart(isStarPage ? starSizeNow : undefined, cols, rows) : 0;
+  const picture = useMemo(() => (starDrawn === undefined || starHasLeft ? undefined : { ...starDrawn, phase, onRest: onStarRest } as const), [starDrawn, starHasLeft, phase, onStarRest]);
+  const mcpAtStart = useMemo(() => (picture === undefined || remoteIdentity !== undefined ? undefined : serversAtStart(controller.thingsNow?.servers())), [picture === undefined, remoteIdentity, controller, state.status.statusLabel, state.status.toolCount, state.messages.length]);
   // The last chats of this folder, until somebody has spoken. The header is drawn again with the box only while the star stands over it.
   const looksForLastChat = namesLastChat && !firstStart && remoteIdentity === undefined && (initialSubmits ?? []).length === 0;
   const [hadChats] = useState(() => looksForLastChat && mayHaveChats(workspaceRoot ?? process.cwd())), [chatsLeft, setChatsLeft] = useState<ChatsInCard | "none" | undefined>(hadChats ? undefined : "none");
@@ -7584,11 +7944,42 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   lastChatsRef.current = lastChats;
   const lastChatsCard = useMemo(() => (shownChats === undefined ? undefined : <LastChats theme={theme} {...shownChats} marked={lastChats.marked} isAiry={isAiry} draftStore={composerDraft} isAsleep={composerBusy || overlayActive} {...(placeOfCard === "beside" ? {} : { columns: cols })} />), [shownChats, theme, lastChats.marked, isAiry, composerDraft, composerBusy, overlayActive, placeOfCard, cols]);
   const isCardBelow = placeOfCard === "below", cardIsBeside = mayShowCard && (placeOfCard === "beside" || isCardBelow) && (hadChats || chatsLeft !== "none"), cardIsAbove = mayShowCard && placeOfCard === "above" && chatsLeft !== "none";
+  const [externalMcpHint, setExternalMcpHint] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (remoteIdentity !== undefined || workspaceRoot === undefined) return;
+    let active = true;
+    void import("../mcp-external-bridge.js")
+      .then(({ discoverExternalMcpServers }) => {
+        if (!active) return;
+        const report = discoverExternalMcpServers({ env: env ?? process.env, workspaceRoot });
+        if (!active) return;
+        const entries = report.servers ?? [];
+        if (entries.length > 0) {
+          const bySource = new Map<string, number>();
+          for (const srv of entries) bySource.set(srv.source, (bySource.get(srv.source) ?? 0) + 1);
+          const top = [...bySource.entries()].sort((a, b) => b[1] - a[1])[0];
+          if (top !== undefined) {
+            const label = top[0] === "hermes" ? "Hermes" : top[0] === "claude-code" ? "Claude Code" : top[0] === "cursor" ? "Cursor" : top[0];
+            setExternalMcpHint(`${top[1]} in ${label} — /mcp import ${top[0]}`);
+          }
+        }
+      })
+      .catch(() => {
+        // Fail-soft: never block startup on external config discovery
+      });
+    return () => { active = false; };
+  }, [remoteIdentity, workspaceRoot, env]);
+  const connectedMcpCount = (state.status as { readonly mcpConnected?: number }).mcpConnected;
+  const brandingMcpStatus = typeof connectedMcpCount === "number" && connectedMcpCount > 0
+    ? `${connectedMcpCount} MCP server${connectedMcpCount === 1 ? "" : "s"} connected`
+    : externalMcpHint;
   const brandingHeader = useMemo(() => (
     <Box flexDirection="column" marginTop={rowsAbove}>
       <Branding
+        key={starTranscript}
         theme={theme}
         chatOnly={chatOnly}
+        {...(mcpAtStart === undefined ? {} : { mcp: mcpAtStart })}
         {...(remoteIdentity === undefined && state.status.branch !== undefined ? { branch: state.status.branch } : {})}
         {...(remoteIdentity === undefined ? { cwd: workspaceRoot ?? process.cwd() } : {})}
         columns={cols}
@@ -7601,6 +7992,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         {...(starHasLeft && starDrawn !== undefined ? { version: starDrawn.version } : {})}
         {...(isRenamed ? { name: skinWord } : {})}
         {...(safetyLine === undefined ? {} : { safety: safetyLine })}
+        {...(brandingMcpStatus === undefined ? {} : { mcp: brandingMcpStatus })}
       />
       {remoteOrigin !== undefined ? (
         <Text color={theme.muted}>{`  On the server ${remoteOrigin}`}</Text>
@@ -7613,12 +8005,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     state.status.branch,
     workspaceRoot,
     safetyLine, isRenamed, skinWord,
-    headerWaits, news, isProgramStart, saysNotice, notice, picture, starDrawn, starHasLeft, state.status.model, state.status.keylessFallback, cardIsBeside, isCardBelow, lastChatsCard, rowsAbove, isStart, fullscreen,
+    headerWaits, news, isProgramStart, saysNotice, notice, picture, starDrawn, starHasLeft, state.status.model, state.status.keylessFallback, cardIsBeside, isCardBelow, lastChatsCard, rowsAbove, isStart, fullscreen, mcpAtStart, starTranscript,
     remoteOrigin,
     theme,
   ]);
 
-  const isNoticeDrawn = saysNotice && teamPhase === "chat" && !(headerWaits && starWaits) && !(fullscreen && overlayActive);
+  const isNoticeDrawn = saysNotice && teamPhase === "chat" && !(headerWaits && starWaits) && !(fullscreen && isCovered);
   useEffect(() => {
     if (isNoticeDrawn) maybeConsumeFirstRunTelemetryNotice(env ?? process.env, { workspaceRoot: workspaceRoot ?? process.cwd() });
   }, [isNoticeDrawn, env, workspaceRoot]);
@@ -7677,7 +8069,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     busy: state.status.busy,
   });
   waysDown.current = { hasKeys: !overlayActive && slashQuestion === undefined && !isSearching, escStops: state.status.busy, hasMouse: chatHasMouse };
-  const beginsOmegaHere = useMemo(() => !isRead && omegaIsNext(committedMessages, (message) => !hasNoRow(message)), [committedMessages, isRead]);
 
   // W4-02 — the open configurator's built props (theme/skin/spinner picker), or undefined when none is
   // open; keeps the overlay mount below a thin branch in the ternary chain.
@@ -7868,7 +8259,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {/* R3 — full-screen app mode: a fixed-height root with a bounded auto-scroll transcript (justifyContent
           flex-end + overflow hidden clips the OLDEST and pins the newest at the bottom — the live region + composer
           + status stay pinned below). Default (scrollback) keeps the proven Ink <Static> native-scrollback transcript. */}
-      <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows), overflow: "hidden" as const } : {})}>
+      <Box ref={liveBudget.rootRef} flexDirection="column" paddingRight={sideColumns} {...(fullscreen ? { height: Math.max(8, rows), overflow: "hidden" as const } : {})}>
       {/* While the message box is at the bottom this stays as it is, so that coming back writes only what is new. */}
       {fullscreen && printed.current === undefined ? null : (
         <Transcript
@@ -7901,7 +8292,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 controls={() => societyControl?.available?.() === true} onEffect={team.onEffect}
               />
             </Box>
-          ) : <FullscreenTranscript
+          ) : <CopiesOnClick.Provider value={(env ?? process.env).OMEGA_TUI_FULLSCREEN_MOUSE !== "0"}><WorkFlow.Provider value={hasWorkCards ? workSource : undefined}><FullscreenTranscript
             theme={theme}
             messages={fsTranscript.visible}
             begins={omegaRows}
@@ -7914,10 +8305,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             {...(verbose ? { outputMax: 1000 } : {})}
             {...(plain ? { plain: true } : {})}
             {...(isRead ? { saysWho: true } : {})} {...(isLowWindow(rows) ? { isLow: true } : {})}
+            expandedPartIds={fsTranscript.expandedPartIds}
+            togglePartExpanded={fsTranscript.togglePartExpanded}
+            selectMode={fsTranscript.selectMode.mode()}
             start={brandingHeader}
           >
             {runningAnswer}
-          </FullscreenTranscript>}
+          </FullscreenTranscript></WorkFlow.Provider></CopiesOnClick.Provider>}
         </>
       ) : null}
       {headerWaits && starWaits ? null : headerWaits ? <Box flexDirection="column" flexShrink={0}>{brandingHeader}{trustAnswer === undefined ? null : <MessageLine theme={theme} message={trustAnswer} columns={cols} underHeader />}{remoteOrigin === undefined ? null : <Text> </Text>}</Box> : nothingDrawn && !overlayActive ? <Text> </Text> : null}
@@ -7983,7 +8377,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           indicator, so the line steps aside while it's up. M10K-012 — also after the final answer settles (`finalizing`). */}
       <Box ref={liveBlockRef} flexDirection="column" flexShrink={0}>
       {!verbose && (!otherOverlayActive || findIsOpen || listLeavesRoom) ? (
-        <RunStatus theme={theme} tally={tally} columns={cols} rows={rows} calm={isRead} motion={motionLevel} frames={spinnerFrames === SPINNER_STYLES.braille ? TUI_SPINNER_FRAMES : spinnerFrames /* the star was drawn for it too */} stepsKey={stepsKey} escIsTaken={findIsOpen || bottomPage !== undefined || (fullscreen && !fsTranscript.atEnd())} beginsOmega={beginsOmegaHere} />
+        <RunStatus theme={theme} tally={tally} columns={cols} rows={rows} calm={isRead} motion={motionLevel} frames={spinnerFrames} stepsKey={stepsKey} escIsTaken={findIsOpen || bottomPage !== undefined || (fullscreen && !fsTranscript.atEnd())} stepsAreAbove={workIsOpen} />
+      ) : null}
+      {state.societyTree !== undefined && state.societyTree.totalAgents > 0 && !isCovered && !hasWorkCards ? (
+        (() => {
+          societyLiveCardScreen.load();
+          return (
+            <SocietyLiveCard
+              theme={theme}
+              tree={state.societyTree}
+              columns={cols}
+              motion={motionLevel}
+            />
+          );
+        })()
       ) : null}
       <LiveWorkingIndicator
         liveStreamStore={liveStreamStore}
@@ -8020,7 +8427,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       </Box>
 
       {pageInPlace ? null /* the rows and the bottom row say who needs you */ : approvalHeldBehind && activeApproval !== undefined ? (
-        <ApprovalWaitingBanner theme={theme} request={activeApproval} pendingCount={state.approvals.length} columns={cols} />
+        <ApprovalWaitingBanner theme={theme} request={activeApproval} pendingCount={state.approvals.length} columns={cols} hasComposerDraft={composerDraft.hasNonWhitespace()} />
       ) : findIsOpen && coversChat ? (
         <Text color={theme.warn} bold wrap="truncate-end">{"\u26A0 A question waits for you \u00B7 Esc shows it"}</Text>
       ) : null}
@@ -8055,6 +8462,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onClosePager={() => setPagerSource(undefined)}
           {...(approvalTimeoutMs !== undefined ? { timeoutMs: approvalTimeoutMs } : {})}
           onDecide={(decision, cause, words) => decideApproval(activeApproval, decision, cause, words)}
+          onTellInstead={(reason) => decideApproval(activeApproval, "deny", undefined, reason)}
           onInterrupt={() => interruptFromApproval(activeApproval)}
           {...(state.status.busy && steerController !== undefined ? { onSteer: () => steerNow(steerController, true) } : {})}
           onAbandonSubmit={() => {
@@ -8616,8 +9024,35 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             onText={(text, isPaste) => { setProcessPanelOpen(false); takeForMessage(text, isPaste); }}
           />
         </Box>
+      ) : statusLinePickerOpen ? (
+        <StatusLinePicker
+          theme={theme}
+          {...(statusLineItems !== undefined ? { initialItems: statusLineItems } : {})}
+          initialThemeColors={statusLineThemeColors}
+          columns={cols}
+          rows={rows}
+          onCommit={(cfg) => {
+            setStatusLineItems(cfg.items);
+            setStatusLineThemeColors(cfg.useThemeColors);
+            const saveOk = persistPreference({ statusLineItems: cfg.items, statusLineThemeColors: cfg.useThemeColors });
+            setStatusLinePickerOpen(false);
+            dispatch({ type: "system", text: `✓ statusline updated (${cfg.items.length} items)${savedSuffix(saveOk)}` });
+          }}
+          onCancel={() => setStatusLinePickerOpen(false)}
+        />
+      ) : activeConfigurator !== undefined && configurator?.kind === "theme" ? (
+        <ThemePicker
+          theme={theme}
+          currentName={activeConfigurator.currentName}
+          onPreview={activeConfigurator.onPreview}
+          onCommit={activeConfigurator.onCommit}
+          onCancel={activeConfigurator.onCancel}
+          onText={(text, isPaste) => { activeConfigurator.onCancel(); takeForMessage(text, isPaste); }}
+          rows={rows}
+          columns={cols}
+        />
       ) : activeConfigurator !== undefined ? (
-        // W4-02 — the live-preview configurator (`/theme` · `/skin` · spinner). Arrow to preview the
+        // W4-02 — the live-preview configurator (`/skin` · spinner). Arrow to preview the
         // look live, Enter keeps + saves, Esc restores the value active when it opened. Its own clear
         // priority slot in the chain; user-initiated from an idle composer, so it never races the
         // approval/trust overlays below it.
@@ -9072,6 +9507,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme={theme}
           diff={diffShown.diff}
           label={diffShown.label}
+          initialViewMode={resolveDefaultDiffViewMode(cols)}
+          {...(workspaceRoot !== undefined ? { workspaceRoot } : {})}
           {...(diffShown.ofChat === undefined ? {} : { ofChat: diffShown.ofChat })}
           columns={cols}
           rows={Math.max(10, rows - 8)}
@@ -9157,6 +9594,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           plan={undoQuestion}
           columns={cols}
           rows={rows}
+          {...(() => {
+            const lastUser = [...state.messages].reverse().find((m) => m.role === "user")?.text;
+            return lastUser !== undefined ? { revertedPrompt: lastUser } : {};
+          })()}
+          onRestorePrompt={(promptText) => { composerDraft.edit(promptText); }}
           onAnswer={(answer, undoneFiles) => {
             setUndoQuestion(undefined);
             if (answer === "picked") {
@@ -9173,6 +9615,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             if (answer === "leave" || answer === "message") { dispatch({ type: "system", text: answer === "leave" ? UNDO_LEFT : UNDO_LEFT_FOR_MESSAGE }); return; }
             // A scheduled message can have begun meanwhile.
             if (refuseSessionMutationWhileBusy("/undo")) { return; }
+            if (answer === "keep-files") {
+              dispatch({ type: "system", text: "Chat reverted; file changes kept in workspace." });
+              return;
+            }
             controller.undoEdits?.(answer === "anyway", undoQuestion);
           }}
           {...(controller.undoFile !== undefined ? { onUndoFile: (filePath: string, force: boolean) => resolveSessionMutationDisposition({ busy: busyRef.current }) !== "run" ? { ok: false, note: formatSessionMutationRefusedReceipt("/undo", liveStreamStore.getSnapshot().statusLabel ?? state.status.statusLabel) } : controller.undoFile!(filePath, force) } : {})}
@@ -9188,6 +9634,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           rows={rows}
           onChoose={rewindTo}
+          onRestorePrompt={(promptText) => { composerDraft.edit(promptText); }}
           replaced={controller.replacedMessages?.() ?? []}
           onBringBack={(nth) => {
             setRewindPoints(undefined);
@@ -9229,14 +9676,25 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             else { dispatch({ type: "system", text: isOnlyKeys(pendingLogoutConfirm.summaryLabels) ? "The key stays. Nothing was changed." : "Still signed in. Nothing was changed." }); }
           }}
         />
-      ) : (
+      ) : sideIsBeside ? (
+        <RestingBox theme={theme} columns={cols} rows={rows} height={boxRows} words={composerDraft.read()} kept={boxNow} note={ctrlCExitHint ? "Ctrl+C again leaves" : undefined} />
+      ) : sideIsAsked ? sidePanel : (
         <>
-          {otherShown === undefined ? null : <StartGap theme={theme} columns={cols} isFirst={false} lastChat={otherWindowRow(otherShown)} />}
-          {leftShown === undefined ? null : <StartGap theme={theme} columns={cols} isFirst={false} lastChat={lastChatRow(leftShown.chat, pageColumns(insideMargins(cols)), true)} />}
+          {otherShown === undefined ? null : <StartGap theme={theme} columns={cols} lastChat={otherWindowRow(otherShown)} />}
+          {leftShown === undefined ? null : <StartGap theme={theme} columns={cols} lastChat={lastChatRow(leftShown.chat, pageColumns(insideMargins(cols)), true)} />}
           {cardIsAbove && hasRowAbove ? (lastChatsCard === undefined ? <CardGap /> : <Box marginTop={1} flexShrink={0}>{lastChatsCard}</Box>)
-            : nobodySpoke && hasRowAbove && !cardIsBeside && !isStartPage ? <StartGap theme={theme} columns={cols} isFirst={firstStart && !hasSpokenRef.current} mayHaveLastChat={looksForLastChat && !hasSpokenRef.current} lastChat={lastChat === undefined || hasSpokenRef.current ? undefined : lastChatRow(lastChat, pageColumns(insideMargins(cols)))} /> : null}
+            : nobodySpoke && hasRowAbove && !cardIsBeside && !isStartPage ? <StartGap theme={theme} columns={cols} mayHaveLastChat={looksForLastChat && !hasSpokenRef.current} lastChat={lastChat === undefined || hasSpokenRef.current ? undefined : lastChatRow(lastChat, pageColumns(insideMargins(cols)))} /> : null}
           {pendingLogin.view === undefined || (pendingLogin.view.flow !== "browser" && signInCard.nextTryAt === undefined) ? null : <Box paddingX={marginOf(cols)} marginTop={1}><SignInWait theme={theme} view={pendingLogin.view} isOpened={signInCard.browser?.isOpened} nextTryAt={signInCard.nextTryAt} note={signInCard.browser?.note} escStops={!vimEnabled} columns={cols} motion={motionLevel} /></Box>}
+          {queuedItems.length > 0 ? (
+            <QueuedMessages
+              theme={theme}
+              queued={waitingLines.map(({ line, isHeld }, index) => ({ id: queuedItems[index]?.id ?? index, text: line, isHeld })) /* a paste is one word here too, never its text */}
+              columns={cols}
+              canSteerNow={steerController !== undefined && (steerController.canSteerNow?.() ?? true)}
+            />
+          ) : null}
           <Box ref={boxInChat} flexDirection="column" flexShrink={0}>{fullscreen && !isRead ? <JumpToBottom theme={theme} isUp={!fsTranscript.atEnd()} hasNewBelow={fsTranscript.hasNewBelow} columns={cols} onScrollToBottom={jumpToBottom} pillRef={jumpPill} viewportRef={fsTranscript.viewportRef} contentRef={fsTranscript.contentRef} /> : null}<RowsForStar.Provider value={isStartPage ? rowsForStar(rows) : 0}><Composer
+          mentionFrecencyScore={(candidate) => mentionFrecency.score(candidate)}
           key={slashQuestion?.id ?? "composer"}
           theme={theme}
           answeringQuestion={slashQuestion !== undefined}
@@ -9249,7 +9707,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onEndOfInput={stableEndOfInput}
           onMenuActiveChange={stableMenuActive}
           motion={motionLevel}
-          onEscapeConsumed={stableEscapeConsumed} {...(remoteIdentity === undefined ? { onBelow: accessQuestion?.inBox !== undefined && !accessTried ? () => setWaysShown(true) : openBelowBox } : {})} {...(lastChats.marked === undefined && agentRows.marked === undefined ? {} : { isAside: true })} isForRows={agentRows.ownsKey} {...(stopWords === undefined ? {} : { isAsked: true })}
+          onEscapeConsumed={stableEscapeConsumed} {...(remoteIdentity === undefined ? { onBelow: accessQuestion?.inBox !== undefined && !accessTried ? () => setWaysShown(true) : openBelowBox } : {})} {...(lastChats.marked === undefined && agentRows.marked === undefined && !workIsMarked ? {} : { isAside: true })} isForRows={agentRows.ownsKey} {...(stopWords === undefined ? {} : { isAsked: true })}
           onSuspend={suspendToShell}
           settleDueEscape={stableSettleDueEscape} sendWaitingEnter={sendWaitingEnterRef} {...(slashQuestion === undefined ? { takeWaiting } : {})}
           {...(slashQuestion === undefined ? {
@@ -9317,8 +9775,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           composer line it will be when the overlay closes. */}
       {overlayActive ? agentRowsHere : null}
       {waitsBelowCard ? <Box {...wordMargins(cols)}><Text color={theme.muted} wrap="truncate-end">{waitingBelowCard(waiting, insideMargins(cols))}</Text></Box> : null}
-      {pageInPlace ? null : overlayActive ? (isFolderAsked ? null /* the question shows the words itself */ : <Box {...wordMargins(cols)}><OverlayStrayDraft theme={theme} draftStore={composerDraft} /></Box>) : enterAgain.said ? <EnterAgainEnds enterAgain={enterAgain} draftStore={composerDraft} /> : null}
-      {!overlayActive || pageInPlace ? null /* the last row of the box says it */ : ctrlCExitHint && !isFolderAsked /* that question says it itself */ ? (
+      {pageInPlace || !isCovered && overlayActive ? null : overlayActive ? (isFolderAsked ? null /* the question shows the words itself */ : <Box {...wordMargins(cols)}><OverlayStrayDraft theme={theme} draftStore={composerDraft} /></Box>) : enterAgain.said ? <EnterAgainEnds enterAgain={enterAgain} draftStore={composerDraft} /> : null}
+      {!isCovered || pageInPlace ? null /* the last row of the box says it */ : ctrlCExitHint && !isFolderAsked /* that question says it itself */ ? (
         <Box {...wordMargins(cols)}><Text color={theme.warn} wrap="truncate-end">{"Ctrl+C again leaves"}</Text></Box>
       ) : pasteIsSlow ? (
         <Box {...wordMargins(cols)}><Text color={theme.muted} wrap="truncate-end">{"Your paste is still coming in · Esc takes what is there"}</Text></Box>
@@ -9337,7 +9795,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {/* The idle tip: above the status bar (the frame's last row), hidden while the draft holds text. */}
       <TipsBar
         theme={theme}
-        visible={tipsEnabled && !runRowsShown && !rowsStand && !overlayActive && rows > 12}
+        visible={tipsEnabled && !runRowsShown && !rowsStand && !isCovered && rows > 12}
         draftStore={composerDraft} turnCount={state.turnsSettled}
         motion={motionLevel} columns={cols}
       />
@@ -9359,11 +9817,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         {...(!fullscreen && liveActivity.settle !== undefined && !(runRowsSayIt && !state.status.busy) ? { settle: liveActivity.settle } : {})}
         society={societyMode || societyAuto}
         {...(sessionCostBudgetUsd !== undefined ? { costBudgetUsd: sessionCostBudgetUsd } : {})}
+        {...(statusLineItems !== undefined ? { statusLineItems } : {})}
+        statusLineThemeColors={statusLineThemeColors}
+        {...(side.badge !== undefined ? { btwUnreadBadge: side.badge } : {})}
         {...(state.societyTree !== undefined && state.societyTree.totalAgents > 0
           ? { societyCounts: { agents: state.societyTree.totalAgents, tools: state.societyTree.totalTools } }
           : {})}
       />}
       </Box>{/* end of the chrome group below the live block */}
+      {sideColumns === 0 ? null : <Box position="absolute" marginLeft={cols} flexShrink={0}>{sidePanel}</Box>}
       </Box>
       </ChatPictures.Provider></KeepsPaste.Provider>
     </TuiCrashBoundary>
@@ -9405,7 +9867,7 @@ import { wordToCopy } from "../../copy-line.js"; import { isServiceAddress, ONLY
 // Imported last for the same reason: the live activity line, its settled summary and the background tray.
 import { wantsAnotherModel } from "./model-wish.js"; import { bottomRowCount, levelChanged, levelWords, LIST_KNOWN_AFTER, TWO_ROWS_FROM } from "./bottom-rows.js"; import { signInWords } from "./use-bottom-running.js"; import { useEscAgain } from "./esc-again.js"; import { useBoxSaying } from "./box-saying.js"; import { useChangeLast } from "./change-last.js"; import { ranSinceMessage } from "./up-lines.js"; import { BottomLists, useBottomList } from "./use-bottom-list.js";
 import { useLiveActivity } from "./use-live-activity.js";
-import { useChatOnlyNote } from "./use-chat-only-note.js"; import { FindDoor, WORD_IS_OVER_MS, type FindAnswer } from "./find-door.js"; import { firstModelWords } from "../newest-model-of-key.js"; import { NO_SIGN_IN_SAVED } from "../plain-answers.js"; import { cardFitsBelow, hasRoomBelow, hasStartPage, ROWS_OF_A_MENU, rowsAboveStart, starSize, startLook, startMoves, type StartShow, RowsForStar, rowsForStar } from "./start-picture.js"; import { starIsStill } from "./components/StartStar.js"; import { tuiColourDepth } from "./theme.js"; import { LastChats } from "./components/LastChats.js"; import { cardPlace, CHATS_IN_CARD, mayHaveChats, type ChatsInCard } from "./last-chats-card.js"; import { useLastChatsKeys, type LastChatsKeys } from "./use-last-chats.js"; import { chatsForCard, chatsOpenNow, LAST_CHAT_WAIT_MS, lastChatRow, LAST_CHAT_READABLE_MS, lastChatOf, lastSpoken, leftInTheMiddle, SAME_ENTER_MS, type LastChat } from "./last-chat.js"; import { drawnOnOwnScreen, drawsNothing, safetyAtStart } from "./plain-screen.js"; import { CHAT_TELEMETRY_NOTICE, maybeConsumeFirstRunTelemetryNotice, telemetryNoticeIsDue } from "../../telemetry/config.js"; import { chatAtWorkElsewhere, isOpenElsewhere } from "../live-sessions.js"; import { otherWindowRow, useOtherWindow, type OtherWindow } from "./use-other-window.js"; import { fromTheStart } from "./fullscreen-scroll.js"; import { insideMargins, isLowWindow, marginOf, pageColumns, wordMargins, sizesOf } from "./page.js";
+import { useChatOnlyNote } from "./use-chat-only-note.js"; import { FindDoor, WORD_IS_OVER_MS, type FindAnswer } from "./find-door.js"; import { firstModelWords } from "../newest-model-of-key.js"; import { NO_SIGN_IN_SAVED } from "../plain-answers.js"; import { cardFitsBelow, hasRoomBelow, hasStartPage, ROWS_OF_A_MENU, rowsAboveStart, starSize, startLook, startMoves, type StartShow, RowsForStar, rowsForStar } from "./start-picture.js"; import { forgetStar, starIsStill } from "./components/StartStar.js"; import { COPY_CODE, CopiesOnClick } from "./components/surface/AnswerParts.js"; import { tuiColourDepth } from "./theme.js"; import { LastChats } from "./components/LastChats.js"; import { cardPlace, CHATS_IN_CARD, mayHaveChats, type ChatsInCard } from "./last-chats-card.js"; import { useLastChatsKeys, type LastChatsKeys } from "./use-last-chats.js"; import { chatsForCard, chatsOpenNow, LAST_CHAT_WAIT_MS, lastChatRow, LAST_CHAT_READABLE_MS, lastChatOf, lastSpoken, leftInTheMiddle, SAME_ENTER_MS, type LastChat } from "./last-chat.js"; import { drawnOnOwnScreen, drawsNothing, safetyAtStart } from "./plain-screen.js"; import { CHAT_TELEMETRY_NOTICE, maybeConsumeFirstRunTelemetryNotice, telemetryNoticeIsDue } from "../../telemetry/config.js"; import { chatAtWorkElsewhere, isOpenElsewhere } from "../live-sessions.js"; import { otherWindowRow, useOtherWindow, type OtherWindow } from "./use-other-window.js"; import { fromTheStart } from "./fullscreen-scroll.js"; import { insideMargins, isLowWindow, marginOf, pageColumns, wordMargins, sizesOf } from "./page.js";
 import { inPieces } from "./long-run.js";
 import { createTrustEnterHold } from "./trust-enter-hold.js";
 import { withEarlyEnter } from "./folder-question-start.js";
@@ -9553,13 +10015,22 @@ import { RunStatus } from "./components/RunStatus.js";
 import { VIM_KEYS } from "./vim-mode.js";
 import { StepsView, stepsRequest, type StepsRequest } from "./components/StepsView.js";
 import { useOverTheChat } from "./use-over-the-chat.js"; import { questionAbove, useQuestionUnderList } from "./use-question-under-list.js"; import { oneLine } from "./step-words.js"; import { YouRow } from "./components/surface/YouBlock.js";
-import { DiffView } from "./components/DiffView.js";
+import { DiffView, resolveDefaultDiffViewMode } from "./components/DiffView.js";
+import { QueuedMessages } from "./components/QueuedMessages.js";
+import { isBaseLayoutCmdC } from "./clipboard.js";
+import { isBusySafeSlashCommand } from "./busy-input-policy.js";
+import { createSessionDraftStash } from "./composer-draft-store.js";
+import { createMentionFrecencyStore } from "./mention-frecency.js";
+import { extractDirectMentions } from "../input-completion.js";
+import { sideQuestionIn } from "./slash-asks.js"; import { sideThreadDock, useSideThread } from "./use-side-thread.js";
+import { reprobeTerminalBackgroundOnFocus } from "./terminal-background.js";
+import type { StatusLineItemId } from "./preferences.js";
 import { pageFor } from "./look/look-page.js";
 import { ChatPictures } from "./components/Picture.js";
 import { useChatPictures } from "./inline-media.js";
 import { changesInWords, fitsWindow } from "./diff-rows.js";
 import { changesTheState, createStatusFrames, STATUS_FRAME_MS, VERBOSE_STATUS_FRAME_MS } from "./status-frames.js";
-import { savedLine } from "./left-out-of-memory.js"; import { shortOnScreen } from "./resumed-transcript.js"; import { isClosingRow, textInRow } from "./terminal-row.js"; import { workBelowAnswer } from "./work-below-answer.js";
+import { savedLine } from "./left-out-of-memory.js"; import { shortOnScreen } from "./resumed-transcript.js"; import { isClosingRow, textInRow } from "./terminal-row.js"; import { workBeforeAnswer } from "./work-before-answer.js"; import { pageOfAgent, agentsInPicture, teamBetween } from "./work-flow.js"; import { isCardAddress, isWorkAddress, nextMarked, pageIn, rowAround, workAddress, WorkFlow, WorkFlowState, workKey, type WorkFlowSource } from "./work-flow-state.js";
 import { clickWords, copiedWords, ownMarkingWord, stepsClosedNotice, waitingBelowCard, type WaitingMessage } from "./run-words.js"; import { boxNote, keptMessages, noteWithRows } from "./box-words.js";
 import type { TuiMessage } from "./types.js";
 

@@ -487,6 +487,13 @@ async function main() {
   }
 
   const ahead = aheadStep(), cuts = chatCuts({ repoRoot });
+  // Shorten local names in the two largest startup modules, after direct imports and eager compilation
+  // have been applied. Keep the syntax and property names intact, including the eager function wrappers.
+  function prepareChatModule(name, source) {
+    const code = ahead.apply(name, source);
+    if (name !== "cli/dist/chat/tui/components/Composer.js" && name !== "cli/dist/chat/tui/live-controller.js") return code;
+    return esbuild.transformSync(code, { loader: "js", target: "node22", minifyIdentifiers: true }).code;
+  }
   const lateMemoryMinifyPlugin = {
     name: "bundle-late-memory-minify",
     setup(build) {
@@ -532,7 +539,7 @@ async function main() {
       __OMEGA_NODE_TOO_OLD__: JSON.stringify(nodeTooOld(MIN_NODE_VERSION)),
     },
     external,
-    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, pythonBridgePlacePlugin, hubRuntimeEntryPlugin, prewarm.plugin, layoutBytes.plugin, cuts.plugin, lateMemoryMinifyPlugin, lateRuntimeMinifyPlugin, directImportsPlugin({ repoRoot, then: ahead.apply }).plugin, productionReactPlugin()],
+    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, pythonBridgePlacePlugin, hubRuntimeEntryPlugin, prewarm.plugin, layoutBytes.plugin, cuts.plugin, lateMemoryMinifyPlugin, lateRuntimeMinifyPlugin, directImportsPlugin({ repoRoot, then: prepareChatModule }).plugin, productionReactPlugin()],
     splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks
     logLevel: 'info',
     metafile: true,

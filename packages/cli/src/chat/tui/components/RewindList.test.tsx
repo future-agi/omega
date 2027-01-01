@@ -37,6 +37,7 @@ const FILES: RewindFiles = {
 
 async function open(points = POINTS, { rows = 40, columns = 120, wait = READABLE_MS } = {}) {
   const onChoose = vi.fn();
+  const onRestorePrompt = vi.fn();
   const onCancel = vi.fn();
   const screen = render(
     <RewindList
@@ -46,6 +47,7 @@ async function open(points = POINTS, { rows = 40, columns = 120, wait = READABLE
       columns={columns}
       rows={rows}
       onChoose={onChoose}
+      onRestorePrompt={onRestorePrompt}
       onCancel={onCancel}
     />,
   );
@@ -60,6 +62,7 @@ async function open(points = POINTS, { rows = 40, columns = 120, wait = READABLE
   return {
     screen,
     onChoose,
+    onRestorePrompt,
     onCancel,
     press,
     lines,
@@ -81,15 +84,15 @@ describe("the list behind /rewind", () => {
   });
 
   it("asks what goes back, says what stays, and gives both to the chat", async () => {
-    const { onChoose, press, lines } = await open();
+    const { onChoose, onRestorePrompt, press, lines } = await open();
     await press(DOWN, ENTER);
     expect(lines()).toEqual([
       "",
       'Go back to before "fix the login page"?',
       "cart.js stays as it is: you or a command changed it since.",
       "What npm install did is not taken back.",
-      "❯ Chat and files  login.js as it was, new.js goes away",
-      "Only the chat   the files stay as they are",
+      "❯ Revert chat & restore files     login.js as it was, new.js goes away",
+      "Revert chat, keep file changes  the files stay as they are",
       "Not now",
       "Up and Down choose · Enter chooses · Esc back",
     ]);
@@ -97,23 +100,26 @@ describe("the list behind /rewind", () => {
     await pause(LET_GO_MS);
     await press(ENTER);
     expect(onChoose.mock.calls).toEqual([[POINTS[1], FILES]]);
+    expect(onRestorePrompt.mock.calls).toEqual([["fix the login page", POINTS[1]]]);
   });
 
-  it("takes only the chat back, or nothing", async () => {
+  it("takes only the chat back (keep file changes) and restores prompt, or cancels without restoring", async () => {
     const chat = await open();
     await chat.press(DOWN, ENTER, DOWN, ENTER);
     expect(chat.onChoose.mock.calls).toEqual([[POINTS[1], undefined]]);
+    expect(chat.onRestorePrompt.mock.calls).toEqual([["fix the login page", POINTS[1]]]);
     const none = await open();
     await none.press(DOWN, ENTER, DOWN, DOWN, DOWN, ENTER);
     expect(none.onChoose).not.toHaveBeenCalled();
+    expect(none.onRestorePrompt).not.toHaveBeenCalled();
     expect(none.onCancel).toHaveBeenCalledTimes(1);
   });
 
   it("does not offer the files when none can go back", async () => {
     const { press, lines } = await open();
     await press(ENTER);
-    expect(lines().join("\n")).not.toContain("Chat and files");
-    expect(lines()).toContain("❯ Only the chat   the files stay as they are");
+    expect(lines().join("\n")).not.toContain("Revert chat & restore files");
+    expect(lines()).toContain("❯ Revert chat, keep file changes  the files stay as they are");
   });
 
   it("goes back one step with each Esc", async () => {

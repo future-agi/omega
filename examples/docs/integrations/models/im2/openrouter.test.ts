@@ -25,7 +25,9 @@ test("the output block prints the endpoint, the headers and the body fields", as
   const base = expectedOutput(OPENROUTER);
   const expected = [
     ...base.slice(0, 4),
-    "  http-referer: https://docs.futureagi.com/",
+    "  http-referer: https://github.com/future-agi/omega",
+    "  x-openrouter-categories: cli-agent,programming-app",
+    "  x-openrouter-title: Omega",
     "  x-title: Omega",
     ...base.slice(4)
   ];

@@ -52,6 +52,7 @@ export {
   resolveCodexHome,
   type CodexReadOptions
 } from "./codex-reader.js";
+export { hasHermesOAuthTokens, readHermesImportables, readHermesInstructions, readHermesMcpServers, readHermesModelPref, resolveHermesHome, type HermesReadOptions } from "./hermes-reader.js";
 export {
   readGeminiImportables,
   readGeminiMcpServers,

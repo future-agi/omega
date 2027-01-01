@@ -106,9 +106,10 @@ describe("the place of the card", () => {
   it("is beside the star where that is drawn again with the box, and else one row", () => {
     expect(place(200, 50)).toBe("beside");
     expect(place(100, 36)).toBe("beside");
+    expect(place(80, 36)).toBe("beside");
     expect(place(100, 33)).toBe("row"); // the star was printed there
-    expect(place(80, 36)).toBe("row");
-    expect(place(80, 42)).toBe("above");
+    expect(place(70, 36)).toBe("row");
+    expect(place(70, 42)).toBe("above");
   });
 
   it("is over the box without a star, where a menu has room too", () => {
@@ -133,10 +134,10 @@ describe("the place of the card", () => {
     expect(at(100, 30, "small")).toBe("beside 4");
     expect(at(80, 24, "small")).toBe("beside 4");
     expect(at(80, 24, "small", ["one", "two", "three"])).toBe("beside 4");
-    expect(at(80, 22, "small", ["one", "two", "three"])).toBe("beside 2"); // the news need the rows
+    expect(at(80, 21, "small", ["one", "two", "three"])).toBe("beside 3"); // the news need the rows
     expect(at(60, 30, "small")).toBe("below 4");
-    expect(at(60, 25, "small")).toBe("below 2");
-    expect(at(60, 24, "small")).toBe("row 0");
+    expect(at(60, 26, "small")).toBe("below 2");
+    expect(at(60, 25, "small")).toBe("row 0");
     expect(at(80, 24, undefined)).toBe("below 4");
     expect(at(49, 50, undefined)).toBe("row 0");
   });
@@ -145,21 +146,21 @@ describe("the place of the card", () => {
     const news = [[], ["one"], ["one", "two", "three"]];
     for (let rows = 12; rows <= 60; rows += 1)
       for (let columns = 40; columns <= 240; columns += 5)
-        for (const show of ["arrives", "stands"] as const)
-          for (const lines of news) {
-            const size = starSize(show, columns, rows, true);
-            const { place, chats, isAiry } = chatsAtStart({ size, columns, rows, news: lines });
-            if (place === "row") continue;
-            const words = 6 + (lines.length === 0 ? 0 : lines.length + 1);
-            const card = isAiry ? 2 * chats + 6 : chats + 3;
-            const above = place === "beside" || size === undefined ? words : 13;
-            const free = rowsOfStart(size, columns, rows) + 2; // the hint over the box is not there then
-            // Beside the star of a small window the words are fewer: four rows without the facts.
-            expect(
-              above + 1 + card - 2,
-              `${columns}x${rows} ${show} ${lines.length} ${place} ${chats}`,
-            ).toBeLessThanOrEqual(free);
-          }
+        for (const lines of news) {
+          const size = starSize(columns, rows);
+          const { place, chats, isAiry } = chatsAtStart({ size, columns, rows, news: lines });
+          if (place === "row") continue;
+          // Whose it is, what answers and where; beside the small star two rows have to do where something is new.
+          const facts = size === "small" && lines.length > 0 ? 2 : 5;
+          const words = facts + (lines.length === 0 ? 0 : lines.length + 3);
+          const card = isAiry ? 2 * chats + 6 : chats + 3;
+          const above = place === "beside" || size === undefined ? words : 13;
+          const free = rowsOfStart(size, columns, rows) + 2; // the row over the box is not there then
+          expect(
+            above + 1 + card - 2,
+            `${columns}x${rows} ${lines.length} ${place} ${chats}`,
+          ).toBeLessThanOrEqual(free);
+        }
   });
 
   it("is never beside words that need the room", () => {

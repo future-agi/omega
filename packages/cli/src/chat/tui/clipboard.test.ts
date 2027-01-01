@@ -17,8 +17,12 @@ import {
   CLIPBOARD_READ_TIMEOUT_MS,
   clipboardEmptyMessage,
   clipboardTextCommands,
+  handleSelectionCopyKey,
+  isBaseLayoutCmdC,
+  maybeCopyOnSelect,
   readSystemClipboard,
   removeLeftBehind,
+  writeSystemClipboard,
   type ClipboardCommandRunner,
   type ClipboardCommandResult,
 } from "./clipboard.js";
@@ -292,5 +296,65 @@ describe("the file of a picture from the clipboard", () => {
     await removeLeftBehind(folder);
     expect(readdirSync(folder).sort()).toEqual([...stay].sort());
     expect(readdirSync(path.join(folder, "somebody"))).toEqual(["picture-1.png"]);
+  });
+});
+
+describe("copy_on_select & base-layout Cmd+C helpers", () => {
+  it("detects base-layout Cmd+C across Kitty CSI u (incl. non-Latin base layout) and Ink key flags", () => {
+    expect(isBaseLayoutCmdC("\u001B[99;9u")).toBe(true);
+    expect(isBaseLayoutCmdC("[99;9u")).toBe(true);
+    expect(isBaseLayoutCmdC("\u001B[1089::99;9u")).toBe(true); // Cyrillic key with base layout 'c' (99) + Super
+    expect(isBaseLayoutCmdC("\u001B[67;10u")).toBe(true); // Super+Shift+C
+    expect(isBaseLayoutCmdC("c", { super: true }, "linux")).toBe(true);
+    expect(isBaseLayoutCmdC("c", { meta: true }, "darwin")).toBe(true);
+    expect(isBaseLayoutCmdC("c", { meta: true }, "linux")).toBe(false);
+    expect(isBaseLayoutCmdC("c", { ctrl: true }, "darwin")).toBe(false);
+    expect(isBaseLayoutCmdC("\u001B[99;5u")).toBe(false); // Ctrl+C, not Super+C
+  });
+
+  it("respects copyOnSelect=false and preserves truthful clipboard | osc52 | none delivery when enabled", () => {
+    const disabled = maybeCopyOnSelect("hello", { copyOnSelect: false });
+    expect(disabled).toEqual({ attempted: false, landed: false, delivery: "none" });
+
+    const escapes: string[] = [];
+    const oscOnly = maybeCopyOnSelect("hello", {
+      copyOnSelect: true,
+      env: { SSH_CONNECTION: "1 2 3 4" },
+      writeEscape: (seq) => escapes.push(seq),
+    });
+    expect(oscOnly).toEqual({ attempted: true, landed: true, delivery: "osc52" });
+    expect(escapes[0]).toContain("\u001B]52;c;");
+
+    const noneRoute = writeSystemClipboard("hello", {
+      env: { SSH_CONNECTION: "1 2 3 4" },
+    });
+    expect(noneRoute).toBe("none");
+
+    const osBridge = writeSystemClipboard("hello", {
+      platform: "darwin",
+      env: {},
+      spawn: (() => ({ status: 0, error: undefined })) as never,
+    });
+    expect(osBridge).toBe("clipboard");
+  });
+
+  it("handles Cmd+C only when text is selected and returns truthful delivery", () => {
+    const ignored = handleSelectionCopyKey("c", { super: true }, () => "");
+    expect(ignored).toEqual({ handled: false, landed: false, delivery: "none" });
+
+    const escapes: string[] = [];
+    const copied = handleSelectionCopyKey(
+      "\u001B[99;9u",
+      undefined,
+      () => "selected markdown",
+      { env: { SSH_CONNECTION: "1 2 3 4" }, writeEscape: (seq) => escapes.push(seq) },
+    );
+    expect(copied).toEqual({
+      handled: true,
+      landed: true,
+      delivery: "osc52",
+      text: "selected markdown",
+    });
+    expect(escapes).toHaveLength(1);
   });
 });

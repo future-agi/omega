@@ -208,14 +208,13 @@ describe("Composer — rendered ANSI mid-line cursor highlight", () => {
     unmount();
   });
 
-  it("marks a message that came back, on a surface and without one", () => {
+  it("marks a message that came back, on a ground of its own or reversed", () => {
     const box = (theme: typeof defaultTuiTheme) =>
       paintedBoxRow(render(React.createElement(Composer, { theme, value: "why?", isReturned: true, onChange: () => {}, onSubmit: () => {} })).lastFrame() ?? "");
     const painted = box(defaultTuiTheme);
     expect(stripAnsi(painted)).toContain("why?");
     const behind = (row: string): string | undefined => /48;[\d;]*m(?=(?:\u001b\[[\d;]*m)*why)/u.exec(row)?.[0];
-    expect(behind(painted)).toBeDefined();
-    expect(behind(painted)).not.toBe(/48;[\d;]*m/u.exec(painted)?.[0]); // another ground than the box around it
+    expect(behind(painted)).toBeDefined(); // the box around it has no ground of its own
     expect(cellsOf(box(plainTuiTheme), "why?")?.[0]).toMatchObject({ inverse: true });
   });
 

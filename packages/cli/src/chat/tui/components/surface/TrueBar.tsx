@@ -23,7 +23,7 @@ export function barWords({
   const full =
     amount >= 1 ? cells : Math.min(Math.max(near, amount > 0 ? 1 : 0), Math.max(0, cells - 1));
   // Without colours the empty part is drawn with another sign.
-  const empty = rolesOf(theme).hasColour ? "━" : "·";
+  const empty = rolesOf(theme).hasColour ? "─" : "·";
   return [
     { text: frameSigns("━".repeat(full)), tone },
     { text: frameSigns(empty.repeat(cells - full)), tone: "rest" },

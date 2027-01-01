@@ -15,7 +15,7 @@ export interface TableLook {
   readonly bold: boolean;
   readonly fill: Fill | undefined;
 }
-const HEAD: TableLook = { tone: "muted", bold: false, fill: undefined };
+const HEAD: TableLook = { tone: "bright", bold: true, fill: undefined };
 const BODY: TableLook = { tone: "text", bold: false, fill: undefined };
 export const tableLook = (isHead: boolean): TableLook => (isHead ? HEAD : BODY);
 

@@ -4,7 +4,7 @@
  */
 import type { WithTheme } from "../../types.js";
 import { rolesOf } from "../../theme.js";
-import { InMargin, OMEGA_STAR } from "./InMargin.js";
+import { OMEGA_STAR } from "./marks.js";
 import { usePlace, type Fill } from "./place.js";
 import { endingAt, Row, type Piece } from "./Row.js";
 import { wordsWidth, type Tone, type Wording } from "./Words.js";
@@ -45,16 +45,14 @@ export function RaisedRow({
       pieces.push({ at, words: note, tone: "muted" });
   }
   // The narrowest window has no column beside the words: there the title stands alone.
-  const hasSign = asks && hasSurfaces && !place.hangs && place.pad > 0;
+  const hasSign = asks && hasSurfaces && place.pad > 0;
   return (
-    <InMargin theme={theme} columns={columns} words={asks ? OMEGA_STAR : ""} tone="waits">
-      <Row
-        theme={theme}
-        columns={columns}
-        fill={HEAD_FILL}
-        pieces={pieces}
-        {...(hasSign ? { sign: { text: OMEGA_STAR, tone: "waits" } } : {})}
-      />
-    </InMargin>
+    <Row
+      theme={theme}
+      columns={columns}
+      fill={HEAD_FILL}
+      pieces={pieces}
+      {...(hasSign ? { sign: { text: OMEGA_STAR, tone: "waits" } } : {})}
+    />
   );
 }

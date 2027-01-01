@@ -83,7 +83,7 @@
       "packages/core/src/ollama-chat.ts:207": [{ "text": "/**", "sha": "8d64a30d9de1" }],
       "packages/core/src/one-key-gateway.ts:1029-1033": [{ "text": "if (context.catalogue) {", "sha": "31b9ec659cbd" }],
       "packages/core/src/one-key-gateway.ts:518-579": [{ "text": "export function oneKeyGatewayRoute(", "sha": "428d113cd9c9" }],
-      "packages/core/src/open-router-options.ts:307-379": [{ "text": "else reasoning.effort = reasoningEffort;", "sha": "5ee3a4beaac0" }],
+      "packages/core/src/open-router-options.ts:306-378": [{ "text": "else reasoning.effort = reasoningEffort;", "sha": "5ee3a4beaac0" }],
       "packages/core/src/runtime.ts:10681-10684": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "e4221fa25853" }, { "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "e4221fa25853" }],
       "packages/core/src/runtime.ts:12067-12111": [{ "text": "function modelResponseRouteEvidence(response: ModelResponse): JsonObject {", "sha": "8c49735a9e80" }],
       "packages/core/src/runtime.ts:1374-1375": [{ "text": "/** Per-call options for `OmegaRuntime.run`: hooks into the loop, resume state and limits for one invocation. */", "sha": "9aee0125891d" }],

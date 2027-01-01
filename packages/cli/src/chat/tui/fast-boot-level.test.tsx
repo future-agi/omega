@@ -59,19 +59,19 @@ async function firstPicture(): Promise<string> {
 it("shows the level of the last chat in the first picture", async () => {
   keepLevel(shop(), "auto-edit", undefined);
   const picture = await firstPicture();
-  expect(picture).toContain("edits without asking");
+  expect(picture).toContain("accept edits");
   expect(picture).not.toContain("reading your settings");
 });
 
 it("shows none that a newer setting has replaced, nor one without a choice", async () => {
-  expect(await firstPicture()).not.toContain("edits without asking");
+  expect(await firstPicture()).not.toContain("accept edits");
   seen.screen = undefined;
   keepLevel(shop(), "auto-edit", undefined);
   writeFileSync(
     path.join(home, ".omega", "config.json"),
     JSON.stringify({ permissionMode: "plan" }),
   );
-  expect(await firstPicture()).not.toContain("edits without asking");
+  expect(await firstPicture()).not.toContain("accept edits");
 });
 
 it("a flag, a profile and company rules come before it", () => {

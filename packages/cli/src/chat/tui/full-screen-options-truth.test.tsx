@@ -151,7 +151,7 @@ describe("/keymap vim|default in the full-screen terminal turns vim keys on and 
     await withFreshHome(async (dirs) => {
       const controller = recordingController();
       const { lastFrame, stdin } = mount(controller, dirs);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       await vi.waitFor(() => expect(controller.synced.at(-1)?.vim).toBe(false));
       await submitSlashLine(stdin, lastFrame, "/keymap vim");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Vim keys are on"));
@@ -180,7 +180,7 @@ describe("/keymap vim|default in the full-screen terminal turns vim keys on and 
   it("control: /keymap list still shows the rebinding table", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/keymap list");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("keymap (rebind: /keymap set <action> <key>"));
     expect(controller.synced.at(-1)?.vim).toBe(false);
@@ -191,7 +191,7 @@ describe("/config raw=on|off runs the native /raw handler", () => {
   it("/config raw=on turns raw mode on, /config raw=off turns it off", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/config raw=on");
     await vi.waitFor(() => expect(controller.synced.at(-1)?.raw).toBe(true));
     expect(lastFrame() ?? "").toContain("raw mode ON");
@@ -205,7 +205,7 @@ describe("/config raw=on|off runs the native /raw handler", () => {
   it("control: /raw on still works, and a word that is not on/off changes nothing", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/config raw=maybe");
     await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("Nothing was changed"));
     expect(controller.synced.at(-1)?.raw).toBe(false);
@@ -218,7 +218,7 @@ describe("/clear context|screen in the full-screen terminal", () => {
   it("/clear context starts a fresh conversation through the backend /new", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/clear context");
     await vi.waitFor(() => expect(controller.dispatched).toEqual(["/new"]));
     expect(lastFrame() ?? "").not.toContain("usage: /clear");
@@ -227,7 +227,7 @@ describe("/clear context|screen in the full-screen terminal", () => {
   it("/clear screen clears only the view: nothing reaches the backend", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/clear screen");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("The screen is empty again."));
     expect(controller.dispatched).toEqual([]);
@@ -236,7 +236,7 @@ describe("/clear context|screen in the full-screen terminal", () => {
   it("control: a bare /clear is still the view-only clear, and an unknown word changes nothing", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/clear everything");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/clear doesn't understand \"everything\""));
     await submitSlashLine(stdin, lastFrame, "/clear");
@@ -249,7 +249,7 @@ describe("/import <path> and /import status reach the backend /import", () => {
   it("a path and 'status' are sent to the backend as typed", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/import README.md");
     await vi.waitFor(() => expect(controller.dispatched).toEqual(["/import README.md"]));
     await submitSlashLine(stdin, lastFrame, "/import docs/task.md");
@@ -263,7 +263,7 @@ describe("/import <path> and /import status reach the backend /import", () => {
   it("control: /import agents is still the local agent scan, and /import hermes the world import", async () => {
     const controller = recordingController();
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/import agents");
     await vi.waitFor(() => expect(controller.localImports).toEqual([""]));
     await submitSlashLine(stdin, lastFrame, "/import hermes");
@@ -298,7 +298,7 @@ describe("terminalPreferences in the chat config seed the full-screen composer",
       writeFileSync(path.join(dirs.omegaHome, "tui-preferences.json"), JSON.stringify({ vim: false }));
       const controller = recordingController();
       const { lastFrame } = mount(controller, dirs);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       await vi.waitFor(() => expect(controller.synced.at(-1)?.vim).toBe(false));
       expect(lastFrame() ?? "").not.toContain("vim: writing");
     });
@@ -308,7 +308,7 @@ describe("terminalPreferences in the chat config seed the full-screen composer",
     await withFreshHome(async (dirs) => {
       const controller = recordingController();
       const { lastFrame } = mount(controller, dirs);
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       await vi.waitFor(() => expect(controller.synced.at(-1)?.vim).toBe(false));
     });
   });
@@ -425,7 +425,7 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
 
   it("offers three plans, a key, the gateway and a way without a key, and everything else behind the last row", async () => {
     const { lastFrame, stdin } = mount(recordingController());
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/login");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Connect a model"));
     const frame = lastFrame() ?? "";
@@ -455,12 +455,12 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
       loginOAuth: async (vendor) => ({ ok: true, vendor })
     };
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await choosePlan(stdin, lastFrame, "Claude Pro / Max, through Claude Code");
     await vi.waitFor(() => expect(retried).toEqual(["claude-code/claude-opus-4-8"]));
     await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("Opus 4.8 answers. /model changes it."));
     expect(switched).toEqual([]);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/What should we do\?|First connect a model/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Ask anything|First connect a model/u));
 
     // The same for a plan with a browser sign-in.
     await choosePlan(stdin, lastFrame, "ChatGPT");
@@ -483,7 +483,7 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
       loginClaudeCode: async () => ({ ok: true, vendor: "claude-code" })
     };
     const { lastFrame, stdin } = mount(controller);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     // First attempt: retryStart resolves with { ok: false, reason }.
     await choosePlan(stdin, lastFrame, "Claude Pro / Max, through Claude Code");

@@ -20,6 +20,7 @@ import { nodeScanFs } from "./scan-fs.js";
 import { readClaudeCodeImportables } from "./claude-code-reader.js";
 import { readCodexImportables } from "./codex-reader.js";
 import { readGeminiImportables } from "./gemini-reader.js";
+import { readHermesImportables } from "./hermes-reader.js";
 import { readCursorImportables } from "./cursor-reader.js";
 import { readClaudeDesktopImportables, readOpenCodeImportables, readVsCodeImportables, readWindsurfImportables } from "./editor-readers.js";
 import type { AgentImportables, LocalAgentScan, LocalAgentScanEntry } from "./types.js";
@@ -51,14 +52,16 @@ export function collectLocalAgentImportables(options: ScanLocalAgentsOptions = {
   const folder = options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {};
   const editor = { home, fs, env, homeExplicit, ...folder };
   return [
-    safeRead(() => readClaudeCodeImportables({ home, fs, env, ...folder }), "claude-code", "Claude Code", `${home}/.claude`),
+    // This scan feeds user settings. Migration reads .mcp.json separately with folder trust and path checks.
+    safeRead(() => readClaudeCodeImportables({ home, fs, env, ...folder, includeWorkspaceMcp: false }), "claude-code", "Claude Code", `${home}/.claude`),
     safeRead(() => readCodexImportables({ home, fs, env, homeExplicit }), "codex", "Codex", `${home}/.codex`),
     safeRead(() => readGeminiImportables({ home, fs, env }), "gemini-cli", "Gemini CLI", `${home}/.gemini`),
     safeRead(() => readCursorImportables({ home, fs, env, ...folder }), "cursor", "Cursor", `${home}/.cursor`),
     safeRead(() => readClaudeDesktopImportables(editor), "claude-desktop", "Claude Desktop", home),
     safeRead(() => readVsCodeImportables(editor), "vscode", "VS Code", home),
     safeRead(() => readWindsurfImportables(editor), "windsurf", "Windsurf", `${home}/.codeium/windsurf`),
-    safeRead(() => readOpenCodeImportables(editor), "opencode", "OpenCode", `${home}/.config/opencode`)
+    safeRead(() => readOpenCodeImportables(editor), "opencode", "OpenCode", `${home}/.config/opencode`),
+    safeRead(() => readHermesImportables({ home, fs, env, homeExplicit, ...folder }), "hermes", "Hermes", `${home}/.hermes`)
   ];
 }
 

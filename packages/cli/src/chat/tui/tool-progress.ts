@@ -1,7 +1,7 @@
 import { partsOfDiff } from "../diff-lines.js";
-import type { TuiToolCard } from "./types.js";
+import type { TuiTool, TuiToolCard } from "./types.js";
 import { isWorkingTreeDiffCard } from "./tool-diff-evidence.js";
-import { salientToolDetail, toolDisplayName } from "./tool-format.js";
+import { compactToolActionLabel, isMcpToolName, salientToolDetail, toolDisplayName } from "./tool-format.js";
 
 export type ToolProgressCategory = "explore" | "edit" | "command" | "other";
 
@@ -206,4 +206,228 @@ export function coalesceProgressSegments(
   }
   flush();
   return out;
+}
+
+
+/** Menlo-safe BMP Future AGI 4-pointed star shimmer spinner (`✧✦✶✦`) for live activity & swarm cards. */
+export const FUTURE_AGI_STAR_SPINNER = ["✧", "✦", "✶", "✴", "✶", "✦"] as const;
+export const FUTURE_AGI_STAR_STILL = "✦" as const;
+export const LIVE_DIAMOND_SPINNER = FUTURE_AGI_STAR_SPINNER;
+
+const READ_TOOL_RE = /(?:^|[_.:-])(?:file_read|read_file|read|cat|view)(?:[_.:-]|$)/u;
+const SEARCH_TOOL_RE = /(?:^|[_.:-])(?:grep|file_search|find_files|find|glob|search|ripgrep|web_search|web_fetch|fetch)(?:[_.:-]|$)/u;
+
+/** Crisp compact duration for live & settled tool activity cards (`420ms`, `1.2s`, `45s`, `13m 49s`, `1h 05m`). */
+export function formatActivityDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return "0s";
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  const totalSec = ms / 1000;
+  if (totalSec < 10) return `${totalSec.toFixed(1)}s`;
+  const rounded = Math.round(totalSec);
+  if (rounded < 60) return `${rounded}s`;
+  const mins = Math.floor(rounded / 60);
+  const remSec = rounded % 60;
+  if (mins < 60) return `${mins}m ${String(remSec).padStart(2, "0")}s`;
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return `${hours}h ${String(remMins).padStart(2, "0")}m`;
+}
+
+export interface ToolActivityCounts {
+  readonly commands: number;
+  readonly reads: number;
+  readonly edits: number;
+  readonly searches: number;
+  readonly mcpCalls: number;
+  readonly other: number;
+  readonly failed: number;
+  readonly running: number;
+  readonly total: number;
+}
+
+export interface ToolActivityStepItem {
+  readonly id: string;
+  readonly name: string;
+  readonly label: string;
+  readonly detail: string;
+  readonly summary?: string;
+  readonly state: "running" | "ok" | "failed" | "pending";
+  readonly elapsedMs?: number;
+  readonly isMcp: boolean;
+  readonly isFailure: boolean;
+}
+
+export interface ToolActivityRunSummary {
+  readonly counts: ToolActivityCounts;
+  readonly elapsedMs: number;
+  readonly elapsedLabel: string;
+  /** Structured settled breakdown: `19 commands · 1 file read · 4 MCP calls · 13m 49s`. */
+  readonly breakdownText: string;
+  readonly activeSteps: readonly ToolActivityStepItem[];
+  /** Bounded 2-row live trail of most recently settled steps (oldest → newest). */
+  readonly liveTrail: readonly ToolActivityStepItem[];
+  /** Bounded salient settled steps (failures first, then edits, MCP calls, recent commands). */
+  readonly keyActions: readonly ToolActivityStepItem[];
+  readonly hasFailure: boolean;
+  readonly hiddenCount: number;
+}
+
+type ToolLike = TuiToolCard | TuiTool;
+
+function bucketOfTool(tool: Pick<ToolLike, "name" | "output" | "raw">): keyof Pick<
+  ToolActivityCounts,
+  "commands" | "reads" | "edits" | "searches" | "mcpCalls" | "other"
+> {
+  if (isMcpToolName(tool.name)) return "mcpCalls";
+  const normalized = tool.name.trim().toLowerCase();
+  if (COMMAND_TOOL_OPERATION.test(normalized)) return "commands";
+  if (
+    EDIT_TOOL_OPERATION.test(normalized) ||
+    (hasDiffPayload(tool.output ?? tool.raw) && !COMMAND_TOOL_OPERATION.test(normalized))
+  ) {
+    return "edits";
+  }
+  if (READ_TOOL_RE.test(normalized)) return "reads";
+  if (SEARCH_TOOL_RE.test(normalized)) return "searches";
+  return "other";
+}
+
+function stepStateOf(state: string): ToolActivityStepItem["state"] {
+  if (state === "running") return "running";
+  if (state === "ok") return "ok";
+  if (state === "queued" || state === "awaiting-approval") return "pending";
+  return "failed";
+}
+
+function countSegment(n: number, singular: string, plural = `${singular}s`): string {
+  return `${n} ${n === 1 ? singular : plural}`;
+}
+
+/**
+ * Format structured breakdown segments: `19 commands · 1 file read · 4 MCP calls · 13m 49s`.
+ */
+export function formatToolActivityBreakdown(
+  counts: Pick<ToolActivityCounts, "commands" | "reads" | "edits" | "searches" | "mcpCalls" | "other" | "failed">,
+  elapsedMs?: number,
+): string {
+  const parts: string[] = [];
+  if (counts.commands > 0) parts.push(countSegment(counts.commands, "command"));
+  if (counts.reads > 0) parts.push(`${counts.reads} file${counts.reads === 1 ? "" : "s"} read`);
+  if (counts.edits > 0) parts.push(`${counts.edits} file${counts.edits === 1 ? "" : "s"} edited`);
+  if (counts.searches > 0) parts.push(countSegment(counts.searches, "search", "searches"));
+  if (counts.mcpCalls > 0) parts.push(countSegment(counts.mcpCalls, "MCP call"));
+  if (counts.other > 0) parts.push(countSegment(counts.other, "tool"));
+  if (parts.length === 0) parts.push("0 tools");
+  if (counts.failed > 0) parts.push(`${counts.failed} failed`);
+  if (elapsedMs !== undefined && Number.isFinite(elapsedMs) && elapsedMs > 0) {
+    parts.push(formatActivityDuration(elapsedMs));
+  }
+  return parts.join(" · ");
+}
+
+/**
+ * Summarize a live or settled multi-tool run into a crisp, scannable model:
+ * - Structured breakdown replacing opaque `"Ran 19 commands"` lines
+ * - Active running steps for the live spinner header
+ * - Bounded 2-row live trail of recently settled steps
+ * - Bounded salient key actions (prioritizing failures, edits, MCP calls, and latest commands)
+ */
+export function summarizeToolActivityRun(
+  tools: readonly ToolLike[],
+  options: {
+    readonly elapsedMs?: number;
+    readonly maxTrail?: number;
+    readonly maxKeyActions?: number;
+  } = {},
+): ToolActivityRunSummary {
+  const maxTrail = Math.max(0, Math.floor(options.maxTrail ?? 2));
+  const maxKeyActions = Math.max(1, Math.floor(options.maxKeyActions ?? 4));
+  let commands = 0;
+  let reads = 0;
+  let edits = 0;
+  let searches = 0;
+  let mcpCalls = 0;
+  let other = 0;
+  let failed = 0;
+  let running = 0;
+  let summedMs = 0;
+
+  const items: ToolActivityStepItem[] = [];
+  for (let i = 0; i < tools.length; i += 1) {
+    const tool = tools[i]!;
+    const bucket = bucketOfTool(tool);
+    if (bucket === "commands") commands += 1;
+    else if (bucket === "reads") reads += 1;
+    else if (bucket === "edits") edits += 1;
+    else if (bucket === "searches") searches += 1;
+    else if (bucket === "mcpCalls") mcpCalls += 1;
+    else other += 1;
+
+    const st = stepStateOf(tool.state);
+    if (st === "running") running += 1;
+    if (st === "failed") failed += 1;
+    if (tool.elapsedMs !== undefined && Number.isFinite(tool.elapsedMs)) {
+      summedMs += Math.max(0, tool.elapsedMs);
+    }
+
+    const detail = salientToolDetail(tool.detail, 72);
+    const id = "id" in tool && typeof tool.id === "string" ? tool.id : `step-${i}`;
+    items.push({
+      id,
+      name: tool.name,
+      label: compactToolActionLabel(tool.name, detail, 64),
+      detail,
+      ...(tool.summary !== undefined && tool.summary.length > 0 ? { summary: tool.summary } : {}),
+      state: st,
+      ...(tool.elapsedMs !== undefined ? { elapsedMs: tool.elapsedMs } : {}),
+      isMcp: bucket === "mcpCalls",
+      isFailure: st === "failed",
+    });
+  }
+
+  const elapsedMs = options.elapsedMs ?? summedMs;
+  const counts: ToolActivityCounts = {
+    commands,
+    reads,
+    edits,
+    searches,
+    mcpCalls,
+    other,
+    failed,
+    running,
+    total: tools.length,
+  };
+
+  const activeSteps = items.filter((item) => item.state === "running");
+  const settledItems = items.filter((item) => item.state === "ok" || item.state === "failed");
+  const liveTrail = maxTrail > 0 ? settledItems.slice(-maxTrail) : [];
+
+  // Key actions for settled summary: failures first, then edits, then MCP calls, then newest remaining steps.
+  const picked: ToolActivityStepItem[] = [];
+  const pickedIds = new Set<string>();
+  const addPicked = (candidates: readonly ToolActivityStepItem[]): void => {
+    for (const item of candidates) {
+      if (picked.length >= maxKeyActions) return;
+      if (pickedIds.has(item.id)) continue;
+      pickedIds.add(item.id);
+      picked.push(item);
+    }
+  };
+  addPicked(settledItems.filter((item) => item.isFailure));
+  addPicked(settledItems.filter((item) => EDIT_TOOL_OPERATION.test(item.name.toLowerCase())));
+  addPicked(settledItems.filter((item) => item.isMcp));
+  addPicked([...settledItems].reverse());
+
+  const hiddenCount = Math.max(0, settledItems.length - picked.length);
+  return {
+    counts,
+    elapsedMs,
+    elapsedLabel: formatActivityDuration(elapsedMs),
+    breakdownText: formatToolActivityBreakdown(counts, elapsedMs),
+    activeSteps,
+    liveTrail,
+    keyActions: picked,
+    hasFailure: failed > 0,
+    hiddenCount,
+  };
 }

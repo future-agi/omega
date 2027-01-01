@@ -1,9 +1,9 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.17.4` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
+Install Omega `v1.17.5` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
 
-## Quick install (GA `v1.17.4`)
+## Quick install (GA `v1.17.5`)
 
 <!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```bash
@@ -23,7 +23,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.17.4   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.17.5   # ghcr.io/future-agi/omega-*
 
 # Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
@@ -154,7 +154,7 @@ Continue to the [Quickstart](quickstart.md).
 <!-- verified-by: scripts/pack-cli.test.mjs -->
 ```text title="pnpm pack:cli --out /tmp/packs (your paths differ)"
 
-> @future-agi/omega-workspace@1.17.4 pack:cli /home/me/omega
+> @future-agi/omega-workspace@1.17.5 pack:cli /home/me/omega
 > node scripts/pack-cli.mjs --out /tmp/packs
 
 pack-cli: step 1/4 (.) pnpm install --frozen-lockfile
@@ -162,8 +162,8 @@ pack-cli: step 2/4 (.) pnpm -r --sort build
 pack-cli: step 3/4 (.) node packages/cli/scripts/bundle.mjs
 pack-cli: step 4/4 (packages/cli/dist-bundle) npm pack --silent --pack-destination /tmp/packs
 pack-cli: the steps' output is in /tmp/packs/pack-cli.log
-CLI tarball: /tmp/packs/omega-cli-1.17.4.tgz
-npm install -g /tmp/packs/omega-cli-1.17.4.tgz
+CLI tarball: /tmp/packs/omega-cli-1.17.5.tgz
+npm install -g /tmp/packs/omega-cli-1.17.5.tgz
 ```
 
 ### One-command install
@@ -253,6 +253,7 @@ State writes, paid-cloud triggers and automatic contacts; the [environment varia
 | `~/.omega/default-model-notices.json` | `omega chat`, `omega run`, `omega society run` | Per provider, the default model Omega last used, so a chat tells you once when it changes |
 | `~/.omega/chat-model-choice.json` | `omega chat`, when a provider has answered or you answer its question about a key in the environment | The provider used last, and the names of the key variables you said yes or no to. Never a key |
 | `~/.omega/models.json` | `omega models` overlay edits (and user-edited `models.yaml` / `models.yml`) | Global model-registry overlay merged underneath `<workspace>/.omega/models.json`, which cannot change its providers (0600) |
+| `~/.omega/state/frecency.jsonl` | full-screen `omega chat` | Frecency ranking history (keys, counts, and timestamps, capped at 1,000 entries, mode 0600) for `@`-mention file, skill, and agent completion |
 | `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed, and drafts as typed; some lines are not saved, such as one with a key in it. A password that Omega knows from its environment is masked, unless it is one plain word; other secrets are included. When a chat trims the file, it keeps at most 1,000 entries and 4 MiB. Delete it with every chat closed to clear it. See [Input history](../chat/sessions-and-context.md#input-history) |
 | `~/.omega/composer-drafts/<digest>.json` | full-screen `omega chat`, as you type and when it ends | The message you have not sent yet, one file per chat session, so a crash does not lose it. What you typed in a folder before there was a chat is kept in a file of its own, `unsent.<folder>.<person>.<time>.<id>.json`; after a crash also what you had not sent, and the message that Omega was still answering. A key that Omega recognises stands there only in its short form. All of it is in the message box at the next start there, and the file is gone then; a file that no start took is removed by any start after 30 days. Pastes are included; a draft over 1 MiB, or with a key that Omega recognises, is not saved. Readable only by you. Sending or clearing the message deletes the file |
 | `~/.omega/undo-copies/<time>-<file>` | `/undo --force` and `/redo --force` in `omega chat`, for a file outside the open folder | The file as it was before, readable only by you. A copy older than 30 days goes when the next one is made |

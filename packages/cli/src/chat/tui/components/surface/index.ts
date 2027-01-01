@@ -6,7 +6,7 @@ export { CardFrame, FRAME_ROWS } from "./CardFrame.js";
 export { breakCode, hangOf } from "./code-break.js";
 export { foldWords } from "./fold.js";
 export { HintRow } from "./HintRow.js";
-export { InAnswers, InMargin, OMEGA_STAR, YOU } from "./InMargin.js";
+export { EMPTY_STAR, OMEGA_STAR, PERSON_MARK } from "./marks.js";
 export { foldKeys, keysOf, type KeysOfCard } from "./keys.js";
 export { FieldRow, KeyCard, Said, useIsLow, type KeyCardProps } from "./KeyCard.js";
 export {

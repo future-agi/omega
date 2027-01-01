@@ -46,7 +46,7 @@ async function submitSlashLine(
   await new Promise((resolve) => setTimeout(resolve, COMPOSER_ALT_ENTER_MS + 10));
   stdin.write("\r");
   if (waitForComposer) {
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
   }
 }
 
@@ -134,7 +134,7 @@ describe("ChatApp remote truth fence", () => {
     stdin.write("/connect");
     // The menu shows `/connectors`, the only listed name that starts like this, and does not mark it. No Esc: Enter meets the menu.
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("  /connectors"), { timeout: 20_000 });
-    expect(lastFrame() ?? "").not.toMatch(/^ {2}❯ /mu);
+    expect(lastFrame() ?? "").not.toContain("❯ /connectors");
     stdin.write("\r");
     await vi.waitFor(() => expect(remote.dispatchSlash).toHaveBeenCalled());
     expect(remote.dispatchSlash.mock.calls.map(([line]) => line)).toEqual(["/connect"]);

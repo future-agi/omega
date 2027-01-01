@@ -42,7 +42,7 @@ async function after(line: string, providerId: string, words: string): Promise<s
   // eslint-disable-next-line no-control-regex
   const screen = (): string =>
     (view.lastFrame() ?? "").replace(/\u001b\[[0-9;?]*[a-zA-Z]/gu, "").replace(/\s+/gu, " ");
-  await vi.waitFor(() => expect(screen()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(screen()).toContain("Ask anything"));
   const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
   view.stdin.write(line);
   await vi.waitFor(() => expect(screen()).toContain(line));

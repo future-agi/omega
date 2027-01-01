@@ -45,7 +45,7 @@ async function typed(rows = 40, more: Partial<TuiStatus> = {}) {
     />,
   );
   const frame = (): string => lastFrame() ?? "";
-  await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
   stdin.write(TEXT);
   await vi.waitFor(() => expect(frame()).toContain(TEXT));
   await pause(80);

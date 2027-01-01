@@ -24,15 +24,16 @@ describe("Markdown and DiffLines truecolor craft", () => {
       const { defaultTuiTheme } = await import("../theme.js");
       const theme = { ...defaultTuiTheme, ground: "#111217", text: "#d2d5de" };
 
-      // 1. Heading hierarchy: # -> bright (#f6f7fb), ### -> text (#d2d5de), #### -> muted (#a3a8b8)
+      // 1. Headings: # -> the accent (#a4b4ff), ## -> bright (#f6f7fb), ### -> text (#d2d5de), #### -> muted (#a3a8b8)
       const headings = render(
         React.createElement(Markdown, {
           theme,
           columns: 60,
-          text: "# Title\n\n### Detail\n\n#### Footnote",
+          text: "# Title\n\n## Part\n\n### Detail\n\n#### Footnote",
         }),
       );
       const headingFrame = headings.lastFrame() ?? "";
+      expect(headingFrame).toContain("38;2;164;180;255");
       expect(headingFrame).toContain("38;2;246;247;251");
       expect(headingFrame).toContain("38;2;210;213;222");
       expect(headingFrame).toContain("38;2;163;168;184");
@@ -126,7 +127,7 @@ describe("Markdown and DiffLines truecolor craft", () => {
         }),
       );
       const quietFrame = quietRow.lastFrame() ?? "";
-      expect(quietFrame).toContain("◆");
+      expect(quietFrame).toContain("✦");
       expect(quietFrame).toContain("38;2;164;180;255");
       expect(quietFrame).not.toContain("38;2;180;225;255");
       quietRow.unmount();

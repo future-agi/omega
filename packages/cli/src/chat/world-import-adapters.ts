@@ -20,6 +20,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { parseYamlLite } from "../import/yaml-mcp-lite.js";
 
 /** The import sources that actually round-trip (mirrors import-config.ts + the W1-07 picker set). */
 export type ImportToolId = "hermes" | "openclaw";
@@ -292,11 +293,40 @@ export function parseMcpServersForTest(doc: unknown): WorldImportServer[] {
   return parseMcpServers(doc);
 }
 
-/** Read + normalize a Hermes world. */
+/** Parse `{ mcp_servers }` (YAML) or `{ mcpServers }` (JSON) from a Hermes config object. */
+function parseHermesConfigServers(doc: unknown): WorldImportServer[] {
+  const rec = asRecord(doc);
+  if (rec === undefined) return [];
+  const rawMap = asRecord(rec.mcp_servers) ?? asRecord(rec.mcpServers);
+  return rawMap === undefined ? [] : parseMcpServers({ mcpServers: rawMap });
+}
+
+/** Read + normalize a Hermes world (real `~/.hermes/config.yaml` + named profiles + legacy JSON fallback). */
 function readHermes(fs: WorldImportFs, home: string, warnings: string[]): Omit<WorldImportBundle, "tool" | "home" | "found" | "warnings"> {
   const sessions = readSessions(fs, home, ["sessions", "history"], warnings);
-  const instructions = readInstructionFiles(fs, home, ["AGENTS.md", "HERMES.md", path.join("hermes-agent", "AGENTS.md")]);
-  const servers = parseMcpServers(readJson(fs, path.join(home, "hermes-agent", "mcp.json")));
+  const instructions = readInstructionFiles(fs, home, ["SOUL.md", "AGENTS.md", "HERMES.md", path.join("memories", "MEMORY.md"), path.join("hermes-agent", "AGENTS.md")]);
+  const byName = new Map<string, WorldImportServer>();
+  const add = (list: readonly WorldImportServer[]): void => {
+    for (const srv of list) {
+      if (!byName.has(srv.name)) byName.set(srv.name, srv);
+    }
+  };
+  for (const yamlName of ["config.yaml", "config.yml"] as const) {
+    const raw = fs.readFile(path.join(home, yamlName));
+    if (raw !== undefined) add(parseHermesConfigServers(parseYamlLite(raw)));
+  }
+  const profilesDir = path.join(home, "profiles");
+  if (fs.isDirectory(profilesDir)) {
+    for (const profile of [...fs.readdir(profilesDir)].sort()) {
+      for (const yamlName of ["config.yaml", "config.yml"] as const) {
+        const raw = fs.readFile(path.join(profilesDir, profile, yamlName));
+        if (raw !== undefined) add(parseHermesConfigServers(parseYamlLite(raw)));
+      }
+    }
+  }
+  add(parseHermesConfigServers(readJson(fs, path.join(home, "mcp.json"))));
+  add(parseHermesConfigServers(readJson(fs, path.join(home, "hermes-agent", "mcp.json"))));
+  const servers = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
   return { sessions, instructions, servers };
 }
 

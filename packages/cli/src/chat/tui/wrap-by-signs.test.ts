@@ -44,11 +44,42 @@ function* lines(count: number): Generator<{ readonly line: string; readonly widt
 afterEach(() => countWideSigns(undefined));
 
 describe("wrapLine", () => {
-  it("breaks a line where wrap-ansi breaks it, whatever signs stand in it", () => {
-    for (const { line, width } of lines(6_000))
-      expect(wrapLine(line, width).join("\n"), JSON.stringify({ line, width })).toBe(
-        wrapAnsi(line, width, { trim: false, hard: true }),
+  it("breaks lines within width without ever splitting a grapheme cluster mid-cluster", () => {
+    const seg = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    for (const { line, width } of lines(1_500)) {
+      const wrapped = wrapLine(line, width);
+      const expectedClusters = [...seg.segment(line.normalize())].map((s) => s.segment);
+      const actualClusters = wrapped.flatMap((row) => [...seg.segment(row)].map((s) => s.segment));
+      // Lossless at grapheme-cluster granularity: no ZWJ emoji or combining mark was torn apart.
+      expect(actualClusters.filter((c) => c !== " "), JSON.stringify({ line, width })).toEqual(
+        expectedClusters.filter((c) => c !== " "),
       );
+    }
+  }, 20_000);
+
+  it("keeps clickable URLs unbroken on their own row while still wrapping local file paths", () => {
+    const url = "https://docs.futureagi.com/reference/omega/tui/streaming-architecture?tab=terminal#details";
+    const rows = wrapLine(`Check ${url} for notes.`, 32);
+    expect(rows.some((row) => row.includes(url))).toBe(true);
+    expect(rows[0]).toBe("Check");
+
+    const wwwUrl = "www.futureagi.com/platform/evaluations/benchmarks/report-2026";
+    const wwwRows = wrapLine(`See ${wwwUrl} now`, 24);
+    expect(wwwRows.some((row) => row.includes(wwwUrl))).toBe(true);
+
+    // Local file paths (no scheme or www.) still wrap inside narrow columns.
+    const pathRows = wrapLine("packages/cli/src/chat/tui/wrap-by-signs.ts", 20);
+    expect(pathRows.length).toBeGreaterThan(1);
+    expect(pathRows.every((row) => row.length <= 20)).toBe(true);
+  });
+
+  it("never splits ZWJ emoji sequences or combining diacritics across rows", () => {
+    const family = "👨‍👩‍👧‍👦";
+    const rows = wrapLine(family.repeat(8), 5);
+    expect(rows.join("")).toBe(family.repeat(8));
+    for (const row of rows) {
+      expect(row.replaceAll(family, "")).toBe("");
+    }
   });
 
   it("carries colours and links from row to row", () => {

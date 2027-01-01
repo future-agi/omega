@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 6230,
-    "variables": 710,
-    "documented": 551,
+    "filesScanned": 6233,
+    "variables": 714,
+    "documented": 555,
     "undocumented": 159,
-    "namedOnly": 300,
+    "namedOnly": 303,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 167,
-    "readSites": 880,
-    "namedSites": 936
+    "readSites": 881,
+    "namedSites": 943
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -421,7 +421,7 @@
       "packages/core/src/run-in-progress.ts:2"
     ],
     "OMEGA_SANDBOX_CONFINE_SHELL_UNRECOGNISED": [
-      "packages/core/src/sandbox-linux-mount-confinement.ts:2148"
+      "packages/core/src/sandbox-linux-mount-confinement.ts:2151"
     ],
     "OMEGA_SANDBOX_IGNORED_PATHS_UNLISTED": [
       "packages/cli/src/exit-listeners.ts:38",
@@ -723,7 +723,7 @@
       "named": [
         "packages/cli/src/chat/backend-resolution.ts:809",
         "packages/cli/src/chat/managed-settings.ts:1023",
-        "packages/cli/src/mcp-command.ts:308",
+        "packages/cli/src/mcp-command.ts:343",
         "packages/cli/src/sign-in-policy.ts:111",
         "packages/cli/src/sign-in-policy.ts:166",
         "packages/cli/src/sign-in-policy.ts:295",
@@ -5318,7 +5318,7 @@
         "packages/cli/src/update/update-command.ts:968",
         "packages/core/src/mcp-config.ts:68",
         "packages/core/src/sandbox-linux-mount-confinement.ts:420",
-        "packages/core/src/sandbox-linux-mount-confinement.ts:2205",
+        "packages/core/src/sandbox-linux-mount-confinement.ts:2208",
         "packages/core/src/store-encryption.ts:107",
         "packages/gateway/src/fs-stores.ts:27"
       ],
@@ -6248,7 +6248,7 @@
         "packages/cli/src/cli-model-retry.ts:33",
         "packages/cli/src/run-spec-file.ts:171",
         "packages/cli/src/society/elastic-turn.ts:821",
-        "packages/cli/src/society/tool-member-runner.ts:839",
+        "packages/cli/src/society/tool-member-runner.ts:909",
         "packages/core/src/framework.ts:4373",
         "packages/core/src/model-transient-retry.ts:288",
         "packages/core/src/models.ts:7260"
@@ -6693,10 +6693,42 @@
         "@omega/core"
       ],
       "reads": [
+        "packages/core/src/open-router-options.ts:102"
+      ],
+      "named": [
+        "packages/core/src/open-router-options.ts:98"
+      ],
+      "literals": [
+        "packages/cli/src/providers/resolve-selection.ts:898"
+      ]
+    },
+    "OMEGA_OPENROUTER_ATTRIBUTION": {
+      "group": "Model endpoints",
+      "documented": true,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [
         "packages/core/src/open-router-options.ts:103"
       ],
       "named": [
-        "packages/core/src/open-router-options.ts:99"
+        "packages/core/src/open-router-options.ts:388"
+      ],
+      "literals": [
+        "packages/cli/src/providers/resolve-selection.ts:898"
+      ]
+    },
+    "OMEGA_OPENROUTER_CATEGORIES": {
+      "group": "Model endpoints",
+      "documented": true,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/providers/resolve-selection.ts:924",
+        "packages/core/src/open-router-options.ts:394"
       ],
       "literals": []
     },
@@ -6711,6 +6743,34 @@
       "named": [
         "packages/cli/src/connect/vendor-metadata.ts:79",
         "packages/core/src/model-registry/builtin-providers.ts:74"
+      ],
+      "literals": []
+    },
+    "OMEGA_OPENROUTER_REFERER": {
+      "group": "Model endpoints",
+      "documented": true,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/providers/resolve-selection.ts:922",
+        "packages/core/src/open-router-options.ts:390"
+      ],
+      "literals": []
+    },
+    "OMEGA_OPENROUTER_TITLE": {
+      "group": "Model endpoints",
+      "documented": true,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/providers/resolve-selection.ts:923",
+        "packages/core/src/open-router-options.ts:392"
       ],
       "literals": []
     },
@@ -9449,7 +9509,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/home-entries.ts:252"
+        "packages/cli/src/chat/home-entries.ts:253"
       ],
       "named": [],
       "literals": []
@@ -10209,7 +10269,7 @@
         "packages/cli/src/chat/local-diagnostics.ts:746",
         "packages/cli/src/chat/model-effort-profile.ts:85",
         "packages/cli/src/chat/saved-payer.ts:37",
-        "packages/cli/src/chat/slash-command-composition.ts:3190",
+        "packages/cli/src/chat/slash-command-composition.ts:3193",
         "packages/cli/src/chat/stable-prompt.ts:46",
         "packages/cli/src/chat/unnamed-model.ts:296",
         "packages/cli/src/cli-model-providers.ts:136",

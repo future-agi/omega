@@ -1,12 +1,18 @@
 /**
  * What `wrap-ansi` makes of a line, with every sign measured once. That package measures each word and each row anew, and to tell whether a sign is an
  * emoji takes longer than everything else together: a long answer in emoji, Hindi or Arabic took a quarter of a second.
+ *
+ * Also preserves URL tokens (`https://...`, `www....`, conservatively excluding plain file paths like `src/main.rs`) on their own unbroken visual row so
+ * terminal click-to-open works reliably, and splits oversized non-URL tokens strictly at grapheme-cluster boundaries so ZWJ emoji and combining diacritics
+ * are never torn apart mid-cluster.
  */
 import wrapAnsi from "wrap-ansi";
 
 const SIGNS = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 /** Colours and links of a line are carried from row to row, and controls have no cell: such a line is left to the package. */
 const HAS_CONTROLS = /[\u0000-\u001F\u007F-\u009F]/u;
+/** Conservative URL matcher (excludes local file paths such as `src/main.rs`). */
+const URL_TOKEN_RE = /^[(\[<"']*?(?:https?:\/\/[^\s)\]>"]+|www\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:\/[^\s)\]>"]*)?)[.,;:!?)\]>"]*$/iu;
 const known = new Map<string, number>();
 const MOST_KNOWN = 5_000;
 
@@ -28,6 +34,11 @@ const cellsIn = (text: string): number => {
   return cells;
 };
 
+/** Whether a whitespace-delimited token is a clickable URL that should not be split mid-token. */
+export function isUrlToken(word: string): boolean {
+  return URL_TOKEN_RE.test(word);
+}
+
 interface Word {
   text: string;
   cells: number;
@@ -39,7 +50,6 @@ function wordsOf(line: string): readonly Word[] | undefined {
   const words = [word];
   for (const { segment } of SIGNS.segment(line)) {
     if (segment === " ") words.push((word = { text: "", cells: 0 }));
-    else if (segment.includes(" ")) return undefined;
     else {
       word.text += segment;
       word.cells += cellsOf(segment);
@@ -48,7 +58,7 @@ function wordsOf(line: string): readonly Word[] | undefined {
   return words;
 }
 
-/** The rows of `wrapAnsi(line, width, { trim: false, hard: true })`. */
+/** The rows of `wrapAnsi(line, width, { trim: false, hard: true })`, preserving URLs and grapheme clusters. */
 export function wrapLine(line: string, width: number): readonly string[] {
   const text = line.normalize();
   const words = HAS_CONTROLS.test(text) ? undefined : wordsOf(text);
@@ -73,18 +83,28 @@ export function wrapLine(line: string, width: number): readonly string[] {
       add(word.text, word.cells);
       continue;
     }
-    // A word that is longer than a row begins in this one, unless it then needs a row more. It is cut between characters, not between signs.
+    // Keep clickable URLs unbroken on their own visual row so terminal click-to-open always works.
+    if (isUrlToken(word.text)) {
+      if (used > 0) {
+        rows[rows.length - 1] = rows[rows.length - 1]!.replace(/ +$/u, "");
+        begin();
+      }
+      add(word.text, word.cells);
+      continue;
+    }
+    // A word that is longer than a row begins in this one, unless it then needs a row more.
+    // Split strictly between grapheme clusters so ZWJ emoji and combining marks stay intact.
     const [here, below] = [
       1 + Math.floor((word.cells - (width - used) - 1) / width),
       Math.floor((word.cells - 1) / width),
     ];
     if (below < here) begin();
-    const characters = [...word.text];
-    for (const [at, character] of characters.entries()) {
-      const cells = cellsOf(character);
-      if (used + cells > width) begin();
-      add(character, cells);
-      if (used === width && at < characters.length - 1) begin();
+    const clusters = [...SIGNS.segment(word.text)].map((s) => s.segment);
+    for (const [at, cluster] of clusters.entries()) {
+      const cells = cellsOf(cluster);
+      if (used > 0 && used + cells > width) begin();
+      add(cluster, cells);
+      if (used >= width && at < clusters.length - 1) begin();
     }
     // What has no cell stands at the end of the row before.
     if (used === 0 && rows.length > 1 && rows.at(-1) !== "") {

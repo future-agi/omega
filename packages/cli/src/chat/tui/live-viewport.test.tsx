@@ -162,21 +162,20 @@ describe("live-viewport: fitting the body", () => {
   });
 
   it("gives an open block of code its last lines on the surface, and hides the rest behind one note row", () => {
-    const fit = fitLiveBody({ stable: `Here is code:\n\n\`\`\`js\n${code.join("\n")}`, width: 80, columns: 80, maxRows: 10 });
-    expect(fit.stable.split("\n")).toEqual(["```js", ...code.slice(-9)]);
+    const fit = fitLiveBody({ stable: `Here is code:\n\n\`\`\`js\n${code.join("\n")}`, width: 80, columns: 80, maxRows: 10, air: codeAir(defaultTuiTheme, 80) });
+    expect(fit.stable.split("\n")).toEqual(["```js", ...code.slice(-6)]);
     expect(fit.rows).toBe(9);
-    expect(fit.hiddenLines).toBe(2 + 1 + 21); // "Here is code:" + blank, the fence opener, 21 code lines
-    // On a surface it takes no row more, so as many lines of it are seen.
-    expect(codeAir(defaultTuiTheme, 40)).toBe(0);
+    expect(fit.hiddenLines).toBe(2 + 1 + 24); // "Here is code:" + blank, the fence opener, 24 code lines
+    expect(codeAir(defaultTuiTheme, 40)).toBe(1);
     expect(fit.rows).toBe(paintedRows(fit.stable, 80, defaultTuiTheme));
   });
 
   it("keeps the names of a table above its last rows", () => {
     const rows = Array.from({ length: 30 }, (_, i) => `| name ${i} | ${i} |`);
     const fit = fitLiveBody({ stable: ["Here:", "", "| Name | Count |", "|---|---|", ...rows].join("\n"), width: 80, columns: 80, maxRows: 8 });
-    expect(fit.stable.split("\n")).toEqual(["| Name | Count |", "|---|---|", ...rows.slice(-6)]);
+    expect(fit.stable.split("\n")).toEqual(["| Name | Count |", "|---|---|", ...rows.slice(-3)]);
     expect(fit.rows).toBe(7);
-    expect(fit.hiddenLines).toBe(2 + 24);
+    expect(fit.hiddenLines).toBe(2 + 27);
   });
 
   it("re-opens a closed code block cut by the budget so its tail keeps the box", () => {

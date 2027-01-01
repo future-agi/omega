@@ -3,10 +3,9 @@
  * one place where the keys go, on every screen the same. Where no surface can be drawn it is reversed. Not marked, it is the same row on
  * the surface below, in the same columns.
  */
-import { useContext } from "react";
 import type { WithTheme } from "../../types.js";
 import { rolesOf, type TuiTheme } from "../../theme.js";
-import { InAnswers, InMargin, YOU } from "./InMargin.js";
+import { PERSON_MARK } from "./marks.js";
 import { usePlace } from "./place.js";
 import { endingAt, Row, type Piece } from "./Row.js";
 import { asWords, wordsWidth, type Tone, type Word, type Wording } from "./Words.js";
@@ -38,36 +37,25 @@ export function ChosenRow({
   pieces,
   isMarked,
   isFirst = true,
-  isYours,
 }: WithTheme & {
   readonly columns?: number | undefined;
   readonly pieces: readonly Piece[];
   readonly isMarked: boolean;
-  /** The row with ❯, and with "You" beside it in a question. */
+  /** The row with ❯. */
   readonly isFirst?: boolean;
-  /** An answer of a question; without it the {@link InAnswers} around say it. */
-  readonly isYours?: boolean | undefined;
 }) {
-  const isAnswer = useContext(InAnswers);
   const hasPlate = rolesOf(theme).plate !== undefined;
-  const row = (
+  return (
     <Row
       theme={theme}
       columns={columns}
       fill={isMarked && hasPlate ? "plate" : undefined}
       isReversed={isMarked && !hasPlate}
       {...(isMarked && isFirst
-        ? { sign: { text: "❯", tone: hasPlate ? "accent" : "text", bold: true } }
+        ? { sign: { text: PERSON_MARK, tone: hasPlate ? "accent" : "text", bold: true } }
         : {})}
       pieces={pieces}
     />
-  );
-  return isMarked && isFirst && (isYours ?? isAnswer) ? (
-    <InMargin theme={theme} columns={columns} words={YOU} tone="you">
-      {row}
-    </InMargin>
-  ) : (
-    row
   );
 }
 
@@ -79,7 +67,6 @@ export function MarkedRow({
   moreAt,
   right,
   isMarked = true,
-  isYours,
 }: WithTheme & {
   readonly columns?: number | undefined;
   /** What is chosen, bold while it is marked. */
@@ -91,8 +78,6 @@ export function MarkedRow({
   /** At the right edge. */
   readonly right?: Wording | undefined;
   readonly isMarked?: boolean;
-  /** An answer of a question: "You" stands beside it in the margin while it is marked. Inside `Answers` every row is one. */
-  readonly isYours?: boolean;
 }) {
   const place = usePlace(columns);
   const room = place.room;
@@ -117,13 +102,5 @@ export function MarkedRow({
       words: inked(right),
       tone: isMarked ? "plateInkQuiet" : "muted",
     });
-  return (
-    <ChosenRow
-      theme={theme}
-      columns={columns}
-      pieces={pieces}
-      isMarked={isMarked}
-      isYours={isYours}
-    />
-  );
+  return <ChosenRow theme={theme} columns={columns} pieces={pieces} isMarked={isMarked} />;
 }

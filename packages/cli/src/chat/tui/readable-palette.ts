@@ -72,7 +72,9 @@ export const TOKEN_ROLES: Readonly<Record<string, Role>> = {
   codeCall: "word",
   codeString: "word",
   codeNumber: "word",
+  codeType: "word",
   codePunctuation: "hint",
+  thinkingCode: "hint",
   border: "frame",
   glow: "frame",
   modalBorder: "frame",
@@ -464,6 +466,7 @@ function sixteenColour(token: string, hues: (typeof SIXTEEN)["dark"]): string {
     case "warn":
     case "ctxWarn":
     case "codeNumber":
+    case "codeType":
       return hues.warn;
     case "danger":
     case "ctxBad":

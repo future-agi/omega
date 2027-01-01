@@ -1,24 +1,24 @@
 /**
- * The parts of an answer: a block of code, a line of a change, a row of a table with links in its cells, and a word from
- * code inside a sentence. Edges, air and fills come from {@link Surface} and {@link tableLook}.
+ * The parts of an answer: a block of code on a recessed surface, a line of a change, a row of a table with links in its cells, and code
+ * inside a sentence.
  */
 import { Box, Text } from "ink";
-import type { ReactNode } from "react";
-import { cellWidth } from "../../../cell-width.js";
+import { createContext, useContext, type ReactNode } from "react";
+import { cellWidth, cutToCells } from "../../../cell-width.js";
 import type { LineRow } from "../../drawn-text.js";
 import { rolesOf } from "../../theme.js";
 import type { WithTheme } from "../../types.js";
-import { fillOf, usePlace, type Fill } from "./place.js";
+import { fillOf, InWords, usePlace, type Fill } from "./place.js";
+import { RailCard } from "./RailCard.js";
 import type { SyntaxKind, SyntaxToken } from "../../syntax-highlight.js";
-import { Surface } from "./Surface.js";
 import { tableLook } from "./TableRow.js";
-import { toneColour, type Tone } from "./Words.js";
+import { mixed, toneColour, type Tone } from "./Words.js";
 
 /** The jobs of the words in an answer. A look that wants another one changes it here. */
 export const ANSWER_TONES = {
   heading: "bright",
   /** The number or the sign before an entry of a list. */
-  number: "muted",
+  number: "accent",
   done: "good",
   /** A file or a page: a click opens it. */
   opens: "omega",
@@ -31,7 +31,7 @@ export const CODE_TONES: Readonly<Record<SyntaxKind, Tone>> = {
   keyword: "keyword",
   number: "number",
   function: "call",
-  type: "text",
+  type: "type",
   builtin: "call",
   string: "quoted",
   comment: "punctuation",
@@ -62,54 +62,85 @@ export const codePieces = (
   });
 
 const LABEL: LineRow = { notCopied: true };
-/** The rows of a {@link CodeCard} above its lines when it names a file. The rows of a running answer are counted with it (live-viewport.ts). */
+/** The rows of a {@link CodeCard} above its lines when it says what they are. Counted by live-viewport.ts. */
 export const CODE_NAME_ROWS = 1;
 
-/** Free between the first line of code and its language at the right. */
-const LABEL_APART = 3;
+/** How much of the accent the rail has: it says where code stands, and is no sign to be read. */
+const RAIL_TINT = 0.45;
 
-/** The lines of a block of code on their surface, under the file name, or with a quiet language label at the right end of the first one. */
+/** Where a click reaches the chat itself: only there `[Copy]` stands over code. */
+export const CopiesOnClick = createContext(false);
+/** Behind it stands the code, letter for letter. It is an address inside the chat: no terminal sees it. */
+export const COPY_CODE = "omega://copy/";
+const COPY = "[Copy]";
+
+/**
+ * The lines of a block of code on a surface with half a row of air above and below, as all surfaces have, and a thin rail at its left. The
+ * row above them says what they are, the file or the language, and copies them with a click. No line is drawn round it.
+ */
 export function CodeCard({
   theme,
   file,
   label,
-  firstCells = Infinity,
+  source,
   isTight,
   children,
 }: WithTheme & {
   readonly file: string | undefined;
-  /** Readable language label shown softly when no file name is given and the block stands on a surface. It takes no row. */
+  /** What language it is, behind the file or alone. */
   readonly label?: string | undefined;
-  /** The cells that the first line takes: beside a long one there is no label. */
-  readonly firstCells?: number;
-  /** Without the empty rows above and below. */
+  /** What `[Copy]` copies. */
+  readonly source?: string | undefined;
+  /** No surface can be drawn: only the lines, below the name of the file. */
   readonly isTight: boolean;
   readonly children: ReactNode;
 }) {
-  const { room } = usePlace(undefined);
-  const isBeside =
-    file === undefined &&
-    label !== undefined &&
-    rolesOf(theme).hasSurfaces &&
-    firstCells + LABEL_APART + cellWidth(label) <= room;
+  const place = usePlace(undefined);
+  const copies = useContext(CopiesOnClick);
+  const ground = isTight ? undefined : fillOf(rolesOf(theme), "surface");
+
+  if (ground === undefined) {
+    return (
+      <Box flexDirection="column" flexShrink={0} marginLeft={place.left} width={place.width} paddingX={place.pad}>
+        <InWords columns={place.columns} on={place.on}>
+          {file === undefined ? null : (
+            <Text bold color={toneColour(theme, "bright", place.on)} wrap="truncate-end">
+              {file}
+            </Text>
+          )}
+          {children}
+        </InWords>
+      </Box>
+    );
+  }
+
+  const named = file === undefined ? "" : cutToCells(file, place.room);
+  const language =
+    label === undefined ? "" : cutToCells(named === "" ? label : ` · ${label}`, place.room - cellWidth(named));
+  const free = place.room - cellWidth(named) - cellWidth(language);
+  const opens = copies && source !== undefined && free >= COPY.length + 2 ? `${COPY_CODE}${source}` : undefined;
+  const rail = mixed(toneColour(theme, "rest", undefined), toneColour(theme, "accent", undefined), RAIL_TINT);
   return (
-    <Surface theme={theme} isTight={isTight}>
-      {file === undefined ? null : (
-        <Text bold color={toneColour(theme, "bright", "surface")} wrap="truncate-end">
-          {file}
-        </Text>
+    <RailCard theme={theme} fill="surface" rail={rail}>
+      {named === "" && language === "" ? null : (
+        <Box width={place.room} flexShrink={0} justifyContent="space-between" {...LABEL}>
+          <Text wrap="truncate-end">
+            <Text color={toneColour(theme, "bright", "surface")}>{named}</Text>
+            <Text color={toneColour(theme, "muted", "surface")}>{language}</Text>
+          </Text>
+          {opens === undefined ? null : (
+            <Box flexShrink={0} width={COPY.length} {...({ opens } satisfies LineRow)}>
+              <Text color={toneColour(theme, "muted", "surface")}>{COPY}</Text>
+            </Box>
+          )}
+        </Box>
       )}
       {children}
-      {isBeside ? (
-        <Box position="absolute" width={room} justifyContent="flex-end" {...LABEL}>
-          <Text color={toneColour(theme, "muted", "surface")}>{label}</Text>
-        </Box>
-      ) : null}
-    </Surface>
+    </RailCard>
   );
 }
 
-/** A row from edge to edge that holds more than plain words: links, marks, a line that goes on in the next row. */
+/** A row from edge to edge inside a code/diff surface that holds styled diff lines. */
 export function FilledRow({
   theme,
   fill,
@@ -117,12 +148,14 @@ export function FilledRow({
 }: WithTheme & { readonly fill: Fill; readonly children: ReactNode }) {
   const { left, width, pad } = usePlace(undefined);
   const colour = fillOf(rolesOf(theme), fill);
+  const hasRail = pad >= 2 && rolesOf(theme).hasSurfaces;
   return (
     <Box
       flexShrink={0}
-      marginLeft={left}
-      width={width}
-      paddingX={pad}
+      marginLeft={hasRail ? left + 1 : left}
+      width={hasRail ? Math.max(1, width - 1) : width}
+      paddingLeft={hasRail ? pad - 1 : pad}
+      paddingRight={pad}
       {...(colour === undefined ? {} : { backgroundColor: colour })}
     >
       {children}
@@ -185,7 +218,10 @@ export interface Marks {
  */
 export const oneByOne = (text: string): readonly string[] => text.match(/\S+\s*|\s+/gu) ?? [text];
 
-/** A word from code inside a sentence: in the colour of a file or a command, and bold where there is no colour. No sentence has a surface. */
+/**
+ * Inline code span inside a sentence: subtle tinted pill background (`raised` / `surface`) with crisp
+ * accent-bright text so inline code stands out unmistakably from prose and links without changing cell width.
+ */
 export function CodeWord({
   theme,
   on,
@@ -198,11 +234,18 @@ export function CodeWord({
 }) {
   const roles = rolesOf(theme);
   if (!roles.hasColour) return <Text bold>{children}</Text>;
-  const color = toneColour(theme, "omega", on);
+  const pillFill: Fill | undefined = roles.hasSurfaces ? (roles.raised !== undefined ? "raised" : "surface") : on;
+  const pillBg = roles.hasSurfaces ? (roles.raised ?? roles.surface) : undefined;
+  const color = toneColour(theme, roles.hasSurfaces ? "ice" : "omega", pillFill);
   return (
     <>
       {oneByOne(children).map((word, index) => (
-        <Text key={index} color={color} {...marks}>
+        <Text
+          key={index}
+          color={color}
+          {...(pillBg === undefined ? {} : { backgroundColor: pillBg })}
+          {...marks}
+        >
           {word}
         </Text>
       ))}

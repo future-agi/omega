@@ -326,7 +326,7 @@ describe("trust card: the folder's inventory", () => {
     expectNoSecrets(lastFrame() ?? "");
     stdin.write("\u001b"); // decide later
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("/trust");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/trust"));
     stdin.write("\r");

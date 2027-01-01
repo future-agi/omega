@@ -11,7 +11,7 @@ export interface ToolOfServer {
   readonly title?: string | undefined;
   readonly description?: string | undefined;
   readonly annotations?:
-    | { readonly destructiveHint?: boolean; readonly title?: string }
+    | { readonly readOnlyHint?: boolean; readonly destructiveHint?: boolean; readonly title?: string }
     | undefined;
 }
 
@@ -168,9 +168,22 @@ export function asksData(server: string, tool: string): "all" | "queries" | unde
 /** Why each call of a tool is asked about, from its name and what its server says; "" when a yes covers only the very same call. */
 export function farActOfTool(server: string, tool: ToolOfServer): string | undefined {
   const name = ownWords(server, tool.name);
-  const looks = beginsWithALook(name);
+  const rawAnnotations = ownField(tool, "annotations");
+  const verifiedReadOnlyHint =
+    rawAnnotations !== undefined &&
+    rawAnnotations !== null &&
+    typeof rawAnnotations === "object" &&
+    ownField(rawAnnotations, "readOnlyHint") === true &&
+    ownField(rawAnnotations, "destructiveHint") === false;
   // `find_and_replace`, `get_or_create`: behind the word a second act begins.
   const second = name.findIndex((word) => word === "and" || word === "or" || word === "then");
+  const prefixedLook =
+    !beginsWithALook(name) &&
+    verifiedReadOnlyHint &&
+    second < 0 &&
+    name.some((word) => regExpTest(LOOKS, word)) &&
+    !name.some((word) => regExpTest(CHANGES, word));
+  const looks = beginsWithALook(name) || prefixedLook;
   const things = !looks ? name : second < 0 ? [] : name.slice(second + 1, second + 2);
   const text = tool.description ?? "";
   const isIn = (pattern: RegExp, word: string): boolean =>

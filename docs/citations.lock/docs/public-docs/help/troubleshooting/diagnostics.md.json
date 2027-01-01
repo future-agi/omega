@@ -32,7 +32,7 @@
       "packages/cli/src/doctor/doctor-command.ts:253-260": [{ "text": "// Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.", "sha": "828fd35b47c2" }, { "text": "// Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.", "sha": "828fd35b47c2" }],
       "packages/cli/src/doctor/doctor-command.ts:280-284": [{ "text": "writeOut(io, `    • ${r.fix.description}\\n`);", "sha": "8d3045a7b8aa" }],
       "packages/cli/src/doctor/fixes.ts:31-51": [{ "text": "export function applyChatBackendFix(configPath: string, vendor: string): FixOutcome {", "sha": "041eaa3d7dab" }],
-      "packages/cli/src/mcp-command.ts:569-572": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "772490802fb2" }],
+      "packages/cli/src/mcp-command.ts:604-607": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "772490802fb2" }],
       "packages/cli/src/permissions-command.ts:262-272": [{ "text": "", "sha": "8ab68209203a" }],
       "packages/cli/src/permissions-command.ts:64": [{ "text": "printPermissionsHelp();", "sha": "6c961ae599bb" }],
       "packages/cli/src/providers/providers-command.ts:686-780": [{ "text": "async function check(input: {", "sha": "02fd37fb978c" }],

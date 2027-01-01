@@ -264,7 +264,7 @@ describe.each(Object.keys(TERMINALS))("on a terminal %s", (table) => {
       const { rows, terminal } = await screenOf([card(line)], 110, 40, table);
       const mark = marginOf(110) - 2;
       const place = (text: string): number => rows.findIndex((row) => row.trimEnd().slice(mark) === text);
-      const top = place("  Omega wants to run write notes.txt");
+      const top = place("✦ Omega wants to run write notes.txt");
       const [yes, no] = [place("  Yes"), place("❯ No")];
       const bottom = place("  Or write what it should do instead.");
       expect(top, rows.join("\n")).toBeGreaterThanOrEqual(0);
@@ -297,7 +297,7 @@ describe.each(Object.keys(TERMINALS).filter((table) => table !== UNKNOWN))(
           line.replaceAll(" ", ""),
         );
         const at = (text: string): number => rows.findIndex((row) => row.startsWith(text));
-        heights.add(at("❯ No") - at("◆ Omega wants"));
+        heights.add(at("❯ No") - at("✦ Omega wants"));
       }
       expect(heights.size).toBe(2); // some of them did wrap
     });

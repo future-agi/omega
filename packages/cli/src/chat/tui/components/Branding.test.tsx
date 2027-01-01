@@ -2,10 +2,10 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, describe, expect, it } from "vitest";
-import { insideMargins, marginOf } from "../page.js";
+import { insideMargins, marginOf, placeholderIn } from "../page.js";
 import { defaultTuiTheme } from "../theme.js";
 import { ALL_NEWS } from "../whats-new.js";
-import { Branding, CHAT_ONLY_LINE, FIRST_TRY, placeName, StartGap } from "./Branding.js";
+import { ASKS_WHAT_TO_DO, Branding, CHAT_ONLY_LINE, FIRST_TRY, placeName, StartGap } from "./Branding.js";
 
 afterEach(cleanup);
 
@@ -62,16 +62,16 @@ describe("the first line when the star has left", () => {
   it("keeps the version, the folder and the model, and omits bare home folder", () => {
     expect(
       lines(<Branding theme={defaultTuiTheme} branch="main" cwd="/work/shop" version="1.2.3" model="gpt" columns={80} />),
-    ).toEqual(["    Omega 1.2.3 in shop, main · gpt"]);
+    ).toEqual(["    Omega v1.2.3 in shop, main · gpt"]);
     expect(
       lines(<Branding theme={defaultTuiTheme} cwd={homedir()} version="1.16.0" model="Opus 5.6" columns={80} />),
-    ).toEqual(["    Omega 1.16.0 · Opus 5.6"]);
+    ).toEqual(["    Omega v1.16.0 · Opus 5.6"]);
     const narrowStar = lines(
       <Branding
         theme={defaultTuiTheme}
         cwd={homedir()}
         model="Model A"
-        picture={{ look: "drawing", show: "stands", phase: "rests", version: "1.16.0", rows: 24, isOwnScreen: true }}
+        picture={{ look: "drawing", phase: "rests", version: "1.16.0", rows: 24 }}
         columns={80}
       />,
     ).join("\n");
@@ -97,8 +97,16 @@ describe("the start, until somebody writes", () => {
     expect(before).toEqual(after.map((line) => (line === `    ${safety}` ? "" : line)));
   });
 
-  it("says what to type on the very first start only, in one line", () => {
-    expect(lines(<StartGap theme={defaultTuiTheme} isFirst />).filter((line) => line !== "")).toEqual([`    ${FIRST_TRY}`]);
-    expect(lines(<StartGap theme={defaultTuiTheme} isFirst={false} />).join("")).toBe("");
+  it("keeps one row for the last chat of the folder, and is empty without one", () => {
+    const rows = (props: Partial<Parameters<typeof StartGap>[0]>) => lines(<StartGap theme={defaultTuiTheme} {...props} />);
+    expect(rows({ lastChat: "the login loop, 2h ago" }).filter((line) => line !== "")).toEqual(["    the login loop, 2h ago"]);
+    expect(rows({ mayHaveLastChat: true })).toHaveLength(rows({ lastChat: "x" }).length);
+    expect(rows({}).join("")).toBe("");
+  });
+
+  it("the words of an empty box begin alike at every start, and in a narrow window that beginning stays", () => {
+    expect(FIRST_TRY.startsWith(ASKS_WHAT_TO_DO)).toBe(true);
+    expect(placeholderIn(FIRST_TRY, 80)).toBe(FIRST_TRY);
+    expect(placeholderIn(FIRST_TRY, 30)).toBe(ASKS_WHAT_TO_DO);
   });
 });

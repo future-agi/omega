@@ -50,7 +50,7 @@ describe("ChatApp: quote an answer", () => {
     );
     const sees = (words: string) =>
       vi.waitFor(() => expect(lastFrame() ?? "").toContain(words), { timeout: 10_000 });
-    await sees("What should we do?");
+    await sees("Ask anything");
     handlers!.onMessage({ id: "u1", role: "user", text: "question" });
     handlers!.onMessage({ id: "a1", role: "assistant", text: "first line\n\nlast line\n" });
     await sees("last line");

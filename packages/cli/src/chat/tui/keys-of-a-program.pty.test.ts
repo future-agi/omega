@@ -66,7 +66,7 @@ async function play(steps: readonly Step[]) {
     },
     cols: COLS,
     rows: ROWS,
-    steps: [["wait", "What should we do", 120], ["quiet", 1, 20], ["sleep", 1], ...steps],
+    steps: [["wait", "Ask anything", 120], ["quiet", 1, 20], ["sleep", 1], ...steps],
   };
   const child = spawn("python3", ["-I", DRIVER, JSON.stringify(spec)], {
     stdio: ["ignore", "pipe", "inherit"],
@@ -163,7 +163,7 @@ it.skipIf(process.platform === "win32")(
       ["mark"],
     ]);
     expect(screens[0]).toMatch(/stopped|cancelled/u);
-    expect(screens[0]).toContain("What should we do");
+    expect(screens[0]).toContain("Ask anything");
     expect(screens[1]).toContain("1234");
   },
   240_000,
