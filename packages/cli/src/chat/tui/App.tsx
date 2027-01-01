@@ -40,6 +40,11 @@ const themePickerScreen = laterScreen(() => import("./components/ThemePicker.js"
 const statusLinePickerScreen = laterScreen(() => import("./components/StatusLinePicker.js").then((m) => m.StatusLinePicker)), StatusLinePicker = statusLinePickerScreen.Screen;
 const sideThreadPanelScreen = laterScreen(() => import("./components/SideThreadPanel.js").then((m) => m.SideThreadPanel)), SideThreadPanel = sideThreadPanelScreen.Screen;
 const societyLiveCardScreen = laterScreen(() => import("./components/SocietyLiveCard.js").then((m) => m.SocietyLiveCard)), SocietyLiveCard = societyLiveCardScreen.Screen;
+const sessionPickerScreen = laterScreen(() => import("./components/SessionPicker.js").then((m) => m.SessionPicker)), SessionPicker = sessionPickerScreen.Screen;
+const transcriptPagerScreen = laterScreen(() => import("./components/TranscriptPager.js").then((m) => m.TranscriptPager)), TranscriptPager = transcriptPagerScreen.Screen;
+const undoQuestionScreen = laterScreen(() => import("./components/UndoQuestion.js").then((m) => m.UndoQuestion)), UndoQuestion = undoQuestionScreen.Screen;
+const resourceManagerScreen = laterScreen(() => import("./components/ResourceManager.js").then((m) => m.ResourceManager)), ResourceManager = resourceManagerScreen.Screen;
+const onboardingWizardScreen = laterScreen(() => import("./components/OnboardingWizard.js").then((m) => m.OnboardingWizard)), OnboardingWizard = onboardingWizardScreen.Screen;
 const GatewayCreditsCard = lazy(() => import("./components/GatewayCreditsCard.js").then((m) => ({ default: m.GatewayCreditsCard })));
 const ToolsExplorerOverlay = lazy(() => import("./components/ToolsExplorerOverlay.js").then((m) => ({ default: m.ToolsExplorerOverlay })));
 const McpToolsChecklistOverlay = lazy(() => import("./components/McpToolsChecklistOverlay.js").then((m) => ({ default: m.McpToolsChecklistOverlay })));
@@ -86,13 +91,12 @@ import { ActiveGoalBanner } from "./components/ActiveGoalBanner.js";
 import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker, hasAccount, markedModelOf } from "./components/ModelPicker.js"; import { KEY_NOT_SHOWN, mayBeKey, wordsToShow } from "./open-field.js"; import { keepPastedKeys } from "../typed-keys.js"; import { keyGoesTo } from "../../connect/own-address.js"; import { isConnectVendor } from "../../connect/store.js";
-import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
+import type { WizardState } from "./components/OnboardingWizard.js";
 import { chosenNote, mouseComesHere, useClickOnFile } from "./click-on-file.js"; import { cellWidth } from "../cell-width.js"; import type { Note } from "./open-file.js"; import { answerLinks, openAnswerLink } from "./answer-links.js"; import { fileNow, type FilesOfChat, lookForFilesIn } from "./answer-files.js"; import { turnIsAtWork } from "./turns-over.js"; import { chatFiles } from "./file-changes.js"; import { fileChoices, withoutScreen } from "./open-file.js"; import { useFileToOpen } from "./use-file-to-open.js";
 import { TrustPrompt, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
-import { SessionPicker } from "./components/SessionPicker.js";
-import { PermissionPicker } from "./components/PermissionPicker.js"; import { SpeedPicker } from "./components/SpeedPicker.js"; import { EffortPicker } from "./components/EffortPicker.js"; import { type InstructionFile, MemoryScreen } from "./components/MemoryScreen.js"; import { ThingsScreen } from "./components/ThingsScreen.js"; import { addedServerQuestion, connectorThings, hookThings, pluginThings, serverThings, skillThings, type Things, type ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { OldRulesQuestion } from "./components/OldRulesQuestion.js"; import { EditorQuestion } from "./components/EditorQuestion.js"; import { editorChosen, editorForClicks, isEditorChoice, READ_HERE, READ_HERE_CHOSEN } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import { ResourceManager, type ResourceManagerItem, type ResourceManagerTab, type ResourceManagerTabId } from "./components/ResourceManager.js"; import { RewindList } from "./components/RewindList.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
+import { PermissionPicker } from "./components/PermissionPicker.js"; import { SpeedPicker } from "./components/SpeedPicker.js"; import { EffortPicker } from "./components/EffortPicker.js"; import { type InstructionFile, MemoryScreen } from "./components/MemoryScreen.js"; import { ThingsScreen } from "./components/ThingsScreen.js"; import { addedServerQuestion, connectorThings, hookThings, pluginThings, serverThings, skillThings, type Things, type ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { OldRulesQuestion } from "./components/OldRulesQuestion.js"; import { EditorQuestion } from "./components/EditorQuestion.js"; import { editorChosen, editorForClicks, isEditorChoice, READ_HERE, READ_HERE_CHOSEN } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import type { ResourceManagerItem, ResourceManagerTab, ResourceManagerTabId } from "./components/ResourceManager.js"; import { RewindList } from "./components/RewindList.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
 import { tuiSocietyControlOf } from "./society-control.js";
 
 import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPanel.js";
@@ -265,7 +269,6 @@ import {
 } from "./input-history-store.js";
 import type { ChatActiveTurnQueueItem } from "../active-turn-command-queue.js";
 import type { ChatTuiController, TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, TuiModelOption, TuiStatus } from "./types.js";
-import { TranscriptPager } from "./components/TranscriptPager.js";
 import { MARKING_DISABLE, MARKING_ENABLE, MOUSE_ENABLE, MOUSE_DISABLE, parseMouseButton, parseMouseEvent, parseMouseMove, type MouseButtonEvent } from "./mouse.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 
@@ -1491,7 +1494,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   } | undefined>(undefined);
   const [subscribeOverlay, setSubscribeOverlay] = useState<SubscribeViewData | undefined>(undefined);
   /** The code of these screens comes once the chat stands, one after the other. */
-  useEffect(() => { let active = true; const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 25)); void (async () => { for (const loader of [signInCardScreen, accountsScreen, gatewayModels, ownServiceScreen]) { await pause(); if (!active) return; await loader.load(); } })(); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 25)); void (async () => { for (const loader of [signInCardScreen, accountsScreen, gatewayModels, ownServiceScreen, sessionPickerScreen, transcriptPagerScreen, undoQuestionScreen, resourceManagerScreen, onboardingWizardScreen]) { await pause(); if (!active) return; await loader.load(); } })(); return () => { active = false; }; }, []);
   /** From the Enter that saves a key, or the yes of a sign-in, until its model answers. */
   const [isConnecting, setIsConnecting] = useState(false), connectingRun = useRef(0);
   /** A message waits without a question while `work` runs, and not longer, however that ends. What it begins at its end goes on with it. */
@@ -1995,7 +1998,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     setPagerWord(word); setPagerFinds(finds);
     const note = setTimeout(() => dispatch({ type: "system", text: "loading the transcript…" }), OVERLAY_LOADING_NOTE_MS);
     void resolveTranscriptSource()
-      .then((src) => setPagerSource(src))
+      .then(async (src) => { await transcriptPagerScreen.load(); setPagerSource(src); })
       .catch(() => { findDoor.closed(false); dispatch({ type: "system", text: safeTuiError("TUI-PAGER-001", "Opening the transcript") }); })
       .finally(() => {
         clearTimeout(note);
@@ -2363,6 +2366,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const elsewhere = await others; const missing = controller.foldersNotLookedInto?.(); setNotLookedInto(missing);
       if (elsewhere.length === 0 && !(list ?? []).some(isResumableSession)) { dispatch({ type: "system", text: `There are no saved chats yet.${missing === undefined ? "" : ` ${missing}`}` }); return; }
       setOtherFolderChats(elsewhere);
+      await sessionPickerScreen.load();
       setSessions(list ?? []);
       setSessionPickerOpen(true);
     }).catch((error: unknown) => dispatch({
@@ -10129,7 +10133,6 @@ import { useRefusedMessage, type HeldLine } from "./refused-message.js";
 import { localModelWait } from "../../connect/local-model-wait.js"; import { oldestToolWait } from "../tool-wait.js";
 import { answerCheckWait, followAnswerChecks } from "../answer-check-wait.js"; import { modelSigns, unansweredRequest } from "../held-request.js"; import { ownWait } from "../own-wait.js";
 import { AccessEndedCard } from "./components/AccessEndedCard.js";
-import { UndoQuestion } from "./components/UndoQuestion.js";
 import { UNDO_LEFT, UNDO_LEFT_FOR_MESSAGE, type UndoPlan } from "../undo-plan.js";
 import { EnterAgainEnds, NOT_SENT, useEnterAgain } from "./components/enter-again.js"; import { keyRuns } from "./held-key.js"; import { clearedJustNow, hasKeptWords, isTooEarly, keptInBox, takeUnsentWords, wasCleared, wordsAreIn, type KeptInBox, type UnsentWords } from "./unsent-words.js";
 import { vendorToOAuthMethod } from "./auth-menu-offers.js";
