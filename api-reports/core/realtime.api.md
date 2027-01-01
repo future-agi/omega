@@ -3009,11 +3009,13 @@ interface ModelRequest {
         readonly key?: string;
         readonly breakpoints?: readonly ("system" | "tools" | "lastMessage")[];
     };
+    readonly promptCacheMode?: "system-only" | "off";
     readonly responseFormat?: ModelResponseFormat;
     readonly responsesChain?: {
         readonly previousResponseId?: string;
         readonly newMessagesFrom?: number;
     };
+    readonly thinkingGraceMs?: number;
     readonly toolSearch?: "regex" | "bm25";
 }
 
@@ -3616,8 +3618,16 @@ interface OmegaRunDeadlineCounters {
 // @public
 interface OmegaRunModelSettings {
     readonly maxOutputTokens?: number;
+    readonly onPromptCacheKeepAlive?: (hint: {
+        ttl: "5m" | "1h";
+        refreshAfterMs: number;
+        prefixTokens: number;
+    }) => void;
+    readonly promptCacheMode?: "system-only" | "off";
+    readonly promptCacheTtl?: "5m" | "1h";
     readonly reasoningEffort?: string;
     readonly temperature?: number;
+    readonly thinkingGraceMs?: number;
     readonly topP?: number;
 }
 

@@ -44,6 +44,8 @@ export interface ModelCall {
   readonly fetch: typeof fetch;
   /** The caller's signal joined with the deadlines; pass it to the request and to the body reader. */
   readonly signal: AbortSignal | undefined;
+  /** Parser-confirmed progress only: transport keep-alives are not reasoning. */
+  readonly progress?: (kind: "reasoning" | "output") => void;
 }
 
 const MAX_TIMER_MS = 2_147_483_647;
@@ -73,6 +75,7 @@ export interface ModelCallStreamOptions {
   readonly local?: boolean;
   /** When true, apply `firstByteTimeoutMs` only (for non-streaming HTTP requests waiting on initial response bytes). */
   readonly firstByteOnly?: boolean;
+  readonly thinkingGraceMs?: number;
 }
 
 /**
@@ -170,12 +173,36 @@ export function modelCall(
     ? withOneKeyGatewayEvidence(controller.signal.reason, oneKeyGatewayEvidenceOf(error))
     : error);
 
+  // A hard wall remains hard unless the operator explicitly budgets extra time for active thinking.
+  // Observe progress at the parser, not the socket: pings and partial frames only reset byte-idle timers.
+  const grace = totalMs === undefined ? undefined : limit(stream?.thinkingGraceMs);
+  let lastProgress: number | undefined;
   let started = false;
   const callFetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     if (!started) {
       started = true;
       if (totalMs !== undefined) {
-        totalTimer = setTimeout(() => fail(`The operation was aborted due to timeout: the model call ran for ${totalMs} ms (totalTimeoutMs, the wall-clock limit). To let it run longer, pass a larger totalTimeoutMs, or 0 to turn this limit off.`), totalMs);
+        const startedAt = performance.now();
+        const activityMs = Math.min(totalMs, stall.idleMs ?? Infinity, idleMs ?? Infinity);
+        let extended = false;
+        const checkDeadline = (): void => {
+          if (grace !== undefined && lastProgress !== undefined) {
+            const now = performance.now();
+            const remaining = Math.min(startedAt + totalMs + grace, lastProgress + activityMs) - now;
+            if (remaining > 0) {
+              extended = true;
+              totalTimer = setTimeout(checkDeadline, Math.ceil(remaining));
+              unref(totalTimer);
+              return;
+            }
+            if (extended) {
+              fail(`The operation was aborted due to timeout: reasoning progress stopped or the additional ${grace} ms reasoning allowance expired (totalTimeoutMs: ${totalMs} ms, thinkingGraceMs).`);
+              return;
+            }
+          }
+          fail(`The operation was aborted due to timeout: the model call ran for ${totalMs} ms (totalTimeoutMs, the wall-clock limit). To let it run longer, pass a larger totalTimeoutMs, or 0 to turn this limit off.`);
+        };
+        totalTimer = setTimeout(checkDeadline, totalMs);
         unref(totalTimer);
       }
     }
@@ -326,7 +353,12 @@ export function modelCall(
     return carryOneKeyGatewayEvidence(response, new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers }));
   }) as typeof fetch;
 
-  return { fetch: callFetch, signal };
+  return { fetch: callFetch, signal, ...(grace === undefined ? {} : {
+    progress: (kind) => {
+      // A regular text stream never borrows time. Keep a reply alive when it moves from thinking to answering.
+      if (kind === "reasoning" || lastProgress !== undefined) lastProgress = performance.now();
+    }
+  }) };
 }
 
 // Retry evidence. Inside a retry attempt (model-retry.ts), `attemptRequest` records when the attempt's only request

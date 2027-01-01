@@ -310,3 +310,12 @@ describe("the pinned files of a chat on Bedrock", () => {
     expect(points(body(request({ messages: [system!, pin, ...turns], promptCache: { breakpoints: [] } })))).toBe(0);
   });
 });
+
+it("limits a one-shot call even when all provider cache points are enabled", () => {
+  for (const promptCacheMode of ["system-only", "off"] as const) {
+    const sent = body(request({ promptCacheMode }), { promptCaching: true });
+    expect(JSON.stringify(sent.messages)).not.toContain("cachePoint");
+    expect(JSON.stringify(sent.toolConfig)).not.toContain("cachePoint");
+    expect(JSON.stringify(sent.system).includes("cachePoint")).toBe(promptCacheMode === "system-only");
+  }
+});

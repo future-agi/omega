@@ -22,7 +22,7 @@
       "packages/core/src/framework.ts:499": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/framework.ts:608-629": [{ "text": "readonly manifest?: OmegaFrameworkBundleFile;", "sha": "5661d32f8f27" }],
       "packages/core/src/guardrails.ts:77-78": [{ "text": "/** Where the check runs: only `input` and `output` when absent. A check written for prose could deny every tool call if it received JSON arguments. List `tool_call` and `tool_result` to opt in. An empty list throws. */", "sha": "0b178f49f27d" }],
-      "packages/core/src/model-call-deadline.ts:78-330": [{ "text": "/**", "sha": "b94b21bb99d8" }],
+      "packages/core/src/model-call-deadline.ts:81-362": [{ "text": "/**", "sha": "3dada3df2d9e" }],
       "packages/core/src/model-retry.ts:377-383": [{ "text": "/** Returns the capped exponential backoff for a zero-based retry attempt. */", "sha": "2e07943c52a5" }],
       "packages/core/src/model-retry.ts:40-46": [{ "text": "/** Finite, bounded defaults shared by all model-provider transport wrappers. */", "sha": "cbf733ec90eb" }],
       "packages/core/src/models.ts:1631-1638": [{ "text": "const namedTool = namedToolChoiceName(request, this.id);", "sha": "a008301ccbe2" }],

@@ -24,7 +24,7 @@ import { composeProviderText, providerContentText, providerMessageText, provider
 } from "./types.js";
 import { namedToolChoiceName } from "./named-tool-choice.js";
 import { rejectParallelToolCalls } from "./parallel-tool-calls.js";
-import { isStandingContextMessage, promptCacheBreakpoints } from "./prompt-cache.js";
+import { isStandingContextMessage, promptCacheBreakpoints, promptCacheMode } from "./prompt-cache.js";
 import { ownField } from "./own-fields.js";
 
 /** The model family a Bedrock model id belongs to, read from its id. */
@@ -178,7 +178,7 @@ export function bedrockConverseBody(request: ModelRequest, options: BedrockConve
   }
   const breakpoints = cacheBreakpoints(request, options);
   const point = cachePoint(options.promptCacheTtl);
-  const { system, messages } = converseMessages(request.messages, names.forward, declared.length > 0, breakpoints.length > 0 ? point : undefined);
+  const { system, messages } = converseMessages(request.messages, names.forward, declared.length > 0, breakpoints.length > 0 && promptCacheMode(request) === undefined ? point : undefined);
   if (!options.traits.systemPrompt && system.length > 0) {
     const first = messages.find((message) => message.role === "user");
     if (first !== undefined) first.content.unshift({ text: composeProviderText(request, system, "\n\n") });

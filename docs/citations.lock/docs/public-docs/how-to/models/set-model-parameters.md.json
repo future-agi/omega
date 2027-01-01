@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/models/set-model-parameters.md": {
-      "packages/core/src/model-call-deadline.ts:78-330": [{ "text": "/**", "sha": "b94b21bb99d8" }],
+      "packages/core/src/model-call-deadline.ts:81-362": [{ "text": "/**", "sha": "3dada3df2d9e" }],
       "packages/core/src/model-provider-http-error.ts:151-157": [{ "text": "let bodyCut = false; const body = maskSentBearerTokens(await response.text().catch(() => { bodyCut = true; return \"\"; })); // a reply that quotes a Vertex bearer token shows it masked (vertex-token-guard.ts)", "sha": "e9876a5aa69a" }],
       "packages/core/src/models.ts:1652-1720": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "f39dacd964d2" }],
       "packages/core/src/models.ts:1704-1717": [{ "text": "...(reasoningEffort && openRouter.reasoning === undefined && this.options.reasoningField !== \"none\"", "sha": "28cb2a1cd4b2" }],
@@ -15,8 +15,8 @@
       "packages/core/src/models.ts:3277-3281": [{ "text": "throw new Error(`Model provider ${this.id} cannot honor toolChoice \"required\" without a declared tool.`);", "sha": "6b0b72ed5843" }],
       "packages/core/src/models.ts:3279-3286": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "41b4071aa2c0" }],
       "packages/core/src/models.ts:3363-3372": [{ "text": "...(maxOutputTokens !== undefined", "sha": "b7aa6529b3b3" }],
-      "packages/core/src/models.ts:5149-5165": [{ "text": "const baseMax = this.options.maxTokens ?? 4096;", "sha": "df8e4463a9df" }],
-      "packages/core/src/models.ts:5153-5477": [{ "text": "// sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,", "sha": "6a7fdada4238" }],
+      "packages/core/src/models.ts:5149-5165": [{ "text": "const baseMax = this.options.maxTokens ?? (!isOwnOutputAllowance(request) ? request.maxOutputTokens : undefined) ?? 4096;", "sha": "dc4d803f60a6" }],
+      "packages/core/src/models.ts:5153-5477": [{ "text": "// sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,", "sha": "cf4412535b53" }],
       "packages/core/src/models.ts:5465-5474": [{ "text": "// rather than sent as a request the API will 400 or silently raised past the caller's cap.", "sha": "bb0d51565526" }],
       "packages/core/src/models.ts:5553-5554": [{ "text": "// Anthropic forces temperature=1 when thinking is enabled — only pass an explicit temperature when it's OFF.", "sha": "5fd37504545e" }],
       "packages/core/src/models.ts:6999-7100": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "8d94ec89467b" }],
@@ -26,7 +26,7 @@
       "packages/core/src/runtime.ts:5423-5430": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
       "packages/core/src/runtime.ts:5424-5429": [{ "text": "const baseAllowance = modelSettings?.maxOutputTokens !== undefined && pidCap !== undefined", "sha": "482e5064407c" }],
       "packages/core/src/runtime.ts:5447-5449": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }, { "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
-      "packages/core/src/runtime.ts:5460-5469": [{ "text": "...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),", "sha": "8966e4118ad8" }],
+      "packages/core/src/runtime.ts:5460-5469": [{ "text": "...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),", "sha": "3e41c71053f0" }],
       "packages/core/src/runtime.ts:5467-5469": [{ "text": "const allowedRequest: ModelRequest = runOutputAllowance === undefined", "sha": "519cf2814358" }],
       "packages/core/src/vertex-auth.ts:182-194": [{ "text": "/**", "sha": "c75b73f09a44" }],
       "packages/core/src/vertex-auth.ts:264-272": [{ "text": "const reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "2f21d0eaa357" }],

@@ -1258,7 +1258,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/models.ts:10187-10195`, `packages/core/src/runtime.ts:10637-10640`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4959`, `packages/core/src/models.ts:277-285`, `packages/core/src/model-call-deadline.ts:78-330`, `packages/core/src/spend-budget.ts:1084-1087`, `packages/core/src/framework.ts:4539`, `packages/core/src/framework.ts:4959-4961`.
+`packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/models.ts:10187-10195`, `packages/core/src/runtime.ts:10637-10640`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4959`, `packages/core/src/models.ts:277-285`, `packages/core/src/model-call-deadline.ts:81-362`, `packages/core/src/spend-budget.ts:1084-1087`, `packages/core/src/framework.ts:4539`, `packages/core/src/framework.ts:4959-4961`.
 
 </details>
 

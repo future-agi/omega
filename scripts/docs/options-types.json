@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1756,
-    "fields": 14187
+    "fields": 14193
   },
   "types": [
     {
@@ -20682,6 +20682,16 @@
           "in": "packages/core/src/types.ts"
         },
         {
+          "name": "thinkingGraceMs",
+          "from": "ModelRequest",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "promptCacheMode",
+          "from": "ModelRequest",
+          "in": "packages/core/src/types.ts"
+        },
+        {
           "name": "promptCache",
           "from": "ModelRequest",
           "in": "packages/core/src/types.ts"
@@ -29281,7 +29291,11 @@
         "temperature",
         "topP",
         "maxOutputTokens",
-        "reasoningEffort"
+        "reasoningEffort",
+        "thinkingGraceMs",
+        "promptCacheMode",
+        "promptCacheTtl",
+        "onPromptCacheKeepAlive"
       ]
     },
     {

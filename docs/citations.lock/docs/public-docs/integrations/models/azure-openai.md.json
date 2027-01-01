@@ -27,7 +27,7 @@
       "packages/core/src/azure-openai.ts:34-36": [{ "text": "export function createAzureOpenAIProvider(options: AzureOpenAIProviderOptions): AzureOpenAIProvider {", "sha": "11ee09bacb53" }],
       "packages/core/src/framework.ts:2992-3020": [{ "text": "export async function runAgent(", "sha": "d1ce5e21a5a4" }],
       "packages/core/src/framework.ts:7836-7867": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
-      "packages/core/src/model-call-deadline.ts:78-330": [{ "text": "/**", "sha": "b94b21bb99d8" }, { "text": "/**", "sha": "b94b21bb99d8" }],
+      "packages/core/src/model-call-deadline.ts:81-362": [{ "text": "/**", "sha": "3dada3df2d9e" }, { "text": "/**", "sha": "3dada3df2d9e" }],
       "packages/core/src/model-error-words.ts:6-11": [{ "text": "export const TRANSIENT_MESSAGE_PATTERN =", "sha": "af843a10b235" }],
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
       "packages/core/src/model-provider-http-error.ts:90": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && isSpentQuota(message, retryAfterMs));", "sha": "b2223405cae3" }],

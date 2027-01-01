@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:4358-4364": [{ "text": "hardBudget: provider.hardBudget,", "sha": "49ecdf5c999a" }],
       "packages/core/src/framework.ts:5272-5293": [{ "text": "function runtimeRunOptionsForAgent(", "sha": "002627445a3f" }],
       "packages/core/src/framework.ts:5444-5466": [{ "text": "return output;", "sha": "b0de82526139" }],
-      "packages/core/src/model-call-deadline.ts:78-330": [{ "text": "/**", "sha": "b94b21bb99d8" }, { "text": "/**", "sha": "b94b21bb99d8" }],
+      "packages/core/src/model-call-deadline.ts:81-362": [{ "text": "/**", "sha": "3dada3df2d9e" }, { "text": "/**", "sha": "3dada3df2d9e" }],
       "packages/core/src/model-error-words.ts:6-11": [{ "text": "export const TRANSIENT_MESSAGE_PATTERN =", "sha": "af843a10b235" }],
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
       "packages/core/src/model-provider-http-error.ts:90": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && isSpentQuota(message, retryAfterMs));", "sha": "b2223405cae3" }],
@@ -46,7 +46,7 @@
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
       "packages/core/src/runtime.ts:10637-10640": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "49cd2e114d4b" }],
       "packages/core/src/runtime.ts:5423-5430": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }, { "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],
-      "packages/core/src/runtime.ts:5423-5469": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "3c1282960410" }],
+      "packages/core/src/runtime.ts:5423-5469": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "57f7c2a83348" }],
       "packages/core/src/runtime.ts:5447-5449": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
       "packages/core/src/runtime.ts:5450": [{ "text": "...(modelSettings?.topP !== undefined ? { topP: modelSettings.topP } : {}),", "sha": "0ee6c384c21f" }],
       "packages/core/src/spend-budget.ts:1074-1082": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]

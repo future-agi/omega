@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/how-to/deploy/stream-events-to-a-browser.md": {
       "packages/core/src/framework.ts:775-779": [{ "text": "/**", "sha": "6ae288bbc2a6" }],
-      "packages/core/src/models.ts:1455-1488": [{ "text": "", "sha": "d50bac21c5bf" }],
-      "packages/core/src/models.ts:2937-2977": [{ "text": "/**", "sha": "9bef8cbf2fc2" }],
+      "packages/core/src/models.ts:1455-1488": [{ "text": "", "sha": "d39d95109236" }],
+      "packages/core/src/models.ts:2937-2977": [{ "text": "/**", "sha": "861f2676ccd2" }],
       "packages/core/src/models.ts:4768-4783": [{ "text": "", "sha": "78db78136d6c" }],
       "packages/core/src/runtime.ts:1411": [{ "text": "* See {@link RuntimeTurnCommittedHandler}.", "sha": "907dad3c2edf" }],
       "packages/core/src/runtime.ts:2771-2772": [{ "text": "// `tools: []` (which the registry reads as \"every tool\") offers none unless the caller sets `strictToolAllowlist`.", "sha": "8500d46be226" }],
