@@ -491,18 +491,23 @@ async function resolveChatBackendRoute(
   // Gateway model ids such as `anthropic/claude-opus-4-5` or `openai/gpt-5-mini`).
   if (backend === undefined) {
     const env = io.env ?? process.env;
-    const storedGateway = options?.gatewayLogin === false ? undefined : loadGatewayAuth(env);
-    if (storedGateway !== undefined) {
+    const rawStoredGateway = options?.gatewayLogin === false ? undefined : loadGatewayAuth(env);
+    if (rawStoredGateway !== undefined) {
       const localOnly = localOnlyRemoteRefusal({
         env,
         provider: "gateway",
-        baseUrl: env.OMEGA_MODEL_BASE_URL?.trim() || gatewayCompletionsBaseUrl(storedGateway.gatewayUrl),
+        baseUrl: env.OMEGA_MODEL_BASE_URL?.trim() || gatewayCompletionsBaseUrl(rawStoredGateway.gatewayUrl),
       });
       if (localOnly !== undefined) return { ok: false, message: localOnly };
       const instead = gatewayLoginForbidden(env)
         ? await insteadOfGatewayLogin(io, args, options)
         : undefined;
       if (instead !== undefined) return instead;
+      const { ensureFreshGatewayAuth } = await import("../gateway-client.js");
+      const storedGateway = await ensureFreshGatewayAuth(rawStoredGateway, {
+        env,
+        ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {}),
+      });
       const named =
         requestedModel?.trim() ||
         storedGateway.defaultModel ||
@@ -524,6 +529,7 @@ async function resolveChatBackendRoute(
             ...stallOptions,
             ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
             contextWindow: gatewayContextWindow ?? window,
+            storedAuth: storedGateway,
           }),
           gatewayCredential(storedGateway, env),
         );
@@ -767,7 +773,14 @@ async function resolveChatBackendRoute(
   if (backendId === "gateway" || liveGatewayRequested(io.env, backend)) {
     const gatewayEnv = io.env ?? process.env;
     const envEndpoint = gatewayUsesEnvEndpoint(gatewayEnv);
-    const storedGateway = !envEndpoint ? loadGatewayAuth(gatewayEnv) : undefined;
+    const rawStoredGateway = !envEndpoint ? loadGatewayAuth(gatewayEnv) : undefined;
+    const storedGateway =
+      rawStoredGateway !== undefined
+        ? await (await import("../gateway-client.js")).ensureFreshGatewayAuth(rawStoredGateway, {
+            env: gatewayEnv,
+            ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {}),
+          })
+        : undefined;
     const oneKeyEnv = withOneKeyGatewayUrl(gatewayEnv);
     const oneKey = !envEndpoint && storedGateway === undefined
       ? resolveOneKeyGateway(oneKeyEnv)
@@ -817,6 +830,7 @@ async function resolveChatBackendRoute(
           ...stallOptions,
           ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
           contextWindow: gatewayContextWindow ?? window,
+          ...(storedGateway !== undefined ? { storedAuth: storedGateway } : {}),
         }),
         gatewayCredential(storedGateway, gatewayEnv),
       );

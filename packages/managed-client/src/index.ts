@@ -18,12 +18,16 @@ export {
   OmegaApiError,
   OmegaResponseValidationError,
   isOmegaApiError,
+  buildOmegaRoutingHeaders,
+  OMEGA_CLIENT_SURFACES,
   OMEGA_MANAGED_RUNS_CHANNEL_ID,
   OMEGA_MANAGED_RUN_EVENT_TYPES,
   OMEGA_MANAGED_TASK_EVENTS_CHANNEL_ID,
   OMEGA_MANAGED_TASK_EVENT_TYPES
 } from "./client.js";
 export type {
+  OmegaClientSurface,
+  OmegaClientRoutingOptions,
   OmegaClientOptions,
   OmegaRequestInit,
   OmegaRequestOptions,
@@ -406,11 +410,21 @@ export type {
   OmegaAuthStartResult,
   OmegaAccountProfile,
   OmegaIssuedSession,
+  OmegaAuthRefreshRequest,
+  OmegaAuthRefreshResult,
+  OmegaAuthRefreshErrorCode,
+  OmegaAuthRefreshFailureKind,
+  OmegaAuthRefreshFailure,
   OmegaAuthSession,
   OmegaOAuthProvider,
   OmegaAuthProviders,
   OmegaAuthMe,
   OmegaAdoptOption
+} from "./auth.js";
+export {
+  OMEGA_AUTH_REFRESH_ERROR_CODES,
+  readAuthRefreshFailure,
+  isTokenFamilyRevokedError
 } from "./auth.js";
 
 // ── Authenticated files (exact omega-files/v1 listings + bounded content-addressed byte reads) ──
@@ -526,7 +540,17 @@ export type {
   OmegaBillingCreditBalance,
   OmegaBillingToolChargeRequest,
   OmegaBillingToolChargeResult,
-  OmegaBillingIntegrity
+  OmegaBillingIntegrity,
+  OmegaBundlePlanTier,
+  OmegaModelTierBadge,
+  OmegaBundleSurfaceUsage,
+  OmegaBundleModelPoolStatus,
+  OmegaBillingBundleStatus
+} from "./billing.js";
+export {
+  parseOmegaBundlePlanTier,
+  parseOmegaModelTierBadge,
+  parseOmegaBillingBundleStatus
 } from "./billing.js";
 
 // ── Organization and workspace governance (membership, policy, SSO, domains, roles, repositories) ──

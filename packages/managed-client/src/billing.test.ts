@@ -1,13 +1,17 @@
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { OmegaClient, OMEGA_CLIENT_SURFACE, resolveOmegaClientRoute, type OmegaApiPromise } from "./client.js";
-import type {
-  OmegaBillingAccountsPage,
-  OmegaBillingAggregatedUsage,
-  OmegaBillingCheckout,
-  OmegaBillingEntitlementDecision,
-  OmegaBillingIntegrity,
-  OmegaBillingPlanCatalog,
-  OmegaBillingToolChargeResult
+import {
+  parseOmegaBillingBundleStatus,
+  parseOmegaBundlePlanTier,
+  parseOmegaModelTierBadge,
+  type OmegaBillingAccountsPage,
+  type OmegaBillingAggregatedUsage,
+  type OmegaBillingBundleStatus,
+  type OmegaBillingCheckout,
+  type OmegaBillingEntitlementDecision,
+  type OmegaBillingIntegrity,
+  type OmegaBillingPlanCatalog,
+  type OmegaBillingToolChargeResult
 } from "./billing.js";
 
 interface FetchCall {
@@ -38,6 +42,7 @@ describe("OmegaBillingResource", () => {
       "checkEntitlement",
       "enforceEntitlement",
       "getSubscription",
+      "getBundleStatus",
       "getInvoice",
       "verifyIntegrity",
       "getCredits",
@@ -131,5 +136,321 @@ describe("OmegaBillingResource", () => {
       ["POST", "https://api.omega.test/billing/accounts/acct/credits/checkout"]
     ]);
     expect(JSON.parse(String(calls[4]!.init.body))).toEqual({ packId: "credits_2000" });
+  });
+
+  it("exposes typed plan-agnostic bundle status reads and parses camelCase + snake_case contracts safely", async () => {
+    const payload = {
+      schemaVersion: "omega-bundle-status/v1",
+      planTier: "pro",
+      tierName: "Pro Plan",
+      promoActive: true,
+      promoLabel: "Launch Promo",
+      promoExpiresAt: "2027-04-01T00:00:00.000Z",
+      noAutoChargeNotice: "Opt-in required after promotion ends",
+      usagePct: 42.5,
+      window5hPct: 20,
+      window5hUsedUsd: 8,
+      window5hLimitUsd: 40,
+      window5hResetsAt: "2027-03-05T18:00:00.000Z",
+      windowWeeklyPct: 30,
+      windowWeeklyUsedUsd: 27,
+      windowWeeklyLimitUsd: 90,
+      windowWeeklyResetsAt: "2027-03-10T00:00:00.000Z",
+      windowResetsAt: "2027-03-05T18:00:00.000Z",
+      dailyRequestsUsed: 24,
+      dailyRequestsLimit: 80,
+      fallbackActive: false,
+      modelTierBadges: {
+        "acme/open-model": "included",
+        "acme/frontier-model": "frontier",
+        "acme/fast-model": "fallback"
+      },
+      badgeLabels: {
+        included: "Included Tier",
+        frontier: "Frontier",
+        fallback: "Fallback"
+      },
+      usageBySurface: {
+        omega_tui: { spentUsd: 6.5, requests: 18 },
+        omega_console: { spentUsd: 1.5, requests: 4 },
+        omega_eval: { spentUsd: 1, requests: 2 }
+      },
+      usageSource: "gateway_live",
+      usageDegraded: false,
+      zdrVerified: true,
+      autoChargeAfterPromo: false,
+      promoWave: "wave_1"
+    };
+    const { fn, calls } = stubFetch(payload);
+    const omega = new OmegaClient({ baseUrl: "https://api.omega.test", fetch: fn });
+    const statusPromise = omega.billing.getBundleStatus("acct/1");
+    expectTypeOf(statusPromise).toEqualTypeOf<OmegaApiPromise<OmegaBillingBundleStatus>>();
+    const raw = await statusPromise;
+    expect(calls[0]!.url).toBe("https://api.omega.test/billing/accounts/acct%2F1/bundle-status");
+
+    const parsed = parseOmegaBillingBundleStatus(raw);
+    expect(parsed).toEqual({
+      schemaVersion: "omega-bundle-status/v1",
+      planTier: "pro",
+      tierName: "Pro Plan",
+      promoActive: true,
+      promoLabel: "Launch Promo",
+      promoExpiresAt: "2027-04-01T00:00:00.000Z",
+      noAutoChargeNotice: "Opt-in required after promotion ends",
+      usagePct: 42.5,
+      window5hPct: 20,
+      window5hUsedUsd: 8,
+      window5hLimitUsd: 40,
+      window5hResetsAt: "2027-03-05T18:00:00.000Z",
+      windowWeeklyPct: 30,
+      windowWeeklyUsedUsd: 27,
+      windowWeeklyLimitUsd: 90,
+      windowWeeklyResetsAt: "2027-03-10T00:00:00.000Z",
+      windowResetsAt: "2027-03-05T18:00:00.000Z",
+      dailyRequestsUsed: 24,
+      dailyRequestsLimit: 80,
+      fallbackActive: false,
+      modelTierBadges: ["included", "frontier", "fallback"],
+      modelBadgesById: {
+        "acme/open-model": "included",
+        "acme/frontier-model": "frontier",
+        "acme/fast-model": "fallback"
+      },
+      badgeLabels: {
+        included: "Included Tier",
+        frontier: "Frontier",
+        fallback: "Fallback"
+      },
+      usageBySurface: {
+        omega_tui: { spentUsd: 6.5, requests: 18 },
+        omega_console: { spentUsd: 1.5, requests: 4 },
+        omega_eval: { spentUsd: 1, requests: 2 }
+      },
+      usageSource: "gateway_live",
+      usageDegraded: false,
+      zdrVerified: true,
+      autoChargeAfterPromo: false,
+      promoWave: "wave_1"
+    });
+
+    // Parses snake_case gateway usage snapshot with micros -> USD conversion and by_surface metrics.
+    const snake = parseOmegaBillingBundleStatus({
+      data: {
+        plan_tier: "custom_team",
+        tier_name: "Team Plan",
+        promo_active: false,
+        usage_pct: "61",
+        window_5h_pct: null,
+        window_5h_limit_micros: 0,
+        window_weekly_pct: 48,
+        window_weekly_used_micros: 36_000_000,
+        window_weekly_limit_micros: 75_000_000,
+        window_weekly_resets_at: "2027-03-12T00:00:00Z",
+        daily_requests_used: 15,
+        daily_requests_limit: 500,
+        slow_lane_active: true,
+        usage_source: "local_state",
+        usage_degraded: true,
+        by_surface: {
+          omega_tui: { spent_micros: 12_500_000, requests: 11 },
+          omega_eval: { spent_micros: 2_500_000, requests: 4 }
+        },
+        model_tier_badges: ["standard", "invalid badge!", "fallback"],
+        zdr_verified: true,
+        model_pools: [
+          {
+            model_id: "acme/open-model",
+            limit_usd: 120,
+            used_usd: 30,
+            usage_pct: 25,
+            badge: "standard",
+            badge_label: "Standard · ZDR",
+            zdr_verified: true
+          }
+        ]
+      }
+    });
+    expect(snake).toEqual({
+      planTier: "custom_team",
+      tierName: "Team Plan",
+      promoActive: false,
+      usagePct: 61,
+      window5hPct: null,
+      window5hLimitUsd: 0,
+      windowWeeklyPct: 48,
+      windowWeeklyUsedUsd: 36,
+      windowWeeklyLimitUsd: 75,
+      windowWeeklyResetsAt: "2027-03-12T00:00:00Z",
+      windowResetsAt: "2027-03-12T00:00:00Z",
+      dailyRequestsUsed: 15,
+      dailyRequestsLimit: 500,
+      fallbackActive: true,
+      usageSource: "local_state",
+      usageDegraded: true,
+      usageBySurface: {
+        omega_tui: { spentUsd: 12.5, requests: 11 },
+        omega_eval: { spentUsd: 2.5, requests: 4 }
+      },
+      modelTierBadges: ["standard", "fallback"],
+      badgeLabels: {
+        standard: "Standard · ZDR"
+      },
+      zdrVerified: true,
+      modelPools: [
+        {
+          modelId: "acme/open-model",
+          allowanceUsd: 120,
+          usedUsd: 30,
+          usagePct: 25,
+          badge: "standard",
+          badgeLabel: "Standard · ZDR",
+          zdrVerified: true
+        }
+      ]
+    });
+
+    // Accepts any plan-agnostic server tier string & badge slug, while rejecting empty/control/invalid inputs.
+    expect(parseOmegaBundlePlanTier("starter")).toBe("starter");
+    expect(parseOmegaBundlePlanTier("enterprise_custom")).toBe("enterprise_custom");
+    expect(parseOmegaBundlePlanTier("   ")).toBeUndefined();
+    expect(parseOmegaBundlePlanTier("bad\ntier")).toBeUndefined();
+    expect(parseOmegaModelTierBadge("included")).toBe("included");
+    expect(parseOmegaModelTierBadge("tier-2")).toBe("tier-2");
+    expect(parseOmegaModelTierBadge("invalid badge!")).toBeUndefined();
+    expect(parseOmegaBillingBundleStatus({ planTier: "", usagePct: 10 })).toBeUndefined();
+    expect(parseOmegaBillingBundleStatus({ planTier: "starter", usagePct: 105 })).toBeUndefined();
+    expect(parseOmegaBillingBundleStatus({ planTier: "starter", usagePct: -1 })).toBeUndefined();
+    expect(
+      parseOmegaBillingBundleStatus({ schemaVersion: "omega-bundle-status/v99", planTier: "starter", usagePct: 10 })
+    ).toBeUndefined();
+
+    // Ignore prototype-pollution keys in maps.
+    const polluted = JSON.parse(
+      '{"planTier":"starter","usagePct":10,"modelTierBadges":{"__proto__":"frontier","acme/open-model":"included"},"by_surface":{"__proto__":{"spent_micros":1000},"omega_tui":{"spent_micros":500000,"requests":2}}}'
+    ) as unknown;
+    const clean = parseOmegaBillingBundleStatus(polluted);
+    expect(clean?.modelBadgesById).toEqual({ "acme/open-model": "included" });
+    expect(clean?.modelTierBadges).toEqual(["included"]);
+    expect(clean?.usageBySurface).toEqual({ omega_tui: { spentUsd: 0.5, requests: 2 } });
+
+    // Accepts structured per-model badge entries (with server-provided labels), nested promo/wave objects, and pools.
+    const structured = parseOmegaBillingBundleStatus({
+      planTier: "pro",
+      tierName: "Hosted Pro",
+      promoActive: true,
+      promo: {
+        label: "Seasonal Pass",
+        expiresAt: "2027-04-01T00:00:00.000Z",
+        noAutoChargeNotice: "Never auto-billed"
+      },
+      wave: { waitlistPosition: 7 },
+      autoChargeOnExpiry: false,
+      usagePct: 20,
+      window5hPct: 12,
+      windowWeeklyPct: 25,
+      window5hResetsAt: "2027-03-05T20:00:00.000Z",
+      fallbackActive: false,
+      zdrVerified: true,
+      modelTierBadges: {
+        "acme/open-model": { badge: "included", label: "Included · ZDR", zdrVerified: true },
+        "acme/frontier-model": { badge: "frontier", label: "Frontier", zdrVerified: false }
+      },
+      pools: [
+        {
+          modelId: "acme/open-model",
+          limitUsd: 80,
+          usedUsd: 16,
+          usagePct: 20,
+          badge: "included",
+          badgeLabel: "Included · ZDR",
+          zdrVerified: true
+        }
+      ]
+    });
+    expect(structured).toEqual({
+      planTier: "pro",
+      tierName: "Hosted Pro",
+      promoActive: true,
+      promoLabel: "Seasonal Pass",
+      promoExpiresAt: "2027-04-01T00:00:00.000Z",
+      noAutoChargeNotice: "Never auto-billed",
+      waitlistPosition: 7,
+      usagePct: 20,
+      window5hPct: 12,
+      window5hResetsAt: "2027-03-05T20:00:00.000Z",
+      windowWeeklyPct: 25,
+      windowResetsAt: "2027-03-05T20:00:00.000Z",
+      fallbackActive: false,
+      modelTierBadges: ["included", "frontier"],
+      modelBadgesById: {
+        "acme/open-model": "included",
+        "acme/frontier-model": "frontier"
+      },
+      modelBadgeLabelsById: {
+        "acme/open-model": "Included · ZDR",
+        "acme/frontier-model": "Frontier"
+      },
+      badgeLabels: {
+        included: "Included · ZDR",
+        frontier: "Frontier"
+      },
+      zdrVerified: true,
+      autoChargeAfterPromo: false,
+      modelPools: [
+        {
+          modelId: "acme/open-model",
+          allowanceUsd: 80,
+          usedUsd: 16,
+          usagePct: 20,
+          badge: "included",
+          badgeLabel: "Included · ZDR",
+          zdrVerified: true
+        }
+      ]
+    });
+
+    // When window5hPct is null (no 5h cap) and windowResetsAt is omitted, fall back to windowWeeklyResetsAt
+    // rather than an unused window5hResetsAt timestamp.
+    const uncapped5h = parseOmegaBillingBundleStatus({
+      plan_tier: "pro",
+      usage_pct: 40,
+      window_5h_pct: null,
+      window_5h_resets_at: "2027-03-05T20:45:00.000Z",
+      window_weekly_pct: 40,
+      window_weekly_resets_at: "2027-03-10T00:00:00.000Z"
+    });
+    expect(uncapped5h?.window5hPct).toBeNull();
+    expect(uncapped5h?.window5hResetsAt).toBe("2027-03-05T20:45:00.000Z");
+    expect(uncapped5h?.windowWeeklyResetsAt).toBe("2027-03-10T00:00:00.000Z");
+    expect(uncapped5h?.windowResetsAt).toBe("2027-03-10T00:00:00.000Z");
+  });
+
+  it("parses plan-agnostic comingSoon and comingSoonLabel in camelCase and snake_case", () => {
+    const snake = parseOmegaBillingBundleStatus({
+      plan_tier: "preview_plan",
+      tier_name: "Model Bundles",
+      coming_soon: true,
+      coming_soon_label: "Coming soon"
+    });
+    expect(snake).toMatchObject({
+      planTier: "preview_plan",
+      tierName: "Model Bundles",
+      comingSoon: true,
+      comingSoonLabel: "Coming soon",
+      promoActive: false,
+      usagePct: 0,
+      fallbackActive: false,
+      zdrVerified: false
+    });
+
+    const camel = parseOmegaBillingBundleStatus({
+      planTier: "preview_plan",
+      comingSoon: false,
+      comingSoonLabel: "Available now",
+      usagePct: 12
+    });
+    expect(camel?.comingSoon).toBe(false);
+    expect(camel?.comingSoonLabel).toBe("Available now");
+    expect(camel?.usagePct).toBe(12);
   });
 });

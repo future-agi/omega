@@ -143,7 +143,11 @@ export async function resolveLiveCredentialSnapshot(
     }
     const storedGateway = loadGatewayAuth(env);
     if (storedGateway !== undefined && storedGateway.accessToken.trim().length > 0) {
-      registerSafeSecrets([storedGateway.accessToken]);
+      registerSafeSecrets(
+        storedGateway.refreshToken !== undefined && storedGateway.refreshToken.trim().length > 0
+          ? [storedGateway.accessToken, storedGateway.refreshToken]
+          : [storedGateway.accessToken],
+      );
       return {
         present: true,
         fingerprint: hashFingerprint([

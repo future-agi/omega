@@ -1,7 +1,7 @@
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../chat/managed-settings.js";
 import { defaultOpenBrowser } from "../open-browser.js";
-import { loadGatewayAuth } from "../gateway-auth-store.js";
-import { fetchGatewayCredits, GatewayLoginForbiddenError } from "../gateway-client.js";
+import { loadGatewayAuth, resolveGatewayAuthUrl } from "../gateway-auth-store.js";
+import { ensureFreshGatewayAuth, fetchGatewayCredits, GatewayLoginForbiddenError } from "../gateway-client.js";
 import { gatewayLoginCommand } from "../gateway-cli-commands.js";
 import { savedKeyStore } from "../chat/key-stores.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
@@ -169,9 +169,14 @@ export async function subscribeCliCommand(args: readonly string[], io: MultiProv
 
   if (stored && !args.includes("--offline")) {
     try {
+      const fresh = await ensureFreshGatewayAuth(stored, {
+        env,
+        ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
+      });
       const live = await fetchGatewayCredits({
-        gatewayUrl: stored.gatewayUrl,
-        accessToken: stored.accessToken,
+        gatewayUrl: fresh.gatewayUrl,
+        authUrl: resolveGatewayAuthUrl(fresh),
+        accessToken: fresh.accessToken,
         env,
         ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
       });

@@ -1,4 +1,12 @@
 import { RedactedSecret } from "../connect/redacted-secret.js";
+import {
+  parseOmegaBillingBundleStatus,
+  parseOmegaModelTierBadge,
+  readAuthRefreshFailure,
+  type OmegaBillingBundleStatus,
+  type OmegaModelTierBadge
+} from "@omega/managed-client";
+import type { AccountSession, OmegaAccountStore } from "./session-store.js";
 
 /**
  * The HTTP client for a TUI person-login: sign in, then ATTACH.
@@ -47,6 +55,12 @@ export interface AttachedModel {
     readonly supersededBy?: { readonly effectiveFrom: string; readonly note: string };
   };
   readonly orgDefault?: boolean;
+  /** Optional server-provided model tier badge slug. */
+  readonly tierBadge?: OmegaModelTierBadge;
+  /** Optional server-provided display label for the model's tier badge. */
+  readonly tierBadgeLabel?: string;
+  /** Optional ZDR verification flag returned by the server for this model route. */
+  readonly zdrVerified?: boolean;
 }
 
 /** What a login attached the person to. Every field is the server's answer, verbatim. */
@@ -93,24 +107,53 @@ export interface Attachment {
     readonly provisional: boolean;
   };
   readonly notices: readonly string[];
+  /** Optional public bundle status readout returned by the server. */
+  readonly bundleStatus?: OmegaBillingBundleStatus;
 }
 
-/** The credential a sign-in produced, plus the identity the server minted it for. */
+/** The credential a sign-in or token rotation produced, plus the identity the server minted it for. */
 export interface SignInResult {
   readonly token: RedactedSecret;
+  readonly expiresAt?: string;
+  readonly gatewayJwt?: RedactedSecret;
+  readonly gatewayJwtExpiresAt?: string;
+  readonly refreshToken?: RedactedSecret;
+  readonly refreshExpiresAt?: string;
+  readonly deviceId?: string;
+  readonly tokenFamilyId?: string;
   readonly accountId: string;
   readonly email: string;
+}
+
+export interface AccountAuthErrorOptions {
+  readonly code?: string;
+  readonly tokenFamilyRevoked?: boolean;
 }
 
 /** A failed exchange, carrying the server's own words. Never carries credential material. */
 export class AccountAuthError extends Error {
   readonly status: number;
+  readonly code?: string;
+  readonly tokenFamilyRevoked: boolean;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, options: AccountAuthErrorOptions = {}) {
     super(message);
     this.name = "AccountAuthError";
     this.status = status;
+    if (options.code !== undefined) this.code = options.code;
+    this.tokenFamilyRevoked = options.tokenFamilyRevoked === true;
   }
+}
+
+/** Standard operator-facing message shown when refresh-token reuse triggers family revocation. */
+export const TOKEN_FAMILY_REVOKED_MESSAGE =
+  "Session security alert: refresh token reuse was detected and your session family was revoked (token_family_revoked). " +
+  "Local session credentials have been purged. Run `omega account login` to sign in again.";
+
+/** True when `error` indicates server-side refresh-token reuse revocation (`token_family_revoked`). */
+export function isAccountTokenFamilyRevokedError(error: unknown): boolean {
+  if (error instanceof AccountAuthError && error.tokenFamilyRevoked) return true;
+  return readAuthRefreshFailure(error)?.familyRevoked === true;
 }
 
 /** Normalize a deployment URL to an origin with no trailing slash, so paths concatenate predictably. */
@@ -150,15 +193,21 @@ export async function verifyEmailCode(
   serverUrl: string,
   email: string,
   code: string,
-  fetchImpl: FetchLike
+  fetchImpl: FetchLike,
+  options: { readonly deviceId?: string } = {}
 ): Promise<SignInResult> {
+  const deviceId = options.deviceId?.trim();
   const response = await onItsServer(fetchImpl)(`${normalizeServerUrl(serverUrl)}/auth/email/verify`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, code })
+    body: JSON.stringify({
+      email,
+      code,
+      ...(deviceId !== undefined && deviceId.length > 0 ? { deviceId } : {})
+    })
   });
   if (!response.ok) {
-    throw new AccountAuthError(response.status, await failureMessage(response, "That code was not accepted."));
+    throw await authErrorFromResponse(response, "That code was not accepted.");
   }
   return sessionFrom(await response.json() as Record<string, unknown>, response.status);
 }
@@ -168,17 +217,225 @@ export async function signInWithPassword(
   serverUrl: string,
   email: string,
   password: string,
-  fetchImpl: FetchLike
+  fetchImpl: FetchLike,
+  options: { readonly deviceId?: string } = {}
 ): Promise<SignInResult> {
+  const deviceId = options.deviceId?.trim();
   const response = await onItsServer(fetchImpl)(`${normalizeServerUrl(serverUrl)}/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, password })
+    body: JSON.stringify({
+      email,
+      password,
+      ...(deviceId !== undefined && deviceId.length > 0 ? { deviceId } : {})
+    })
   });
   if (!response.ok) {
-    throw new AccountAuthError(response.status, await failureMessage(response, "Sign-in failed."));
+    throw await authErrorFromResponse(response, "Sign-in failed.", [password]);
   }
   return sessionFrom(await response.json() as Record<string, unknown>, response.status);
+}
+
+/**
+ * Exchange a single-use device-bound rotating refresh token for a fresh short-lived session + gateway JWT.
+ * Never retries automatically — replaying a consumed single-use refresh token triggers `token_family_revoked`.
+ */
+export async function refreshAccountSession(
+  serverUrl: string,
+  input: { readonly refreshToken: RedactedSecret; readonly deviceId: string },
+  fetchImpl: FetchLike,
+  fallbackIdentity?: { readonly accountId: string; readonly email: string }
+): Promise<SignInResult> {
+  const deviceId = input.deviceId.trim();
+  if (deviceId.length === 0) {
+    throw new AccountAuthError(400, "A stable deviceId is required to rotate a refresh token.");
+  }
+  const response = await onItsServer(fetchImpl)(`${normalizeServerUrl(serverUrl)}/auth/refresh`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      refreshToken: input.refreshToken.reveal(),
+      deviceId
+    })
+  });
+  if (!response.ok) {
+    throw await authErrorFromResponse(response, "Could not refresh the account session.", [input.refreshToken.reveal()]);
+  }
+  return sessionFrom(await response.json() as Record<string, unknown>, response.status, fallbackIdentity);
+}
+
+/**
+ * Ensure a stored account session has a fresh bearer / gateway JWT when rotating refresh tokens are present.
+ * Persists the rotated single-use refresh token atomically before returning. On `token_family_revoked`
+ * reuse detection, immediately purges the local session file and prompts a clean re-login.
+ */
+export async function ensureFreshAccountSession(
+  store: OmegaAccountStore,
+  session: AccountSession,
+  fetchImpl: FetchLike,
+  options: { readonly now?: () => Date; readonly skewMs?: number; readonly forceRefresh?: boolean } = {}
+): Promise<AccountSession> {
+  if (session.source === "environment" || session.refreshToken === undefined) {
+    return session;
+  }
+  const now = options.now?.() ?? new Date();
+  const skewMs = options.skewMs ?? 60_000;
+  const needsRefresh =
+    options.forceRefresh === true ||
+    isExpiringSoon(session.expiresAt, now, skewMs) ||
+    isExpiringSoon(session.gatewayJwtExpiresAt, now, skewMs);
+  if (!needsRefresh) {
+    return session;
+  }
+  const deviceId = session.deviceId ?? (await store.getOrCreateDeviceId());
+  // Re-read the store before consuming a single-use refresh token: if another concurrent CLI/TUI process
+  // already rotated this session on disk, adopt that fresher session rather than replaying the consumed token
+  // and triggering server-side `token_family_revoked`.
+  let sourceSession = session;
+  const onDisk = await store.load();
+  if (
+    onDisk !== undefined &&
+    onDisk.source !== "environment" &&
+    onDisk.serverUrl === session.serverUrl &&
+    onDisk.accountId === session.accountId
+  ) {
+    const diskRotated =
+      onDisk.token.reveal() !== session.token.reveal() ||
+      (onDisk.refreshToken !== undefined && onDisk.refreshToken.reveal() !== session.refreshToken.reveal());
+    if (diskRotated) {
+      const diskNeedsRefresh =
+        isExpiringSoon(onDisk.expiresAt, now, skewMs) ||
+        isExpiringSoon(onDisk.gatewayJwtExpiresAt, now, skewMs);
+      if (options.forceRefresh !== true && !diskNeedsRefresh) {
+        return onDisk;
+      }
+      if (onDisk.refreshToken !== undefined) {
+        sourceSession = onDisk;
+      }
+    }
+  }
+  const activeRefreshToken = sourceSession.refreshToken;
+  if (activeRefreshToken === undefined) {
+    return sourceSession;
+  }
+  const activeDeviceId = sourceSession.deviceId ?? deviceId;
+  try {
+    const rotated = await refreshAccountSession(
+      sourceSession.serverUrl,
+      { refreshToken: activeRefreshToken, deviceId: activeDeviceId },
+      fetchImpl,
+      { accountId: sourceSession.accountId, email: sourceSession.email }
+    );
+    const nextSession: AccountSession = {
+      version: sourceSession.version,
+      serverUrl: sourceSession.serverUrl,
+      token: rotated.token,
+      ...(rotated.expiresAt !== undefined ? { expiresAt: rotated.expiresAt } : {}),
+      ...(rotated.gatewayJwt !== undefined ? { gatewayJwt: rotated.gatewayJwt } : {}),
+      ...(rotated.gatewayJwtExpiresAt !== undefined ? { gatewayJwtExpiresAt: rotated.gatewayJwtExpiresAt } : {}),
+      ...(rotated.refreshToken !== undefined ? { refreshToken: rotated.refreshToken } : {}),
+      ...(rotated.refreshExpiresAt !== undefined ? { refreshExpiresAt: rotated.refreshExpiresAt } : {}),
+      deviceId: rotated.deviceId ?? activeDeviceId,
+      ...(rotated.tokenFamilyId !== undefined
+        ? { tokenFamilyId: rotated.tokenFamilyId }
+        : sourceSession.tokenFamilyId !== undefined
+          ? { tokenFamilyId: sourceSession.tokenFamilyId }
+          : {}),
+      accountId: rotated.accountId,
+      email: rotated.email,
+      loggedInAt: sourceSession.loggedInAt,
+      ...(sourceSession.orgIdHint !== undefined ? { orgIdHint: sourceSession.orgIdHint } : {}),
+      ...(sourceSession.orgNameHint !== undefined ? { orgNameHint: sourceSession.orgNameHint } : {})
+    };
+    await store.save(nextSession);
+    return nextSession;
+  } catch (error) {
+    if (isAccountTokenFamilyRevokedError(error)) {
+      await store.clear();
+      throw new AccountAuthError(401, TOKEN_FAMILY_REVOKED_MESSAGE, {
+        code: "token_family_revoked",
+        tokenFamilyRevoked: true
+      });
+    }
+    throw error;
+  }
+}
+
+/**
+ * Attach to the server with transparent single-use refresh rotation and fail-closed revocation purge.
+ * If the server reports `token_family_revoked` (either on attach or during rotation), the local
+ * session is immediately purged and the caller receives a clean security re-login error.
+ */
+export async function attachWithRefresh(
+  store: OmegaAccountStore,
+  session: AccountSession,
+  fetchImpl: FetchLike,
+  options: { readonly now?: () => Date; readonly skewMs?: number } = {}
+): Promise<{ readonly session: AccountSession; readonly attachment: Attachment }> {
+  let active = await ensureFreshAccountSession(store, session, fetchImpl, options);
+  try {
+    const attachment = await fetchAttachment(active.serverUrl, active.token, fetchImpl);
+    return { session: active, attachment };
+  } catch (error) {
+    if (isAccountTokenFamilyRevokedError(error)) {
+      if (active.source !== "environment") await store.clear();
+      throw new AccountAuthError(401, TOKEN_FAMILY_REVOKED_MESSAGE, {
+        code: "token_family_revoked",
+        tokenFamilyRevoked: true
+      });
+    }
+    if (
+      error instanceof AccountAuthError &&
+      error.status === 401 &&
+      active.source !== "environment" &&
+      active.refreshToken !== undefined
+    ) {
+      // If a concurrent process already rotated `account.json`, try its fresh token before rotating again.
+      const onDisk = await store.load();
+      if (
+        onDisk !== undefined &&
+        onDisk.source !== "environment" &&
+        onDisk.serverUrl === active.serverUrl &&
+        onDisk.accountId === active.accountId &&
+        onDisk.token.reveal() !== active.token.reveal()
+      ) {
+        try {
+          const attachment = await fetchAttachment(onDisk.serverUrl, onDisk.token, fetchImpl);
+          return { session: onDisk, attachment };
+        } catch (diskError) {
+          if (isAccountTokenFamilyRevokedError(diskError)) {
+            await store.clear();
+            throw new AccountAuthError(401, TOKEN_FAMILY_REVOKED_MESSAGE, {
+              code: "token_family_revoked",
+              tokenFamilyRevoked: true
+            });
+          }
+          if (!(diskError instanceof AccountAuthError && diskError.status === 401)) {
+            throw diskError;
+          }
+          active = onDisk;
+        }
+      }
+      active = await ensureFreshAccountSession(store, active, fetchImpl, {
+        ...options,
+        forceRefresh: true
+      });
+      try {
+        const attachment = await fetchAttachment(active.serverUrl, active.token, fetchImpl);
+        return { session: active, attachment };
+      } catch (retryError) {
+        if (isAccountTokenFamilyRevokedError(retryError)) {
+          await store.clear();
+          throw new AccountAuthError(401, TOKEN_FAMILY_REVOKED_MESSAGE, {
+            code: "token_family_revoked",
+            tokenFamilyRevoked: true
+          });
+        }
+        throw retryError;
+      }
+    }
+    throw error;
+  }
 }
 
 /**
@@ -198,30 +455,207 @@ export async function fetchAttachment(
     headers: authorizedHeaders(token)
   });
   if (response.status === 401) {
+    const body = await safeJson(response);
+    const failure = body !== undefined ? readAuthRefreshFailure({ status: 401, body }) : undefined;
+    if (failure?.familyRevoked === true) {
+      throw new AccountAuthError(401, TOKEN_FAMILY_REVOKED_MESSAGE, {
+        code: "token_family_revoked",
+        tokenFamilyRevoked: true
+      });
+    }
     throw new AccountAuthError(401, "This session is no longer valid. Run `omega account login` again.");
   }
   if (!response.ok) {
-    throw new AccountAuthError(response.status, await failureMessage(response, "Could not read the account session."));
+    throw await authErrorFromResponse(response, "Could not read the account session.");
   }
   const body = await response.json() as Record<string, unknown>;
   const attachment = body as unknown as Attachment;
   if (typeof attachment.schemaVersion !== "string" || !Array.isArray(attachment.models)) {
     throw new AccountAuthError(response.status, "The server returned an account session this client does not understand.");
   }
-  return attachment;
+  const bundleRaw =
+    Object.hasOwn(body, "bundleStatus")
+      ? body.bundleStatus
+      : Object.hasOwn(body, "bundle_status")
+        ? body.bundle_status
+        : Object.hasOwn(body, "bundle")
+          ? body.bundle
+          : undefined;
+  const bundleStatus = bundleRaw !== undefined ? parseOmegaBillingBundleStatus(bundleRaw) : undefined;
+  const models = attachment.models.map((rawModel): AttachedModel => {
+    const rec = rawModel as unknown as Record<string, unknown>;
+    const tierBadge = parseOmegaModelTierBadge(
+      Object.hasOwn(rec, "tierBadge")
+        ? rec.tierBadge
+        : Object.hasOwn(rec, "tier_badge")
+          ? rec.tier_badge
+          : Object.hasOwn(rec, "bundleTierBadge")
+            ? rec.bundleTierBadge
+            : Object.hasOwn(rec, "bundle_tier_badge")
+              ? rec.bundle_tier_badge
+              : Object.hasOwn(rec, "modelTierBadge")
+                ? rec.modelTierBadge
+                : Object.hasOwn(rec, "model_tier_badge")
+                  ? rec.model_tier_badge
+                  : undefined
+    );
+    const tierBadgeLabel = optionalNonEmptyString(
+      Object.hasOwn(rec, "tierBadgeLabel")
+        ? rec.tierBadgeLabel
+        : Object.hasOwn(rec, "tier_badge_label")
+          ? rec.tier_badge_label
+          : Object.hasOwn(rec, "bundleTierBadgeLabel")
+            ? rec.bundleTierBadgeLabel
+            : Object.hasOwn(rec, "bundle_tier_badge_label")
+              ? rec.bundle_tier_badge_label
+              : Object.hasOwn(rec, "badgeLabel")
+                ? rec.badgeLabel
+                : Object.hasOwn(rec, "badge_label")
+                  ? rec.badge_label
+                  : undefined
+    );
+    const zdrRaw = Object.hasOwn(rec, "zdrVerified")
+      ? rec.zdrVerified
+      : Object.hasOwn(rec, "zdr_verified")
+        ? rec.zdr_verified
+        : undefined;
+    const zdrVerified = typeof zdrRaw === "boolean" ? zdrRaw : undefined;
+    if (tierBadge === undefined && tierBadgeLabel === undefined && zdrVerified === undefined) return rawModel;
+    return {
+      ...rawModel,
+      ...(tierBadge !== undefined ? { tierBadge } : {}),
+      ...(tierBadgeLabel !== undefined ? { tierBadgeLabel } : {}),
+      ...(zdrVerified !== undefined ? { zdrVerified } : {})
+    };
+  });
+  return {
+    ...attachment,
+    models,
+    ...(bundleStatus !== undefined ? { bundleStatus } : {})
+  };
 }
 
-/** Pull `{ account, session }` out of a sign-in response, failing loudly on a shape we cannot trust. */
-function sessionFrom(body: Record<string, unknown>, status: number): SignInResult {
-  const account = body.account as { id?: unknown; email?: unknown } | undefined;
-  const session = body.session as { token?: unknown } | undefined;
-  const token = typeof session?.token === "string" ? session.token : undefined;
-  const accountId = typeof account?.id === "string" ? account.id : undefined;
-  const email = typeof account?.email === "string" ? account.email : undefined;
+/** Pull `{ account, session }` (or flat `{ accessToken, refreshToken, ... }`) out of a sign-in or refresh response, failing loudly on a shape we cannot trust. */
+function sessionFrom(
+  body: Record<string, unknown>,
+  status: number,
+  fallbackIdentity?: { readonly accountId: string; readonly email: string }
+): SignInResult {
+  const rawAccount = ownField(body, "account");
+  const account = isRecordObject(rawAccount) ? rawAccount : undefined;
+  const rawSession = ownField(body, "session");
+  const session = isRecordObject(rawSession) ? rawSession : body;
+  const token = optionalNonEmptyString(
+    ownField(session, "token") ?? ownField(session, "accessToken") ?? ownField(session, "access_token")
+  );
+  const accountId =
+    optionalNonEmptyString(account !== undefined ? ownField(account, "id") : undefined) ??
+    optionalNonEmptyString(ownField(session, "accountId") ?? ownField(session, "account_id")) ??
+    fallbackIdentity?.accountId;
+  const email =
+    optionalNonEmptyString(account !== undefined ? ownField(account, "email") : undefined) ??
+    fallbackIdentity?.email;
   if (token === undefined || accountId === undefined || email === undefined) {
     throw new AccountAuthError(status, "The server did not return a usable session.");
   }
-  return { token: new RedactedSecret(token, "omega-account-session"), accountId, email };
+  const expiresAt = optionalNonEmptyString(ownField(session, "expiresAt") ?? ownField(session, "expires_at"));
+  const gatewayJwtRaw = optionalNonEmptyString(ownField(session, "gatewayJwt") ?? ownField(session, "gateway_jwt"));
+  const gatewayJwtExpiresAt = optionalNonEmptyString(
+    ownField(session, "gatewayJwtExpiresAt") ?? ownField(session, "gateway_jwt_expires_at")
+  );
+  const refreshTokenRaw = optionalNonEmptyString(ownField(session, "refreshToken") ?? ownField(session, "refresh_token"));
+  const refreshExpiresAt = optionalNonEmptyString(
+    ownField(session, "refreshExpiresAt") ?? ownField(session, "refresh_expires_at")
+  );
+  const deviceId = optionalNonEmptyString(ownField(session, "deviceId") ?? ownField(session, "device_id"));
+  const tokenFamilyId = optionalNonEmptyString(
+    ownField(session, "tokenFamilyId") ??
+      ownField(session, "token_family_id") ??
+      ownField(session, "familyId") ??
+      ownField(session, "family_id")
+  );
+  return {
+    token: new RedactedSecret(token, "omega-account-session"),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+    ...(gatewayJwtRaw !== undefined ? { gatewayJwt: new RedactedSecret(gatewayJwtRaw, "omega-account-gateway-jwt") } : {}),
+    ...(gatewayJwtExpiresAt !== undefined ? { gatewayJwtExpiresAt } : {}),
+    ...(refreshTokenRaw !== undefined ? { refreshToken: new RedactedSecret(refreshTokenRaw, "omega-account-refresh-token") } : {}),
+    ...(refreshExpiresAt !== undefined ? { refreshExpiresAt } : {}),
+    ...(deviceId !== undefined ? { deviceId } : {}),
+    ...(tokenFamilyId !== undefined ? { tokenFamilyId } : {}),
+    accountId,
+    email
+  };
+}
+
+function isRecordObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function optionalNonEmptyString(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function isExpiringSoon(iso: string | undefined, now: Date, skewMs: number): boolean {
+  if (iso === undefined) return false;
+  const expMs = Date.parse(iso);
+  if (!Number.isFinite(expMs)) return false;
+  return expMs <= now.getTime() + skewMs;
+}
+
+async function safeJson(response: Response): Promise<Record<string, unknown> | undefined> {
+  try {
+    const parsed: unknown = await response.json();
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function authErrorFromResponse(
+  response: Response,
+  fallback: string,
+  secretsToRedact: readonly string[] = []
+): Promise<AccountAuthError> {
+  const scrub = (text: string): string => {
+    let out = text;
+    for (const secret of secretsToRedact) {
+      if (secret.length > 0 && out.includes(secret)) {
+        out = splitLiteral(out, secret).join("[REDACTED]");
+      }
+    }
+    return out;
+  };
+  const body = await safeJson(response);
+  if (body !== undefined) {
+    const failure = readAuthRefreshFailure({ status: response.status, body });
+    if (failure !== undefined) {
+      return new AccountAuthError(
+        response.status,
+        failure.familyRevoked ? TOKEN_FAMILY_REVOKED_MESSAGE : scrub(failure.message),
+        { code: failure.kind, tokenFamilyRevoked: failure.familyRevoked }
+      );
+    }
+    const error = body.error as { message?: unknown; code?: unknown } | string | undefined;
+    if (typeof error === "object" && error !== null && typeof error.message === "string") {
+      return new AccountAuthError(response.status, scrub(error.message), {
+        ...(typeof error.code === "string" ? { code: error.code } : {})
+      });
+    }
+    if (typeof body.message === "string") {
+      return new AccountAuthError(response.status, scrub(body.message), {
+        ...(typeof body.code === "string" ? { code: body.code } : {})
+      });
+    }
+    if (typeof error === "string") {
+      return new AccountAuthError(response.status, scrub(error));
+    }
+  }
+  return new AccountAuthError(response.status, `${fallback} (HTTP ${response.status})`);
 }
 
 /**
@@ -255,3 +689,4 @@ export function onItsServer(fetchImpl: FetchLike): FetchLike {
   return sameHostFetch(fetchImpl, { keyInBody: true });
 }
 import { sameHostFetch } from "../same-host-fetch.js";
+import { ownField, splitLiteral } from "../own-fields.js";

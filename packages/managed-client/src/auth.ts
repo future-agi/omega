@@ -87,6 +87,61 @@ export interface OmegaIssuedSession {
   readonly accountId: string;
   readonly createdAt: string;
   readonly expiresAt: string;
+  /** Optional short-lived gateway JWT issued alongside or via token rotation. */
+  readonly gatewayJwt?: string;
+  /** ISO instant when `gatewayJwt` expires. */
+  readonly gatewayJwtExpiresAt?: string;
+  /** Optional single-use rotating refresh token bound to `deviceId`. */
+  readonly refreshToken?: string;
+  /** ISO instant when `refreshToken` expires. */
+  readonly refreshExpiresAt?: string;
+  /** Stable local device identifier binding this refresh-token family to one installation. */
+  readonly deviceId?: string;
+  /** Opaque server-tracked token family identifier used for reuse detection. */
+  readonly tokenFamilyId?: string;
+}
+
+/** `POST /auth/refresh` — exchange a single-use device-bound refresh token for a rotated session. */
+export interface OmegaAuthRefreshRequest {
+  readonly refreshToken: string;
+  readonly deviceId: string;
+}
+
+/** `POST /auth/refresh` — rotated session (and optional refreshed account profile). */
+export interface OmegaAuthRefreshResult {
+  readonly account?: OmegaAccountProfile;
+  readonly session: OmegaIssuedSession;
+}
+
+/** Coded refresh failure codes recognized by Omega clients. */
+export const OMEGA_AUTH_REFRESH_ERROR_CODES = [
+  "token_family_revoked",
+  "TOKEN_FAMILY_REVOKED",
+  "refresh_token_expired",
+  "refresh_token_invalid",
+  "device_mismatch",
+  "device_limit_exceeded"
+] as const;
+
+export type OmegaAuthRefreshErrorCode = (typeof OMEGA_AUTH_REFRESH_ERROR_CODES)[number];
+
+export type OmegaAuthRefreshFailureKind =
+  | "token_family_revoked"
+  | "refresh_token_expired"
+  | "refresh_token_invalid"
+  | "device_mismatch"
+  | "device_limit_exceeded";
+
+/** Structured refresh/session revocation failure read from a server error response. */
+export interface OmegaAuthRefreshFailure {
+  readonly status: number;
+  readonly kind: OmegaAuthRefreshFailureKind;
+  readonly code: string;
+  readonly message: string;
+  /** True when the server detected reuse of a previously rotated refresh token and revoked the whole family. */
+  readonly familyRevoked: boolean;
+  readonly tokenFamilyId?: string;
+  readonly deviceId?: string;
 }
 
 /** `POST /auth/email/verify` + `POST /auth/oauth/exchange` — the account + a fresh session. */
@@ -138,6 +193,7 @@ export const GUEST_AUTH_CLIENT_SURFACE = {
     providers: { method: "GET", path: "/auth/providers" },
     oauthStartUrl: { method: "GET", path: "/auth/oauth/:provider/start" },
     exchange: { method: "POST", path: "/auth/oauth/exchange" },
+    refresh: { method: "POST", path: "/auth/refresh" },
     me: { method: "GET", path: "/auth/me" },
     logout: { method: "POST", path: "/auth/logout" }
   }
@@ -223,13 +279,17 @@ export class OmegaAuthResource {
    * `session.token` is ADOPTED as the client bearer (so `guest.claim(...)` + `me()` run as the account).
    */
   async verifyEmailCode<T extends OmegaAuthSession = OmegaAuthSession>(
-    input: { readonly email: string; readonly code: string },
+    input: { readonly email: string; readonly code: string; readonly deviceId?: string },
     options: OmegaAdoptOption = {}
   ): Promise<T> {
     const result = await this.t.request<T>({
       method: "POST",
       path: "/auth/email/verify",
-      body: { email: input.email, code: input.code }
+      body: {
+        email: input.email,
+        code: input.code,
+        ...(input.deviceId !== undefined && input.deviceId.trim().length > 0 ? { deviceId: input.deviceId.trim() } : {})
+      }
     });
     this.#maybeAdopt(result, options);
     return result;
@@ -256,12 +316,57 @@ export class OmegaAuthResource {
    * Single-use + short-TTL. By default the returned `session.token` is ADOPTED as the client bearer.
    */
   async exchange<T extends OmegaAuthSession = OmegaAuthSession>(
-    input: { readonly code: string },
+    input: { readonly code: string; readonly deviceId?: string },
     options: OmegaAdoptOption = {}
   ): Promise<T> {
-    const result = await this.t.request<T>({ method: "POST", path: "/auth/oauth/exchange", body: { code: input.code } });
+    const result = await this.t.request<T>({
+      method: "POST",
+      path: "/auth/oauth/exchange",
+      body: {
+        code: input.code,
+        ...(input.deviceId !== undefined && input.deviceId.trim().length > 0 ? { deviceId: input.deviceId.trim() } : {})
+      }
+    });
     this.#maybeAdopt(result, options);
     return result;
+  }
+
+  /**
+   * Rotate a single-use device-bound refresh token for a fresh short-lived session + gateway JWT + next refresh token.
+   *
+   * Single-use tokens are NEVER retried automatically (`maxRetries: 0`, `autoIdempotencyKey: false`): retrying a
+   * consumed refresh token would look like token replay and trip server-side family revocation. If the server reports
+   * `token_family_revoked` (reuse detected), the adopted bearer is immediately cleared before rethrowing.
+   */
+  async refresh<T extends OmegaAuthRefreshResult = OmegaAuthRefreshResult>(
+    input: OmegaAuthRefreshRequest,
+    options: OmegaAdoptOption = {}
+  ): Promise<T> {
+    const refreshToken = input.refreshToken.trim();
+    const deviceId = input.deviceId.trim();
+    if (refreshToken.length === 0) {
+      throw new TypeError("omega.auth.refresh requires a non-empty refreshToken.");
+    }
+    if (deviceId.length === 0) {
+      throw new TypeError("omega.auth.refresh requires a non-empty deviceId.");
+    }
+    try {
+      const result = await this.t.request<T>({
+        method: "POST",
+        path: "/auth/refresh",
+        auth: false,
+        maxRetries: 0,
+        autoIdempotencyKey: false,
+        body: { refreshToken, deviceId }
+      });
+      this.#maybeAdopt(result, options);
+      return result;
+    } catch (error) {
+      if (isTokenFamilyRevokedError(error)) {
+        this.t.clearBearer();
+      }
+      throw error;
+    }
   }
 
   /** The current account + its orgs + the folded console-access decision (requires an adopted session bearer). */
@@ -276,13 +381,19 @@ export class OmegaAuthResource {
     return result;
   }
 
-  /** Adopt the `session.token` from a verify/exchange result as the client bearer, unless opted out. */
+  /** Adopt the `session.token` (or flat `accessToken`) from a verify/exchange/refresh result as the client bearer, unless opted out. */
   #maybeAdopt(result: unknown, options: OmegaAdoptOption): void {
-    if (options.adopt === false) {
+    if (options.adopt === false || !isPlainRecord(result)) {
       return;
     }
-    const token = (result as OmegaAuthSession | undefined)?.session?.token;
-    if (typeof token === "string" && token.length > 0) {
+    const session = own(result, "session");
+    const nestedToken = isPlainRecord(session) ? own(session, "token") : undefined;
+    const token = typeof nestedToken === "string" && nestedToken.length > 0
+      ? nestedToken
+      : typeof own(result, "accessToken") === "string" && (own(result, "accessToken") as string).length > 0
+        ? (own(result, "accessToken") as string)
+        : undefined;
+    if (token !== undefined) {
       this.t.useBearer(token);
     }
   }
@@ -327,4 +438,107 @@ export class OmegaPasskeyStub {
       )
     );
   }
+}
+
+/**
+ * Inspect an error or server payload for a rotating refresh-token failure (including refresh-token reuse
+ * revocation: `token_family_revoked` / `TOKEN_FAMILY_REVOKED`). Returns `undefined` for unrelated errors.
+ */
+export function readAuthRefreshFailure(error: unknown): OmegaAuthRefreshFailure | undefined {
+  if (!isPlainRecord(error)) return undefined;
+  const status = typeof own(error, "status") === "number" ? (own(error, "status") as number) : 401;
+  const body = isPlainRecord(own(error, "body")) ? (own(error, "body") as Record<string, unknown>) : error;
+  const nested = isPlainRecord(own(body, "error")) ? (own(body, "error") as Record<string, unknown>) : undefined;
+  const details =
+    nested !== undefined && isPlainRecord(own(nested, "details"))
+      ? (own(nested, "details") as Record<string, unknown>)
+      : isPlainRecord(own(body, "details"))
+        ? (own(body, "details") as Record<string, unknown>)
+        : undefined;
+
+  const rawCode =
+    nonEmptyText(own(nested, "code")) ??
+    nonEmptyText(own(body, "code")) ??
+    nonEmptyText(own(error, "code")) ??
+    (typeof own(body, "error") === "string" ? nonEmptyText(own(body, "error")) : undefined);
+  const flaggedFamilyRevoked =
+    own(error, "tokenFamilyRevoked") === true ||
+    own(body, "familyRevoked") === true ||
+    own(body, "family_revoked") === true ||
+    own(nested, "familyRevoked") === true ||
+    own(nested, "family_revoked") === true;
+
+  const kind = classifyRefreshFailureCode(rawCode, flaggedFamilyRevoked);
+  if (kind === undefined) return undefined;
+
+  const message =
+    nonEmptyText(own(nested, "message")) ??
+    nonEmptyText(own(body, "message")) ??
+    nonEmptyText(own(error, "message")) ??
+    rawCode ??
+    kind;
+  const tokenFamilyId =
+    nonEmptyText(own(details, "tokenFamilyId")) ??
+    nonEmptyText(own(details, "token_family_id")) ??
+    nonEmptyText(own(details, "familyId")) ??
+    nonEmptyText(own(details, "family_id")) ??
+    nonEmptyText(own(body, "tokenFamilyId")) ??
+    nonEmptyText(own(body, "token_family_id")) ??
+    nonEmptyText(own(body, "familyId")) ??
+    nonEmptyText(own(body, "family_id"));
+  const deviceId =
+    nonEmptyText(own(details, "deviceId")) ??
+    nonEmptyText(own(details, "device_id")) ??
+    nonEmptyText(own(body, "deviceId")) ??
+    nonEmptyText(own(body, "device_id"));
+
+  return {
+    status,
+    kind,
+    code: rawCode ?? kind,
+    message,
+    familyRevoked: kind === "token_family_revoked",
+    ...(tokenFamilyId !== undefined ? { tokenFamilyId } : {}),
+    ...(deviceId !== undefined ? { deviceId } : {})
+  };
+}
+
+/** True when `error` indicates refresh-token reuse revocation (`token_family_revoked` / `TOKEN_FAMILY_REVOKED`). */
+export function isTokenFamilyRevokedError(error: unknown): boolean {
+  return readAuthRefreshFailure(error)?.familyRevoked === true;
+}
+
+function classifyRefreshFailureCode(
+  rawCode: string | undefined,
+  flaggedFamilyRevoked: boolean
+): OmegaAuthRefreshFailureKind | undefined {
+  if (flaggedFamilyRevoked) return "token_family_revoked";
+  if (rawCode === undefined) return undefined;
+  const normalized = rawCode.trim().toLowerCase();
+  if (
+    normalized === "token_family_revoked" ||
+    normalized === "refresh_token_reused" ||
+    normalized === "refresh_token_reuse_detected"
+  ) {
+    return "token_family_revoked";
+  }
+  if (normalized === "refresh_token_expired") return "refresh_token_expired";
+  if (normalized === "refresh_token_invalid" || normalized === "invalid_refresh_token") return "refresh_token_invalid";
+  if (normalized === "device_mismatch" || normalized === "refresh_device_mismatch") return "device_mismatch";
+  if (normalized === "device_limit_exceeded" || normalized === "tui_device_limit_exceeded") return "device_limit_exceeded";
+  return undefined;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function own(record: Record<string, unknown> | undefined, key: string): unknown {
+  return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+function nonEmptyText(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }
