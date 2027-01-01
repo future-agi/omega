@@ -94,7 +94,7 @@ const turnPolicyRows: readonly Row[] = [
   { path: "packages/core/src/model-call-deadline.ts", sha256: "548d222b5486cbd557215a51443dfd416e5c24b1a51a3c6d0612437982ae5089", catches: 11, sends: 0 },
   { path: "packages/core/src/model-finish-reason-output-cap.ts", sha256: "a953934a1edc7b4342b8b259329331d01968b472dac303c48cc865b612e38f1a", catches: 0, sends: 0 },
   { path: "packages/core/src/models.ts", sha256: "9a6e1d2c4f9b70b773a9562ef25220ca112cd7a678e7f2acc4ecc6b3bba0805a", catches: 30, sends: 3 },
-  { path: "packages/core/src/prompt-cache.ts", sha256: "4e6dd8e1cae74524f3b14631ee78a4b2163238d2c808e3faa2e5b6679f024d14", catches: 2, sends: 0 },
+  { path: "packages/core/src/prompt-cache.ts", sha256: "36828cf1744a276b403f9853ef87e72822adf6abe39fdee0b7e91cb39b61d3a8", catches: 2, sends: 0 },
   { path: "packages/core/src/run-model-settings.ts", sha256: "4aa2ccef4bbdd3cf1c0fc6bdf665bd84609afcd1d9538c42b957d081f33f1a73", catches: 0, sends: 0 },
   { path: "packages/core/src/runtime.ts", sha256: "2f990236178d06ff94ede71451812bee7f12302b8c5ab35511f6874294228bd1", catches: 102, sends: 6 },
   { path: "packages/core/src/types.ts", sha256: "cddb61fcd6b88334e893f94b73c956d3672ae7f5b5e0fc387a2ddf7e0183a5ba", catches: 1, sends: 0 },

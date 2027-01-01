@@ -408,9 +408,13 @@ function sessionFingerprint([tenant, agentId, modelId, sessionId]: SessionScope)
     modelId,
     sessionId,
   ];
-  if (ids.some((id) => id !== undefined && typeof id !== "string")) return undefined;
+  let serialized = "";
+  for (const id of ids) {
+    if (id !== undefined && typeof id !== "string") return undefined;
+    serialized += id === undefined ? "-1:" : `${id.length}:${id}`;
+  }
   let hash = 0x6c62272e07bb014262b821756295c58dn;
-  for (const byte of Buffer.from(JSON.stringify(ids))) {
+  for (const byte of Buffer.from(serialized, "utf16le")) {
     hash = BigInt.asUintN(128, (hash ^ BigInt(byte)) * 0x1000000000000000000013bn);
   }
   return hash.toString(16).padStart(32, "0");
