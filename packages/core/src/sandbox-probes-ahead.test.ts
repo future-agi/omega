@@ -213,6 +213,13 @@ describe.skipIf(process.platform !== "linux")("asked ahead", () => {
     expect(spawnSync).not.toHaveBeenCalled();
   });
 
+  it("caches a completed group probe that the host refused", async () => {
+    answers(Object.assign(new Error("unshare denied"), { code: 1 }));
+    await askLinuxGroupIsolation();
+    expect(probeLinuxGroupIsolation().helpers).toBe(false);
+    expect(spawnSync).not.toHaveBeenCalled();
+  });
+
   it("groups are asked about again when a program failed", async () => {
     answers(new Error("no"));
     await askLinuxGroupIsolation();

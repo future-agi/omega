@@ -1885,7 +1885,10 @@ export async function askLinuxGroupIsolation(): Promise<void> {
   const run = (command: string, args: string[], options: typeof GROUP_HELP_OPTIONS | typeof GROUP_TRIAL_OPTIONS): Promise<readonly [ended: unknown, stdout: string]> =>
     new Promise((resolve) => {
       try {
-        execFile(command, args, options, (error, stdout) => resolve([error === null ? 0 : error.code, String(stdout)]));
+        execFile(command, args, options, (error, stdout) => {
+          const ended = error === null ? 0 : Object.hasOwn(error, "code") ? error.code : undefined;
+          resolve([ended, String(stdout)]);
+        });
       } catch {
         resolve([undefined, ""]);
       }
@@ -1893,8 +1896,8 @@ export async function askLinuxGroupIsolation(): Promise<void> {
   const asked = groupHelpersFor(uid);
   if (asked.unshare === undefined) return;
   const [helpEnded, help] = await run(asked.unshare, GROUP_HELP_ARGS, GROUP_HELP_OPTIONS);
-  if (helpEnded !== 0) return;
-  const trial = asked.trialWith(help);
+  if (typeof helpEnded !== "number") return;
+  const trial = helpEnded === 0 ? asked.trialWith(help) : undefined;
   let helpers = false;
   if (trial !== undefined) {
     const attempt = () => run(trial.command, trial.args, GROUP_TRIAL_OPTIONS);

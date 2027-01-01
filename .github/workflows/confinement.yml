@@ -93,7 +93,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install bubblewrap
+      - name: Install bubblewrap and ripgrep
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends bubblewrap ripgrep
 
       - name: Pull the pinned image of the Docker launcher tests
