@@ -1089,9 +1089,14 @@ function forgetRegisteredToolSource(tools: Map<ToolName, ToolDefinition>, name: 
 
 export interface ToolMediaAdmissionLimits {
   /**
-   * Opt-in batched eviction: a reservation that does not fit releases the oldest replaceable
-   * reservations until at most this many parts, and the same share of `maxEncodedBytes`, stay held
-   * besides the new emission. Left out, it releases only what it needs, one at a time.
+   * Batched eviction: a reservation that does not fit releases the oldest replaceable reservations
+   * until at most this many parts, and the same share of `maxEncodedBytes`, stay held besides the new
+   * emission. Left out, it releases only what it needs, one at a time; an agent run on a route that
+   * caches the conversation then uses half of `maxParts` instead.
+   *
+   * That route is one whose provider declares `keepsTurnHints` (Anthropic Messages and Bedrock Claude
+   * with prompt caching on, OpenAI Responses), for an agent whose `promptCaching` is not `false`. Set
+   * `evictToParts` to `maxParts` to evict one at a time there too.
    *
    * Without it, once the budget is full every new screenshot moves one old one out, so an early
    * message changes before every request and the provider's cached prompt prefix is lost on each

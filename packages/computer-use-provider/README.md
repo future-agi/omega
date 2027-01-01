@@ -27,7 +27,7 @@ docker build -t omega-computer-use:local docker/computer-use
 - `runGeminiComputerUse`, `runAnthropicComputerUse`, `runOpenAIComputerUse`: each vendor's own
   computer-use tool over the same controller.
 
-A run can take any number of screenshots. Each request carries the newest 16 the run took (the run's
+A run can take any number of screenshots. Each request carries the newest the run took, 16 at most (its
 `toolMediaBudget`, 16 parts and 16 MiB by default): the `computer_*` tools are annotated
 `resultMediaRetention: "recent"`, so an older screenshot leaves the model's view, replaced by a text
 placeholder, to make room for a new one. A screenshot an `afterTool` middleware returns in place of the
@@ -40,10 +40,11 @@ model cannot see, and `run` refuses a budget with no room for one screenshot (`m
 `maxEncodedBytes: 0`). A long task also needs a `maxTurns` above the default 8. Live models have run
 short tasks only; the long run is tested with a scripted model (`src/agent.test.ts`).
 
-Once the view is full, each new screenshot moves one old one out, which changes an early message before
-every request, so a provider's prompt cache stops matching there. `toolMediaBudget: { evictToParts: 8 }`
-moves the 8 oldest out at once instead: the early messages change once every 8 screenshots, and the
-model sees 9 to 16 screenshots rather than 16. It is opt-in; its effect on task quality is not measured.
+Once the view is full, a new screenshot moves old ones out, which changes an early message, so a
+provider's prompt cache stops matching there. On a route that caches the conversation (Claude with prompt
+caching on, OpenAI Responses) the 8 oldest leave at once: the early messages change once every 8
+screenshots, and the model sees 9 to 16 screenshots. The effect on task quality is not measured;
+`toolMediaBudget: { evictToParts: 16 }` moves one out at a time instead, as on every other route.
 
 ## Viewer control
 
