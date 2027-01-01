@@ -5,11 +5,11 @@
 
 The Omega Hub entry format (omega-hub/v1): its JSON Schema, the validator, the catalog builder and the asciicast tools. Plain ESM with no dependencies, so the CLI, CI and the docs sync share one implementation.
 
-Publication receipt: `@future-agi/omega-hub@1.17.3` at `https://registry.npmjs.org/` (2026-12-31T07:21:22.870Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-hub@1.17.4` at `https://registry.npmjs.org/` (2027-01-01T08:25:56.760Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-hub@1.17.3
+npm install @future-agi/omega-hub@1.17.4
 ```
 
 ## Entry points

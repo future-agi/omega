@@ -5,11 +5,11 @@
 
 Concrete local workflow runtime provider adapter for Omega.
 
-Publication receipt: `@future-agi/omega-workflow-local-provider@1.17.3` at `https://registry.npmjs.org/` (2026-12-31T07:29:48.211Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-workflow-local-provider@1.17.4` at `https://registry.npmjs.org/` (2027-01-01T08:37:57.457Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-workflow-local-provider@1.17.3
+npm install @future-agi/omega-workflow-local-provider@1.17.4
 ```
 
 ## Entry points

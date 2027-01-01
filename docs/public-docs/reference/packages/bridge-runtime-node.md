@@ -5,11 +5,11 @@
 
 Trusted Node adapters and explicit callables over omega-bridge/1.
 
-Publication receipt: `@future-agi/omega-bridge-runtime-node@1.17.3` at `https://registry.npmjs.org/` (2026-12-31T07:20:53.925Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-bridge-runtime-node@1.17.4` at `https://registry.npmjs.org/` (2027-01-01T08:26:38.841Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-bridge-runtime-node@1.17.3
+npm install @future-agi/omega-bridge-runtime-node@1.17.4
 ```
 
 ## Entry points
