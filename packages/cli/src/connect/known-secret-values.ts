@@ -217,13 +217,18 @@ export function sameSecretValues(left: readonly string[], right: readonly string
 
 /** Forms of strings no longer in the document may take this many characters, or three documents' worth, before all are dropped. */
 const MEMO_SPARE_CHARS = 1_000_000;
+/** Hard ceiling on total cached string characters in a RedactionMemo so long sessions never grow unboundedly. */
+const MEMO_MAX_HELD_CHARS = 1_500_000;
+/** Individual strings larger than this bypass the memo so huge outputs/diffs are never pinned twice in RAM. */
+const MEMO_MAX_ENTRY_CHARS = 16_384;
 
 /**
  * {@link redactSecretsInText} through `memo`. Every form is dropped when `values` differs in any way from the ones it was
  * masked with, so a newly learned key is masked in old strings too, and when forms of strings that left the document pile up.
  */
 function rememberingRedactor(memo: RedactionMemo, values: readonly string[]): (text: string) => string {
-  if (!sameSecretValues(memo.values, values) || memo.heldChars > 4 * memo.documentChars + MEMO_SPARE_CHARS) {
+  const limit = Math.min(4 * memo.documentChars + MEMO_SPARE_CHARS, MEMO_MAX_HELD_CHARS);
+  if (!sameSecretValues(memo.values, values) || memo.heldChars > limit) {
     memo.values = [...values];
     memo.forms = new Map();
     memo.heldChars = 0;
@@ -231,9 +236,18 @@ function rememberingRedactor(memo: RedactionMemo, values: readonly string[]): (t
   memo.documentChars = 0;
   return (text) => {
     memo.documentChars += text.length;
+    if (text.length > MEMO_MAX_ENTRY_CHARS) return redactSecretsInText(text, { values });
     const known = capturedApply(capturedMapGet, memo.forms, [text]) as string | undefined;
     if (known !== undefined) return known;
     const form = redactSecretsInText(text, { values });
+    if (memo.heldChars + text.length > MEMO_MAX_HELD_CHARS) {
+      for (const [oldKey] of memo.forms) {
+        memo.forms.delete(oldKey);
+        memo.heldChars -= oldKey.length;
+        if (memo.heldChars + text.length <= MEMO_MAX_HELD_CHARS) break;
+      }
+      if (memo.heldChars < 0) memo.heldChars = 0;
+    }
     capturedApply(capturedMapSet, memo.forms, [text, form]);
     memo.heldChars += text.length;
     return form;

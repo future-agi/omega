@@ -81,21 +81,28 @@ export function finishedRow(
     endedWord(kind, end.state),
     about,
   ];
+  const detachStepString = (value: string): string =>
+    value.length === 0 ? "" : Buffer.from(value, "utf16le").toString("utf16le");
   const output = tool.printed ?? (isBareFailure(tool) ? end.tail.join("\n") : outputText(tool));
+  const ownedAbout = detachStepString(fit(about, ABOUT_CHARS));
+  const ownedWhat = detachStepString(fit(what, ABOUT_CHARS));
+  const ownedTail = (tool.printed === undefined ? end.tail : lastLines(tool.printed, 3)).map(
+    detachStepString,
+  );
   return {
     kind,
     end,
-    about: fit(about, ABOUT_CHARS),
+    about: ownedAbout,
     row: {
       ...started,
       word,
-      what: fit(what, ABOUT_CHARS),
+      what: ownedWhat,
       state: end.state,
       right: rightWords(end, elapsedMs),
-      tail: tool.printed === undefined ? end.tail : lastLines(tool.printed, 3),
+      tail: ownedTail,
       ...(options.drawn ? { drawn: true as const } : {}),
       ...(elapsedMs !== undefined ? { elapsedMs } : {}),
-      ...(tool.summary !== undefined ? { summary: tool.summary } : {}),
+      ...(tool.summary !== undefined ? { summary: detachStepString(tool.summary) } : {}),
       ...(tool.outputPath !== undefined ? { outputPath: tool.outputPath } : {}),
       ...(output !== "" ? { output } : {}),
       ...(tool.facts !== undefined ? { facts: tool.facts } : {}),
