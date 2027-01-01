@@ -1877,28 +1877,34 @@ export async function lookForLinuxSocketsAhead(workspace: string, roots: readonl
 
 /**
  * Finds out what {@link probeLinuxGroupIsolation} finds out without holding the event loop, which has the answer at once afterwards. It is
- * kept only when each program ended well: else that function asks for itself, as if nobody had asked before. Never rejects.
+ * kept after a completed trial, even a refusal. A program that could not start or was stopped leaves the question open. Never rejects.
  */
 export async function askLinuxGroupIsolation(): Promise<void> {
   if (groupProbe !== undefined || process.platform !== "linux") return;
   const uid = process.getuid?.() ?? -1;
-  const run = (command: string, args: string[], options: typeof GROUP_HELP_OPTIONS | typeof GROUP_TRIAL_OPTIONS): Promise<string | undefined> =>
+  const run = (command: string, args: string[], options: typeof GROUP_HELP_OPTIONS | typeof GROUP_TRIAL_OPTIONS): Promise<readonly [ended: unknown, stdout: string]> =>
     new Promise((resolve) => {
       try {
-        execFile(command, args, options, (error, stdout) => resolve(error === null ? String(stdout) : undefined));
+        execFile(command, args, options, (error, stdout) => resolve([error === null ? 0 : error.code, String(stdout)]));
       } catch {
-        resolve(undefined);
+        resolve([undefined, ""]);
       }
     });
   const asked = groupHelpersFor(uid);
   if (asked.unshare === undefined) return;
-  const help = await run(asked.unshare, GROUP_HELP_ARGS, GROUP_HELP_OPTIONS);
-  if (help === undefined) return;
+  const [helpEnded, help] = await run(asked.unshare, GROUP_HELP_ARGS, GROUP_HELP_OPTIONS);
+  if (helpEnded !== 0) return;
   const trial = asked.trialWith(help);
-  const said = trial === undefined ? undefined : await run(trial.command, trial.args, GROUP_TRIAL_OPTIONS);
-  if (trial !== undefined && said === undefined) return;
+  let helpers = false;
+  if (trial !== undefined) {
+    const attempt = () => run(trial.command, trial.args, GROUP_TRIAL_OPTIONS);
+    let [ended, said] = await attempt();
+    if (typeof ended === "number" && ended !== 0) [ended, said] = await attempt();
+    if (typeof ended !== "number") return;
+    helpers = ended === 0 && linuxGroupTrialCleared({ status: 0, stdout: said });
+  }
   const gids = [...new Set([process.getgid?.(), process.getegid?.(), ...(process.getgroups?.() ?? [])].filter((gid): gid is number => gid !== undefined))];
-  groupProbe ??= { helpers: trial !== undefined && linuxGroupTrialCleared({ status: 0, stdout: said ?? "" }), gids, uid };
+  groupProbe ??= { helpers, gids, uid };
 }
 
 /** Test seam: the group probe a sandbox uses after this call (`undefined` restores the real one). */

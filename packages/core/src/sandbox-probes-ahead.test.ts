@@ -1,9 +1,27 @@
-/** The two questions about the kernel that a sandbox asks, asked ahead of it. What was not answered with a yes is asked again as before. */
+/** The two questions about the kernel that a sandbox asks, asked ahead of it. An interrupted probe leaves the question open. */
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const host = vi.hoisted(() => ({ groupHelpers: false }));
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...fs,
+    accessSync(file: string, mode?: number) {
+      if (host.groupHelpers && /\/(?:unshare|setpriv|id|newuidmap|newgidmap)$/u.test(file)) return;
+      fs.accessSync(file, mode);
+    },
+    readFileSync(...args: Parameters<typeof fs.readFileSync>) {
+      const [file] = args;
+      if (host.groupHelpers && (file === "/etc/subuid" || file === "/etc/subgid"))
+        return `${process.getuid?.()}:100000:65536\n`;
+      return fs.readFileSync(...args);
+    },
+  };
+});
 
 const spawnSync = vi.fn();
 const execFile = vi.fn();
@@ -34,6 +52,7 @@ const answers = (error: Error | null, stdout = ""): void => {
   );
 };
 const reset = (): void => {
+  host.groupHelpers = false;
   spawnSync.mockReset();
   execFile.mockReset();
   resetLinuxLandlockProbeForTests();
@@ -173,6 +192,25 @@ describe.skipIf(process.platform !== "linux")("asked ahead", () => {
     spawnSync.mockReturnValue({ status: 0, stdout: "0\n", stderr: "" });
     expect(probeLinuxGroupIsolation()).toEqual(ahead.answer);
     expect(ahead.calls).toEqual(spawnSync.mock.calls);
+  });
+
+  it("groups: a host that refuses the helper trial twice is not asked synchronously", async () => {
+    host.groupHelpers = true;
+    execFile.mockImplementation((...given: unknown[]) =>
+      setImmediate(() => {
+        const done = given.at(-1) as Done;
+        if ((given[1] as string[]).includes("--help")) done(null, "--map-auto", "");
+        else done(Object.assign(new Error("unshare denied"), { code: 1 }), "0", "");
+      }),
+    );
+    await askLinuxGroupIsolation();
+    expect(execFile.mock.calls.map((call) => call[1])).toEqual([
+      ["--help"],
+      expect.arrayContaining(["--user", "--map-auto"]),
+      expect.arrayContaining(["--user", "--map-auto"]),
+    ]);
+    expect(probeLinuxGroupIsolation()).toMatchObject({ helpers: false });
+    expect(spawnSync).not.toHaveBeenCalled();
   });
 
   it("groups are asked about again when a program failed", async () => {

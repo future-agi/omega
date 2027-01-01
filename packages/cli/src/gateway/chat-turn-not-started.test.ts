@@ -53,6 +53,6 @@ it("answers each message at once and gives the reason to the terminal only", asy
     runner.stop();
   }
   expect(failed).toHaveLength(2);
-  expect(failed[0]).toContain("Remote chat is disabled by local-only mode");
+  expect(failed[0]).toContain("Remote model routes are disabled by local-only mode");
   expect(asked.filter((url) => url.includes("messages"))).toEqual([]);
 }, 30_000);

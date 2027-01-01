@@ -282,7 +282,7 @@ The keys, as `/keys` lists them:
 | `⌃A · ⌃E · Home · End` | line start · line end (⌃Home · ⌃End: whole draft) |
 | `⌃← ⌃→ · ⌥← ⌥→` | move by word |
 | `⌃W · ⌥⌫` | delete word before cursor |
-| `⌃K` | delete to end of line |
+| `⌃K · ⌃D` | delete to end of line · delete the character under the cursor |
 | `⌃U` | delete to start of line |
 | `⌃Y` | yank the last ⌃K/⌃U/⌃W cut (survives submit) |
 | `⌃⇧Z · ⌃_` | undo · redo the draft (up to 200 steps) |
