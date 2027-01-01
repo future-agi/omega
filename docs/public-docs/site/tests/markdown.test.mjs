@@ -64,3 +64,16 @@ test("fences follow the checker: tildes, longer fences and info strings never sw
   ]);
   assert.match(html, /<p>After the fences\.<\/p>$/);
 });
+
+test("a linked code label and the same plain heading share a slug base", () => {
+  const { headings, html } = renderMarkdown(
+    ["## Use [`max_tool_calls`](options.md)", "## Use max_tool_calls", "## `[example](file.md)`"].join("\n")
+  );
+  assert.equal(headings[0].text, "Use max_tool_calls");
+  assert.deepEqual(
+    headings.map((heading) => heading.id),
+    ["use-max_tool_calls", "use-max_tool_calls-1", "examplefilemd"]
+  );
+  assert.equal(headings[2].text, "[example](file.md)");
+  assert.match(html, /<a href="options.md"><code>max_tool_calls<\/code><\/a>/);
+});

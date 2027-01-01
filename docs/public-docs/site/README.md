@@ -99,6 +99,8 @@ nothing written: fix the links above, or pass --keep-going to preview anyway
 
 Repository links are checked against the working tree, so build with `--repo-ref` set to the branch, tag or commit that the tree matches. With the default ref, a build from a git checkout (in either mode) pins repository links to the commit it was built from, so an `#L` range keeps pointing at the lines the page shows; outside a git checkout the links use `main`. The page's edit link uses `main`, because the host's editor commits to a branch.
 
+A link in a heading contributes its visible label to the anchor, including any inline code. The destination is omitted.
+
 Heading anchors follow GitHub's rules, so an anchor that works on GitHub works on the site:
 
 - characters are lowercased;
