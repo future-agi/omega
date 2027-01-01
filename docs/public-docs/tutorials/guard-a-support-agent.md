@@ -351,7 +351,7 @@ A blocked answer is still a model call you paid for, and here the password reach
 
 <details><summary>Source</summary>
 
-The output stage rewrites the answer and its transcript message, and drops a blocked handoff (`packages/core/src/runtime.ts:9790-9826`). `runJson` throws on a blocked outcome before it parses anything (`packages/core/src/framework.ts:5276-5279`), with the error defined at `packages/core/src/guardrails.ts:100-111`.
+The output stage rewrites the answer and its transcript message, and drops a blocked handoff (`packages/core/src/runtime.ts:9792-9828`). `runJson` throws on a blocked outcome before it parses anything (`packages/core/src/framework.ts:5289-5292`), with the error defined at `packages/core/src/guardrails.ts:100-111`.
 
 </details>
 
@@ -524,7 +524,7 @@ The tool result carries the same `argumentsEditedBy` list in its `metadata`, and
 
 <details><summary>Source</summary>
 
-`beforeTool` runs before schema validation and approval (`packages/core/src/runtime.ts:7351-7365`), and the `tool.started` event names the middleware that edited the call (`packages/core/src/runtime.ts:7366-7369`). Every call counts toward `toolCallLimits` and a plan that would pass a limit is refused before any of its calls runs (`packages/core/src/runtime-middleware.ts:448-475`); the request past `maxModelCalls` is not sent (`packages/core/src/runtime.ts:4659-4666`).
+`beforeTool` runs before schema validation and approval (`packages/core/src/runtime.ts:7353-7367`), and the `tool.started` event names the middleware that edited the call (`packages/core/src/runtime.ts:7368-7371`). Every call counts toward `toolCallLimits` and a plan that would pass a limit is refused before any of its calls runs (`packages/core/src/runtime-middleware.ts:448-475`); the request past `maxModelCalls` is not sent (`packages/core/src/runtime.ts:4659-4666`).
 
 </details>
 

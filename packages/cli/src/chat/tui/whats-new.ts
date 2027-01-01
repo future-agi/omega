@@ -9,6 +9,11 @@ import { isNewerRelease } from "../../cli-version.js";
  * lines of the next release: no comments inside.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
+  "1.18.0": [
+    "Export ATIF v1.7 runs with --trajectory-out",
+    "Smarter finish gate, cache & effort defaults",
+    "Shared core policy subpaths & MCP hardening",
+  ],
   "1.17.6": [
     "Click the work above an answer to see steps",
     "Ask a side question with /btw",

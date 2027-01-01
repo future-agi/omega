@@ -32,6 +32,8 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 | `packageId` | `string` | No | `"@omega/model-chat-provider"` | — |
 | `adapterFamily` | `string` | No | `"chat-compatible"` | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `gatewayRouting` | `OmegaGatewayRoutingOptions` | No | — | Optional public gateway routing headers (`X-Omega-Surface`, `X-Omega-Session-Id`, `X-Omega-Eval-Flex`). |
+| `pinPrefixForCache` | `boolean` | No | — | Canonicalize static system-prompt and tool-schema ordering for KV prompt-cache reuse. Defaults to `true` when `gatewayRouting` is set. |
 | `reasoningEffort` | `string` | No | — | The reasoning effort for reasoning-capable models, sent as the `reasoning_effort` body field (for example `"low"`, `"medium"` or `"high"`). When absent, the field is not sent and the model uses its default. A request's own `reasoningEffort` wins. |
 | `baseUrl` | `string` | Yes | — | The API base URL; requests go to `<baseUrl>/chat/completions`. |
 | `token` | `() => string \| Promise<string>` | No | — | Returns the bearer token, called before every request; it takes precedence over `apiKey`. |
@@ -71,6 +73,8 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 
 <!-- /fields -->
 
+`gatewayRouting` (default unset): Attaches optional Omega gateway routing metadata (`surface`, `sessionId`, `evalFlex`) as HTTP headers for upstream prompt-cache affinity; invalid surface names fail validation. `pinPrefixForCache` (default `false`): Stabilizes the serialized prefix sent to the gateway so repeated turns hit the upstream prompt cache; leave off when calling endpoints that ignore prefix pinning.
+
 `firstByteTimeoutMs` limits the wait for the first streamed answer byte and `streamIdleTimeoutMs` the silence between streamed answer bytes, both in milliseconds. A hosted endpoint gets 540 seconds to the first byte and 180 seconds of silence in the middle of an answer, and a local endpoint defaults each to 300 seconds; `0` turns a limit off. A run sends a stalled call once more before it fails. Set the limits higher for a slow model, or lower to give up sooner.
 
 `replayReasoningRecentTurns` (default unset (`undefined`)): Optional cap on how many of the most recent assistant tool-call turns replay captured reasoning (`reasoning_content`, `reasoning`, or `reasoning_details`). Omitted keeps replaying every turn; a nonnegative integer `K` replays captured reasoning only on the last `K` assistant tool-call messages in the request, preventing quadratic prefill growth on long tool loops. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
@@ -83,7 +87,7 @@ Every option of the packaged adapters for Chat Completions and Responses API end
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-34`, `packages/model-chat-provider/src/index.ts:68-85`, `packages/core/src/models.ts:1623-1624`, `packages/core/src/models.ts:1647-1649`, `packages/core/src/open-router-options.ts:161-379`, `packages/core/src/models.ts:1197-1204`.
+`packages/model-chat-provider/src/index.ts:30-42`, `packages/model-chat-provider/src/index.ts:80-97`, `packages/core/src/models.ts:1639-1640`, `packages/core/src/models.ts:1663-1665`, `packages/core/src/open-router-options.ts:161-379`, `packages/core/src/models.ts:1198-1205`.
 
 </details>
 
@@ -143,7 +147,7 @@ The test checks the whole descriptor, that the request carries `Bearer <key>` an
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-34`, `packages/model-chat-provider/src/index.ts:68-114`, `packages/model-chat-provider/src/index.ts:267-271`.
+`packages/model-chat-provider/src/index.ts:30-42`, `packages/model-chat-provider/src/index.ts:80-142`, `packages/model-chat-provider/src/index.ts:297-301`.
 
 </details>
 
@@ -204,8 +208,12 @@ The test checks the whole descriptor, that the request carries `Bearer <key>` an
 | `nativeStructuredOutput` | `boolean` | No | — | Sends the agent's output schema as the vendor's own structured-output field when a request carries one (an agent with `output`, or `runJson`): `text.format` on the Responses API, `response_format` on Chat Completions and Azure OpenAI, `output_config.format` on Anthropic, `format` on Ollama, `response_format` with a `json_schema` on Cohere (not on a turn that carries tools, which Cohere does not take together with it). A provider-level `responseFormat` (Azure OpenAI, Cohere) or `format` (Ollama) is a fixed choice for every call and wins over the per-request schema. A schema the vendor cannot express is not sent, and the contract in the instructions and `runJson`'s check apply either way. When absent, it is on for a Responses provider on `https://api.openai.com/v1` with a model that takes OpenAI's JSON-schema format (what `openai:` builds; not GPT-3.5, GPT-4, GPT-4 Turbo, `gpt-4o-2024-05-13`, `chatgpt-4o-latest`, `o1-preview` or `o1-mini`), for an Anthropic provider on `https://api.anthropic.com` with a Claude model from 4.5 on (what `anthropic:` and `claude:` build, with an API key; bearer-token mode sends none unless `nativeStructuredOutput: true`), and for every route `createProviderFromModel` builds on the Responses, Chat Completions or Anthropic Messages protocol, except a model the one-key gateway routes; it is off for a provider you construct yourself on another host (Azure OpenAI, Ollama and Cohere send it only when this is `true`). When the vendor refuses a format turned on this way with a 400 or 422 that names it, the request is sent once more without it; once that is accepted, the provider drops it. |
 | `emptyReasoningEffort` | `string` | No | — | The `reasoning_effort` sent for `reasoningEffort: ""` (the caller asking for no reasoning) on a model that cannot turn reasoning off, instead of leaving the field out and getting the model's default effort. When absent, an empty `reasoningEffort` leaves the field out. `createProviderFromModel` sets it for Groq's gpt-oss (`low`) and Qwen (`none`) models; a value the model does not accept fails the call with the vendor's 400. |
 | `pdfAsFilePart` | `boolean` | No | — | Opt in to PDF input as an OpenAI-style `file` part, `{ type: "file", file: { filename, file_data } }`, with `file_data` a base64 data URL or the PDF's URL. The provider then declares `file`; other files stay a label. Off by default: a file part is then refused before the call. The `openrouter:` route sets it (OpenRouter reads it for any model); an endpoint that does not read the part answers with its own error. |
+| `gatewayRouting` | `OmegaGatewayRoutingOptions` | No | — | Optional public gateway routing headers (`X-Omega-Surface`, `X-Omega-Session-Id`, `X-Omega-Eval-Flex`). |
+| `pinPrefixForCache` | `boolean` | No | — | Canonicalize static system-prompt and tool-schema ordering for KV prompt-cache reuse. Defaults to `true` when `gatewayRouting` is set. |
 
 <!-- /fields -->
+
+`gatewayRouting` (default unset): Attaches optional Omega gateway routing metadata (`surface`, `sessionId`, `evalFlex`) as HTTP headers for upstream prompt-cache affinity; invalid surface names fail validation. `pinPrefixForCache` (default `false`): Stabilizes the serialized prefix sent to the gateway so repeated turns hit the upstream prompt cache; leave off when calling endpoints that ignore prefix pinning.
 
 `replayReasoningRecentTurns` (default unset (`undefined`)): Optional cap on how many of the most recent assistant tool-call turns replay captured reasoning (`reasoning_content`, `reasoning`, or `reasoning_details`). Omitted keeps replaying every turn; a nonnegative integer `K` replays captured reasoning only on the last `K` assistant tool-call messages in the request, preventing quadratic prefill growth on long tool loops. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
@@ -222,7 +230,7 @@ The test checks the whole descriptor, that the request carries `Bearer <key>` an
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-52`, `packages/model-chat-provider/src/index.ts:121-140`, `packages/model-chat-provider/src/index.ts:273-275`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1623-1624`, `packages/core/src/open-router-options.ts:161-379`, `packages/core/src/models.ts:1197-1204`.
+`packages/model-chat-provider/src/index.ts:30-64`, `packages/model-chat-provider/src/index.ts:149-170`, `packages/model-chat-provider/src/index.ts:303-305`, `packages/model-chat-provider/src/index.ts:85-97`, `packages/core/src/models.ts:1639-1640`, `packages/core/src/open-router-options.ts:161-379`, `packages/core/src/models.ts:1198-1205`.
 
 </details>
 
@@ -248,7 +256,7 @@ The test sets `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_PROVIDER_ID` a
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:36-52`, `packages/model-chat-provider/src/index.ts:121-141`.
+`packages/model-chat-provider/src/index.ts:44-64`, `packages/model-chat-provider/src/index.ts:149-171`.
 
 </details>
 
@@ -282,6 +290,8 @@ The test sets `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_PROVIDER_ID` a
 | `providerKind` | `string` | No | `"chat-completions-compatible"` | — |
 | `packageId` | `string` | No | `"@omega/model-chat-provider"` | — |
 | `adapterFamily` | `string` | No | `"chat-compatible"` | — |
+| `gatewayRouting` | `OmegaGatewayRoutingOptions` | No | — | Optional public gateway routing headers (`X-Omega-Surface`, `X-Omega-Session-Id`, `X-Omega-Eval-Flex`). |
+| `pinPrefixForCache` | `boolean` | No | — | Canonicalize static system-prompt and tool-schema ordering for KV prompt-cache reuse. Defaults to `true` when `gatewayRouting` is set. |
 | `reasoningEffort` | `string` | No | — | The reasoning effort for reasoning-capable models, sent as the `reasoning_effort` body field (for example `"low"`, `"medium"` or `"high"`). When absent, the field is not sent and the model uses its default. A request's own `reasoningEffort` wins. |
 | `baseUrl` | `string` | Yes | — | The API base URL; requests go to `<baseUrl>/chat/completions`. |
 | `token` | `() => string \| Promise<string>` | No | — | Returns the bearer token, called before every request; it takes precedence over `apiKey`. |
@@ -320,6 +330,8 @@ The test sets `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_PROVIDER_ID` a
 
 <!-- /fields -->
 
+`gatewayRouting` (default unset): Attaches optional Omega gateway routing metadata (`surface`, `sessionId`, `evalFlex`) as HTTP headers for upstream prompt-cache affinity; invalid surface names fail validation. `pinPrefixForCache` (default `false`): Stabilizes the serialized prefix sent to the gateway so repeated turns hit the upstream prompt cache; leave off when calling endpoints that ignore prefix pinning.
+
 `replayReasoningRecentTurns` (default unset (`undefined`)): Optional cap on how many of the most recent assistant tool-call turns replay captured reasoning (`reasoning_content`, `reasoning`, or `reasoning_details`). Omitted keeps replaying every turn; a nonnegative integer `K` replays captured reasoning only on the last `K` assistant tool-call messages in the request, preventing quadratic prefill growth on long tool loops. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
 `defaultMaxOutputTokens` sets an optional provider-level default `max_tokens` ceiling when a request omits `maxOutputTokens` (explicit `request.maxOutputTokens` always takes precedence; omit it to leave output length uncapped by default).
@@ -334,7 +346,7 @@ The test sets `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_PROVIDER_ID` a
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:26-60`, `packages/model-chat-provider/src/index.ts:147-188`, `packages/model-chat-provider/src/index.ts:73-85`, `packages/core/src/models.ts:1623-1624`, `packages/core/src/open-router-options.ts:161-379`, `packages/core/src/models.ts:1197-1204`.
+`packages/model-chat-provider/src/index.ts:30-72`, `packages/model-chat-provider/src/index.ts:177-218`, `packages/model-chat-provider/src/index.ts:85-97`, `packages/core/src/models.ts:1639-1640`, `packages/core/src/open-router-options.ts:161-379`, `packages/core/src/models.ts:1198-1205`.
 
 </details>
 
@@ -364,7 +376,7 @@ The test checks a `passed` verdict with the key absent from the evidence, one no
 
 <details><summary>Source</summary>
 
-`packages/model-chat-provider/src/index.ts:54-60`, `packages/model-chat-provider/src/index.ts:143-215`.
+`packages/model-chat-provider/src/index.ts:66-72`, `packages/model-chat-provider/src/index.ts:173-245`.
 
 </details>
 
@@ -382,6 +394,8 @@ The test checks a `passed` verdict with the key absent from the evidence, one no
 | `providerKind` | `string` | No | `"responses-compatible"` | — |
 | `packageId` | `string` | No | `"@omega/model-response-provider"` | — |
 | `adapterFamily` | `string` | No | `"response-compatible"` | — |
+| `gatewayRouting` | `OmegaGatewayRoutingOptions` | No | — | Optional public gateway routing headers (`X-Omega-Surface`, `X-Omega-Session-Id`, `X-Omega-Eval-Flex`). |
+| `pinPrefixForCache` | `boolean` | No | — | Canonicalize static system-prompt and tool-schema ordering for KV prompt-cache reuse. Defaults to `true` when `gatewayRouting` is set. |
 | `parallelToolCalls` | `boolean` | No | — | Default `parallel_tool_calls` for requests that declare tools; `ModelRequest.parallelToolCalls` overrides it. When both are absent, the field is not sent and the server's default applies. Registry-backed construction sets it when an endpoint pins the field. |
 | `reasoningEffort` | `string` | No | — | The reasoning effort for reasoning models, sent as `reasoning: { effort }` (for example `"low"`, `"medium"` or `"high"`). When absent, the model uses its default. A request's own `reasoningEffort` wins. |
 | `honorsMaxOutputTokens` | `boolean` | No | `true` | Whether the endpoint accepts and enforces `max_output_tokens`. Set it to `false` for an endpoint that rejects the field; a request with an output cap then fails before it is sent. |
@@ -433,6 +447,8 @@ The test checks a `passed` verdict with the key absent from the evidence, one no
 
 <!-- /fields -->
 
+`gatewayRouting` (default unset): Attaches optional Omega gateway routing metadata (`surface`, `sessionId`, `evalFlex`) as HTTP headers for upstream prompt-cache affinity; invalid surface names fail validation. `pinPrefixForCache` (default `false`): Stabilizes the serialized prefix sent to the gateway so repeated turns hit the upstream prompt cache; leave off when calling endpoints that ignore prefix pinning.
+
 The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowedTools` map to the request fields of the same name and are unset by default. `include` asks the API for extra output, `maxToolCalls` caps the built-in tool calls of one response, `safetyIdentifier` passes a stable, non-identifying end-user id of at most 64 characters, and `allowedTools` limits the model to named tools; a tool name the request does not declare is an Error. `background` is opt-in because it changes latency and storage: the provider sends `background: true` with `store: true` and polls the response, and `backgroundPoll` sets the poll `intervalMs` (default 2000) and an optional `timeoutMs` for the whole call. `background` with `store: false` or with streaming is a TypeError.
 
 `OmegaResponseModelProviderConfig.keepsTurnHints` (default `false`) keeps mid-trajectory turn hints in-place and emits them as chronological `developer` items inside `input` instead of mutating top-level `instructions` so the KV-cache prefix stays immutable. `OmegaResponseModelProviderConfig.cacheSystemInInput` (default `true` for GPT-6.2 and later on OpenAI's own API without `conversation`, `prompt`, `responsesChain` and `truncation: "auto"`, `false` elsewhere) likewise keeps leading system/developer instructions inside `input` alongside a short constant `instructions` header for `/v1/responses` prefix caching, and `OmegaResponseModelProviderConfig.defaultPromptCacheKey` (default unset) sets a fallback sticky `prompt_cache_key` when `request.promptCache?.key` is absent.
@@ -445,7 +461,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1831-1836`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3233`, `packages/core/src/models.ts:3282`.
+`packages/core/src/models.ts:1847-1852`, `packages/core/src/model-request-truncation.ts:63-68`, `packages/core/src/models.ts:3249`, `packages/core/src/models.ts:3298`.
 
 </details>
 
@@ -468,7 +484,7 @@ The Responses options `include`, `maxToolCalls`, `safetyIdentifier` and `allowed
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1865-1878`, `packages/core/src/models.ts:2445-2450`, `packages/core/src/models.ts:1908-1924`, `packages/core/src/models.ts:2465-2476`, `packages/core/src/models.ts:2147-2162`, `packages/core/src/models.ts:3120-3128`.
+`packages/core/src/models.ts:1881-1894`, `packages/core/src/models.ts:2461-2466`, `packages/core/src/models.ts:1924-1940`, `packages/core/src/models.ts:2481-2492`, `packages/core/src/models.ts:2163-2178`, `packages/core/src/models.ts:3136-3144`.
 
 </details>
 
@@ -512,7 +528,7 @@ The test checks the descriptor and that `store`, `metadata` and `max_output_toke
 
 <details><summary>Source</summary>
 
-`packages/model-response-provider/src/index.ts:26-33`, `packages/model-response-provider/src/index.ts:70-114`, `packages/model-response-provider/src/index.ts:270-274`.
+`packages/model-response-provider/src/index.ts:30-41`, `packages/model-response-provider/src/index.ts:82-142`, `packages/model-response-provider/src/index.ts:300-304`.
 
 </details>
 
@@ -580,8 +596,12 @@ The test checks the descriptor and that `store`, `metadata` and `max_output_toke
 | `safetyIdentifier` | `string` | No | — | A stable, non-identifying id for the end user, sent as `safety_identifier`. At most 64 characters. |
 | `cacheSystemInInput` | `boolean` | No | — | When `true`, keeps leading system/developer instructions inside `input` as chronological `developer` items alongside a short constant `instructions` header so the full system prompt participates in provider prefix KV caching on `/v1/responses` endpoints. The default is `true` for GPT-6.2 and later on OpenAI's own API, which bills top-level `instructions` uncached on every request, and `false` elsewhere. It is `false` too with `conversation`, `prompt`, `responsesChain` or `truncation: "auto"`, for which the API keeps, adds to or cuts the input. |
 | `defaultPromptCacheKey` | `string` | No | — | Fallback sticky `prompt_cache_key` sent when `request.promptCache?.key` is absent, keeping all turns of a trajectory pinned to the same provider KV cache prefix. |
+| `gatewayRouting` | `OmegaGatewayRoutingOptions` | No | — | Optional public gateway routing headers (`X-Omega-Surface`, `X-Omega-Session-Id`, `X-Omega-Eval-Flex`). |
+| `pinPrefixForCache` | `boolean` | No | — | Canonicalize static system-prompt and tool-schema ordering for KV prompt-cache reuse. Defaults to `true` when `gatewayRouting` is set. |
 
 <!-- /fields -->
+
+`gatewayRouting` (default unset): Attaches optional Omega gateway routing metadata (`surface`, `sessionId`, `evalFlex`) as HTTP headers for upstream prompt-cache affinity; invalid surface names fail validation. `pinPrefixForCache` (default `false`): Stabilizes the serialized prefix sent to the gateway so repeated turns hit the upstream prompt cache; leave off when calling endpoints that ignore prefix pinning.
 
 - **`env`**, **`baseUrl`**, **`model`**, **`apiKey`**, **`apiKeyEnv`** and **`id`** resolve as for Chat Completions. The errors read `Omega response model provider requires …`, and the default id is `response-model-provider`.
 - **`reasoningEffort`** comes from the option, else `OMEGA_MODEL_REASONING_EFFORT`.
@@ -611,7 +631,7 @@ The test checks that `OMEGA_MODEL_REASONING_EFFORT=low` is sent as `reasoning: {
 
 <details><summary>Source</summary>
 
-`packages/model-response-provider/src/index.ts:35-53`, `packages/model-response-provider/src/index.ts:122-144`, `packages/model-response-provider/src/index.ts:285-289`.
+`packages/model-response-provider/src/index.ts:43-65`, `packages/model-response-provider/src/index.ts:150-174`, `packages/model-response-provider/src/index.ts:315-319`.
 
 </details>
 
@@ -690,8 +710,12 @@ The test checks that `OMEGA_MODEL_REASONING_EFFORT=low` is sent as `reasoning: {
 | `safetyIdentifier` | `string` | No | — | A stable, non-identifying id for the end user, sent as `safety_identifier`. At most 64 characters. |
 | `cacheSystemInInput` | `boolean` | No | — | When `true`, keeps leading system/developer instructions inside `input` as chronological `developer` items alongside a short constant `instructions` header so the full system prompt participates in provider prefix KV caching on `/v1/responses` endpoints. The default is `true` for GPT-6.2 and later on OpenAI's own API, which bills top-level `instructions` uncached on every request, and `false` elsewhere. It is `false` too with `conversation`, `prompt`, `responsesChain` or `truncation: "auto"`, for which the API keeps, adds to or cuts the input. |
 | `defaultPromptCacheKey` | `string` | No | — | Fallback sticky `prompt_cache_key` sent when `request.promptCache?.key` is absent, keeping all turns of a trajectory pinned to the same provider KV cache prefix. |
+| `gatewayRouting` | `OmegaGatewayRoutingOptions` | No | — | Optional public gateway routing headers (`X-Omega-Surface`, `X-Omega-Session-Id`, `X-Omega-Eval-Flex`). |
+| `pinPrefixForCache` | `boolean` | No | — | Canonicalize static system-prompt and tool-schema ordering for KV prompt-cache reuse. Defaults to `true` when `gatewayRouting` is set. |
 
 <!-- /fields -->
+
+`gatewayRouting` (default unset): Attaches optional Omega gateway routing metadata (`surface`, `sessionId`, `evalFlex`) as HTTP headers for upstream prompt-cache affinity; invalid surface names fail validation. `pinPrefixForCache` (default `false`): Stabilizes the serialized prefix sent to the gateway so repeated turns hit the upstream prompt cache; leave off when calling endpoints that ignore prefix pinning.
 | `promptCacheRetention` | `"in_memory"` \| `"24h"` \| `false` | No | — | How long OpenAI keeps a cached prompt prefix, sent as `prompt_cache_retention`: `"in_memory"` or `"24h"` (extended retention). `false` sends nothing. When absent, the field is sent on OpenAI's own API (`https://api.openai.com/v1`) for a model OpenAI lists for extended retention, and nothing is sent for any other model or base URL. The default is `"24h"` for the operator's own key (`billingSource` `"caller"`) outside a Future AGI deployment, and `"in_memory"` for a managed or unknown billing source, on the Future AGI service and in a process that carries a Future AGI deployment variable (`OMEGA_DEPLOY_ID`, `OMEGA_DEPLOY_ENV` or `OMEGA_RUN_SOURCE`); `"24h"` there needs an explicit value. With `"24h"` OpenAI keeps the cached key-value tensors (not the prompt text) for up to 24 hours; with `"in_memory"` entries typically stay for 5 to 10 minutes of inactivity, up to one hour. A request that the API refuses with a 400 naming `prompt_cache_retention` is sent once more without the field. Any other value is a TypeError. OpenAI's docs say a project with Zero Data Retention uses `"in_memory"` by default; set `"in_memory"` or `false` for such a project to skip the extra request. |
 
 - **`apiKey`**, **`live`**, **`redactionSecrets`**, **`requiredModalities`** and **`timeoutMs`** behave as for Chat Completions, and so do the other kit options.
@@ -723,7 +747,7 @@ The ordinary example's test checks `passed`, key redaction, `store: false`, `rea
 
 <details><summary>Source</summary>
 
-`packages/model-response-provider/src/index.ts:56-62`, `packages/model-response-provider/src/index.ts:146-218`.
+`packages/model-response-provider/src/index.ts:68-74`, `packages/model-response-provider/src/index.ts:176-248`.
 
 </details>
 
@@ -737,7 +761,7 @@ The Responses provider options `mcpServers`, `mcpApproval` and `mcpApprovalBridg
 
 <details><summary>Source</summary>
 
-Where the declaration is sent and what the API calls: `packages/core/src/models.ts:2006-2018`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2679`, `packages/core/src/models.ts:2734-2742`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2145`, `packages/core/src/models.ts:2806-2850`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2816-2826`, `packages/core/src/models.ts:2996`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1172-1174`, `packages/core/src/models.ts:2477-2479`.
+Where the declaration is sent and what the API calls: `packages/core/src/models.ts:2022-2034`, `packages/core/src/openai-responses-mcp.ts:7-11`. Secrets added to the outgoing body: `packages/core/src/models.ts:2695`, `packages/core/src/models.ts:2750-2758`. The wire form of `allowedTools` and `requireApproval`: `packages/core/src/openai-responses-mcp.ts:112-119`. The approval rounds, the cap of 8 and the denial without arguments: `packages/core/src/models.ts:2161`, `packages/core/src/models.ts:2822-2866`. The error, its `code` and its reasons: `packages/core/src/openai-responses-mcp.ts:50-65`, `packages/core/src/models.ts:2832-2842`, `packages/core/src/models.ts:3012`. The Chat Completions refusal and the hard-budget refusal: `packages/core/src/models.ts:1173-1175`, `packages/core/src/models.ts:2493-2495`.
 
 </details>
 
@@ -747,7 +771,7 @@ The two kit functions keep the kit's own options (`prompt`, `expectedText`, `cha
 
 <details><summary>Source</summary>
 
-The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3285`.
+The kit-only keys and the split: `CHAT_KIT_ONLY_OPTION_KEYS` in `packages/model-chat-provider/src/index.ts` and `RESPONSE_KIT_ONLY_OPTION_KEYS` in `packages/model-response-provider/src/index.ts`. The smoke call's temperature: `packages/core/src/models.ts:3301`.
 
 </details>
 
@@ -788,7 +812,7 @@ A test runs the same module and flags through `modelProviderKitCli` against the 
 
 <details><summary>Source</summary>
 
-`packages/model-provider-adapter/src/cli.ts:13-35`, `packages/model-provider-adapter/src/cli.ts:50-118`, `packages/cli/src/model-command.ts:635-714`, `packages/model-chat-provider/src/index.ts:223-261`, `packages/model-response-provider/src/index.ts:226-264`.
+`packages/model-provider-adapter/src/cli.ts:13-35`, `packages/model-provider-adapter/src/cli.ts:50-118`, `packages/cli/src/model-command.ts:635-714`, `packages/model-chat-provider/src/index.ts:253-291`, `packages/model-response-provider/src/index.ts:256-294`.
 
 </details>
 

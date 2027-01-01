@@ -39,7 +39,7 @@
       "packages/core/src/recombination.ts:16-118": [{ "text": "/** A lineage = heritable material + its EXECUTED fitness (from the producer-independent grader). */", "sha": "d08284407315" }],
       "packages/core/src/recursive-source-improvement.ts:163-262": [{ "text": "export async function recursivelySelfImprove(", "sha": "a6f8ca91495e" }],
       "packages/core/src/recursive-source-improvement.ts:264-289": [{ "text": "function transferConsciousness(consciousness: AgentConsciousness): AgentConsciousness {", "sha": "552e82b2dbb8" }],
-      "packages/core/src/recursive-source-improvement.ts:35-98": [{ "text": "export interface ImproveOwnSourceInput {", "sha": "ee90c89f3086" }],
+      "packages/core/src/recursive-source-improvement.ts:35-98": [{ "text": "export interface ImproveOwnSourceInput {", "sha": "618a3e0d2ec3" }],
       "packages/core/src/remote-capability-auth.ts:17-98": [{ "text": "/**", "sha": "7b3e0d8bd585" }],
       "packages/core/src/remote-capability-plane.ts:107-109": [{ "text": "function isPublishAnswer(answer: unknown): boolean {", "sha": "ba5a81ef52c7" }],
       "packages/core/src/remote-capability-plane.ts:132-142": [{ "text": "RELAY_PUBLISH.set(this, async (capability) => {", "sha": "c62a90b110a0" }],

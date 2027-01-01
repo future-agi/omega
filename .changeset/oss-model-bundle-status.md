@@ -1,6 +1,5 @@
 ---
 "@omega/cli": minor
-"@omega/managed-client": minor
 "@omega/model-provider-adapter": minor
 "@omega/model-chat-provider": minor
 "@omega/model-response-provider": minor

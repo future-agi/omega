@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/deploy.md": {
       "packages/agent-server/src/serve/token.ts:97": [{ "text": "if (fromEnv === undefined || fromEnv.trim() === \"\") throw new ServeTokenError(`omega serve needs a bearer token. ${HOW}`);", "sha": "d58f18dd00f7" }],
-      "packages/cli/src/auth-command.ts:2975-3008": [{ "text": "let line = first;", "sha": "b1436687acc4" }],
+      "packages/cli/src/auth-command.ts:2984-3017": [{ "text": "let line = first;", "sha": "b1436687acc4" }],
       "packages/cli/src/chat/tui/oauth-login-relay.ts:66-114": [{ "text": "export function createTuiOAuthLoginIo(options: {", "sha": "cb7a32070c70" }],
-      "packages/cli/src/cli-main.ts:9620-9621": [{ "text": "let patchCaptureRecordId: string | undefined;", "sha": "5127d33e4468" }],
-      "packages/cli/src/cli-main.ts:9620-9633": [{ "text": "let patchCaptureRecordId: string | undefined;", "sha": "034edfa49aca" }],
+      "packages/cli/src/cli-main.ts:9642-9643": [{ "text": "let patchCaptureRecordId: string | undefined;", "sha": "5127d33e4468" }],
+      "packages/cli/src/cli-main.ts:9642-9655": [{ "text": "let patchCaptureRecordId: string | undefined;", "sha": "034edfa49aca" }],
       "packages/cli/src/deployment-command.ts:160-168": [{ "text": "function deploymentHealthCheckOptionsFromArgs(args: string[]): AgentDeploymentHealthCheckOptions {", "sha": "eff5b302ef59" }],
       "packages/cli/src/deployment-command.ts:76-97": [{ "text": "const passed = health.passed && (adapterReadiness === undefined || adapterReadiness.ready);", "sha": "5cf687578788" }, { "text": "const passed = health.passed && (adapterReadiness === undefined || adapterReadiness.ready);", "sha": "5cf687578788" }],
       "packages/cli/src/omega-server-unreachable.ts:20-41": [{ "text": "/** A transport failure never reached the application, so no request was processed. */", "sha": "2bd3ef32dc25" }],

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sandbox-and-safety.md": {
-      "packages/cli/src/chat-command.ts:1988-1992": [{ "text": "agent: agent.spec,", "sha": "3725e0c456d6" }],
+      "packages/cli/src/chat-command.ts:1989-1993": [{ "text": "agent: agent.spec,", "sha": "3725e0c456d6" }],
       "packages/cli/src/chat-command.ts:599-611": [{ "text": "", "sha": "0275af448d92" }],
       "packages/cli/src/chat/approval-gate.ts:1270-1290": [{ "text": "return sandbox.inspectCommand(lookFor(request.callId, spawn));", "sha": "cf6462701b56" }],
       "packages/cli/src/chat/approval-gate.ts:1500-1509": [{ "text": "// The sandbox's own verdict comes first: a refusal is final (the sandbox would refuse it at run time", "sha": "18636878dedd" }],
@@ -18,7 +18,7 @@
       "packages/cli/src/chat/privacy-surface.ts:17-54": [{ "text": "* W3-16 `/privacy` — states the local-first posture plainly and is the switch for the opt-in local", "sha": "0dd7593cad05" }],
       "packages/cli/src/chat/reduced-run-stop.ts:113-133": [{ "text": "export function reducedRunStopFor(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">, input: ReducedRunStopInput): ReducedDirectoryRunStopped | undefined {", "sha": "90653aca4b09" }],
       "packages/cli/src/chat/sandbox-policy.ts:19-76": [{ "text": "export const CHAT_DENIED_COMMANDS: readonly string[] = [\"rm\", \"sudo\", \"shutdown\", \"reboot\", \"mkfs\", \"dd\"];", "sha": "af00e069d6fb" }],
-      "packages/cli/src/chat/sandbox-policy.ts:275-385": [{ "text": "/** What {@link chatSandboxReceipt} returns. */", "sha": "0c5cf5a2dc72" }],
+      "packages/cli/src/chat/sandbox-policy.ts:275-385": [{ "text": "/** What {@link chatSandboxReceipt} returns. */", "sha": "a446653116db" }],
       "packages/cli/src/chat/sandbox-policy.ts:359-371": [{ "text": "/**", "sha": "b42732fdd456" }],
       "packages/cli/src/chat/sandbox-policy.ts:418-435": [{ "text": "/**", "sha": "f6218d172ce0" }, { "text": "/**", "sha": "f6218d172ce0" }],
       "packages/cli/src/chat/spend-cap-guard.ts:1-32": [{ "text": "/**", "sha": "b471a8b49bea" }],

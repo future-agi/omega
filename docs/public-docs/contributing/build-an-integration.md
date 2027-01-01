@@ -76,7 +76,7 @@ From the command line:
 
 <details><summary>Source</summary>
 
-The gates and verdict: `packages/core/src/models.ts:7516-7619`, `packages/core/src/models.ts:7665-7675`. The package command's exit code: `packages/model-provider-adapter/src/cli.ts:78`. The CLI's exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`.
+The gates and verdict: `packages/core/src/models.ts:7535-7638`, `packages/core/src/models.ts:7684-7694`. The package command's exit code: `packages/model-provider-adapter/src/cli.ts:78`. The CLI's exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`.
 
 </details>
 

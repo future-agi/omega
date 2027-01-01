@@ -189,7 +189,7 @@ The turns share a session, not a transcript. Each turn is a new run whose reques
 
 <details><summary>Source</summary>
 
-The shorthand becomes a scenario in `simulationScenario` (`packages/core/src/framework.ts:3613-3641`). `SimulationRunner` picks the session, runs each turn and applies the pass rule (`packages/core/src/simulation.ts:104-222`); the persona goes to the run metadata and the trace (`packages/core/src/simulation.ts:111-125`, `packages/core/src/simulation.ts:130-143`).
+The shorthand becomes a scenario in `simulationScenario` (`packages/core/src/framework.ts:3626-3654`). `SimulationRunner` picks the session, runs each turn and applies the pass rule (`packages/core/src/simulation.ts:104-222`); the persona goes to the run metadata and the trace (`packages/core/src/simulation.ts:111-125`, `packages/core/src/simulation.ts:130-143`).
 
 </details>
 
@@ -257,7 +257,7 @@ An output-stage check or active final-answer verifier holds provider events. The
 
 <details><summary>Source</summary>
 
-The provider contract: `packages/core/src/types.ts:881-967`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:585-622`, `packages/core/src/framework.ts:4340-4352`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1818-1825`, `packages/core/src/runtime.ts:10699`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
+The provider contract: `packages/core/src/types.ts:881-967`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:586-623`, `packages/core/src/framework.ts:4353-4365`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1818-1825`, `packages/core/src/runtime.ts:10701`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
 
 </details>
 
@@ -327,7 +327,7 @@ The same agent file runs on the real vendor with its key set, and on recorded re
 
 <details><summary>Source</summary>
 
-`packages/core/src/testing/replay-fetch.ts:1-22` and `packages/core/src/testing/wire-replies.ts:1-13`. A provider takes `fetch` when it is built: `packages/core/src/models.ts:1178`, `packages/core/src/models.ts:2463`, `packages/core/src/models.ts:4550`. The stand-in rule: `packages/core/src/model-http-fetch.ts:259-293` and `packages/core/src/test-fetch-mark.ts:25-28`.
+`packages/core/src/testing/replay-fetch.ts:1-22` and `packages/core/src/testing/wire-replies.ts:1-13`. A provider takes `fetch` when it is built: `packages/core/src/models.ts:1179`, `packages/core/src/models.ts:2479`, `packages/core/src/models.ts:4566`. The stand-in rule: `packages/core/src/model-http-fetch.ts:259-293` and `packages/core/src/test-fetch-mark.ts:25-28`.
 
 </details>
 
@@ -366,7 +366,7 @@ A failed tool result does not end the run: the model reads the error and decides
 
 <details><summary>Source</summary>
 
-The script behind the table: [`examples/docs/production/testing/test-values.ts`](../../../examples/docs/production/testing/test-values.ts), pinned by its test. Input validation: `packages/core/src/tools.ts:631-654`. The allowlist refusal: `packages/core/src/runtime.ts:7264`. A tool error becomes a failed result: `packages/core/src/tools.ts:943-973`.
+The script behind the table: [`examples/docs/production/testing/test-values.ts`](../../../examples/docs/production/testing/test-values.ts), pinned by its test. Input validation: `packages/core/src/tools.ts:635-658`. The allowlist refusal: `packages/core/src/runtime.ts:7263`. A tool error becomes a failed result: `packages/core/src/tools.ts:993-1023`.
 
 </details>
 

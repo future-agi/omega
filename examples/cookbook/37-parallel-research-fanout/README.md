@@ -70,7 +70,7 @@ A live model writes its own arguments, so the `for:` and `against:` lines vary; 
 
 <details><summary>Source</summary>
 
-The app runs with `maxTurns: 1` at `examples/cookbook/37-parallel-research-fanout/index.mjs:120`, and the live model is capped at six calls at `examples/cookbook/37-parallel-research-fanout/index.mjs:112`. A tool the agent was not offered is refused without running at `packages/core/src/runtime.ts:7278-7308`, and the answer-turn retry is at `packages/core/src/runtime.ts:5746-5758`.
+The app runs with `maxTurns: 1` at `examples/cookbook/37-parallel-research-fanout/index.mjs:120`, and the live model is capped at six calls at `examples/cookbook/37-parallel-research-fanout/index.mjs:112`. A tool the agent was not offered is refused without running at `packages/core/src/runtime.ts:7277-7310`, and the answer-turn retry is at `packages/core/src/runtime.ts:5746-5758`.
 
 </details>
 
@@ -148,7 +148,7 @@ A tool node calls its tool directly, with no model in between. When the node set
 
 <details><summary>Source</summary>
 
-The strict allowlist for an agent step with `tools: []` is set at `packages/core/src/workflow.ts:2650-2658`, the same rule as `runtimeRunOptionsForAgent` at `packages/core/src/framework.ts:5235-5256`. A tool node's arguments are built at `packages/core/src/workflow.ts:2751-2755`.
+The strict allowlist for an agent step with `tools: []` is set at `packages/core/src/workflow.ts:2650-2658`, the same rule as `runtimeRunOptionsForAgent` at `packages/core/src/framework.ts:5248-5269`. A tool node's arguments are built at `packages/core/src/workflow.ts:2751-2755`.
 
 </details>
 
@@ -192,7 +192,7 @@ A node with more than one matched incoming edge gets `{ inputs: [...] }`, one en
 
 <details><summary>Source</summary>
 
-`defineWorkflow` is at `packages/core/src/framework.ts:3885`, and `AgentWorkflowRunner` at `packages/core/src/workflow.ts:810`. A superstep's nodes run under `Promise.all`, or a bounded pool when `maxConcurrency` is set, at `packages/core/src/workflow.ts:1528-1530`. Readiness is decided by `nodeIsReady` at `packages/core/src/workflow-scheduling.ts:64-88`, and the join's input by `inputFromMatchedIncoming` at `packages/core/src/workflow.ts:3622-3653`.
+`defineWorkflow` is at `packages/core/src/framework.ts:3898`, and `AgentWorkflowRunner` at `packages/core/src/workflow.ts:810`. A superstep's nodes run under `Promise.all`, or a bounded pool when `maxConcurrency` is set, at `packages/core/src/workflow.ts:1528-1530`. Readiness is decided by `nodeIsReady` at `packages/core/src/workflow-scheduling.ts:64-88`, and the join's input by `inputFromMatchedIncoming` at `packages/core/src/workflow.ts:3622-3653`.
 
 </details>
 

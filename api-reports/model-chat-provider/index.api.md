@@ -9,6 +9,7 @@ import { JsonObject } from '@omega/core';
 import { Modality } from '@omega/core';
 import { ModelProvider } from '@omega/core';
 import { ModelProviderConformanceKitResult } from '@omega/core';
+import { OmegaGatewayRoutingOptions } from '@omega/model-provider-adapter';
 import { OmegaModelProviderAdapter } from '@omega/model-provider-adapter';
 import { OmegaModelProviderConformanceKitOptions } from '@omega/model-provider-adapter';
 import type { OmegaModelProviderKitCliContext } from '@omega/model-provider-adapter/cli';
@@ -40,12 +41,14 @@ export interface OmegaChatModelProviderConfig extends Omit<ChatCompletionsCompat
     readonly adapterFamily?: string;
     // (undocumented)
     readonly credentialRef?: string;
+    readonly gatewayRouting?: OmegaGatewayRoutingOptions;
     // (undocumented)
     readonly id?: string;
     // (undocumented)
     readonly metadata?: JsonObject;
     // (undocumented)
     readonly packageId?: string;
+    readonly pinPrefixForCache?: boolean;
     // (undocumented)
     readonly providerKind?: string;
     // (undocumented)
@@ -67,11 +70,19 @@ export interface OmegaChatModelProviderEnvironment extends Readonly<Record<strin
     // (undocumented)
     readonly MODEL_SERVING_URL?: string;
     // (undocumented)
+    readonly OMEGA_EVAL_FLEX?: string;
+    // (undocumented)
+    readonly OMEGA_GATEWAY_SURFACE?: string;
+    // (undocumented)
     readonly OMEGA_MODEL?: string;
     // (undocumented)
     readonly OMEGA_MODEL_BASE_URL?: string;
     // (undocumented)
     readonly OMEGA_MODEL_PROVIDER_ID?: string;
+    // (undocumented)
+    readonly OMEGA_SESSION_ID?: string;
+    // (undocumented)
+    readonly OMEGA_SURFACE?: string;
     // (undocumented)
     readonly TURING_MODEL?: string;
     // (undocumented)

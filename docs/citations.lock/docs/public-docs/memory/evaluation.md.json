@@ -13,7 +13,7 @@
       "packages/bench/src/memory-eval-provider.ts:79-120": [{ "text": "export async function resolveMemoryEvalProvider(", "sha": "cd9686d27bcd" }],
       "packages/bench/src/memory-eval-run.ts:288-294": [{ "text": "export async function createEvalStore(options: RunOptions): Promise<{ readonly store: MemoryStore; release(): Promise<void> }> {", "sha": "d109c9b5a411" }],
       "packages/bench/src/memory-eval-run.ts:714-736": [{ "text": "// The LoCoMo token-F1 port is labelled a substitute.", "sha": "45553ceef658" }],
-      "packages/core/package.json:189-192": [{ "text": "\"./harness-os-memory-eval\": {", "sha": "e4bf1f424a4c" }],
+      "packages/core/package.json:206-209": [{ "text": "\"./harness-os-memory-eval\": {", "sha": "e4bf1f424a4c" }],
       "packages/memory/package.json:30-33": [{ "text": "\"./eval\": {", "sha": "28da7d7e3c9a" }],
       "packages/memory/src/eval/extraction-gold.ts:39-153": [{ "text": "export interface ExtractionGoldItem {", "sha": "f9ac68a28167" }],
       "packages/memory/src/eval/extraction-score.ts:80-129": [{ "text": "export async function scoreExtraction(", "sha": "5f0a7cea0824" }],

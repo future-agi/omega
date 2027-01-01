@@ -5,21 +5,21 @@
     "docs/public-docs/how-to/models/write-a-custom-provider.md": {
       "packages/core/src/agent-contract.ts:1007-1013": [{ "text": "} catch {", "sha": "0f8730c8e0a4" }],
       "packages/core/src/agent-contract.ts:483": [{ "text": "throw markCoreRefusal(new Error(`Agent contract blocked:\\n${errors.map((issue) => `${issue.path}: ${issue.message}`).join(\"\\n\")}`), \"setup\");", "sha": "4c03806df881" }],
-      "packages/core/src/models.ts:6596-6645": [{ "text": "if (isObject(event.usage)) {", "sha": "0ea7757bd23b" }],
-      "packages/core/src/models.ts:6614-6637": [{ "text": ".sort((a, b) => a.index - b.index)", "sha": "89b4061d3346" }],
-      "packages/core/src/models.ts:6749-6834": [{ "text": "`Provider ${options.provider.id} returned from generate().`,", "sha": "9b3b7f557bac" }],
-      "packages/core/src/models.ts:6893-6919": [{ "text": "id: \"model_provider_secret_posture\",", "sha": "cd44897b6bae" }],
-      "packages/core/src/models.ts:7537-7558": [{ "text": "conformanceKitProtocol: OMEGA_MODEL_PROVIDER_CONFORMANCE_KIT_PROTOCOL,", "sha": "5d46a63d0ede" }],
-      "packages/core/src/models.ts:7665-7675": [{ "text": "status,", "sha": "050deebe2075" }],
-      "packages/core/src/models.ts:9965-9995": [{ "text": "}", "sha": "a99824b1f29a" }],
-      "packages/core/src/runtime.ts:10681-10684": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "e4221fa25853" }],
-      "packages/core/src/runtime.ts:7227-7229": [{ "text": "appendAssistantMessage({ role: \"assistant\", content: response.content, toolCalls: responseToolCalls(response, capturedResponseHandoffs)!,", "sha": "bc14046ff9a1" }],
-      "packages/core/src/runtime.ts:9225-9233": [{ "text": "const toolMessage: Message =", "sha": "7b576681f8f5" }],
+      "packages/core/src/models.ts:10013-10043": [{ "text": "}", "sha": "a99824b1f29a" }],
+      "packages/core/src/models.ts:6614-6663": [{ "text": "if (isObject(event.usage)) {", "sha": "0ea7757bd23b" }],
+      "packages/core/src/models.ts:6632-6655": [{ "text": ".sort((a, b) => a.index - b.index)", "sha": "89b4061d3346" }],
+      "packages/core/src/models.ts:6767-6852": [{ "text": "`Provider ${options.provider.id} returned from generate().`,", "sha": "9b3b7f557bac" }],
+      "packages/core/src/models.ts:6911-6937": [{ "text": "id: \"model_provider_secret_posture\",", "sha": "cd44897b6bae" }],
+      "packages/core/src/models.ts:7556-7577": [{ "text": "conformanceKitProtocol: OMEGA_MODEL_PROVIDER_CONFORMANCE_KIT_PROTOCOL,", "sha": "5d46a63d0ede" }],
+      "packages/core/src/models.ts:7684-7694": [{ "text": "status,", "sha": "050deebe2075" }],
+      "packages/core/src/runtime.ts:10683-10686": [{ "text": "const unsupported = unsupportedModalities(provider, requiredModalitiesForRequest(providerRequest));", "sha": "e4221fa25853" }],
+      "packages/core/src/runtime.ts:7226-7228": [{ "text": "appendAssistantMessage({ role: \"assistant\", content: response.content, toolCalls: responseToolCalls(response, capturedResponseHandoffs)!,", "sha": "bc14046ff9a1" }],
+      "packages/core/src/runtime.ts:9227-9235": [{ "text": "const toolMessage: Message =", "sha": "7b576681f8f5" }],
       "packages/core/src/spend-budget.ts:912-941": [{ "text": "async reserve(provider: ModelProvider, request: ModelRequest): Promise<OmegaSpendReservation> {", "sha": "522f622470f9" }],
       "packages/core/src/types.ts:337-343": [{ "text": "export interface ModelToolSchema {", "sha": "37f74bbf19d4" }],
       "packages/core/src/types.ts:373-375": [{ "text": "readonly messages: Message[];", "sha": "cf9ff8d4e69f" }],
-      "packages/model-provider-adapter/src/index.ts:197": [{ "text": "return uniqueStrings([...(forbiddenSubstrings ?? []), ...(redactionSecrets ?? [])]);", "sha": "fe73a0b9adba" }],
-      "packages/model-provider-adapter/src/index.ts:91-136": [{ "text": "export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapterConfig): OmegaModelProviderAdapter {", "sha": "4315f7cf1fc9" }]
+      "packages/model-provider-adapter/src/index.ts:111-156": [{ "text": "export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapterConfig): OmegaModelProviderAdapter {", "sha": "4315f7cf1fc9" }],
+      "packages/model-provider-adapter/src/index.ts:217": [{ "text": "return uniqueStrings([...(forbiddenSubstrings ?? []), ...(redactionSecrets ?? [])]);", "sha": "fe73a0b9adba" }]
     }
   }
 }

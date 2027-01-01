@@ -308,7 +308,7 @@ The demo branches (`examples/cookbook/55-regression-and-trajectory-evals/index.m
 
 <details><summary>Source</summary>
 
-Trace-reading judges without a listable sink (`packages/core/src/eval-judge-checks.ts:33-70`, `packages/core/src/eval-judge-checks.ts:76-85`), the same in workflow evals and simulations (`packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:287-293`); the sequence mode check (`packages/core/src/eval-judge-validation.ts:68-76`); no failed cases (`packages/core/src/regression.ts:173-175`); the plain-object refusal (`packages/core/src/framework.ts:5598-5614`).
+Trace-reading judges without a listable sink (`packages/core/src/eval-judge-checks.ts:33-70`, `packages/core/src/eval-judge-checks.ts:76-85`), the same in workflow evals and simulations (`packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:287-293`); the sequence mode check (`packages/core/src/eval-judge-validation.ts:68-76`); no failed cases (`packages/core/src/regression.ts:173-175`); the plain-object refusal (`packages/core/src/framework.ts:5611-5627`).
 
 </details>
 

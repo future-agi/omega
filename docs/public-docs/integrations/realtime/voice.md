@@ -200,7 +200,7 @@ export async function main(baseUrl = "http://127.0.0.1:8080", audio = new Uint8A
 
 <details><summary>Source</summary>
 
-The turn's events carry the id at `packages/core/src/speech.ts:921-924`, and the session snapshot at `packages/core/src/speech.ts:505-507`. A run calls only `transcribe` (`packages/core/src/runtime.ts:10191-10223`). The CLI's check is `packages/cli/src/serve-speech-provider.ts:92-100`.
+The turn's events carry the id at `packages/core/src/speech.ts:921-924`, and the session snapshot at `packages/core/src/speech.ts:505-507`. A run calls only `transcribe` (`packages/core/src/runtime.ts:10193-10225`). The CLI's check is `packages/cli/src/serve-speech-provider.ts:92-100`.
 
 </details>
 

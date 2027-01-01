@@ -3017,6 +3017,11 @@ interface ModelProvider {
     readonly toolResultMedia?: readonly Modality[] | undefined;
 }
 
+// @public (undocumented)
+interface ModelProvider {
+    readonly refreshPromptCache?: (request: ModelRequest) => Promise<ModelUsage | undefined>;
+}
+
 // @public
 type ModelProviderBilling = "free" | "paid";
 
@@ -3107,11 +3112,13 @@ interface ModelRequest {
         readonly key?: string;
         readonly breakpoints?: readonly ("system" | "tools" | "lastMessage")[];
     };
+    readonly promptCacheMode?: "system-only" | "off";
     readonly responseFormat?: ModelResponseFormat;
     readonly responsesChain?: {
         readonly previousResponseId?: string;
         readonly newMessagesFrom?: number;
     };
+    readonly thinkingGraceMs?: number;
     readonly toolSearch?: "regex" | "bm25";
 }
 
@@ -3667,8 +3674,16 @@ interface OmegaRunDeadlineCounters {
 // @public
 interface OmegaRunModelSettings {
     readonly maxOutputTokens?: number;
+    readonly onPromptCacheKeepAlive?: (hint: {
+        ttl: "5m" | "1h";
+        refreshAfterMs: number;
+        prefixTokens: number;
+    }) => void;
+    readonly promptCacheMode?: "system-only" | "off";
+    readonly promptCacheTtl?: "5m" | "1h";
     readonly reasoningEffort?: string;
     readonly temperature?: number;
+    readonly thinkingGraceMs?: number;
     readonly topP?: number;
 }
 
@@ -3785,6 +3800,8 @@ interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRepairPol
     readonly proceduralInstructionApprovals?: Pick<MemoryPromotionQueue, "get" | "receipts">;
     readonly providers?: ProviderRegistry;
     readonly redactToolResultSecrets?: boolean;
+    // (undocumented)
+    readonly reliabilityGuard?: boolean | ReliabilityGuardOptions;
     readonly responsesChaining?: boolean;
     readonly rotDetector?: RotDetector;
     readonly routePolicyStore?: ModelRoutePolicyStore;
@@ -3896,6 +3913,8 @@ interface OmegaRuntimeRunOptions {
     readonly priorToolOffers?: readonly string[];
     readonly promptCacheKey?: string;
     readonly receiptCarry?: SocietyReceiptCarry;
+    // (undocumented)
+    readonly reliabilityGuard?: boolean | ReliabilityGuardOptions;
     readonly requestBodyLimitBytes?: number | false;
     readonly shellJobs?: RunShellJobs;
     readonly signal?: AbortSignal;
@@ -3970,6 +3989,11 @@ interface OmegaRuntimeRunOptions {
 interface OmegaRuntimeRunOptions {
     readonly saveTurnNotes?: () => boolean;
     readonly typedInput?: string;
+}
+
+// @public (undocumented)
+interface OmegaRuntimeRunOptions {
+    readonly promptCacheKeepAlive?: boolean | PromptCacheKeepAliveOptions;
 }
 
 // @public
@@ -4357,6 +4381,12 @@ interface PressureSignals {
 }
 
 // @public
+interface PromptCacheKeepAliveOptions {
+    readonly intervalMs?: number;
+    readonly maxBeats?: number;
+}
+
+// @public
 type ProposedToolInputSchema = JsonObject & {
     readonly type: "object";
     readonly properties: JsonObject;
@@ -4476,6 +4506,13 @@ interface RelevanceJudgment {
 
 // @public (undocumented)
 type RelevanceRecommendation = "admit-full" | "summarize" | "pointer" | "reject";
+
+// @public
+interface ReliabilityGuardOptions {
+    readonly maxFinishReminders?: number;
+    readonly remindUnchecked?: boolean;
+    readonly repeatedFailureThreshold?: number;
+}
 
 // @public
 interface RememberReceipt {
@@ -4703,6 +4740,11 @@ interface RuntimeContextManagerOptions {
     readonly thresholds: MonitorThresholds;
     readonly transcriptSummarizer?: TranscriptSummarizer;
     readonly windowMax?: number;
+}
+
+// @public (undocumented)
+interface RuntimeContextManagerOptions {
+    readonly windowBudget?: boolean;
 }
 
 // @public (undocumented)
@@ -5794,6 +5836,8 @@ interface ToolExecutionContext extends RuntimeInvocationContext {
     readonly deadlineAtMs?: number;
     readonly emitMedia?: (parts: readonly ContentPart[]) => ToolMediaEmissionResult;
     readonly learn: (signal: LearningSignal) => Promise<LearningItem | undefined>;
+    // (undocumented)
+    readonly minToolTimeoutMs?: number;
     readonly recallMemory?: AgentMemoryRecall;
     readonly redactToolResultSecrets?: boolean;
     readonly remember: (record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">) => Promise<MemoryRecord>;
@@ -6107,10 +6151,12 @@ class ToolRegistry {
 
 // @public (undocumented)
 interface ToolRegistryExecutionOptions {
+    readonly maxTimeoutMs?: number;
     readonly mediaAdmission?: ToolMediaAdmissionBudget;
     readonly onRetryAttempt?: (attempt: JsonObject) => void;
     readonly supportsResultMedia?: (modalities: readonly Modality[]) => boolean;
     readonly timeoutMs?: number;
+    readonly timeoutSource?: string;
     readonly toolErrors?: ToolErrorPolicy;
     readonly toolRetry?: ToolRetryOptions;
 }

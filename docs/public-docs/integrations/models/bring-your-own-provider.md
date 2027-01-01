@@ -48,7 +48,7 @@ Pick by endpoint:
 
 <details><summary>Source</summary>
 
-The adapter and its kit: `packages/model-provider-adapter/src/index.ts:91-136`, `packages/model-provider-adapter/src/index.ts:142-215`. The two packaged adapters: `packages/model-chat-provider/src/index.ts:68-114`, `packages/model-response-provider/src/index.ts:70-114`. The workspace manifest sets `"private": true`: `packages/model-provider-adapter/package.json:4`.
+The adapter and its kit: `packages/model-provider-adapter/src/index.ts:111-156`, `packages/model-provider-adapter/src/index.ts:162-235`. The two packaged adapters: `packages/model-chat-provider/src/index.ts:80-142`, `packages/model-response-provider/src/index.ts:82-142`. The workspace manifest sets `"private": true`: `packages/model-provider-adapter/package.json:4`.
 
 </details>
 
@@ -170,7 +170,7 @@ Every gate passes except the live one, so the verdict is `warning` and `ready` i
 
 <details><summary>Source</summary>
 
-The request the kit's smoke call sends: `packages/core/src/models.ts:6596-6640`. The gates and the verdict: `packages/core/src/models.ts:6893-6916`, `packages/core/src/models.ts:7671-7673`. The generate context: `packages/model-provider-adapter/src/index.ts:118-134`.
+The request the kit's smoke call sends: `packages/core/src/models.ts:6614-6658`. The gates and the verdict: `packages/core/src/models.ts:6911-6934`, `packages/core/src/models.ts:7690-7692`. The generate context: `packages/model-provider-adapter/src/index.ts:138-154`.
 
 </details>
 
@@ -281,7 +281,7 @@ The test checks both requests, one tool run, and the mapping of `toolChoice`: `o
 
 <details><summary>Source</summary>
 
-The request's tools and tool choice: `packages/core/src/types.ts:336-358`, `packages/core/src/types.ts:378-389`. A tool call and its `providerMetadata`: `packages/core/src/types.ts:186-206`. The replayed assistant message and the tool message: `packages/core/src/runtime.ts:6244`, `packages/core/src/runtime.ts:8818-8826`, `packages/core/src/types.ts:176-179`. The final call with `toolChoice: "none"`: `packages/core/src/runtime.ts:1697-1705`, `packages/core/src/runtime.ts:4575-4584`.
+The request's tools and tool choice: `packages/core/src/types.ts:336-358`, `packages/core/src/types.ts:378-389`. A tool call and its `providerMetadata`: `packages/core/src/types.ts:186-206`. The replayed assistant message and the tool message: `packages/core/src/runtime.ts:6244`, `packages/core/src/runtime.ts:8820-8828`, `packages/core/src/types.ts:176-179`. The final call with `toolChoice: "none"`: `packages/core/src/runtime.ts:1697-1705`, `packages/core/src/runtime.ts:4575-4584`.
 
 </details>
 
@@ -647,7 +647,7 @@ The test checks that the call went out with `max_tokens: 1024` and was priced, a
 
 <details><summary>Source</summary>
 
-The config and what the adapter copies: `packages/model-provider-adapter/src/index.ts:41-63`, `packages/model-provider-adapter/src/index.ts:91-136`. `isOmegaModelProviderAdapter`: `packages/model-provider-adapter/src/index.ts:213-215`. The budget's checks: `packages/core/src/spend-budget.ts:777-826`, `packages/core/src/spend-budget.ts:1056-1076`. Each call's output allowance comes from the request's `maxOutputTokens`, else `reserveOutputTokens`, else the route's declared output limit or reasoning support, else 1,024: `packages/core/src/spend-budget.ts:1588-1612`, `packages/core/src/model-output-reserve.ts:75-77`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:11-25`, `packages/core/src/runtime.ts:4874-4878`.
+The config and what the adapter copies: `packages/model-provider-adapter/src/index.ts:61-83`, `packages/model-provider-adapter/src/index.ts:111-156`. `isOmegaModelProviderAdapter`: `packages/model-provider-adapter/src/index.ts:233-235`. The budget's checks: `packages/core/src/spend-budget.ts:777-826`, `packages/core/src/spend-budget.ts:1056-1076`. Each call's output allowance comes from the request's `maxOutputTokens`, else `reserveOutputTokens`, else the route's declared output limit or reasoning support, else 1,024: `packages/core/src/spend-budget.ts:1588-1612`, `packages/core/src/model-output-reserve.ts:75-77`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:11-25`, `packages/core/src/runtime.ts:4874-4878`.
 
 </details>
 
@@ -854,7 +854,7 @@ The test runs it twice and checks the same challenge, the agent on the request, 
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:186-251`, `packages/model-provider-adapter/src/index.ts:69-83`. Filling them from the descriptor: `packages/model-provider-adapter/src/index.ts:142-200`. The challenge: `packages/core/src/models.ts:9965-9995`. The smoke call and its deadline: `packages/core/src/models.ts:6596-6640`, `packages/core/src/models.ts:9942-9956`. The gates, the verdict and redaction: `packages/core/src/models.ts:6862-6970`, `packages/core/src/models.ts:7516-7619`, `packages/core/src/models.ts:7665-7675`, `packages/core/src/models.ts:7687-7704`. Release evidence and the proof receipt: `packages/core/src/models.ts:7346-7482`. The stream-integrity gate, its cases and its wires: `packages/core/src/model-stream-integrity-kit.ts:19-311`.
+The options: `packages/core/src/models.ts:187-252`, `packages/model-provider-adapter/src/index.ts:89-103`. Filling them from the descriptor: `packages/model-provider-adapter/src/index.ts:162-220`. The challenge: `packages/core/src/models.ts:10013-10043`. The smoke call and its deadline: `packages/core/src/models.ts:6614-6658`, `packages/core/src/models.ts:9990-10004`. The gates, the verdict and redaction: `packages/core/src/models.ts:6880-6988`, `packages/core/src/models.ts:7535-7638`, `packages/core/src/models.ts:7684-7694`, `packages/core/src/models.ts:7706-7723`. Release evidence and the proof receipt: `packages/core/src/models.ts:7365-7501`. The stream-integrity gate, its cases and its wires: `packages/core/src/model-stream-integrity-kit.ts:19-311`.
 
 </details>
 
@@ -873,7 +873,7 @@ The options: `packages/core/src/models.ts:186-251`, `packages/model-provider-ada
 
 <details><summary>Source</summary>
 
-The smoke request: `packages/core/src/models.ts:6612-6640`. The deadline races the call without a signal: `packages/core/src/models.ts:9942-9956`. The exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`, `packages/model-provider-adapter/src/cli.ts:78`.
+The smoke request: `packages/core/src/models.ts:6630-6658`. The deadline races the call without a signal: `packages/core/src/models.ts:9990-10004`. The exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`, `packages/model-provider-adapter/src/cli.ts:78`.
 
 </details>
 

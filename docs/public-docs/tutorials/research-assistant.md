@@ -154,7 +154,7 @@ The model asked for both searches in one turn. They are read-only, so with `tool
 
 <details><summary>Source</summary>
 
-`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:1209-1220`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1661-1678`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:601-606`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8861-8882`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2417`).
+`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:1210-1221`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1757-1774`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:601-606`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8863-8884`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2417`).
 
 </details>
 
@@ -604,7 +604,7 @@ The run also prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re
 
 <details><summary>Source</summary>
 
-The search provider is chosen in `packages/core/src/web-search-providers.ts:761-775`, with the keyless DuckDuckGo fallback at `packages/core/src/web-search-providers.ts:802-812`. The DuckDuckGo port reads the instant-answer API and the HTML results page (`packages/core/src/web-search-providers.ts:64-69`). `web_fetch` reduces the response body to text with `htmlToText` (`packages/core/src/web-research.ts:732-737`). The society asks `decompositionProvider`, else its `workerProvider`, for its plan (`packages/core/src/society-runtime.ts:3112-3116`).
+The search provider is chosen in `packages/core/src/web-search-providers.ts:772-786`, with the keyless DuckDuckGo fallback at `packages/core/src/web-search-providers.ts:813-823`. The DuckDuckGo port reads the instant-answer API and the HTML results page (`packages/core/src/web-search-providers.ts:64-69`). `web_fetch` reduces the response body to text with `htmlToText` (`packages/core/src/web-research.ts:732-737`). The society asks `decompositionProvider`, else its `workerProvider`, for its plan (`packages/core/src/society-runtime.ts:3112-3116`).
 
 </details>
 

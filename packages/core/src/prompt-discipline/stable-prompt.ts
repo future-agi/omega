@@ -23,11 +23,14 @@ export const DEFAULT_LIVING_BRIEF_MARKER = "<!-- OMEGA-LIVING-WAKEUP-BRIEF -->";
 const ENVIRONMENT_HEADING = "# Operating environment";
 const AWARENESS_HEADING = "# Omega TUI Self-Awareness";
 
+/** Markdown section heading used to summarize modified lines in compacted notes. */
 export const CHANGED_LINES_HEADING =
   "These lines of your instructions have changed. The lines here hold now, in place of the earlier ones:";
+/** Markdown section heading separating detailed summary context in compacted notes. */
 export const DETAILED_SECTION_HEADING =
   "For this question, the full self-awareness section, in place of the short one in your instructions:";
 
+/** Options configuring single-system-prompt stability enforcement. */
 export interface KeepsOneSystemPromptOptions {
   /**
    * Optional route billing classifier (for example, CLI's `routeBilling` for plan/subscription routes).
@@ -155,6 +158,7 @@ function awarenessSection(instructions: string): string | undefined {
   return instructions.split("\n\n").find((part) => part.startsWith(`${AWARENESS_HEADING}\n`));
 }
 
+/** Inputs for assembling a cache-stable system and turn prompt pair. */
 export interface ChatTurnPromptInput {
   /** The agent with the prompt composed for this turn. */
   readonly spec: AgentSpec;
@@ -170,6 +174,7 @@ export interface ChatTurnPromptInput {
   readonly historyLength: number;
 }
 
+/** Assembled turn prompt preserving a stable system prefix across turns. */
 export interface ChatTurnPrompt {
   readonly spec: AgentSpec;
   /** What the run's options take along: this turn's own text, and that recalled memory goes with it. Empty on a route without the one prompt. */
@@ -178,6 +183,7 @@ export interface ChatTurnPrompt {
   };
 }
 
+/** Options for constructing a stateful ChatTurnPrompts builder. */
 export interface ChatTurnPromptsOptions {
   /** Optional hook to preserve line provenance when dynamic record counts are stripped (e.g. CLI `stillOmegas`). */
   readonly preserveLineProvenance?:

@@ -165,7 +165,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:172-207`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1821-2010`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:64-68`.
+`packages/cli/src/web-command.ts:172-207`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1821-2010`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:76-80`.
 
 </details>
 
@@ -245,7 +245,7 @@ curl -s -H "x-omega-web-session: $session" http://127.0.0.1:8919/api/eval -H 'co
 
 <details><summary>Source</summary>
 
-The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:897-928`, `packages/cli/src/cli-main.ts:1466-1467`.
+The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:897-928`, `packages/cli/src/cli-main.ts:1475-1476`.
 
 </details>
 

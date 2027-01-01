@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/how-to/workflows/keep-workflow-state-on-a-thread.md": {
       "packages/core/src/framework.ts:2350-2359": [{ "text": "}", "sha": "77670597515f" }],
-      "packages/core/src/framework.ts:9060-9088": [{ "text": "", "sha": "841951a53364" }],
-      "packages/core/src/framework.ts:9099-9115": [{ "text": "* Where the run's checkpoints are saved as it runs, from `createWorkflowCheckpointer({ store })`. Without a", "sha": "9a3c42149763" }],
+      "packages/core/src/framework.ts:9082-9110": [{ "text": "", "sha": "841951a53364" }],
+      "packages/core/src/framework.ts:9121-9137": [{ "text": "* Where the run's checkpoints are saved as it runs, from `createWorkflowCheckpointer({ store })`. Without a", "sha": "9a3c42149763" }],
       "packages/core/src/sqlite.ts:2051-2056": [{ "text": "async listByThread(threadId: string, options?: { readonly limit?: number }): Promise<WorkflowRunRecord[]> {", "sha": "813439e8438b" }],
       "packages/core/src/workflow-thread-checkpointer.ts:156-188": [{ "text": "export function createWorkflowCheckpointer(options: WorkflowCheckpointerOptions): WorkflowCheckpointer {", "sha": "88e882394241" }],
       "packages/core/src/workflow-thread-checkpointer.ts:293-322": [{ "text": "async function runWorkflowOnThreadUnmarked(", "sha": "fad54706d1e5" }],

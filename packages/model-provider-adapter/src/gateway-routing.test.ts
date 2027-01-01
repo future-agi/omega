@@ -226,8 +226,6 @@ describe("prefix-cache pinning (static system-prompt + canonical tool-schema ord
         },
       },
     ]);
-    expect(computePromptPrefixFingerprint(base)).not.toBe(
-      computePromptPrefixFingerprint(altered),
-    );
+    expect(computePromptPrefixFingerprint(base)).not.toBe(computePromptPrefixFingerprint(altered));
   });
 });

@@ -6,7 +6,7 @@
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
       "packages/core/src/model-provider-http-error.ts:142-166": [{ "text": "/**", "sha": "e2a70943af1d" }],
       "packages/core/src/model-provider-http-error.ts:48-92": [{ "text": "/** A model provider's non-2xx answer. */", "sha": "00a24f99b771" }],
-      "packages/core/src/model-retry.ts:116-167": [{ "text": "* @default 3", "sha": "4a5fa9eac79c" }],
+      "packages/core/src/model-retry.ts:116-167": [{ "text": "* @default 3", "sha": "24de52a405b5" }],
       "packages/core/src/model-retry.ts:296-333": [{ "text": "}", "sha": "9bdb1c71e0cf" }],
       "packages/core/src/model-retry.ts:349-356": [{ "text": "const code = codeFrom(error);", "sha": "c62f152f11ed" }],
       "packages/core/src/model-retry.ts:358-364": [{ "text": "/**", "sha": "5a77b0a1670a" }, { "text": "/**", "sha": "5a77b0a1670a" }],

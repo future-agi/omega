@@ -44,7 +44,7 @@ Run agents on Amazon Bedrock models (Claude, Llama, Mistral, Amazon Nova) with `
 
 <details><summary>Source</summary>
 
-The prefix: `packages/core/src/models.ts:7239`. The provider and what it declares: `packages/core/src/bedrock-provider.ts:151-160`. The URL and the signature: `packages/core/src/bedrock-provider.ts:311-330`. The request body: `packages/core/src/bedrock-converse.ts:171-243`. Images and documents: `packages/core/src/bedrock-converse.ts:301-343`. Usage and declines: `packages/core/src/bedrock-converse-answer.ts:10`, `packages/core/src/bedrock-converse-answer.ts:149-151`, `packages/core/src/bedrock-converse-answer.ts:192-219`. The matrix is asserted by `packages/core/src/bedrock-converse.test.ts` and `packages/core/src/bedrock-provider.test.ts`. Audio and video are refused by the run's modality check, `packages/core/src/runtime.ts:10681-10684`, before the provider is called; `packages/core/src/bedrock-provider.test.ts:287-300` asserts it.
+The prefix: `packages/core/src/models.ts:7257`. The provider and what it declares: `packages/core/src/bedrock-provider.ts:151-160`. The URL and the signature: `packages/core/src/bedrock-provider.ts:311-330`. The request body: `packages/core/src/bedrock-converse.ts:171-243`. Images and documents: `packages/core/src/bedrock-converse.ts:301-343`. Usage and declines: `packages/core/src/bedrock-converse-answer.ts:10`, `packages/core/src/bedrock-converse-answer.ts:149-151`, `packages/core/src/bedrock-converse-answer.ts:192-219`. The matrix is asserted by `packages/core/src/bedrock-converse.test.ts` and `packages/core/src/bedrock-provider.test.ts`. Audio and video are refused by the run's modality check, `packages/core/src/runtime.ts:10683-10686`, before the provider is called; `packages/core/src/bedrock-provider.test.ts:287-300` asserts it.
 
 </details>
 
@@ -273,7 +273,7 @@ A hard spend budget reserves every input token at the dearest rate its price set
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7239`, `packages/core/src/bedrock-provider.ts:422-439`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:402`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:487-496`.
+The options: `packages/core/src/bedrock-provider.ts:38-133`. What `createProviderFromModel` passes on: `packages/core/src/models.ts:7257`, `packages/core/src/bedrock-provider.ts:422-439`. A profile skips the variables: `packages/core/src/aws-credentials.ts:56-63`, `packages/core/src/bedrock-provider.ts:402`. Keys, credentials and `env` are kept out of `JSON.stringify` and `util.inspect`: `packages/core/src/bedrock-provider.ts:487-496`.
 
 </details>
 
@@ -368,7 +368,7 @@ Because `error.status` is set, `isTransientModelError(error)` counts throttling 
 
 <details><summary>Source</summary>
 
-The region and credential errors: `packages/core/src/bedrock-provider.ts:370-374`, `packages/core/src/bedrock-provider.ts:405-407`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:333-341`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:345-357`, `packages/core/src/bedrock-provider.ts:441-452`. Images: `packages/core/src/bedrock-converse.ts:316-343`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:230`, `packages/core/src/model-call-deadline.ts:78-352`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
+The region and credential errors: `packages/core/src/bedrock-provider.ts:370-374`, `packages/core/src/bedrock-provider.ts:405-407`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:333-341`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:345-357`, `packages/core/src/bedrock-provider.ts:441-452`. Images: `packages/core/src/bedrock-converse.ts:316-343`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:230`, `packages/core/src/model-call-deadline.ts:81-389`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
 
 </details>
 

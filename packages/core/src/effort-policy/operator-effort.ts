@@ -6,10 +6,12 @@ import { ownField } from "../own-fields.js";
  * closest lower rung.
  */
 export type ChatNativeReasoningEffort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+/** User-facing alias names mapped onto native reasoning effort levels. */
 export type ChatEffortAlias = "fast" | "balanced" | "deep" | "auto" | "ultracode";
 /** Explicitly disable provider reasoning. The request wrapper maps this to an empty effort field. */
 export type ChatEffortMode = ChatNativeReasoningEffort | ChatEffortAlias | "off";
 
+/** Ordered list of native reasoning effort levels from lowest to highest. */
 export const CHAT_NATIVE_REASONING_EFFORTS: readonly ChatNativeReasoningEffort[] = [
   "low",
   "medium",
@@ -18,6 +20,7 @@ export const CHAT_NATIVE_REASONING_EFFORTS: readonly ChatNativeReasoningEffort[]
   "max",
 ] as const;
 
+/** Normalize a user-supplied effort name or alias into a canonical reasoning effort or off. */
 export function normalizeChatEffortMode(
   value: string,
 ): ChatNativeReasoningEffort | "off" | undefined {
@@ -59,10 +62,12 @@ export function canonicalChatEffortSetting(value: string): ChatNativeReasoningEf
   return normalized ?? "medium";
 }
 
+/** Return true when the given string is a recognized effort mode or alias. */
 export function isEffortMode(value: string): value is ChatEffortMode {
   return normalizeChatEffortMode(value) !== undefined;
 }
 
+/** Resolve the effective reasoning effort mode from explicit settings and route defaults. */
 export function effectiveChatEffort(input: {
   readonly fastMode: boolean;
   readonly effort: ChatEffortMode;
@@ -74,6 +79,7 @@ export function effectiveChatEffort(input: {
     : canonicalChatEffortSetting(typeof effort === "string" ? effort : "medium");
 }
 
+/** Command-line and slash-command usage specification for effort arguments. */
 export const CHAT_EFFORT_ARGUMENT_SPEC = {
   valid: [
     "off",
@@ -136,8 +142,10 @@ export function effortChipLabel(effort: string | undefined): string | undefined 
   return `effort ${canonical}`;
 }
 
+/** Direction for stepping reasoning effort up or down along a model ladder. */
 export type EffortStepDirection = "up" | "down";
 
+/** Result returned when stepping reasoning effort up or down. */
 export interface EffortStepOutcome {
   readonly from: ChatNativeReasoningEffort;
   readonly to: ChatNativeReasoningEffort;
@@ -193,6 +201,7 @@ export function stepChatEffort(
   };
 }
 
+/** Projected relative token spend for a chosen reasoning effort level. */
 export interface EffortSpendProjection {
   readonly effort: ChatNativeReasoningEffort;
   /** Session spend so far (USD). */

@@ -70,7 +70,7 @@ ran docs-helper (agent.json, model echo) · to run it in Studio and see each ste
 
 <details><summary>Source</summary>
 
-A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:2231-2247`); the contract check's message is `packages/core/src/agent-contract.ts:1028-1030`.
+A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:2240-2256`); the contract check's message is `packages/core/src/agent-contract.ts:1028-1030`.
 
 </details>
 
@@ -86,7 +86,7 @@ A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1786-1821`, `packages/core/src/models.ts:613-621`.
+`packages/cli/src/cli-main.ts:1795-1830`, `packages/core/src/models.ts:614-622`.
 
 </details>
 
@@ -221,7 +221,7 @@ export async function main(question = "What is the capital of Portugal?") {
 
 <details><summary>Source</summary>
 
-The checks and their messages: `packages/core/src/framework.ts:5272-5306`, `packages/core/src/framework.ts:7926-7938`. The repair turns: `packages/core/src/framework.ts:7836-7867`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5444-5466`, `packages/core/src/framework.ts:5468-5475`.
+The checks and their messages: `packages/core/src/framework.ts:5285-5319`, `packages/core/src/framework.ts:7948-7960`. The repair turns: `packages/core/src/framework.ts:7858-7889`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5457-5479`, `packages/core/src/framework.ts:5481-5488`.
 
 </details>
 
@@ -344,7 +344,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7419-7421`, `packages/cli/src/cli-main.ts:12494-12495`, `packages/cli/src/worker-exit-code.ts:66-75`.
+`packages/cli/src/cli-main.ts:7428-7430`, `packages/cli/src/cli-main.ts:12516-12517`, `packages/cli/src/worker-exit-code.ts:66-75`.
 
 </details>
 
@@ -360,7 +360,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/worker-exit-code.ts:89-238`, printed by `packages/cli/src/cli-main.ts:6190`, `packages/cli/src/cli-main.ts:10974` and `packages/cli/src/cli-main.ts:10993`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
+`packages/cli/src/worker-exit-code.ts:89-238`, printed by `packages/cli/src/cli-main.ts:6199`, `packages/cli/src/cli-main.ts:10996` and `packages/cli/src/cli-main.ts:11015`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
 
 </details>
 

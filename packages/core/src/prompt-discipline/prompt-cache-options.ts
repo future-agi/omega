@@ -23,6 +23,7 @@ export function deriveStickyPromptCacheKey(sessionOrTrajectoryId: string): strin
   return `${DEFAULT_STICKY_CACHE_KEY_PREFIX}${core}`.slice(0, MAX_PROMPT_CACHE_KEY_CHARS);
 }
 
+/** Policy options controlling sticky prompt-cache keys and provider cache breakpoints. */
 export interface PromptCachePolicyOptions {
   /** Target refill fraction after context-overflow trimming. Defaults to `0.5`; pass `undefined` explicitly to omit. */
   readonly contextOverflowRefillFraction?: number | undefined;
@@ -30,6 +31,7 @@ export interface PromptCachePolicyOptions {
   readonly cacheSafeOverflowTrim?: boolean | undefined;
 }
 
+/** Resolved prompt-cache options attached to model requests for sticky prefix reuse. */
 export interface StickyPromptCacheOptions {
   readonly promptCacheKey: string;
   readonly contextOverflowRefillFraction?: number;
@@ -66,6 +68,7 @@ const ONE_MESSAGE = 0.25;
 const NAMED_REQUEST_CHARS = 300;
 const CHARS_PER_TOKEN = 4;
 
+/** Notice inserted when earlier conversation history has been folded to recover context. */
 export const FOLDED_CHAT_NOTICE =
   "The chat is longer than the model can read at once, so Omega sent this message again with the earlier part shortened. The saved chat is unchanged; /compact shortens it for good.";
 
@@ -113,6 +116,7 @@ export function isContextWindowFullError(message: string): boolean {
   );
 }
 
+/** State tracking whether a turn has already retried after folding overflowed context. */
 export interface FoldedRetryTurnState {
   readonly message: string;
   /** The turn was asked with a shorter chat already. */

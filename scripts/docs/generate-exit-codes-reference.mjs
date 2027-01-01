@@ -59,7 +59,7 @@ export const SECTIONS = [
         args: ["no-such-command"],
         expect: 1,
         says: "Unknown command: no-such-command",
-        note: "main() throws (`packages/cli/src/cli-main.ts:1922`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:243`). Every error a command throws ends the same way."
+        note: "main() throws (`packages/cli/src/cli-main.ts:1931`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:243`). Every error a command throws ends the same way."
       },
       {
         args: ["valdate"],
@@ -128,7 +128,7 @@ export const SECTIONS = [
         args: ["contract", "--spec", "agent/omega.agent.json", "--policy", "release"],
         expect: 0,
         says: "Omega agent contract: degraded",
-        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2763`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
+        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2772`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
       },
       {
         args: ["contract", "--spec", "support-desk/omega.agent.json", "--policy", "release"],
@@ -327,7 +327,7 @@ export const SECTIONS = [
         args: ["worker", "--provider", "opneai", "--max-runs", "1"],
         expect: 2,
         says: 'Unsupported provider: "opneai" (--provider), so nothing was run. Closest: openai.',
-        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:9854`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:13244-13249`). `omega eval` and the other commands that take `--provider` the same way do the same."
+        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:9876`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:13266-13271`). `omega eval` and the other commands that take `--provider` the same way do the same."
       },
       {
         args: ["model", "smoke", "--provider", "opneai"],
@@ -339,19 +339,19 @@ export const SECTIONS = [
         args: ["models", "--provider", "opneai"],
         expect: 2,
         says: 'No provider "opneai". Closest: openai.',
-        note: "A `--provider` the model catalog does not have, with `--json` too; the message then lists every provider id the catalog has (`packages/cli/src/model-catalog-list.ts:72-75`)."
+        note: "A `--provider` the model catalog does not have, with `--json` too; the message then lists every provider id the catalog has (`packages/cli/src/model-catalog-list.ts:78-81`)."
       },
       {
         args: ["models", "--provider"],
         expect: 2,
         says: "omega models: --provider needs a provider id after it, such as openai, so nothing was listed. Known: anthropic, openai",
-        note: "No id after `--provider`, or another flag next: nothing is listed, and every provider id the catalog has is named. It listed every provider, or read the next flag as an id (`packages/cli/src/model-catalog-list.ts:41-45`, `packages/cli/src/model-catalog-list.ts:66-69`)."
+        note: "No id after `--provider`, or another flag next: nothing is listed, and every provider id the catalog has is named. It listed every provider, or read the next flag as an id (`packages/cli/src/model-catalog-list.ts:41-45`, `packages/cli/src/model-catalog-list.ts:69-72`)."
       },
       {
         args: ["login", "opneai", "--api-key", "--key", "placeholder"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:967-978`, `packages/cli/src/auth-command.ts:2050-2051`, `packages/cli/src/auth-command.ts:2568-2572`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor alike; `auth logout` refuses the same way, `auth login` on stdout (`packages/cli/src/auth-command.ts:968-979`, `packages/cli/src/auth-command.ts:2055-2056`, `packages/cli/src/auth-command.ts:2577-2581`)."
       },
       {
         args: ["connect", "--provider", "opneai"],
@@ -375,7 +375,7 @@ export const SECTIONS = [
         args: ["run", "--spec", "agent/omega.agent.json", "--backend", "opneai", "--input", "hello"],
         expect: 2,
         says: 'Provider unavailable: no backend "opneai" (--backend), so nothing was run. Closest: openai.',
-        note: "`omega web` and `omega mcp serve` refuse a `--backend` the same way. A vendor only Omega's own routes reach, such as `cohere`, still needs `--model` and exits 1 without it (`packages/cli/src/backend-provider.ts:62-70`)."
+        note: "`omega web` and `omega mcp serve` refuse a `--backend` the same way. A vendor only Omega's own routes reach, such as `cohere`, still needs `--model` and exits 1 without it (`packages/cli/src/backend-provider.ts:74-82`)."
       },
       {
         args: ["web", "--prot", "0"],
@@ -387,7 +387,7 @@ export const SECTIONS = [
         args: ["run", "--spec", "agent/omega.agent.json", "--input", "hello", "--backend"],
         expect: 2,
         says: "omega run: --backend needs a value.",
-        note: "A bare `--backend`, an empty value or a following flag is refused by the strict parser before provider resolution. A whitespace-only value reaches the provider's missing-vendor refusal (`packages/cli/src/run-spec-file.ts:14-19`, `packages/cli/src/backend-provider.ts:37`)."
+        note: "A bare `--backend`, an empty value or a following flag is refused by the strict parser before provider resolution. A whitespace-only value reaches the provider's missing-vendor refusal (`packages/cli/src/run-spec-file.ts:14-19`, `packages/cli/src/backend-provider.ts:39`)."
       },
       {
         args: ["chat", "--backend", "opneai"],
@@ -453,7 +453,7 @@ export const SECTIONS = [
       { args: ["account"], expect: 0, says: "omega account", note: "Bare `omega account` prints its help." },
       { args: ["os", "serve"], expect: 1, says: "omega os serve is not included in the public CLI", note: "The Omega OS daemon is part of the hosted Future AGI product. The other `omega os` subcommands talk to one over `--url` or `OMEGA_OS_URL`." },
       { args: ["personal", "start"], expect: 1, says: "omega personal start is not included in the public CLI", note: "`personal supervise`, `personal service plan` and `personal service install` refuse the same way. `personal health`, `personal recover`, and `personal service uninstall` are in the public CLI." },
-      { args: ["account", "status"], expect: 1, says: "Not signed in", note: "No stored session (`packages/cli/src/account-command.ts:189`). When a server cannot be reached, `account` subcommands exit 2 and name the URL they tried." }
+      { args: ["account", "status"], expect: 1, says: "Not signed in", note: "No stored session (`packages/cli/src/account-command.ts:215`). When a server cannot be reached, `account` subcommands exit 2 and name the URL they tried." }
     ]
   },
   {

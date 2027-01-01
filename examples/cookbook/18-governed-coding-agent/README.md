@@ -148,7 +148,7 @@ export function workspaceApprover(ctx, workspace) {
 
 <details><summary>Source</summary>
 
-The approval rule: `packages/core/src/runtime.ts:11945-11949`. The boundary message after a refusal: `packages/core/src/runtime.ts:9057`, with its text in `packages/core/src/tool-approval-rejection.ts:150-155`. `ctx.memory.append`: `packages/core/src/harness-os/sdk/define-agent-process.ts:294`.
+The approval rule: `packages/core/src/runtime.ts:11947-11951`. The boundary message after a refusal: `packages/core/src/runtime.ts:9059`, with its text in `packages/core/src/tool-approval-rejection.ts:150-155`. `ctx.memory.append`: `packages/core/src/harness-os/sdk/define-agent-process.ts:294`.
 
 </details>
 

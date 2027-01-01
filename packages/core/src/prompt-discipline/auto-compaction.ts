@@ -18,6 +18,7 @@ export interface AutoCompactionThresholds {
   readonly consentPct: number;
 }
 
+/** Configurable forecast and consent percentage thresholds for auto-compaction. */
 export interface AutoCompactionThresholdSettings {
   readonly forecastPercent?: number | undefined;
   readonly autoCompactPercent?: number | undefined;
@@ -41,6 +42,7 @@ export const ANTI_STALE_SUMMARY_FRAMING = "reference only — the latest user me
 /** The header line prefixed to the model-written summary when a fold rewrites the transcript. */
 export const COMPACT_SUMMARY_HEADER = `[Earlier conversation summary — ${ANTI_STALE_SUMMARY_FRAMING}]`;
 
+/** Observed context-window utilization snapshot used to evaluate compaction triggers. */
 export interface AutoCompactionPressure {
   /** Tokens the next call is expected to carry. */
   readonly used: number;
@@ -48,11 +50,13 @@ export interface AutoCompactionPressure {
   readonly max: number;
 }
 
+/** Action emitted by the auto-compaction monitor when a threshold is crossed. */
 export type AutoCompactionAction =
   | { readonly kind: "forecast"; readonly pct: number }
   | { readonly kind: "consent"; readonly pct: number }
   | { readonly kind: "auto-run"; readonly pct: number };
 
+/** Stateful one-shot re-arming monitor tracking forecast and consent compaction triggers. */
 export interface AutoCompactionMonitor {
   /**
    * Evaluate the current pressure. Returns the ONE action that newly crossed (90 supersedes 70
@@ -208,6 +212,7 @@ export function formatAutoCompactForecastLine(pct: number): string {
   return `This chat has ${contextLeftOf(pct)}. /compact makes room.`;
 }
 
+/** Formatting options for the interactive auto-compaction consent prompt. */
 export interface AutoCompactConsentPromptOptions {
   readonly disabledForInvocation?: boolean | undefined;
   readonly foldPct?: number | undefined;
@@ -233,6 +238,7 @@ export function formatAutoCompactConsentPrompt(
   ].join("\n");
 }
 
+/** Formatting options for the automatic compaction notice shown before folding. */
 export interface AutoCompactAutoRunIntroOptions {
   readonly savedOptIn?: boolean | undefined;
 }

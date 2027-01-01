@@ -23,8 +23,12 @@ const MODEL_TIER_BADGE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export function readAuthRefreshFailure(error: unknown): OmegaAuthRefreshFailure | undefined {
   if (!isPlainRecord(error)) return undefined;
   const status = typeof own(error, "status") === "number" ? (own(error, "status") as number) : 401;
-  const body = isPlainRecord(own(error, "body")) ? (own(error, "body") as Record<string, unknown>) : error;
-  const nested = isPlainRecord(own(body, "error")) ? (own(body, "error") as Record<string, unknown>) : undefined;
+  const body = isPlainRecord(own(error, "body"))
+    ? (own(error, "body") as Record<string, unknown>)
+    : error;
+  const nested = isPlainRecord(own(body, "error"))
+    ? (own(body, "error") as Record<string, unknown>)
+    : undefined;
   const details =
     nested !== undefined && isPlainRecord(own(nested, "details"))
       ? (own(nested, "details") as Record<string, unknown>)
@@ -94,9 +98,12 @@ function classifyRefreshFailureCode(
     return "token_family_revoked";
   }
   if (normalized === "refresh_token_expired") return "refresh_token_expired";
-  if (normalized === "refresh_token_invalid" || normalized === "invalid_refresh_token") return "refresh_token_invalid";
-  if (normalized === "device_mismatch" || normalized === "refresh_device_mismatch") return "device_mismatch";
-  if (normalized === "device_limit_exceeded" || normalized === "tui_device_limit_exceeded") return "device_limit_exceeded";
+  if (normalized === "refresh_token_invalid" || normalized === "invalid_refresh_token")
+    return "refresh_token_invalid";
+  if (normalized === "device_mismatch" || normalized === "refresh_device_mismatch")
+    return "device_mismatch";
+  if (normalized === "device_limit_exceeded" || normalized === "tui_device_limit_exceeded")
+    return "device_limit_exceeded";
   return undefined;
 }
 
@@ -148,11 +155,17 @@ export function parseOmegaBillingBundleStatus(raw: unknown): OmegaBillingBundleS
   const planTier = parseOmegaBundlePlanTier(readEither(root, "planTier", "plan_tier"));
   if (planTier === undefined) return undefined;
 
-  const window5hPct = parseOptionalNullablePercent(readEither(root, "window5hPct", "window_5h_pct"));
-  const windowWeeklyPct = parseOptionalNullablePercent(readEither(root, "windowWeeklyPct", "window_weekly_pct"));
+  const window5hPct = parseOptionalNullablePercent(
+    readEither(root, "window5hPct", "window_5h_pct"),
+  );
+  const windowWeeklyPct = parseOptionalNullablePercent(
+    readEither(root, "windowWeeklyPct", "window_weekly_pct"),
+  );
 
   const comingSoon = readBoolean(readEither(root, "comingSoon", "coming_soon"));
-  const comingSoonLabel = readNonEmptyString(readEither(root, "comingSoonLabel", "coming_soon_label"));
+  const comingSoonLabel = readNonEmptyString(
+    readEither(root, "comingSoonLabel", "coming_soon_label"),
+  );
 
   const rawUsagePct = readEither(root, "usagePct", "usage_pct");
   let usagePct: number | undefined;
@@ -185,10 +198,14 @@ export function parseOmegaBillingBundleStatus(raw: unknown): OmegaBillingBundleS
   const promoActive = readBoolean(readEither(root, "promoActive", "promo_active")) ?? false;
   const promoLabel =
     readNonEmptyString(readEither(root, "promoLabel", "promo_label")) ??
-    (promoObj !== undefined ? readNonEmptyString(readEither(promoObj, "label", "promo_label")) : undefined);
+    (promoObj !== undefined
+      ? readNonEmptyString(readEither(promoObj, "label", "promo_label"))
+      : undefined);
   const promoExpiresAt =
     readIsoTimestamp(readEither(root, "promoExpiresAt", "promo_expires_at")) ??
-    (promoObj !== undefined ? readIsoTimestamp(readEither(promoObj, "expiresAt", "expires_at")) : undefined);
+    (promoObj !== undefined
+      ? readIsoTimestamp(readEither(promoObj, "expiresAt", "expires_at"))
+      : undefined);
   const noAutoChargeNotice =
     readNonEmptyString(readEither(root, "noAutoChargeNotice", "no_auto_charge_notice")) ??
     (promoObj !== undefined
@@ -209,7 +226,9 @@ export function parseOmegaBillingBundleStatus(raw: unknown): OmegaBillingBundleS
     "window5hLimitMicros",
     "window_5h_limit_micros",
   );
-  const window5hResetsAt = readIsoTimestamp(readEither(root, "window5hResetsAt", "window_5h_resets_at"));
+  const window5hResetsAt = readIsoTimestamp(
+    readEither(root, "window5hResetsAt", "window_5h_resets_at"),
+  );
 
   const windowWeeklyUsedUsd = parseOptionalUsdOrMicros(
     root,
@@ -225,14 +244,20 @@ export function parseOmegaBillingBundleStatus(raw: unknown): OmegaBillingBundleS
     "windowWeeklyLimitMicros",
     "window_weekly_limit_micros",
   );
-  const windowWeeklyResetsAt = readIsoTimestamp(readEither(root, "windowWeeklyResetsAt", "window_weekly_resets_at"));
+  const windowWeeklyResetsAt = readIsoTimestamp(
+    readEither(root, "windowWeeklyResetsAt", "window_weekly_resets_at"),
+  );
   const windowResetsAt =
     readIsoTimestamp(readEither(root, "windowResetsAt", "window_resets_at")) ??
     (window5hPct !== null ? window5hResetsAt : undefined) ??
     windowWeeklyResetsAt;
 
-  const dailyRequestsUsed = parseNonNegativeSafeInt(readEither(root, "dailyRequestsUsed", "daily_requests_used"));
-  const dailyRequestsLimit = parseNonNegativeSafeInt(readEither(root, "dailyRequestsLimit", "daily_requests_limit"));
+  const dailyRequestsUsed = parseNonNegativeSafeInt(
+    readEither(root, "dailyRequestsUsed", "daily_requests_used"),
+  );
+  const dailyRequestsLimit = parseNonNegativeSafeInt(
+    readEither(root, "dailyRequestsLimit", "daily_requests_limit"),
+  );
 
   const fallbackActive =
     readBoolean(readEither(root, "fallbackActive", "fallback_active")) ??
@@ -240,7 +265,8 @@ export function parseOmegaBillingBundleStatus(raw: unknown): OmegaBillingBundleS
     false;
   const zdrVerified = readBoolean(readEither(root, "zdrVerified", "zdr_verified")) ?? false;
   const usageBySurface = parseUsageBySurface(
-    readEither(root, "usageBySurface", "usage_by_surface") ?? readEither(root, "bySurface", "by_surface"),
+    readEither(root, "usageBySurface", "usage_by_surface") ??
+      readEither(root, "bySurface", "by_surface"),
   );
   const usageSource = readNonEmptyString(readEither(root, "usageSource", "usage_source"));
   const usageDegraded = readBoolean(readEither(root, "usageDegraded", "usage_degraded"));
@@ -250,26 +276,45 @@ export function parseOmegaBillingBundleStatus(raw: unknown): OmegaBillingBundleS
   const promoWave = readNonEmptyString(readEither(root, "promoWave", "promo_wave"));
   const waitlistRaw =
     readFiniteNumber(readEither(root, "waitlistPosition", "waitlist_position")) ??
-    (waveObj !== undefined ? readFiniteNumber(readEither(waveObj, "waitlistPosition", "waitlist_position")) : undefined);
+    (waveObj !== undefined
+      ? readFiniteNumber(readEither(waveObj, "waitlistPosition", "waitlist_position"))
+      : undefined);
   const waitlistPosition =
-    waitlistRaw !== undefined && Number.isSafeInteger(waitlistRaw) && waitlistRaw >= 1 ? waitlistRaw : undefined;
+    waitlistRaw !== undefined && Number.isSafeInteger(waitlistRaw) && waitlistRaw >= 1
+      ? waitlistRaw
+      : undefined;
 
-  const parsedBadges = parseModelTierBadges(readEither(root, "modelTierBadges", "model_tier_badges"));
-  const explicitBadgesById = parseModelBadgesByIdMap(readEither(root, "modelBadgesById", "model_badges_by_id"));
+  const parsedBadges = parseModelTierBadges(
+    readEither(root, "modelTierBadges", "model_tier_badges"),
+  );
+  const explicitBadgesById = parseModelBadgesByIdMap(
+    readEither(root, "modelBadgesById", "model_badges_by_id"),
+  );
   const explicitBadgeLabelsById = parseStringMap(
     readEither(root, "modelBadgeLabelsById", "model_badge_labels_by_id"),
   );
   const explicitBadgeLabels = parseBadgeLabelMap(readEither(root, "badgeLabels", "badge_labels"));
-  const modelPools = parseModelPools(readEither(root, "modelPools", "model_pools") ?? ownBillingField(root, "pools"));
+  const modelPools = parseModelPools(
+    readEither(root, "modelPools", "model_pools") ?? ownBillingField(root, "pools"),
+  );
 
   const mergedBadgesById = mergeStringRecords(parsedBadges.byId, explicitBadgesById);
-  const mergedBadgeLabelsById = mergeStringRecords(parsedBadges.labelsById, explicitBadgeLabelsById);
+  const mergedBadgeLabelsById = mergeStringRecords(
+    parsedBadges.labelsById,
+    explicitBadgeLabelsById,
+  );
   const poolBadgeLabels = collectPoolBadgeLabels(modelPools);
-  const mergedBadgeLabels = mergeStringRecords(poolBadgeLabels, parsedBadges.badgeLabels, explicitBadgeLabels);
+  const mergedBadgeLabels = mergeStringRecords(
+    poolBadgeLabels,
+    parsedBadges.badgeLabels,
+    explicitBadgeLabels,
+  );
   const allBadges = collectUniqueBadges(parsedBadges.badges, mergedBadgesById);
 
   return {
-    ...(schemaVersionRaw === "omega-bundle-status/v1" ? { schemaVersion: "omega-bundle-status/v1" as const } : {}),
+    ...(schemaVersionRaw === "omega-bundle-status/v1"
+      ? { schemaVersion: "omega-bundle-status/v1" as const }
+      : {}),
     planTier,
     ...(tierName !== undefined ? { tierName } : {}),
     ...(comingSoon !== undefined ? { comingSoon } : {}),
@@ -323,7 +368,9 @@ function unwrapBundleEnvelope(raw: unknown): Record<string, unknown> | undefined
   if (!isBillingRecord(raw)) return undefined;
   if (readEither(raw, "planTier", "plan_tier") !== undefined) return raw;
   const bundle =
-    ownBillingField(raw, "bundleStatus") ?? ownBillingField(raw, "bundle_status") ?? ownBillingField(raw, "bundle");
+    ownBillingField(raw, "bundleStatus") ??
+    ownBillingField(raw, "bundle_status") ??
+    ownBillingField(raw, "bundle");
   if (isBillingRecord(bundle)) return bundle;
   const data = ownBillingField(raw, "data");
   if (isBillingRecord(data)) {
@@ -398,9 +445,14 @@ function isSafeRecordKey(key: string): boolean {
   return key.length > 0 && key !== "__proto__" && key !== "constructor" && key !== "prototype";
 }
 
-function parseUsageBySurface(value: unknown): Readonly<Record<string, OmegaBundleSurfaceUsage>> | undefined {
+function parseUsageBySurface(
+  value: unknown,
+): Readonly<Record<string, OmegaBundleSurfaceUsage>> | undefined {
   if (!isBillingRecord(value)) return undefined;
-  const out: Record<string, OmegaBundleSurfaceUsage> = Object.create(null) as Record<string, OmegaBundleSurfaceUsage>;
+  const out: Record<string, OmegaBundleSurfaceUsage> = Object.create(null) as Record<
+    string,
+    OmegaBundleSurfaceUsage
+  >;
   let count = 0;
   for (const key of Object.keys(value)) {
     if (!isSafeRecordKey(key)) continue;
@@ -424,9 +476,14 @@ function parseUsageBySurface(value: unknown): Readonly<Record<string, OmegaBundl
   return count > 0 ? Object.fromEntries(Object.entries(out)) : undefined;
 }
 
-function parseModelBadgesByIdMap(value: unknown): Readonly<Record<string, OmegaModelTierBadge>> | undefined {
+function parseModelBadgesByIdMap(
+  value: unknown,
+): Readonly<Record<string, OmegaModelTierBadge>> | undefined {
   if (!isBillingRecord(value)) return undefined;
-  const byId: Record<string, OmegaModelTierBadge> = Object.create(null) as Record<string, OmegaModelTierBadge>;
+  const byId: Record<string, OmegaModelTierBadge> = Object.create(null) as Record<
+    string,
+    OmegaModelTierBadge
+  >;
   let count = 0;
   for (const key of Object.keys(value)) {
     if (!isSafeRecordKey(key)) continue;
@@ -552,7 +609,10 @@ function parseModelTierBadges(value: unknown): {
   }
   if (isBillingRecord(value)) {
     const seen = new Set<OmegaModelTierBadge>();
-    const byId: Record<string, OmegaModelTierBadge> = Object.create(null) as Record<string, OmegaModelTierBadge>;
+    const byId: Record<string, OmegaModelTierBadge> = Object.create(null) as Record<
+      string,
+      OmegaModelTierBadge
+    >;
     const labelsById: Record<string, string> = Object.create(null) as Record<string, string>;
     const badgeLabels: Record<string, string> = Object.create(null) as Record<string, string>;
     let count = 0;
@@ -585,8 +645,12 @@ function parseModelTierBadges(value: unknown): {
     return {
       badges: [...seen],
       ...(count > 0 ? { byId: Object.fromEntries(Object.entries(byId)) } : {}),
-      ...(labelsByIdCount > 0 ? { labelsById: Object.fromEntries(Object.entries(labelsById)) } : {}),
-      ...(badgeLabelsCount > 0 ? { badgeLabels: Object.fromEntries(Object.entries(badgeLabels)) } : {}),
+      ...(labelsByIdCount > 0
+        ? { labelsById: Object.fromEntries(Object.entries(labelsById)) }
+        : {}),
+      ...(badgeLabelsCount > 0
+        ? { badgeLabels: Object.fromEntries(Object.entries(badgeLabels)) }
+        : {}),
     };
   }
   return { badges: [] };

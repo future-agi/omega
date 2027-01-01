@@ -16,7 +16,7 @@ npm install @future-agi/omega-model-provider-adapter@1.17.6
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/model-provider-adapter` | No module comment. | `packages/model-provider-adapter/src/index.ts` | `packages/model-provider-adapter/dist/index.js` | 5 |
+| `@omega/model-provider-adapter` | No module comment. | `packages/model-provider-adapter/src/index.ts` | `packages/model-provider-adapter/dist/index.js` | 18 |
 | `@omega/model-provider-adapter/cli` | No module comment. | `packages/model-provider-adapter/src/cli.ts` | `packages/model-provider-adapter/dist/cli.js` | 2 |
 
 ## Commands
@@ -31,10 +31,23 @@ Installing the package puts these commands on the `PATH`:
 
 | Export | Kind | Summary | Declared in |
 | --- | --- | --- | --- |
+| `OMEGA_DYNAMIC_SESSION_PLACEHOLDER` | const | Dynamic placeholder resolved at dispatch time by provider `defaultHeaders` from `request.promptCache.key`. | `packages/model-provider-adapter/src/gateway-routing.ts` |
+| `OMEGA_EVAL_FLEX_HEADER` | const | Public gateway header opting an eval workload into flex/batch routing (`"1"`). | `packages/model-provider-adapter/src/gateway-routing.ts` |
+| `OMEGA_GATEWAY_SURFACES` | const | Permitted public Omega gateway routing surfaces. | `packages/model-provider-adapter/src/gateway-routing.ts` |
 | `OMEGA_MODEL_PROVIDER_CONFORMANCE_KIT_PROTOCOL` | const | — | `packages/core/src/models.ts` |
+| `OMEGA_SESSION_ID_HEADER` | const | Public gateway header carrying a sticky session id for upstream KV prompt-cache affinity. | `packages/model-provider-adapter/src/gateway-routing.ts` |
+| `OMEGA_SURFACE_HEADER` | const | Public gateway header identifying the Omega caller surface (`omega_tui` or `omega_eval`). | `packages/model-provider-adapter/src/gateway-routing.ts` |
+| `buildOmegaGatewayRoutingHeaders` | function | Build public gateway routing headers (`X-Omega-Surface`, `X-Omega-Session-Id`, and optional `X-Omega-Eval-Flex: 1`). | `packages/model-provider-adapter/src/gateway-routing.ts` |
+| `canonicalizeJsonForPromptCache` | function | Recursively canonicalize JSON object keys in deterministic UTF-16 code-unit order so tool schemas serialize byte-for-byte identically across turns and restarts, maximizing KV prompt-cache reuse. | `packages/model-provider-adapter/src/gateway-routing.ts` |
+| `canonicalizeToolDefinitionForCache` | function | Canonicalize a single tool schema's `inputSchema` for byte-stable prefix serialization. | `packages/model-provider-adapter/src/gateway-routing.ts` |
+| `computePromptPrefixFingerprint` | function | Compute a deterministic SHA-256 fingerprint over the static cacheable prefix of a request: leading `system` messages plus canonicalized tool schemas. | `packages/model-provider-adapter/src/gateway-routing.ts` |
 | `createOmegaModelProviderAdapter` | function | Wraps your own `generate` (and optional `stream`) functions as a model provider with a descriptor. | `packages/model-provider-adapter/src/index.ts` |
 | `createOmegaModelProviderConformanceKitOptions` | function | Turns adapter-level kit options into core conformance kit options, filling provider kind, model, package id and adapter family from the adapter's descriptor when they are not given. | `packages/model-provider-adapter/src/index.ts` |
 | `isOmegaModelProviderAdapter` | function | True when the provider carries an adapter descriptor. | `packages/model-provider-adapter/src/index.ts` |
+| `measurePrefixCacheOverlapRatio` | function | Measure the byte-exact shared prefix ratio (`[0, 1]`) between two consecutive canonicalized requests. | `packages/model-provider-adapter/src/gateway-routing.ts` |
+| `mergeGatewayRoutingHeaders` | function | Merge gateway routing headers below caller-supplied explicit `defaultHeaders` (case-insensitively). | `packages/model-provider-adapter/src/gateway-routing.ts` |
+| `pinModelRequestPrefixForCache` | function | Pin static system-prompt and tool-schema prefix ordering on a `ModelRequest` so upstream KV prompt caches remain stable (>=85% hit rate across multi-turn TUI sessions and eval suites): | `packages/model-provider-adapter/src/gateway-routing.ts` |
+| `resolveOmegaGatewayRoutingFromEnv` | function | Parse optional gateway routing options from environment variables, with explicit overrides taking precedence. | `packages/model-provider-adapter/src/gateway-routing.ts` |
 | `runOmegaModelProviderConformanceKit` | function | Runs the provider conformance kit on an adapter: a smoke call plus the required-modality check, with a report, release evidence and a proof receipt. | `packages/model-provider-adapter/src/index.ts` |
 
 ## `@omega/model-provider-adapter/cli` value exports

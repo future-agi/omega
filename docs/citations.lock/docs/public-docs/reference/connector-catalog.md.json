@@ -5,7 +5,7 @@
     "docs/public-docs/reference/connector-catalog.md": {
       "packages/cli/src/chat/connectors.ts:192-203": [{ "text": "}", "sha": "815afe4b2e6e" }, { "text": "}", "sha": "815afe4b2e6e" }, { "text": "}", "sha": "815afe4b2e6e" }, { "text": "}", "sha": "815afe4b2e6e" }, { "text": "}", "sha": "815afe4b2e6e" }],
       "packages/cli/src/chat/connectors.ts:286-295": [{ "text": "export function withdrawnConnectorNote(connector: WithdrawnConnector): string {", "sha": "2d4e38308762" }],
-      "packages/cli/src/chat/tui/App.tsx:8570-8575": [{ "text": "onAddConnector={(id) => {", "sha": "87dc2a596cfd" }],
+      "packages/cli/src/chat/tui/App.tsx:8595-8600": [{ "text": "onAddConnector={(id) => {", "sha": "87dc2a596cfd" }],
       "packages/cli/src/chat/tui/components/OnboardingWizard.tsx:217-229": [{ "text": "// Connectors-step selection movement + add. Space adds the highlighted connector (stay on the", "sha": "474bf1966e93" }],
       "packages/cli/src/mcp-command.ts:235-313": [{ "text": "if (sub === \"add\") {", "sha": "0f04f7d19485" }],
       "packages/cli/src/mcp-command.ts:952-955": [{ "text": "export function addMcpServer(entry: McpServerEntry, scope: Scope, io: McpCommandIo = {}): void {", "sha": "447f36e4d8c6" }],

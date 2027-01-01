@@ -125,10 +125,16 @@ describe("bundle-status formatting & filtering helpers", () => {
 
     const lines = formatBundleStatusLines(PROMO_BUNDLE, { now }).join("\n");
     expect(lines).toContain("Hosted Pro Plan · Seasonal Promo · ZDR verified");
-    expect(lines).toContain("Seasonal Promo (ends 2027-04-01 00:00 UTC · wave_1 · no auto-charge (opt-in required after promo))");
-    expect(lines).toContain("42% cycle · 5h $8.00/$40.00 (20%, resets in 2h 15m) · wk $27.00/$90.00 (30%, resets in 4d 8h)");
+    expect(lines).toContain(
+      "Seasonal Promo (ends 2027-04-01 00:00 UTC · wave_1 · no auto-charge (opt-in required after promo))",
+    );
+    expect(lines).toContain(
+      "42% cycle · 5h $8.00/$40.00 (20%, resets in 2h 15m) · wk $27.00/$90.00 (30%, resets in 4d 8h)",
+    );
     expect(lines).toContain("Daily     24 / 80 requests");
-    expect(lines).toContain("Surfaces  TUI $6.50 · 18 req · Console $1.50 · 4 req · Evals $1.00 · 2 req");
+    expect(lines).toContain(
+      "Surfaces  TUI $6.50 · 18 req · Console $1.50 · 4 req · Evals $1.00 · 2 req",
+    );
     expect(lines).toContain("Included · ZDR · Fallback");
 
     const chip = formatBundleStatusChip(PROMO_BUNDLE, { now });

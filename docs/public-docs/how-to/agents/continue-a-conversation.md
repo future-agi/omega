@@ -118,7 +118,7 @@ export async function main(dir = ".omega/conversations") {
 
 <details><summary>Source</summary>
 
-The runtime places `history` between the system message and the new user turn (`packages/core/src/runtime.ts:11355-11359`, `packages/core/src/types.ts:1513-1522`). A session retains identity defaults and metadata, not a conversation transcript or cancellation signal (`packages/core/src/framework.ts:2729-2761`); each call combines its own run options with those defaults (`packages/core/src/framework.ts:2834-2852`).
+The runtime places `history` between the system message and the new user turn (`packages/core/src/runtime.ts:11357-11361`, `packages/core/src/types.ts:1513-1522`). A session retains identity defaults and metadata, not a conversation transcript or cancellation signal (`packages/core/src/framework.ts:2729-2761`); each call combines its own run options with those defaults (`packages/core/src/framework.ts:2834-2852`).
 
 </details>
 
@@ -193,7 +193,7 @@ Recall sends only the stored turns that match, and no tool calls. [Short-term me
 
 <details><summary>Source</summary>
 
-The `"session"` preset enables memory and both conversation-write flags (`packages/core/src/framework.ts:7678-7680`). When memory and the corresponding flag are enabled, the runtime attempts to store the user input and final answer as session records, rather than the tool-call transcript (`packages/core/src/runtime.ts:9900-9914`, `packages/core/src/runtime.ts:9935-9950`). A screened-out write is skipped, and a persistence failure is traced without failing the completed run (`packages/core/src/runtime.ts:9865-9894`).
+The `"session"` preset enables memory and both conversation-write flags (`packages/core/src/framework.ts:7695-7697`). When memory and the corresponding flag are enabled, the runtime attempts to store the user input and final answer as session records, rather than the tool-call transcript (`packages/core/src/runtime.ts:9902-9916`, `packages/core/src/runtime.ts:9937-9952`). A screened-out write is skipped, and a persistence failure is traced without failing the completed run (`packages/core/src/runtime.ts:9867-9896`).
 
 </details>
 
@@ -208,7 +208,7 @@ The `"session"` preset enables memory and both conversation-write flags (`packag
 
 <details><summary>Source</summary>
 
-The session keeps its id, agent, user, org, workspace and metadata, and nothing else from its options (`packages/core/src/framework.ts:2749-2761`), whose type extends the run options except `journal` (`packages/core/src/framework.ts:688-694`); a `journal` there throws a `TypeError` (`packages/core/src/framework.ts:8366-8370`).
+The session keeps its id, agent, user, org, workspace and metadata, and nothing else from its options (`packages/core/src/framework.ts:2749-2761`), whose type extends the run options except `journal` (`packages/core/src/framework.ts:688-694`); a `journal` there throws a `TypeError` (`packages/core/src/framework.ts:8388-8392`).
 
 </details>
 

@@ -36,7 +36,7 @@ export const getOrder = tool({
 
 <details><summary>Source</summary>
 
-`packages/core/src/tools.ts:528-545`.
+`packages/core/src/tools.ts:532-549`.
 
 </details>
 
@@ -57,7 +57,7 @@ Error: Tool already registered: get_order
 
 <details><summary>Source</summary>
 
-`packages/core/src/tools.ts:528-531`. The app's check (`packages/core/src/framework-tool-registration.ts:17-30`), the workflow rule (`packages/core/src/framework-tool-registration.ts:58-95`) and the agent rule (`packages/core/src/framework.ts:1792-1823`).
+`packages/core/src/tools.ts:532-535`. The app's check (`packages/core/src/framework-tool-registration.ts:17-30`), the workflow rule (`packages/core/src/framework-tool-registration.ts:58-95`) and the agent rule (`packages/core/src/framework.ts:1792-1823`).
 
 </details>
 
@@ -78,7 +78,7 @@ get_order ok=false error=Invalid input for get_order: input.orderId must be a st
 
 <details><summary>Source</summary>
 
-`packages/core/src/tools.ts:631-665`.
+`packages/core/src/tools.ts:635-669`.
 
 </details>
 
@@ -99,7 +99,7 @@ lookup_order ok=false error=tool 'lookup_order' is not permitted for agent 'orde
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:7281-7290`.
+`packages/core/src/runtime.ts:7280-7292`.
 
 </details>
 
@@ -129,7 +129,7 @@ Example result and trace data. `data.name` is the registered tool name, not the 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4857-4867`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:7083-7099` and `packages/core/src/nested-tool-call.ts:184-195`.
+Transition fields: `packages/core/src/types.ts:2633-2638` and `packages/core/src/runtime.ts:4857-4867`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:7082-7098` and `packages/core/src/nested-tool-call.ts:184-195`.
 
 </details>
 
@@ -228,7 +228,7 @@ Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-START
 
 <details><summary>Source</summary>
 
-The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:975`, `packages/cli/src/chat/tui/live-controller.ts:5195-5206`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16056-16070`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1210-1222`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:645`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:973`, `packages/cli/src/chat/tui/live-controller.ts:977-988`, `packages/cli/src/chat/tui/live-controller.ts:5169-5186`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2729`.
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:975`, `packages/cli/src/chat/tui/live-controller.ts:5195-5206`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:16056-16070`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1210-1222`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:645`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:973`, `packages/cli/src/chat/tui/live-controller.ts:977-988`, `packages/cli/src/chat/tui/live-controller.ts:5169-5186`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2730`.
 
 </details>
 
@@ -390,7 +390,7 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11945-11949`); with no handler, the call is refused (`packages/core/src/runtime.ts:11159-11175`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:11947-11951`); with no handler, the call is refused (`packages/core/src/runtime.ts:11161-11177`).
 
 </details>
 

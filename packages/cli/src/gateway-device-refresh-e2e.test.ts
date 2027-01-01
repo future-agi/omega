@@ -1,5 +1,14 @@
 import { createServer, type Server } from "node:http";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -10,19 +19,19 @@ import {
   loadGatewayAuth,
   resolveGatewayAuthPath,
   resolveGatewayAuthUrl,
-  saveGatewayAuth
+  saveGatewayAuth,
 } from "./gateway-auth-store.js";
 import {
   GatewayTokenRefreshError,
   ensureFreshGatewayAuth,
   isGatewayTokenFamilyRevokedError,
-  resolveGatewayRefreshLockPath
+  resolveGatewayRefreshLockPath,
 } from "./gateway-client.js";
 import {
   gatewayCreditsCommand,
   gatewayLoginCommand,
   gatewayLogoutCommand,
-  gatewayWhoamiCommand
+  gatewayWhoamiCommand,
 } from "./gateway-cli-commands.js";
 import { gatewayAddress, gatewayDeviceLogin } from "./gateway-device-login.js";
 
@@ -33,9 +42,9 @@ function captureOut() {
       write(chunk: string) {
         buf += chunk;
         return true;
-      }
+      },
     },
-    text: () => buf
+    text: () => buf,
   };
 }
 
@@ -68,7 +77,8 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
   const refreshTokens = new Map<string, RefreshRecord>();
   const revokedFamilies = new Set<string>();
 
-  const authRequests: Array<{ method: string; pathname: string; body?: Record<string, unknown> }> = [];
+  const authRequests: Array<{ method: string; pathname: string; body?: Record<string, unknown> }> =
+    [];
   const inferenceRequests: Array<{
     method: string;
     pathname: string;
@@ -92,7 +102,7 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
       deviceId,
       familyId,
       generation,
-      consumed: false
+      consumed: false,
     });
     return {
       accessToken,
@@ -103,7 +113,7 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
       refreshExpiresAt,
       deviceId,
       familyId,
-      generation
+      generation,
     };
   };
 
@@ -129,7 +139,7 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
       authRequests.push({
         method: req.method ?? "GET",
         pathname: url.pathname,
-        ...(body !== undefined ? { body } : {})
+        ...(body !== undefined ? { body } : {}),
       });
 
       const sendJson = (status: number, value: unknown) => {
@@ -147,7 +157,7 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
           verificationUri: `${authUrl}/device`,
           verificationUriComplete: `${authUrl}/device?user_code=${userCode}`,
           expiresIn: 600,
-          interval: 1
+          interval: 1,
         });
         return;
       }
@@ -175,7 +185,7 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
           plan: "standard",
           authUrl,
           gatewayUrl: inferenceUrl,
-          inferenceUrl
+          inferenceUrl,
         });
         return;
       }
@@ -186,19 +196,27 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
         const record = refreshTokens.get(rt);
         if (!record) {
           sendJson(401, {
-            error: { code: "REFRESH_TOKEN_INVALID", type: "authentication_error", message: "Unknown refresh token." },
+            error: {
+              code: "REFRESH_TOKEN_INVALID",
+              type: "authentication_error",
+              message: "Unknown refresh token.",
+            },
             code: "REFRESH_TOKEN_INVALID",
             error_code: "refresh_token_invalid",
-            message: "Unknown refresh token."
+            message: "Unknown refresh token.",
           });
           return;
         }
         if (record.deviceId !== devId) {
           sendJson(401, {
-            error: { code: "DEVICE_MISMATCH", type: "authentication_error", message: "Device mismatch." },
+            error: {
+              code: "DEVICE_MISMATCH",
+              type: "authentication_error",
+              message: "Device mismatch.",
+            },
             code: "DEVICE_MISMATCH",
             error_code: "device_mismatch",
-            message: "Device mismatch."
+            message: "Device mismatch.",
           });
           return;
         }
@@ -208,12 +226,12 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
             error: {
               code: "REFRESH_TOKEN_REUSED",
               type: "authentication_error",
-              message: `Refresh token reuse detected for ${rt}`
+              message: `Refresh token reuse detected for ${rt}`,
             },
             code: "REFRESH_TOKEN_REUSED",
             error_code: "refresh_token_reused",
             familyId: record.familyId,
-            message: `Refresh token reuse detected for ${rt}`
+            message: `Refresh token reuse detected for ${rt}`,
           });
           return;
         }
@@ -227,7 +245,7 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
           scopes: ["chat", "models"],
           authUrl,
           gatewayUrl: inferenceUrl,
-          inferenceUrl
+          inferenceUrl,
         });
         return;
       }
@@ -266,8 +284,8 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
             window5hPct: 12,
             windowWeeklyPct: 20,
             fallbackActive: false,
-            zdrVerified: true
-          }
+            zdrVerified: true,
+          },
         });
         return;
       }
@@ -286,17 +304,23 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
         method: req.method ?? "GET",
         pathname: url.pathname,
         auth,
-        ...(body !== undefined ? { body } : {})
+        ...(body !== undefined ? { body } : {}),
       });
 
-      const sendJson = (status: number, value: unknown, extraHeaders: Record<string, string> = {}) => {
+      const sendJson = (
+        status: number,
+        value: unknown,
+        extraHeaders: Record<string, string> = {},
+      ) => {
         res.writeHead(status, { "content-type": "application/json", ...extraHeaders });
         res.end(JSON.stringify(value));
       };
 
       // Inference gateway NEVER hosts /v1/auth/* endpoints.
       if (url.pathname.startsWith("/v1/auth/")) {
-        sendJson(404, { error: { code: "not_found", message: "Auth routes are not hosted on inference gateway." } });
+        sendJson(404, {
+          error: { code: "not_found", message: "Auth routes are not hosted on inference gateway." },
+        });
         return;
       }
 
@@ -316,9 +340,9 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
               displayName: "Acme Open Model",
               tierBadge: "included",
               tierBadgeLabel: "Included",
-              zdrVerified: true
-            }
-          ]
+              zdrVerified: true,
+            },
+          ],
         });
         return;
       }
@@ -348,9 +372,9 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
               window5hPct: 12,
               windowWeeklyPct: 20,
               fallbackActive: false,
-              zdrVerified: true
-            }
-          }
+              zdrVerified: true,
+            },
+          },
         });
         return;
       }
@@ -377,17 +401,17 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
                         type: "function",
                         function: {
                           name: "lookup_status",
-                          arguments: JSON.stringify({ service: "gateway" })
-                        }
-                      }
-                    ]
+                          arguments: JSON.stringify({ service: "gateway" }),
+                        },
+                      },
+                    ],
                   },
-                  finish_reason: "tool_calls"
-                }
+                  finish_reason: "tool_calls",
+                },
               ],
-              usage: { prompt_tokens: 48, completion_tokens: 16, total_tokens: 64 }
+              usage: { prompt_tokens: 48, completion_tokens: 16, total_tokens: 64 },
             },
-            { "x-agentcc-cost": "0.000500" }
+            { "x-agentcc-cost": "0.000500" },
           );
           return;
         }
@@ -402,12 +426,12 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
               {
                 index: 0,
                 message: { role: "assistant", content: "Initial turn OK" },
-                finish_reason: "stop"
-              }
+                finish_reason: "stop",
+              },
             ],
-            usage: { prompt_tokens: 20, completion_tokens: 5, total_tokens: 25 }
+            usage: { prompt_tokens: 20, completion_tokens: 5, total_tokens: 25 },
           },
-          { "x-agentcc-cost": "0.000100" }
+          { "x-agentcc-cost": "0.000100" },
         );
         return;
       }
@@ -443,7 +467,7 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
 
     const env: NodeJS.ProcessEnv = {
       OMEGA_HOME: path.join(tmpHome, "e2e-main"),
-      OMEGA_OPENAI_API_MODE: "chat"
+      OMEGA_OPENAI_API_MODE: "chat",
     };
 
     // 1. Initial `omega login --device` against authUrl (returning separate inferenceUrl as gatewayUrl).
@@ -459,8 +483,8 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
           setTimeout(() => {
             approvedCodes.add(deviceCode);
           }, 20);
-        }
-      }
+        },
+      },
     );
     expect(exit1).toBe(0);
     expect(gatewayAuthFileMode(env)).toBe(0o600);
@@ -486,10 +510,10 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
     expect(knownSecrets).toContain(stored1!.refreshToken!);
 
     // 2. Resolve real CLI chat provider and send an initial turn before expiry (no refresh yet).
-    const resolved = await resolveChatBackend(
-      { stdout: captureOut().stream, env },
-      ["--model", "acme/open-model"]
-    );
+    const resolved = await resolveChatBackend({ stdout: captureOut().stream, env }, [
+      "--model",
+      "acme/open-model",
+    ]);
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;
 
@@ -498,7 +522,7 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
       agent: { id: "a", name: "a", instructions: "be helpful", model: "acme/open-model" },
       messages: [{ role: "user", content: "hello" }],
       tools: [],
-      modalities: ["text"]
+      modalities: ["text"],
     });
     expect(firstReply.content).toContain("Initial turn OK");
     expect(authRequests.filter((r) => r.pathname === "/v1/auth/token/refresh")).toHaveLength(0);
@@ -516,11 +540,11 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
           inputSchema: {
             type: "object",
             properties: { service: { type: "string" } },
-            required: ["service"]
-          }
-        }
+            required: ["service"],
+          },
+        },
       ],
-      modalities: ["text"]
+      modalities: ["text"],
     });
 
     // Verify automatic refresh fired against authUrl with exact { refreshToken, deviceId }.
@@ -528,7 +552,7 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
     expect(refreshCalls1).toHaveLength(1);
     expect(refreshCalls1[0]?.body).toEqual({
       refreshToken: stored1!.refreshToken,
-      deviceId: stored1!.deviceId
+      deviceId: stored1!.deviceId,
     });
 
     // Verify rotated token atomically saved back to StoredGatewayAuth while preserving separate authUrl & gatewayUrl.
@@ -548,14 +572,14 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
     const lastChatCall = chatCalls.at(-1);
     expect(lastChatCall?.auth).toBe(`Bearer ${stored2!.accessToken}`);
     expect(Array.isArray(lastChatCall?.body?.tools)).toBe(true);
-    expect((lastChatCall?.body?.tools as Array<{ function?: { name?: string } }>)[0]?.function?.name).toBe(
-      "lookup_status"
-    );
+    expect(
+      (lastChatCall?.body?.tools as Array<{ function?: { name?: string } }>)[0]?.function?.name,
+    ).toBe("lookup_status");
     expect(toolReply.toolCalls).toHaveLength(1);
     expect(toolReply.toolCalls?.[0]).toMatchObject({
       id: "call_lookup_1",
       name: "lookup_status",
-      arguments: { service: "gateway" }
+      arguments: { service: "gateway" },
     });
 
     // 4. Advance clock past another 15 minutes -> `omega whoami` & `omega credits` auto-refresh too!
@@ -581,14 +605,17 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
 
     const credOut = captureOut();
     expect(await gatewayCreditsCommand(["--json"], { stdout: credOut.stream, env })).toBe(0);
-    const credJson = JSON.parse(credOut.text()) as { balanceUsd: number; bundleStatus?: { tierName?: string } };
+    const credJson = JSON.parse(credOut.text()) as {
+      balanceUsd: number;
+      bundleStatus?: { tierName?: string };
+    };
     expect(credJson.balanceUsd).toBe(18.5);
     expect(credJson.bundleStatus?.tierName).toBe("Standard Plan");
 
     // 5. Run `omega login --device` a SECOND time cleanly WITHOUT `--gateway-url` (even if AGENTCC_GATEWAY_URL is set!).
     const envWithInferenceVar: NodeJS.ProcessEnv = {
       ...env,
-      AGENTCC_GATEWAY_URL: inferenceUrl
+      AGENTCC_GATEWAY_URL: inferenceUrl,
     };
     expect(gatewayAddress(envWithInferenceVar)).toBe(authUrl);
     const loginOut2 = captureOut();
@@ -601,7 +628,7 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
         setTimeout(() => {
           approvedCodes.add(deviceCode);
         }, 20);
-      }
+      },
     });
     expect(exit2).toBe(0);
     const stored4 = loadGatewayAuth(envWithInferenceVar);
@@ -615,8 +642,17 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
 
     // 6. Logout revokes on `authUrl` (not `inferenceUrl`) and clears local auth.json.
     const logoutOut = captureOut();
-    expect(await gatewayLogoutCommand(["--json"], { stdout: logoutOut.stream, env: envWithInferenceVar })).toBe(0);
-    expect(JSON.parse(logoutOut.text())).toMatchObject({ ok: true, loggedOut: true, revokedRemote: true });
+    expect(
+      await gatewayLogoutCommand(["--json"], {
+        stdout: logoutOut.stream,
+        env: envWithInferenceVar,
+      }),
+    ).toBe(0);
+    expect(JSON.parse(logoutOut.text())).toMatchObject({
+      ok: true,
+      loggedOut: true,
+      revokedRemote: true,
+    });
     expect(loadGatewayAuth(envWithInferenceVar)).toBeUndefined();
     expect(authRequests.some((r) => r.pathname === "/v1/auth/logout")).toBe(true);
     expect(inferenceRequests.filter((r) => r.pathname.startsWith("/v1/auth/"))).toEqual([]);
@@ -635,9 +671,9 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
         authMode: "device",
         accessToken: "legacy_static_token_1234",
         user: { id: "u_leg", email: "legacy@example.test", name: "Legacy User" },
-        org: { id: "o_leg", name: "Legacy Org", plan: "standard" }
+        org: { id: "o_leg", name: "Legacy Org", plan: "standard" },
       },
-      legacyEnv
+      legacyEnv,
     );
     const legacy = loadGatewayAuth(legacyEnv)!;
     expect(legacy.authUrl).toBeUndefined();
@@ -661,9 +697,9 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
               userCode: "INF-0001",
               verificationUri: `${authUrl}/device`,
               expiresIn: 120,
-              interval: 1
+              interval: 1,
             }),
-            { status: 200, headers: { "content-type": "application/json" } }
+            { status: 200, headers: { "content-type": "application/json" } },
           );
         }
         if (String(url).endsWith("/v1/auth/device/poll")) {
@@ -678,16 +714,16 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
               authUrl,
               inferenceUrl,
               user: { id: "u_i", email: "inf@example.test", name: "Inf User" },
-              org: { id: "o_i", name: "Inf Org", plan: "standard" }
+              org: { id: "o_i", name: "Inf Org", plan: "standard" },
             }),
-            { status: 200, headers: { "content-type": "application/json" } }
+            { status: 200, headers: { "content-type": "application/json" } },
           );
         }
         return new Response(JSON.stringify({ data: [] }), {
           status: 200,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json" },
         });
-      }) as typeof fetch
+      }) as typeof fetch,
     });
     expect(infOnlyDone.kind).toBe("signed-in");
     const infStored = loadGatewayAuth(infOnlyEnv)!;
@@ -711,20 +747,24 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
         familyId: initialPair.familyId,
         expiresAt: initialPair.expiresAt,
         user: { id: "usr_e2e_1", email: "dev@example.test", name: "Dev Builder" },
-        org: { id: "org_e2e_1", name: "Acme Labs", plan: "standard" }
+        org: { id: "org_e2e_1", name: "Acme Labs", plan: "standard" },
       },
-      concEnv
+      concEnv,
     );
     const staleBefore = loadGatewayAuth(concEnv)!;
-    const beforeRefreshCount = authRequests.filter((r) => r.pathname === "/v1/auth/token/refresh").length;
+    const beforeRefreshCount = authRequests.filter(
+      (r) => r.pathname === "/v1/auth/token/refresh",
+    ).length;
 
     // Advance into the 60s pre-expiry skew window (at 14m30s -> 30s remaining <= 60s).
     vi.setSystemTime(t0 + 870_000);
     const [rA, rB] = await Promise.all([
       ensureFreshGatewayAuth(staleBefore, { env: concEnv }),
-      ensureFreshGatewayAuth(staleBefore, { env: concEnv })
+      ensureFreshGatewayAuth(staleBefore, { env: concEnv }),
     ]);
-    const afterRefreshCount = authRequests.filter((r) => r.pathname === "/v1/auth/token/refresh").length;
+    const afterRefreshCount = authRequests.filter(
+      (r) => r.pathname === "/v1/auth/token/refresh",
+    ).length;
     expect(afterRefreshCount - beforeRefreshCount).toBe(1);
     expect(rA.accessToken).toBe(rB.accessToken);
     expect(rA.refreshToken).toBe(rB.refreshToken);
@@ -733,14 +773,16 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
     // Calling ensureFreshGatewayAuth again with the stale in-memory copy adopts the fresh on-disk token (0 extra refreshes).
     const adopted = await ensureFreshGatewayAuth(staleBefore, { env: concEnv });
     expect(adopted.accessToken).toBe(rA.accessToken);
-    expect(authRequests.filter((r) => r.pathname === "/v1/auth/token/refresh").length).toBe(afterRefreshCount);
+    expect(authRequests.filter((r) => r.pathname === "/v1/auth/token/refresh").length).toBe(
+      afterRefreshCount,
+    );
 
     // Simulating a stolen/replayed consumed refresh token triggers REFRESH_TOKEN_REUSED -> immediate local purge & redacted error!
     const authFile = resolveGatewayAuthPath(concEnv);
     writeFileSync(
       authFile,
       `${JSON.stringify({ ...staleBefore, expiresAt: new Date(t0).toISOString() }, null, 2)}\n`,
-      { encoding: "utf8", mode: 0o600 }
+      { encoding: "utf8", mode: 0o600 },
     );
     chmodSync(authFile, 0o600);
     const replayed = loadGatewayAuth(concEnv)!;
@@ -781,23 +823,27 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
         familyId: racePair.familyId,
         expiresAt: racePair.expiresAt,
         user: { id: "usr_e2e_1", email: "dev@example.test", name: "Dev Builder" },
-        org: { id: "org_e2e_1", name: "Acme Labs", plan: "standard" }
+        org: { id: "org_e2e_1", name: "Acme Labs", plan: "standard" },
       },
-      envProcA
+      envProcA,
     );
     symlinkSync(realDir, aliasDir, "dir");
 
     const staleA = loadGatewayAuth(envProcA)!;
     const staleB = loadGatewayAuth(envProcB)!;
-    const beforeRaceRefreshCount = authRequests.filter((r) => r.pathname === "/v1/auth/token/refresh").length;
+    const beforeRaceRefreshCount = authRequests.filter(
+      (r) => r.pathname === "/v1/auth/token/refresh",
+    ).length;
 
     // Advance past 15m so both callers attempt to rotate simultaneously.
     vi.setSystemTime(t0 + 16 * 60_000);
     const [resA, resB] = await Promise.all([
       ensureFreshGatewayAuth(staleA, { env: envProcA }),
-      ensureFreshGatewayAuth(staleB, { env: envProcB })
+      ensureFreshGatewayAuth(staleB, { env: envProcB }),
     ]);
-    const afterRaceRefreshCount = authRequests.filter((r) => r.pathname === "/v1/auth/token/refresh").length;
+    const afterRaceRefreshCount = authRequests.filter(
+      (r) => r.pathname === "/v1/auth/token/refresh",
+    ).length;
     expect(afterRaceRefreshCount - beforeRaceRefreshCount).toBe(1);
     expect(resA.accessToken).toMatch(/^tui_jwt_gen2_/);
     expect(resB.accessToken).toBe(resA.accessToken);
@@ -821,18 +867,20 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
         familyId: sibPair1.familyId,
         expiresAt: new Date(tSib - 10_000).toISOString(),
         user: { id: "usr_e2e_1", email: "dev@example.test", name: "Dev Builder" },
-        org: { id: "org_e2e_1", name: "Acme Labs", plan: "standard" }
+        org: { id: "org_e2e_1", name: "Acme Labs", plan: "standard" },
       },
-      siblingEnv
+      siblingEnv,
     );
     const sibStale = loadGatewayAuth(siblingEnv)!;
     const siblingLockPath = resolveGatewayRefreshLockPath(siblingEnv);
     writeFileSync(
       siblingLockPath,
       `${JSON.stringify({ pid: 999_999, owner: "sibling-proc", createdAtMs: tSib })}\n`,
-      { encoding: "utf8", mode: 0o600 }
+      { encoding: "utf8", mode: 0o600 },
     );
-    const beforeSibRefreshCount = authRequests.filter((r) => r.pathname === "/v1/auth/token/refresh").length;
+    const beforeSibRefreshCount = authRequests.filter(
+      (r) => r.pathname === "/v1/auth/token/refresh",
+    ).length;
     const sibPair2 = issuePair("dev_sib_1", "fam_sib_1", 2);
     setTimeout(() => {
       saveGatewayAuth(
@@ -840,9 +888,9 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
           ...sibStale,
           accessToken: sibPair2.accessToken,
           refreshToken: sibPair2.refreshToken,
-          expiresAt: new Date(tSib + 900_000).toISOString()
+          expiresAt: new Date(tSib + 900_000).toISOString(),
         },
-        siblingEnv
+        siblingEnv,
       );
       unlinkSync(siblingLockPath);
     }, 60);
@@ -850,7 +898,9 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
     const adoptedFromSibling = await ensureFreshGatewayAuth(sibStale, { env: siblingEnv });
     expect(adoptedFromSibling.accessToken).toBe(sibPair2.accessToken);
     expect(adoptedFromSibling.refreshToken).toBe(sibPair2.refreshToken);
-    expect(authRequests.filter((r) => r.pathname === "/v1/auth/token/refresh").length).toBe(beforeSibRefreshCount);
+    expect(authRequests.filter((r) => r.pathname === "/v1/auth/token/refresh").length).toBe(
+      beforeSibRefreshCount,
+    );
     expect(existsSync(siblingLockPath)).toBe(false);
 
     // 3. Stale lock (>30s old) is automatically reclaimed so a crashed sibling never blocks future refreshes.
@@ -868,20 +918,24 @@ describe("CLI device login, separate authUrl vs gatewayUrl, and 15m rotating ref
         familyId: stalePair.familyId,
         expiresAt: new Date(tSib - 10_000).toISOString(),
         user: { id: "usr_e2e_1", email: "dev@example.test", name: "Dev Builder" },
-        org: { id: "org_e2e_1", name: "Acme Labs", plan: "standard" }
+        org: { id: "org_e2e_1", name: "Acme Labs", plan: "standard" },
       },
-      staleLockEnv
+      staleLockEnv,
     );
     const staleLockPath = resolveGatewayRefreshLockPath(staleLockEnv);
     writeFileSync(
       staleLockPath,
       `${JSON.stringify({ pid: 888_888, owner: "crashed-proc", createdAtMs: tSib - 45_000 })}\n`,
-      { encoding: "utf8", mode: 0o600 }
+      { encoding: "utf8", mode: 0o600 },
     );
-    const beforeStaleRefreshCount = authRequests.filter((r) => r.pathname === "/v1/auth/token/refresh").length;
-    const reclaimed = await ensureFreshGatewayAuth(loadGatewayAuth(staleLockEnv)!, { env: staleLockEnv });
+    const beforeStaleRefreshCount = authRequests.filter(
+      (r) => r.pathname === "/v1/auth/token/refresh",
+    ).length;
+    const reclaimed = await ensureFreshGatewayAuth(loadGatewayAuth(staleLockEnv)!, {
+      env: staleLockEnv,
+    });
     expect(authRequests.filter((r) => r.pathname === "/v1/auth/token/refresh").length).toBe(
-      beforeStaleRefreshCount + 1
+      beforeStaleRefreshCount + 1,
     );
     expect(reclaimed.accessToken).toMatch(/^tui_jwt_gen2_/);
     expect(existsSync(staleLockPath)).toBe(false);
