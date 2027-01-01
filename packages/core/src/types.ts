@@ -2809,13 +2809,13 @@ export interface ModelRequest {
     /** Index of the first message the stored response does not already cover; required with `previousResponseId`. */
     readonly newMessagesFrom?: number;
   };
-  /**
-   * Native structured output for the answer, set by the runtime when the agent declares an output
-   * schema (`agent({ output })`, or `runJson`'s `output`). A provider that supports it (see
-   * `nativeStructuredOutput`) sends the part of the schema its API accepts; every other provider
-   * ignores it, and the schema still reaches the model in the instructions.
-   */
+  /** A provider with nativeStructuredOutput sends the supported part of the agent or runJson output schema.
+   * The full schema also reaches the model in the instructions. */
   readonly responseFormat?: ModelResponseFormat;
+  /** Maximum extra time for a stream with active reasoning beyond the total deadline, in milliseconds. Off by default. */
+  readonly thinkingGraceMs?: number;
+  /** Limit explicit cache writes to the system prompt, or omit all cache hints. Providers may still cache automatically. */
+  readonly promptCacheMode?: "system-only" | "off";
   /** Per-request prompt-cache hints, read only from own fields. Omit for unchanged provider defaults. */
   readonly promptCache?: {
     /** OpenAI Chat Completions/Responses `prompt_cache_key`; ignored by other transports. */

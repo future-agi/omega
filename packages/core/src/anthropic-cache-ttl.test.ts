@@ -140,3 +140,15 @@ describe("Anthropic prompt-cache ttl", () => {
     expect(wireTools.find((tool) => tool.name === "read_file").cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
   });
 });
+
+it.each([undefined, "high"])("honors a high request ceiling without treating the fallback as a cap (effort %s)", async (thinkingEffort) => {
+  const input = { ...request(), maxOutputTokens: 96_000 };
+  const plain = build({ thinkingEffort });
+  await plain.instance.generate(input);
+  expect(plain.sent[0].max_tokens).toBe(96_000);
+  const limited = build({ thinkingEffort, maxTokens: 48_000 });
+  await limited.instance.generate(input);
+  expect(limited.sent[0].max_tokens).toBe(48_000);
+  await limited.instance.generate({ ...input, maxOutputTokens: 2048 });
+  expect(limited.sent[1].max_tokens).toBe(2048);
+});

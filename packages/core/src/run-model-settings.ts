@@ -24,6 +24,14 @@ export interface OmegaRunModelSettings {
    * thinking suppressed still sends `""`.
    */
   readonly reasoningEffort?: string;
+  /** Maximum extra milliseconds for a stream with active reasoning. Does not extend an idle limit or run deadline. */
+  readonly thinkingGraceMs?: number;
+  /** Restrict explicit prompt-cache hints for a one-shot run. Automatic provider caching may still apply. */
+  readonly promptCacheMode?: "system-only" | "off";
+  /** Lifetime for keyed sessions on Anthropic's API. Defaults to five minutes; the first choice sticks across runs on this runtime. Explicit provider settings win. */
+  readonly promptCacheTtl?: "5m" | "1h";
+  /** Scheduling hint after a measured cache hit or write. The runtime makes no refresh calls. */
+  readonly onPromptCacheKeepAlive?: (hint: { ttl: "5m" | "1h"; refreshAfterMs: number; prefixTokens: number }) => void;
 }
 
 /**
@@ -51,8 +59,26 @@ export function runModelSettings(value: unknown): CheckedRunModelSettings | unde
   if (reasoningEffort !== undefined && (typeof reasoningEffort !== "string" || reasoningEffort.length === 0)) {
     throw new TypeError("modelSettings.reasoningEffort must be a non-empty string.");
   }
+  const thinkingGraceMs = ownField(value, "thinkingGraceMs");
+  if (thinkingGraceMs !== undefined && (typeof thinkingGraceMs !== "number" || !Number.isSafeInteger(thinkingGraceMs) || thinkingGraceMs < 0)) {
+    throw new TypeError("modelSettings.thinkingGraceMs must be a non-negative safe integer.");
+  }
+  const promptCacheMode = ownField(value, "promptCacheMode");
+  if (promptCacheMode !== undefined && promptCacheMode !== "system-only" && promptCacheMode !== "off") {
+    throw new TypeError('modelSettings.promptCacheMode must be "system-only" or "off".');
+  }
+  const promptCacheTtl = ownField(value, "promptCacheTtl");
+  if (promptCacheTtl !== undefined && promptCacheTtl !== "5m" && promptCacheTtl !== "1h") {
+    throw new TypeError('modelSettings.promptCacheTtl must be "5m" or "1h".');
+  }
+  const onPromptCacheKeepAlive = ownField(value, "onPromptCacheKeepAlive");
+  if (onPromptCacheKeepAlive !== undefined && typeof onPromptCacheKeepAlive !== "function") {
+    throw new TypeError("modelSettings.onPromptCacheKeepAlive must be a function.");
+  }
   // Every key is the copy's own, so an unset one reads `undefined` and never what Object.prototype holds.
   return {
+    thinkingGraceMs, promptCacheMode, promptCacheTtl,
+    onPromptCacheKeepAlive: onPromptCacheKeepAlive as OmegaRunModelSettings["onPromptCacheKeepAlive"],
     temperature: temperature as number | undefined,
     topP: topP as number | undefined,
     maxOutputTokens: maxOutputTokens as number | undefined,

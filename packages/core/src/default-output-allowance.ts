@@ -61,3 +61,9 @@ export function capDefaultModelOutputAllowance(request: ModelRequest, cap: numbe
 export function isDefaultModelOutputAllowance(request: ModelRequest): boolean {
   return (request as DefaultAllowanceRequest)[DEFAULT_MODEL_OUTPUT_ALLOWANCE] === true;
 }
+
+/** True when Omega chose the request's output limit by itself, so a vendor's refusal or adapter cap may lower it. */
+export function isOwnOutputAllowance(request: ModelRequest): boolean {
+  return (request as DefaultAllowanceRequest)[DEFAULT_MODEL_OUTPUT_ALLOWANCE] === true
+    && (request as ChosenAllowanceRequest)[CHOSEN_OUTPUT_ALLOWANCE] !== true;
+}

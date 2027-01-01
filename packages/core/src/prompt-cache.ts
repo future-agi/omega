@@ -36,7 +36,7 @@ export function runtimeContextBeforeActiveTurn(
 /** Only caller-owned request options participate; inherited cache hints are not requests. */
 export function requestPromptCache(request: ModelRequest): ModelRequest["promptCache"] {
   const cache = Object.hasOwn(request, "promptCache") ? ownField(request, "promptCache") : undefined;
-  return cache !== null && typeof cache === "object" && !Array.isArray(cache) ? cache : undefined;
+  return cacheHints(promptCacheMode(request), cache);
 }
 
 /** Shared by Chat Completions and Responses, including their streaming body builders. */
@@ -370,3 +370,219 @@ export function jsonCharsAtLeast(value: unknown): number {
 }
 import { carryProviderMessageMask, isProtectedProviderMessageOrigin, protectProviderMessageOrigin } from "./provider-secret-mask.js";
 import type { ContentPart, ToolCall } from "./types.js";
+
+/** A one-shot request cannot accidentally inherit the regular conversation's cache hints. */
+export function promptCacheMode(request: Pick<ModelRequest, "promptCacheMode">): ModelRequest["promptCacheMode"] {
+  const mode = Object.hasOwn(request, "promptCacheMode") ? ownField(request, "promptCacheMode") : undefined;
+  if (mode !== undefined && mode !== "system-only" && mode !== "off") throw new TypeError('promptCacheMode must be "system-only" or "off".');
+  return mode;
+}
+
+function cacheHints(mode: ModelRequest["promptCacheMode"], cache: ModelRequest["promptCache"]): ModelRequest["promptCache"] {
+  if (mode) return { breakpoints: mode === "off" ? [] : ["system"] };
+  return cache !== null && typeof cache === "object" && !Array.isArray(cache) ? cache : undefined;
+}
+
+import type { ModelResponse, ModelUsage } from "./types.js";
+
+type Ttl = "5m" | "1h";
+type Change = "compaction" | "media_eviction";
+type KeepAlive = (hint: { ttl: Ttl; refreshAfterMs: number; prefixTokens: number }) => void;
+const lifetime = { "5m": 300_000, "1h": 3_600_000 };
+const ttlHint = Symbol("session cache lifetime");
+const sessions = new WeakMap<object, Map<string, Ttl>>();
+const zeroReads = new WeakSet<ModelUsage>();
+
+// Normalized usage omits zeros. Preserve an explicit miss without inventing one on a provider that reported nothing.
+export function trackCacheRead(read: number | undefined): {
+  -readonly [K in keyof ModelUsage]: ModelUsage[K];
+} {
+  const usage = {};
+  if (read === 0) zeroReads.add(usage);
+  return usage;
+}
+
+export function sessionCacheTtl(request: ModelRequest): Ttl | undefined {
+  const hint = (request as ModelRequest & { [ttlHint]?: Ttl })[ttlHint];
+  const cache = requestPromptCache(request);
+  return (
+    hint ?? (cache && Object.hasOwn(cache, "key") && ownField(cache, "key") ? "5m" : undefined)
+  );
+}
+
+// Bound retained state to a digest and a lifetime per active session, never a prompt or a routing key.
+function pinnedTtl(runtime: object, key: string, requested: Ttl): Ttl {
+  const active = sessions.get(runtime) ?? new Map<string, Ttl>();
+  sessions.set(runtime, active);
+  const ttl = active.get(key) ?? requested;
+  active.delete(key);
+  active.set(key, ttl);
+  if (active.size > 1024) active.delete(active.keys().next().value!);
+  return ttl;
+}
+
+function count(value: number | undefined): number | undefined {
+  return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+type Sample = {
+  request: ModelRequest;
+  route: string;
+  tokens: number;
+  at: number;
+  ttl: Ttl | undefined;
+};
+
+// Compare only on a measured drop. Appending a turn is normal. Do not inspect arbitrary metadata or trace content.
+function prefixChanged(previous: ModelRequest, next: ModelRequest): boolean {
+  if (previous.messages.length > next.messages.length) return true;
+  return previous.messages.some((message, i) => {
+    const current = next.messages[i];
+    return (
+      !current ||
+      current.role !== message.role ||
+      (typeof message.content === "string" && current.content !== message.content)
+    );
+  });
+}
+
+type SessionScope = readonly [
+  tenant: { readonly userId?: string; readonly orgId?: string; readonly workspaceId?: string },
+  agentId: string,
+  modelId: string,
+  sessionId: string | undefined,
+];
+
+// FNV-1a 128 for the in-memory TTL map only. Never serialize a config object or retain a routing key.
+function sessionFingerprint([tenant, agentId, modelId, sessionId]: SessionScope): string | undefined {
+  const ids = [
+    ownField(tenant, "userId"),
+    ownField(tenant, "orgId"),
+    ownField(tenant, "workspaceId"),
+    agentId,
+    modelId,
+    sessionId,
+  ];
+  let serialized = "";
+  for (const id of ids) {
+    if (id !== undefined && typeof id !== "string") return undefined;
+    serialized += id === undefined ? "-1:" : `${id.length}:${id}`;
+  }
+  let hash = 0x6c62272e07bb014262b821756295c58dn;
+  for (const byte of Buffer.from(serialized, "utf16le")) {
+    hash = BigInt.asUintN(128, (hash ^ BigInt(byte)) * 0x1000000000000000000013bn);
+  }
+  return hash.toString(16).padStart(32, "0");
+}
+
+/** One observer per run. A transport retry is still one logical request. */
+export function promptCacheHealth(
+  runtime: object,
+  scope: SessionScope | undefined,
+  options: {
+    promptCacheMode?: ModelRequest["promptCacheMode"];
+    promptCacheTtl?: Ttl | undefined;
+    onPromptCacheKeepAlive?: KeepAlive | undefined;
+  },
+) {
+  const mode = ownField(options, "promptCacheMode");
+  const requested = ownField(options, "promptCacheTtl");
+  const notify = ownField(options, "onPromptCacheKeepAlive");
+  const key = scope && sessionFingerprint(scope);
+  let previous: Sample | undefined;
+  let change: Change | undefined;
+  let sent: ModelRequest | undefined;
+  let at = 0;
+  let evictions = 0;
+  let ttl: Ttl | undefined;
+  return {
+    hints(routingKey: string | undefined, enabled: boolean) {
+      if (mode !== undefined) return { promptCacheMode: mode };
+      if (!enabled) return {};
+      ttl ??=
+        key === undefined ? requested : (sessions.get(runtime)?.get(key) ?? requested ?? "5m");
+      return {
+        ...(routingKey === undefined ? {} : { promptCache: { key: routingKey } }),
+        ...(ttl === undefined ? {} : { [ttlHint]: ttl }),
+      };
+    },
+    changed(reason: Change) {
+      change = reason;
+    },
+    request(request: ModelRequest, refit?: "tool_result_media" | "context_overflow", evicted = 0) {
+      if (evicted > evictions) change = "media_eviction";
+      evictions = evicted;
+      if (refit) change = refit === "tool_result_media" ? "media_eviction" : "compaction";
+      sent = request;
+      at = performance.now();
+      return request;
+    },
+    response(
+      telemetry: JsonObject,
+      response: ModelResponse,
+      defaults?: JsonObject,
+      providerTtl?: Ttl,
+    ): JsonObject {
+      if (!sent || promptCacheMode(sent) || ownField(sent.agent ?? {}, "promptCaching") === false)
+        return telemetry;
+      const usage = response.usage;
+      const actual =
+        count(usage?.cacheReadInputTokens) ?? (usage && zeroReads.has(usage) ? 0 : undefined);
+      const written = count(usage?.cacheWriteInputTokens);
+      const prior = previous;
+      const cause = change;
+      previous = undefined;
+      change = undefined;
+      // Only bind the session after a cacheable turn. A failed call or an uncached first turn cannot choose its TTL.
+      if (key && ttl && (defaults?.cacheTtl || actual || written))
+        ttl = pinnedTtl(runtime, key, ttl);
+      if (actual === undefined && written === undefined) return telemetry;
+      const route = JSON.stringify([
+        telemetry.selectedProviderId ?? telemetry.providerName,
+        telemetry.responseModel,
+        response.metadata?.fallbackTo,
+      ].map((id) => typeof id === "string" ? id : undefined));
+      const expected = prior?.route === route ? prior.tokens : undefined;
+      const tokens = (actual ?? 0) + (written ?? 0);
+      const effective =
+        defaults?.cacheTtl === "1h" || defaults?.cacheTtl === "5m"
+          ? defaults.cacheTtl
+          : (providerTtl ?? ttl);
+      if (tokens > 0 && Number.isSafeInteger(tokens)) {
+        previous = { request: sent, route, tokens, at, ttl: effective };
+        if (notify && effective) {
+          const refreshAfterMs = Math.max(
+            0,
+            lifetime[effective] - 30_000 - Math.ceil(performance.now() - at),
+          );
+          if (refreshAfterMs > 0) {
+            try {
+              void Promise.resolve(
+                notify({ ttl: effective, refreshAfterMs, prefixTokens: tokens }),
+              ).catch(() => {});
+            } catch {
+              /* A scheduling hint must never fail the turn. */
+            }
+          }
+        }
+      }
+      const dropped = prior && expected !== undefined && actual !== undefined && actual < expected;
+      const reason = dropped
+        ? (cause ??
+          (prior.ttl && at - prior.at >= lifetime[prior.ttl]
+            ? "expiry"
+            : prefixChanged(prior.request, sent)
+              ? "prompt_mutation"
+              : "unknown"))
+        : undefined;
+      return {
+        ...telemetry,
+        cacheHealth: {
+          ...(expected !== undefined ? { expectedPrefixTokens: expected } : {}),
+          ...(actual !== undefined ? { cacheReadInputTokens: actual } : {}),
+          ...(reason ? { dropReason: reason } : {}),
+        },
+      };
+    },
+  };
+}
