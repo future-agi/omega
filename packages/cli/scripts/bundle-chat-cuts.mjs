@@ -41,6 +41,13 @@ export const CUTS = [
 ];
 const NAME = "omega-chat-cuts";
 
+function importLiteral(file) {
+  return JSON.stringify(file).replace(
+    /[<>/\u2028\u2029]/gu,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
 export function chatCuts({ repoRoot, cuts = CUTS }) {
   const files = cuts.map((name) => path.join(repoRoot, "packages", ...name.split("/")));
   return {
@@ -50,7 +57,7 @@ export function chatCuts({ repoRoot, cuts = CUTS }) {
       setup(build) {
         build.onResolve({ filter: /^omega-chat-cuts:$/ }, () => ({ path: NAME, namespace: NAME }));
         build.onLoad({ filter: /.*/, namespace: NAME }, () => ({
-          contents: `export const cuts = [${files.map((file) => `() => import(${JSON.stringify(file)})`).join(", ")}];`,
+          contents: `export const cuts = [${files.map((file) => `() => import(${importLiteral(file)})`).join(", ")}];`,
           loader: "js",
           resolveDir: repoRoot,
         }));
