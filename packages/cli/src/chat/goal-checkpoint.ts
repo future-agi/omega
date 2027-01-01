@@ -3,10 +3,21 @@
  *
  * Persisted in session record metadata (`chatGoalCheckpoint`) so closing and reopening Omega
  * mid-horizon or after an overnight run NEVER loses the original goal, user rules, progress,
- * or completed vs remaining work — and offers clean continuation without ever auto-starting
- * a paid turn on reopen.
+ * milestones, verification receipts, elapsed active time, or completed vs remaining work —
+ * and offers clean continuation without ever auto-starting a paid turn on reopen.
  */
 import type { JsonObject, JsonValue } from "@omega/core";
+import {
+  createActiveGoalSnapshot,
+  formatGoalElapsed,
+  parseActiveGoalSnapshot,
+  serializeActiveGoalSnapshot,
+  summarizeGoalMilestones,
+  type ActiveGoalSnapshot,
+  type ActiveGoalStatus,
+  type GoalMilestone,
+  type GoalVerificationReceipt,
+} from "@omega/core/goal-loop-policy";
 import { ownField } from "../own-fields.js";
 import type { GoalLoopBudget, GoalLoopStopReason } from "./goal-loop.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
@@ -28,7 +39,9 @@ const VALID_STOP_REASONS: ReadonlySet<GoalLoopStopReason> = new Set([
   "token-budget",
   "stalled",
   "nothing-new",
+  "repeated-failure",
   "turn-failed",
+  "paused",
   "stopped",
   "interrupted",
 ]);
@@ -48,6 +61,19 @@ export interface PersistedGoalLoopCheckpoint {
   readonly remainingWork?: string;
   readonly filesChanged?: readonly string[];
   readonly stepsCompleted?: number;
+  // v1.18.0 rich ActiveGoalSnapshot durability fields (optional for 100% v1 checkpoint compat)
+  readonly id?: string;
+  readonly title?: string;
+  readonly lastProgressAt?: string;
+  readonly elapsedMs?: number;
+  readonly milestones?: readonly GoalMilestone[];
+  readonly lastVerification?: GoalVerificationReceipt;
+  readonly stallCount?: number;
+  readonly lastSummary?: string;
+  readonly acceptanceCriteria?: readonly string[];
+  readonly remainingSteps?: readonly string[];
+  readonly recoveryAttempts?: number;
+  readonly pauseReason?: string;
 }
 
 export interface PersistedSessionGoalState {
@@ -124,6 +150,114 @@ export function normalizeGoalFilesChanged(files: readonly string[]): readonly st
   return out;
 }
 
+/** Convert a persisted checkpoint back into a canonical 1:1 {@link ActiveGoalSnapshot}. */
+export function activeGoalSnapshotFromCheckpoint(
+  loop: PersistedGoalLoopCheckpoint,
+): ActiveGoalSnapshot {
+  const status: ActiveGoalStatus =
+    loop.status === "completed"
+      ? "completed"
+      : loop.status === "stopped"
+        ? "stopped"
+        : loop.stopReason === "turn-failed"
+          ? "failed"
+          : "paused";
+  const startedAt = loop.startedAt ?? loop.updatedAt;
+  return createActiveGoalSnapshot({
+    ...(loop.id !== undefined ? { id: loop.id } : {}),
+    ...(loop.title !== undefined ? { title: loop.title } : {}),
+    objective: loop.objective,
+    status,
+    iteration: loop.iterationsCompleted,
+    ...(loop.budget.maxIterations !== undefined
+      ? { maxIterations: loop.budget.maxIterations }
+      : {}),
+    ...(loop.budget.maxTokens !== undefined ? { maxTokens: loop.budget.maxTokens } : {}),
+    startedAt,
+    lastProgressAt: loop.lastProgressAt ?? loop.updatedAt,
+    elapsedMs: loop.elapsedMs ?? 0,
+    milestones: loop.milestones ?? [],
+    ...(loop.lastVerification !== undefined ? { lastVerification: loop.lastVerification } : {}),
+    stallCount: loop.stallCount ?? 0,
+    ...(loop.lastSummary !== undefined
+      ? { lastSummary: loop.lastSummary }
+      : loop.completedWork !== undefined
+        ? { lastSummary: loop.completedWork }
+        : {}),
+    ...(loop.acceptanceCriteria !== undefined
+      ? { acceptanceCriteria: loop.acceptanceCriteria }
+      : {}),
+    ...(loop.remainingSteps !== undefined ? { remainingSteps: loop.remainingSteps } : {}),
+    ...(loop.filesChanged !== undefined ? { filesChanged: loop.filesChanged } : {}),
+    tokensSpent: loop.tokensSpent,
+    ...(loop.recoveryAttempts !== undefined ? { recoveryAttempts: loop.recoveryAttempts } : {}),
+    ...(loop.pauseReason !== undefined ? { pauseReason: loop.pauseReason } : {}),
+    mode: "autonomous",
+  });
+}
+
+/** Convert a live {@link ActiveGoalSnapshot} into a durable {@link PersistedGoalLoopCheckpoint}. */
+export function checkpointFromActiveGoalSnapshot(
+  snapshot: ActiveGoalSnapshot,
+  extra: {
+    readonly budget: GoalLoopBudget;
+    readonly stopReason: GoalLoopStopReason;
+    readonly updatedAt?: string;
+    readonly completedWork?: string;
+    readonly remainingWork?: string;
+    readonly stepsCompleted?: number;
+  },
+): PersistedGoalLoopCheckpoint {
+  const persistedStatus: PersistedGoalLoopStatus =
+    snapshot.status === "completed" || extra.stopReason === "objective-met"
+      ? "completed"
+      : snapshot.status === "stopped" || extra.stopReason === "stopped"
+        ? "stopped"
+        : "paused";
+  const files =
+    snapshot.filesChanged !== undefined ? normalizeGoalFilesChanged(snapshot.filesChanged) : [];
+  return {
+    id: snapshot.id,
+    title: snapshot.title,
+    objective: snapshot.objective,
+    budget: extra.budget,
+    iterationsCompleted: snapshot.iteration,
+    tokensSpent: snapshot.tokensSpent ?? 0,
+    status: persistedStatus,
+    stopReason: extra.stopReason,
+    startedAt: snapshot.startedAt,
+    lastProgressAt: snapshot.lastProgressAt,
+    updatedAt: extra.updatedAt ?? new Date().toISOString(),
+    elapsedMs: snapshot.elapsedMs,
+    ...(snapshot.milestones.length > 0 ? { milestones: snapshot.milestones } : {}),
+    ...(snapshot.lastVerification !== undefined
+      ? { lastVerification: snapshot.lastVerification }
+      : {}),
+    ...(snapshot.stallCount > 0 ? { stallCount: snapshot.stallCount } : {}),
+    ...(snapshot.lastSummary !== undefined ? { lastSummary: snapshot.lastSummary } : {}),
+    ...(snapshot.acceptanceCriteria !== undefined && snapshot.acceptanceCriteria.length > 0
+      ? { acceptanceCriteria: snapshot.acceptanceCriteria }
+      : {}),
+    ...(snapshot.remainingSteps !== undefined && snapshot.remainingSteps.length > 0
+      ? { remainingSteps: snapshot.remainingSteps }
+      : {}),
+    ...(snapshot.recoveryAttempts !== undefined && snapshot.recoveryAttempts > 0
+      ? { recoveryAttempts: snapshot.recoveryAttempts }
+      : {}),
+    ...(snapshot.pauseReason !== undefined ? { pauseReason: snapshot.pauseReason } : {}),
+    ...(extra.completedWork !== undefined
+      ? { completedWork: extra.completedWork }
+      : snapshot.lastSummary !== undefined
+        ? { completedWork: snapshot.lastSummary }
+        : {}),
+    ...(extra.remainingWork !== undefined ? { remainingWork: extra.remainingWork } : {}),
+    ...(files.length > 0 ? { filesChanged: files } : {}),
+    ...(extra.stepsCompleted !== undefined && extra.stepsCompleted > 0
+      ? { stepsCompleted: extra.stepsCompleted }
+      : {}),
+  };
+}
+
 /** Serialize a `PersistedSessionGoalState` into plain JSON-safe metadata (or null to clear). */
 export function serializeSessionGoalState(
   state: PersistedSessionGoalState | undefined,
@@ -185,6 +319,71 @@ export function serializeSessionGoalState(
         state.loop.stepsCompleted >= 0
       ) {
         loopObj.stepsCompleted = Math.floor(state.loop.stepsCompleted);
+      }
+      // Rich v1.18.0 ActiveGoalSnapshot fields (only serialized when present to preserve v1 compat)
+      if (state.loop.id !== undefined && state.loop.id.trim().length > 0) {
+        loopObj.id = state.loop.id.trim();
+      }
+      if (state.loop.title !== undefined && state.loop.title.trim().length > 0) {
+        loopObj.title = cleanGoalSummaryText(state.loop.title, 96);
+      }
+      if (state.loop.lastProgressAt !== undefined && state.loop.lastProgressAt.length > 0) {
+        loopObj.lastProgressAt = state.loop.lastProgressAt;
+      }
+      if (
+        typeof state.loop.elapsedMs === "number" &&
+        Number.isFinite(state.loop.elapsedMs) &&
+        state.loop.elapsedMs >= 0
+      ) {
+        loopObj.elapsedMs = Math.floor(state.loop.elapsedMs);
+      }
+      if (state.loop.milestones !== undefined && state.loop.milestones.length > 0) {
+        const snap = serializeActiveGoalSnapshot(activeGoalSnapshotFromCheckpoint(state.loop));
+        const serializedMilestones = ownField(snap, "milestones");
+        if (Array.isArray(serializedMilestones) && serializedMilestones.length > 0) {
+          loopObj.milestones = serializedMilestones as JsonValue;
+        }
+      }
+      if (state.loop.lastVerification !== undefined) {
+        const snap = serializeActiveGoalSnapshot(activeGoalSnapshotFromCheckpoint(state.loop));
+        const serializedVerif = ownField(snap, "lastVerification");
+        if (serializedVerif !== undefined) {
+          loopObj.lastVerification = serializedVerif as JsonValue;
+        }
+      }
+      if (
+        typeof state.loop.stallCount === "number" &&
+        Number.isFinite(state.loop.stallCount) &&
+        state.loop.stallCount >= 0
+      ) {
+        loopObj.stallCount = Math.floor(state.loop.stallCount);
+      }
+      if (state.loop.lastSummary !== undefined && state.loop.lastSummary.trim().length > 0) {
+        loopObj.lastSummary = cleanGoalSummaryText(state.loop.lastSummary, MAX_SUMMARY_CHARS);
+      }
+      if (state.loop.acceptanceCriteria !== undefined && state.loop.acceptanceCriteria.length > 0) {
+        const criteria = state.loop.acceptanceCriteria
+          .map((item) => cleanGoalSummaryText(item, 180))
+          .filter((item) => item.length > 0)
+          .slice(0, 20);
+        if (criteria.length > 0) loopObj.acceptanceCriteria = criteria;
+      }
+      if (state.loop.remainingSteps !== undefined && state.loop.remainingSteps.length > 0) {
+        const steps = state.loop.remainingSteps
+          .map((item) => cleanGoalSummaryText(item, 180))
+          .filter((item) => item.length > 0)
+          .slice(0, 16);
+        if (steps.length > 0) loopObj.remainingSteps = steps;
+      }
+      if (
+        typeof state.loop.recoveryAttempts === "number" &&
+        Number.isFinite(state.loop.recoveryAttempts) &&
+        state.loop.recoveryAttempts >= 0
+      ) {
+        loopObj.recoveryAttempts = Math.floor(state.loop.recoveryAttempts);
+      }
+      if (state.loop.pauseReason !== undefined && state.loop.pauseReason.trim().length > 0) {
+        loopObj.pauseReason = cleanGoalSummaryText(state.loop.pauseReason, MAX_SUMMARY_CHARS);
       }
       out.loop = loopObj;
     }
@@ -254,6 +453,19 @@ function parseGoalLoopCheckpoint(raw: unknown): PersistedGoalLoopCheckpoint | un
   const filesRaw = ownField(raw, "filesChanged");
   const stepsRaw = ownField(raw, "stepsCompleted");
 
+  const idRaw = ownField(raw, "id");
+  const titleRaw = ownField(raw, "title");
+  const lastProgressRaw = ownField(raw, "lastProgressAt");
+  const elapsedRaw = ownField(raw, "elapsedMs");
+  const milestonesRaw = ownField(raw, "milestones");
+  const verificationRaw = ownField(raw, "lastVerification");
+  const stallRaw = ownField(raw, "stallCount");
+  const lastSummaryRaw = ownField(raw, "lastSummary");
+  const criteriaRaw = ownField(raw, "acceptanceCriteria");
+  const remainingStepsRaw = ownField(raw, "remainingSteps");
+  const recoveryRaw = ownField(raw, "recoveryAttempts");
+  const pauseReasonRaw = ownField(raw, "pauseReason");
+
   const stopReason: GoalLoopStopReason =
     typeof reasonRaw === "string" && VALID_STOP_REASONS.has(reasonRaw as GoalLoopStopReason)
       ? (reasonRaw as GoalLoopStopReason)
@@ -269,6 +481,34 @@ function parseGoalLoopCheckpoint(raw: unknown): PersistedGoalLoopCheckpoint | un
     ? normalizeGoalFilesChanged(
         filesRaw.filter((entry): entry is string => typeof entry === "string"),
       )
+    : undefined;
+
+  // Reuse shared core parser to validate milestones & verification receipt safely.
+  const helperParsed =
+    milestonesRaw !== undefined || verificationRaw !== undefined
+      ? parseActiveGoalSnapshot({
+          objective,
+          status:
+            status === "completed" ? "completed" : status === "stopped" ? "stopped" : "paused",
+          ...(milestonesRaw !== undefined ? { milestones: milestonesRaw } : {}),
+          ...(verificationRaw !== undefined ? { lastVerification: verificationRaw } : {}),
+        })
+      : undefined;
+
+  const acceptanceCriteria = Array.isArray(criteriaRaw)
+    ? criteriaRaw
+        .filter((entry): entry is string => typeof entry === "string")
+        .map((entry) => cleanGoalSummaryText(entry, 180))
+        .filter((entry) => entry.length > 0)
+        .slice(0, 20)
+    : undefined;
+
+  const remainingSteps = Array.isArray(remainingStepsRaw)
+    ? remainingStepsRaw
+        .filter((entry): entry is string => typeof entry === "string")
+        .map((entry) => cleanGoalSummaryText(entry, 180))
+        .filter((entry) => entry.length > 0)
+        .slice(0, 16)
     : undefined;
 
   return {
@@ -299,6 +539,38 @@ function parseGoalLoopCheckpoint(raw: unknown): PersistedGoalLoopCheckpoint | un
     ...(typeof stepsRaw === "number" && Number.isFinite(stepsRaw) && stepsRaw >= 0
       ? { stepsCompleted: Math.floor(stepsRaw) }
       : {}),
+    ...(typeof idRaw === "string" && idRaw.trim().length > 0 ? { id: idRaw.trim() } : {}),
+    ...(typeof titleRaw === "string" && cleanGoalSummaryText(titleRaw, 96).length > 0
+      ? { title: cleanGoalSummaryText(titleRaw, 96) }
+      : {}),
+    ...(typeof lastProgressRaw === "string" && lastProgressRaw.length > 0
+      ? { lastProgressAt: lastProgressRaw }
+      : {}),
+    ...(typeof elapsedRaw === "number" && Number.isFinite(elapsedRaw) && elapsedRaw >= 0
+      ? { elapsedMs: Math.floor(elapsedRaw) }
+      : {}),
+    ...(helperParsed !== undefined && helperParsed.milestones.length > 0
+      ? { milestones: helperParsed.milestones }
+      : {}),
+    ...(helperParsed?.lastVerification !== undefined
+      ? { lastVerification: helperParsed.lastVerification }
+      : {}),
+    ...(typeof stallRaw === "number" && Number.isFinite(stallRaw) && stallRaw >= 0
+      ? { stallCount: Math.floor(stallRaw) }
+      : {}),
+    ...(typeof lastSummaryRaw === "string" && cleanGoalSummaryText(lastSummaryRaw).length > 0
+      ? { lastSummary: cleanGoalSummaryText(lastSummaryRaw) }
+      : {}),
+    ...(acceptanceCriteria !== undefined && acceptanceCriteria.length > 0
+      ? { acceptanceCriteria }
+      : {}),
+    ...(remainingSteps !== undefined && remainingSteps.length > 0 ? { remainingSteps } : {}),
+    ...(typeof recoveryRaw === "number" && Number.isFinite(recoveryRaw) && recoveryRaw >= 0
+      ? { recoveryAttempts: Math.floor(recoveryRaw) }
+      : {}),
+    ...(typeof pauseReasonRaw === "string" && cleanGoalSummaryText(pauseReasonRaw).length > 0
+      ? { pauseReason: cleanGoalSummaryText(pauseReasonRaw) }
+      : {}),
   };
 }
 
@@ -326,6 +598,15 @@ export function formatGoalReopenSummary(
     } else {
       progressParts.push(`Paused after ${roundsLabel}`);
     }
+    if (loop.elapsedMs !== undefined && loop.elapsedMs >= 1000) {
+      progressParts.push(formatGoalElapsed(loop.elapsedMs));
+    }
+    if (loop.milestones !== undefined && loop.milestones.length > 0) {
+      const mSummary = summarizeGoalMilestones(loop.milestones);
+      if (mSummary.ratioLabel !== undefined) {
+        progressParts.push(`milestones ${mSummary.ratioLabel}`);
+      }
+    }
     if (loop.stepsCompleted !== undefined && loop.stepsCompleted > 0) {
       progressParts.push(`${loop.stepsCompleted} ${loop.stepsCompleted === 1 ? "step" : "steps"}`);
     }
@@ -341,8 +622,19 @@ export function formatGoalReopenSummary(
     if (loop.completedWork !== undefined) {
       lines.push(`Completed: ${loop.completedWork}`);
     }
+    if (loop.lastVerification !== undefined) {
+      lines.push(
+        `Verification: ${loop.lastVerification.status} — ${loop.lastVerification.summary}`,
+      );
+    }
     if (loop.status !== "completed") {
-      const remaining = loop.remainingWork ?? defaultRemainingPhrase(loop.stopReason);
+      const remaining =
+        loop.remainingWork ??
+        loop.pauseReason ??
+        (loop.remainingSteps !== undefined && loop.remainingSteps.length > 0
+          ? loop.remainingSteps.slice(0, 2).join("; ")
+          : undefined) ??
+        defaultRemainingPhrase(loop.stopReason);
       lines.push(`Remaining: ${remaining}`);
     }
   } else if (state.passiveGoal !== undefined) {
@@ -384,6 +676,8 @@ function defaultRemainingPhrase(reason: GoalLoopStopReason): string {
       return "Paused because recent rounds changed nothing.";
     case "stalled":
       return "Paused because progress stalled.";
+    case "repeated-failure":
+      return "Paused after repeated identical failures.";
     case "max-iterations":
       return "Reached the round limit before finishing.";
     case "token-budget":
@@ -393,6 +687,8 @@ function defaultRemainingPhrase(reason: GoalLoopStopReason): string {
     case "objective-unchecked":
     case "objective-unverified":
       return "Final check did not finish yet.";
+    case "paused":
+      return "Paused by you — run /goal resume to continue.";
     case "stopped":
       return "Stopped by you before finishing.";
     default:

@@ -59,3 +59,37 @@ describe("/goal status reads the goal — it never becomes the goal", () => {
     controller.dispatchSlash!("/goal stop");
   }, 60_000);
 });
+
+describe("live controller activeGoal status indicator & /goal pause/resume/stop lifecycle", () => {
+  it("emits activeGoal status on /goal <text>, /goal run, /goal pause, /goal status (while paused), and /goal stop", async () => {
+    const { controller, provider, c } = await startPressureController(false);
+
+    const currentGoal = () =>
+      [...c.status].reverse().find((frame) => Object.hasOwn(frame, "activeGoal"))?.activeGoal;
+
+    // Passive /goal sets activeGoal indicator immediately; /goal clear hides it.
+    controller.dispatchSlash!("/goal ship the parser fix");
+    await vi.waitFor(() => expect(currentGoal()?.objective).toBe("ship the parser fix"), { timeout: 10_000 });
+    expect(currentGoal()?.status).toBe("active");
+    controller.dispatchSlash!("/goal clear");
+    await vi.waitFor(() => expect(currentGoal()).toBeUndefined(), { timeout: 10_000 });
+
+    // Autonomous /goal run -> activeGoal active -> /goal pause -> paused -> /goal status reads paused -> /goal stop clears!
+    const releaseTurn = provider.holdNextTurn();
+    controller.dispatchSlash!("/goal run polish the widget --max-iterations 5");
+    await vi.waitFor(() => expect(currentGoal()?.status).toBe("active"), { timeout: 10_000 });
+
+    controller.dispatchSlash!("/goal pause");
+    await vi.waitFor(() => expect(currentGoal()?.status).toBe("paused"), { timeout: 10_000 });
+    expect(systemText(c.messages)).toContain("goal loop paused");
+    expect(systemText(c.messages)).not.toMatch(/goal: pause/);
+
+    const beforeStatus = c.messages.length;
+    controller.dispatchSlash!("/goal status");
+    await vi.waitFor(() => expect(systemText(c.messages.slice(beforeStatus))).toContain("goal loop paused"), { timeout: 10_000 });
+
+    controller.dispatchSlash!("/goal stop");
+    await vi.waitFor(() => expect(currentGoal()).toBeUndefined(), { timeout: 10_000 });
+    releaseTurn();
+  }, 60_000);
+});

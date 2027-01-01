@@ -584,10 +584,19 @@ import { DEFAULT_MAX_DEPTH, resolveSocietyDepth, resolveSocietyBudgetFromArgs, S
 import { openSocietyBrain } from "../../society/brain-store.js";
 import type { SocietyBrain } from "../../society/brain.js";
 import { createTuiTurnQueue, createTuiTurnQueuePersistence, formatTuiTurnQueueAddRefusal, runNextTuiQueueItem, type TuiTurnQueue } from "./turn-queue.js"; import { dropWaitingCommands, holdSlashCommand, nameHeldWork } from "./startup-hold.js"; import { createStartupPermissions } from "./startup-permissions.js";
+import {
+  createActiveGoalSnapshot,
+  formatGoalCompactionAnchor,
+  isActiveGoalIndicatorVisible,
+  type ActiveGoalSnapshot,
+  type GoalFailedCall,
+} from "@omega/core/goal-loop-policy";
 import { createGoalLoop, parseGoalLoopCommand, type GoalLoop, type GoalLoopCommand } from "../goal-loop.js";
 import {
   formatGoalLoopIteration,
+  formatGoalLoopNothingToPause,
   formatGoalLoopNothingToResume, formatGoalLoopNotRunning,
+  formatGoalLoopPause,
   formatGoalLoopStart,
   formatGoalLoopStartError,
   formatGoalLoopStatus,
@@ -595,6 +604,7 @@ import {
 } from "../goal-loop-format.js";
 import {
   CHAT_GOAL_CHECKPOINT_PROTOCOL,
+  checkpointFromActiveGoalSnapshot,
   cleanGoalSummaryText,
   formatGoalReopenSummary,
   normalizeGoalFilesChanged,
@@ -2362,6 +2372,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   });
   /** The calls of the running turn that succeeded. */
   const finishedCallsOfTurn = (): ToolCall[] => { const ok = new Set(turnToolTraceResults.filter((result) => result.ok !== false).map((result) => result.id)); return turnToolTraceMessages.flatMap((message) => message.toolCalls ?? []).filter((call) => ok.has(call.id)); };
+  const failedCallsOfTurn = (): GoalFailedCall[] => {
+    const failedById = new Map(turnToolTraceResults.filter((result) => result.ok === false).map((result) => { const raw = ownField(result, "error") ?? ownField(result, "content") ?? "failed"; return [result.id, typeof raw === "string" ? raw : JSON.stringify(raw)]; }));
+    if (failedById.size === 0) return [];
+    const out: GoalFailedCall[] = [];
+    for (const message of turnToolTraceMessages) {
+      for (const call of message.toolCalls ?? []) {
+        const err = failedById.get(call.id);
+        if (err !== undefined) out.push({ name: call.name, arguments: call.arguments, error: err });
+      }
+    }
+    return out;
+  };
   const notBegunCalls = (): ReadonlySet<string> => new Set([...outstandingForegroundToolCalls].filter(([, call]) => !call.physicallyStarted).map(([id]) => id));
   /** Another model that was chosen while an answer is written: it is taken when the answer is done, before the next message goes out. */
   let waitingSwitch: { readonly go: () => Promise<unknown>; readonly drop: () => void } | undefined, takesSwitch = false;
@@ -2475,6 +2497,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       } else if (failure !== undefined) {
         h.onMessage({ id: `autocompact-failed-${createIdentifierSuffix()}`, role: "system", text: `${formatAutoCompactFailedNote()}\n${formatSlashCommandFailure("/compact", failure.error, activeLocale())}` });
       } else if (receipt !== undefined) {
+        const goalAnchor = goalLoop.isActive() || goalLoop.isPaused() ? goalLoop.compactionAnchor() : undefined;
+        if (
+          goalAnchor !== undefined &&
+          history[0] !== undefined &&
+          typeof history[0].content === "string" &&
+          history[0].content.startsWith(COMPACT_SUMMARY_HEADER) &&
+          !history[0].content.includes("[ACTIVE GOAL ANCHOR")
+        ) {
+          history[0] = {
+            ...history[0],
+            content: `${history[0].content}\n\n${formatGoalCompactionAnchor(goalAnchor)}`,
+          };
+        }
         h.onMessage({ id: `autocompact-receipt-${createIdentifierSuffix()}`, role: "system", text: receipt });
       }
       // Close the busy period the fold opened — or, after Esc released it, drain what submit()
@@ -4919,8 +4954,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // `--max-iterations` and `--max-tokens` set a limit, and a stall ends it. Each iteration is a REAL turn driven through
   // `controller.submit` (respecting turnEpoch + settledTurn), receipted, and the loop advances only on
   // a GENUINE settle of the turn it owns.
-  const goalLoop: GoalLoop = createGoalLoop(); let goalNews = 0; // how many steps of the goal brought something new, as of its last round
+  const goalLoop: GoalLoop = createGoalLoop({ resilience: "long-running" }); let goalNews = 0; // how many steps of the goal brought something new, as of its last round
   let liveOperatorState: ChatOperatorState | undefined;
+  let passiveGoalStartedAt: string | undefined;
   let goalCheckpointMeta: {
     startedAt?: string;
     completedWork?: string;
@@ -4928,6 +4964,31 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     filesChanged: string[];
     stepsCompleted: number;
   } = { filesChanged: [], stepsCompleted: 0 };
+  const currentActiveGoalSnapshot = (): ActiveGoalSnapshot | undefined => {
+    const loopSnap = goalLoop.activeSnapshot();
+    if (isActiveGoalIndicatorVisible(loopSnap)) return loopSnap;
+    const passive = liveOperatorState?.goal;
+    if (passive !== undefined && passive.trim().length > 0) {
+      passiveGoalStartedAt ??= new Date().toISOString();
+      return createActiveGoalSnapshot({
+        objective: passive,
+        status: "active",
+        iteration: 0,
+        startedAt: passiveGoalStartedAt,
+        lastProgressAt: passiveGoalStartedAt,
+        elapsedMs: 0,
+        milestones: [],
+        stallCount: 0,
+        mode: "session",
+      });
+    }
+    passiveGoalStartedAt = undefined;
+    return undefined;
+  };
+  const emitActiveGoalStatus = (targetHandlers: TuiEventHandlers | undefined = handlers): void => {
+    if (stopped || targetHandlers === undefined) return;
+    targetHandlers.onStatus({ activeGoal: currentActiveGoalSnapshot() });
+  };
   const extractTurnEditedFiles = (): readonly string[] => {
     const editTools = new Set(["file_write", "file_edit", "file_patch", "file_delete", "write_file", "edit_file", "apply_patch"]);
     const paths: string[] = [];
@@ -4944,30 +5005,32 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const passiveGoal = liveOperatorState?.goal;
     const sideNotes = liveOperatorState !== undefined && liveOperatorState.sideNotes.length > 0 ? [...liveOperatorState.sideNotes] : undefined;
     const snap = goalLoop.snapshot();
+    const activeSnap = goalLoop.activeSnapshot();
     const hasLoop = snap.objective.trim().length > 0;
     if (passiveGoal === undefined && sideNotes === undefined && !hasLoop) return undefined;
     const stopReason = snap.stopReason ?? (opts.closing ? "interrupted" : "interrupted");
-    const status = snap.stopReason === "objective-met" ? "completed" : snap.stopReason === "stopped" ? "stopped" : "paused";
     return {
       protocol: CHAT_GOAL_CHECKPOINT_PROTOCOL,
       ...(passiveGoal !== undefined ? { passiveGoal } : {}),
       ...(sideNotes !== undefined ? { sideNotes } : {}),
-      ...(hasLoop
+      ...(hasLoop && activeSnap !== undefined
         ? {
-            loop: {
-              objective: snap.objective,
-              budget: snap.budget,
-              iterationsCompleted: snap.iterationsCompleted,
-              tokensSpent: snap.tokensSpent,
-              status,
-              stopReason,
-              ...(goalCheckpointMeta.startedAt !== undefined ? { startedAt: goalCheckpointMeta.startedAt } : {}),
-              updatedAt: new Date().toISOString(),
-              ...(goalCheckpointMeta.completedWork !== undefined ? { completedWork: goalCheckpointMeta.completedWork } : {}),
-              ...(goalCheckpointMeta.remainingWork !== undefined ? { remainingWork: goalCheckpointMeta.remainingWork } : {}),
-              ...(goalCheckpointMeta.filesChanged.length > 0 ? { filesChanged: normalizeGoalFilesChanged(goalCheckpointMeta.filesChanged) } : {}),
-              ...(goalCheckpointMeta.stepsCompleted > 0 ? { stepsCompleted: goalCheckpointMeta.stepsCompleted } : {}),
-            },
+            loop: checkpointFromActiveGoalSnapshot(
+              {
+                ...activeSnap,
+                ...(goalCheckpointMeta.filesChanged.length > 0
+                  ? { filesChanged: normalizeGoalFilesChanged([...(activeSnap.filesChanged ?? []), ...goalCheckpointMeta.filesChanged]) }
+                  : {}),
+              },
+              {
+                budget: snap.budget,
+                stopReason,
+                updatedAt: new Date().toISOString(),
+                ...(goalCheckpointMeta.completedWork !== undefined ? { completedWork: goalCheckpointMeta.completedWork } : {}),
+                ...(goalCheckpointMeta.remainingWork !== undefined ? { remainingWork: goalCheckpointMeta.remainingWork } : {}),
+                ...(goalCheckpointMeta.stepsCompleted > 0 ? { stepsCompleted: goalCheckpointMeta.stepsCompleted } : {}),
+              },
+            ),
           }
         : {}),
     };
@@ -4982,6 +5045,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const applyRestoredGoalState = (goalState: PersistedSessionGoalState | undefined): void => {
     if (liveOperatorState !== undefined) {
       liveOperatorState.goal = goalState?.passiveGoal;
+      passiveGoalStartedAt = goalState?.passiveGoal !== undefined ? new Date().toISOString() : undefined;
       liveOperatorState.sideNotes.length = 0;
       if (goalState?.sideNotes !== undefined) liveOperatorState.sideNotes.push(...goalState.sideNotes);
     }
@@ -4992,6 +5056,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         iterationsCompleted: goalState.loop.iterationsCompleted,
         tokensSpent: goalState.loop.tokensSpent,
         stopReason: goalState.loop.stopReason,
+        ...(goalState.loop.id !== undefined ? { id: goalState.loop.id } : {}),
+        ...(goalState.loop.title !== undefined ? { title: goalState.loop.title } : {}),
+        ...(goalState.loop.startedAt !== undefined ? { startedAt: goalState.loop.startedAt } : {}),
+        ...(goalState.loop.lastProgressAt !== undefined ? { lastProgressAt: goalState.loop.lastProgressAt } : {}),
+        ...(goalState.loop.elapsedMs !== undefined ? { elapsedMs: goalState.loop.elapsedMs } : {}),
+        ...(goalState.loop.milestones !== undefined ? { milestones: goalState.loop.milestones } : {}),
+        ...(goalState.loop.lastVerification !== undefined ? { lastVerification: goalState.loop.lastVerification } : {}),
+        ...(goalState.loop.stallCount !== undefined ? { stallCount: goalState.loop.stallCount } : {}),
+        ...(goalState.loop.lastSummary !== undefined ? { lastSummary: goalState.loop.lastSummary } : {}),
+        ...(goalState.loop.acceptanceCriteria !== undefined ? { acceptanceCriteria: goalState.loop.acceptanceCriteria } : {}),
+        ...(goalState.loop.remainingSteps !== undefined ? { remainingSteps: goalState.loop.remainingSteps } : {}),
+        ...(goalState.loop.filesChanged !== undefined ? { filesChanged: goalState.loop.filesChanged } : {}),
+        ...(goalState.loop.recoveryAttempts !== undefined ? { recoveryAttempts: goalState.loop.recoveryAttempts } : {}),
+        ...(goalState.loop.pauseReason !== undefined ? { pauseReason: goalState.loop.pauseReason } : {}),
       });
       goalCheckpointMeta = {
         ...(goalState.loop.startedAt !== undefined ? { startedAt: goalState.loop.startedAt } : {}),
@@ -5004,18 +5082,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       goalLoop.forget();
       goalCheckpointMeta = { filesChanged: [], stepsCompleted: 0 };
     }
+    emitActiveGoalStatus();
   };
   const hasResumableGoalCheckpoint = (): boolean => {
     const snap = goalLoop.snapshot();
     return snap.objective.trim().length > 0 && !snap.active && snap.stopReason !== "objective-met";
   };
   const goalLoopSessionTokens = (): number => sessionInputTokens + sessionOutputTokens;
-  // Run the next iteration as a real turn. Submitting SYNCHRONOUSLY inside the settle block claims
-  // busy:true before the App's queue-drain effect runs, so the drain defers ("a newer turn already
-  // claimed this settle") and no CONCURRENT turn starts — the loop owns the turns it runs. A user's
-  // typed message queues and runs after the loop stops; `/goal stop` / Esc (both immediate, even
-  // mid-turn) interrupt it. Because only the loop's OWN iterations settle while it's active, iteration
-  // accounting never conflates a user turn with a goal iteration.
   const submitNextGoalIteration = (): void => {
     const prompt = goalLoop.nextIterationPrompt();
     if (prompt !== undefined) { controller.submit(prompt); }
@@ -5025,7 +5098,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     cmd: Extract<GoalLoopCommand, { kind: "start" }>
   ): void => {
     if (goalLoop.isActive()) {
-      h.onMessage({ id: `goal-busy-${createIdentifierSuffix()}`, role: "system", text: formatGoalLoopStatus(goalLoop.snapshot()) });
+      h.onMessage({ id: `goal-busy-${createIdentifierSuffix()}`, role: "system", text: formatGoalLoopStatus(goalLoop.snapshot(), goalLoop.activeSnapshot()) });
       return;
     }
     if (modelTurnActive) {
@@ -5033,8 +5106,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return;
     }
     noProgress = createNoProgressWatch(); goalNews = 0;
-    goalCheckpointMeta = { startedAt: new Date().toISOString(), filesChanged: [], stepsCompleted: 0 };
-    const receipt = goalLoop.start({ objective: cmd.objective, budget: cmd.budget, tokensAtStart: goalLoopSessionTokens() });
+    const startedAt = new Date().toISOString();
+    goalCheckpointMeta = { startedAt, filesChanged: [], stepsCompleted: 0 };
+    const receipt = goalLoop.start({
+      objective: cmd.objective,
+      budget: cmd.budget,
+      tokensAtStart: goalLoopSessionTokens(),
+      startedAt,
+      ...(cmd.acceptanceCriteria !== undefined ? { acceptanceCriteria: cmd.acceptanceCriteria } : {}),
+    });
+    emitActiveGoalStatus(h);
     void persistCurrentGoalState();
     h.onMessage({ id: `goal-start-${createIdentifierSuffix()}`, role: "system", text: formatGoalLoopStart(receipt) });
     submitNextGoalIteration();
@@ -5048,49 +5129,117 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       startGoalLoop(h, cmd);
       return;
     }
+    if (cmd.kind === "pause") {
+      const paused = goalLoop.pause();
+      if (paused !== undefined) {
+        emitActiveGoalStatus(h);
+        void persistCurrentGoalState();
+      }
+      h.onMessage({
+        id: `goal-pause-${createIdentifierSuffix()}`,
+        role: "system",
+        text: paused !== undefined ? formatGoalLoopPause(paused, goalLoop.activeSnapshot()) : formatGoalLoopNothingToPause(),
+      });
+      return;
+    }
     if (cmd.kind === "resume" && !goalLoop.isActive()) {
-      const goesOn = !modelTurnActive && goalLoop.resume(goalLoopSessionTokens()); if (goesOn) { noProgress = createNoProgressWatch(); goalNews = 0; }
-      h.onMessage({ id: goesOn ? `goal-start-${createIdentifierSuffix()}` : `goal-status-${createIdentifierSuffix()}`, role: "system", text: modelTurnActive ? "a turn is in progress — let it finish (or press Esc), then /goal resume." : goesOn ? formatGoalLoopStatus(goalLoop.snapshot()) : formatGoalLoopNothingToResume() });
+      const goesOn = !modelTurnActive && goalLoop.resume(goalLoopSessionTokens());
+      if (goesOn) {
+        noProgress = createNoProgressWatch();
+        goalNews = 0;
+        emitActiveGoalStatus(h);
+        void persistCurrentGoalState();
+      }
+      h.onMessage({
+        id: goesOn ? `goal-start-${createIdentifierSuffix()}` : `goal-status-${createIdentifierSuffix()}`,
+        role: "system",
+        text: modelTurnActive
+          ? "a turn is in progress — let it finish (or press Esc), then /goal resume."
+          : goesOn
+            ? formatGoalLoopStatus(goalLoop.snapshot(), goalLoop.activeSnapshot())
+            : formatGoalLoopNothingToResume(),
+      });
       if (goesOn) submitNextGoalIteration();
       return;
     }
     if (cmd.kind === "stop") {
-      const stopped = goalLoop.stop("stopped");
-      if (stopped !== undefined) void persistCurrentGoalState();
-      h.onMessage({ id: `goal-stop-${createIdentifierSuffix()}`, role: "system", text: stopped !== undefined ? formatGoalLoopStop(stopped) : formatGoalLoopNotRunning() });
+      const stoppedGoal = goalLoop.stop("stopped");
+      if (stoppedGoal !== undefined) {
+        emitActiveGoalStatus(h);
+        void persistCurrentGoalState();
+        h.onMessage({ id: `goal-stop-${createIdentifierSuffix()}`, role: "system", text: formatGoalLoopStop(stoppedGoal) });
+        return;
+      }
+      if (liveOperatorState?.goal !== undefined) {
+        const cleared = liveOperatorState.goal;
+        liveOperatorState.goal = undefined;
+        passiveGoalStartedAt = undefined;
+        emitActiveGoalStatus(h);
+        void persistCurrentGoalState();
+        h.onMessage({ id: `goal-stop-${createIdentifierSuffix()}`, role: "system", text: `■ goal cleared — "${cleanGoalSummaryText(cleared, 120)}"` });
+        return;
+      }
+      h.onMessage({ id: `goal-stop-${createIdentifierSuffix()}`, role: "system", text: formatGoalLoopNotRunning() });
       return;
     }
     // status
-    h.onMessage({ id: `goal-status-${createIdentifierSuffix()}`, role: "system", text: goalLoop.isActive() ? formatGoalLoopStatus(goalLoop.snapshot()) : formatGoalLoopNotRunning() });
+    const hasLoopStatus = goalLoop.isActive() || goalLoop.isPaused();
+    h.onMessage({
+      id: `goal-status-${createIdentifierSuffix()}`,
+      role: "system",
+      text: hasLoopStatus ? formatGoalLoopStatus(goalLoop.snapshot(), goalLoop.activeSnapshot()) : formatGoalLoopNotRunning(),
+    });
   };
-  // W4-04 — called on every GENUINE settle (the same settledTurn frame the queue drain keys on). When
-  // a loop is active it records the just-settled iteration (honest token spend + objective/blocked/
-  // failed/stall detection), prints the iteration receipt, and either submits the next real turn or prints
-  // the terminal stop receipt. A no-op when no loop is running.
-  const advanceGoalLoopOnSettle = (h: TuiEventHandlers, input: { readonly assistantText: string; readonly turnFailed: boolean; readonly toolCalls: number; readonly finishedCalls: readonly ToolCall[] }, runOutput?: RunOutput): void => {
+  let pendingGoalTurnMeta: { readonly errorMessage?: string; readonly failedCalls?: readonly GoalFailedCall[] } | undefined;
+  const advanceGoalLoopOnSettle = (
+    h: TuiEventHandlers,
+    input: {
+      readonly assistantText: string;
+      readonly turnFailed: boolean;
+      readonly errorMessage?: string;
+      readonly toolCalls: number;
+      readonly finishedCalls: readonly ToolCall[];
+      readonly failedCalls?: readonly GoalFailedCall[];
+    },
+    runOutput?: RunOutput,
+  ): void => {
+    const turnMeta = pendingGoalTurnMeta;
+    pendingGoalTurnMeta = undefined;
     if (!goalLoop.isActive() || (input.turnFailed && (limitWaiting.isOffered || accessQuestion?.atLimit === true))) { return; } // the goal waits with the chat
     const news = noProgress.news(), hasNews = news > goalNews; goalNews = news;
-    const result = goalLoop.recordSettledIteration({ ...(toolRepetitionGuardMode === "off" ? {} : { hasNews }),
+    const edited = extractTurnEditedFiles();
+    const failedCalls = input.failedCalls ?? turnMeta?.failedCalls;
+    const errorMessage = input.errorMessage ?? turnMeta?.errorMessage;
+    const result = goalLoop.recordSettledIteration({
+      ...(toolRepetitionGuardMode === "off" ? {} : { hasNews }),
       assistantText: input.assistantText,
-      toolCalls: input.toolCalls, finishedCalls: input.finishedCalls,
+      toolCalls: input.toolCalls,
+      finishedCalls: input.finishedCalls,
+      ...(failedCalls !== undefined && failedCalls.length > 0 ? { failedCalls } : {}),
+      ...(edited.length > 0 ? { filesChanged: edited } : {}),
       tokensNow: goalLoopSessionTokens(),
       runOutput,
-      currentRunId: runOutput?.id, stalled: noProgress.stopped(),
-      turnFailed: input.turnFailed
+      currentRunId: runOutput?.id,
+      stalled: noProgress.stopped(),
+      turnFailed: input.turnFailed,
+      ...(errorMessage !== undefined ? { errorMessage } : {}),
     });
     if (result === undefined) { return; }
     const summary = summarizeGoalReply(input.assistantText);
     if (summary !== undefined) goalCheckpointMeta.completedWork = summary;
     goalCheckpointMeta.stepsCompleted += Math.max(0, input.toolCalls);
-    const edited = extractTurnEditedFiles();
     if (edited.length > 0) {
       goalCheckpointMeta.filesChanged = [...normalizeGoalFilesChanged([...goalCheckpointMeta.filesChanged, ...edited])];
     }
+    const activeSnap = goalLoop.activeSnapshot();
     if (result.action === "continue") {
-      goalCheckpointMeta.remainingWork = `In progress after round ${result.iteration.iteration}.`;
+      const nextRemaining = activeSnap?.remainingSteps?.[0];
+      goalCheckpointMeta.remainingWork = nextRemaining ?? `In progress after round ${result.iteration.iteration}.`;
+      emitActiveGoalStatus(h);
       void persistCurrentGoalState();
     } else {
       delete goalCheckpointMeta.remainingWork;
+      emitActiveGoalStatus(h);
       void persistCurrentGoalState();
     }
     h.onMessage({ id: `goal-iter-${result.iteration.iteration}-${createIdentifierSuffix()}`, role: "system", text: formatGoalLoopIteration(result.iteration) });
@@ -6309,7 +6458,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // Only an answer of the current turn's own run, and never one the host itself may still withhold.
           ...(options.headless === true ? {} : { onAnswerRefused: (run, refused) =>
             run !== undefined && foregroundTurnRunInputs.has(run.input) && !candidateResolutionStreamBoundaryActive && refusedAnswers.refused(refused) }),
-          onAnswerCheck: (run) => run !== undefined && foregroundTurnRunInputs.has(run.input) ? noteAnswerCheck() : undefined, isGoalRound: () => goalLoop.isActive(),
+          onAnswerCheck: (run) => {
+            if (run === undefined || !foregroundTurnRunInputs.has(run.input)) return undefined;
+            const endCheck = noteAnswerCheck();
+            if (!goalLoop.isActive()) return endCheck;
+            goalLoop.setVerifying(true);
+            emitActiveGoalStatus();
+            return () => {
+              goalLoop.setVerifying(false);
+              emitActiveGoalStatus();
+              endCheck?.();
+            };
+          }, isGoalRound: () => goalLoop.isActive(),
           // The skeptic judges every effectful turn it is armed for with the turn's reproducer
           // commands and the workspace diff; a red→green turn (proportional audit only) gets that one
           // pass and no repair round (interactive-verification.ts rule 4), and the critic when the
@@ -7791,7 +7951,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         void liveLivingMemory.refreshDreamHistory();
 
         if (await endsAtTurn()) return;
-        forgetStepsTakenBack = () => forgetEpisodes(omega.app.runtime.embodiment?.memory); const composition = createChatSlashComposition({ sayAtOnce: (line) => { if (stopped || handlers === undefined) return false; handlers.onMessage({ id: `notes-taken-${createIdentifierSuffix()}`, role: "system", text: line }); return true; }, anotherChat: () => { advanceSessionGenerationFn(); chatNumber += 1; wordsOfChats.anotherChat(); forgetEpisodes(omega.app.runtime.embodiment?.memory); }, chatOpened: () => { wordsOfChats.chatOpened(); swarmResults.restore(currentSessionId(), history); }, savesRewound: () => !isReplacing, chatBranched: (from) => filesRead.branchedFrom(from), onChatDeleted: () => { goalCheckpointMeta = { filesChanged: [], stepsCompleted: 0 }; unfinishedTurn.wipe(); besideChat.forget(); for (const wipe of teamWipes) wipe(); }, forgetResults: (sessionId, deletedAt) => { filesRead.forget(sessionId); settledLanes.forget(sessionId, deletedAt); swarmResults.forget(sessionId, deletedAt); swarm.forget(sessionId); jobsForModel.forget(sessionId, deletedAt); runActivityLedger.forgetRequests(sessionId); replacedMessages.forget(); }, goalRun: goalLoop, forgottenRecords, getSocietyAuto: () => societyAutoMode, getHardBudget: () => tuiHardBudget, personTypes: () => true,
+        forgetStepsTakenBack = () => forgetEpisodes(omega.app.runtime.embodiment?.memory); const composition = createChatSlashComposition({ sayAtOnce: (line) => { if (stopped || handlers === undefined) return false; handlers.onMessage({ id: `notes-taken-${createIdentifierSuffix()}`, role: "system", text: line }); return true; }, anotherChat: () => { advanceSessionGenerationFn(); chatNumber += 1; wordsOfChats.anotherChat(); forgetEpisodes(omega.app.runtime.embodiment?.memory); }, chatOpened: () => { wordsOfChats.chatOpened(); swarmResults.restore(currentSessionId(), history); }, savesRewound: () => !isReplacing, chatBranched: (from) => filesRead.branchedFrom(from), onChatDeleted: () => { goalCheckpointMeta = { filesChanged: [], stepsCompleted: 0 }; passiveGoalStartedAt = undefined; emitActiveGoalStatus(); unfinishedTurn.wipe(); besideChat.forget(); for (const wipe of teamWipes) wipe(); }, forgetResults: (sessionId, deletedAt) => { filesRead.forget(sessionId); settledLanes.forget(sessionId, deletedAt); swarmResults.forget(sessionId, deletedAt); swarm.forget(sessionId); jobsForModel.forget(sessionId, deletedAt); runActivityLedger.forgetRequests(sessionId); replacedMessages.forget(); }, goalRun: goalLoop, forgottenRecords, getSocietyAuto: () => societyAutoMode, getHardBudget: () => tuiHardBudget, personTypes: () => true,
           args: options.args, cfgArgs, io: captureIo, promptIo: captureIo, json: false, isTty: true,
           // `/review --independent`: the fresh-context reviewer is not part of this build. The flag says so
           // and queues a normal review in this conversation. Its runner is ../independent-review-live.ts; to
@@ -7925,6 +8085,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             applyRestoredGoalState(saved);
           },
           onGoalStateChanged: () => {
+            passiveGoalStartedAt = liveOperatorState?.goal !== undefined ? new Date().toISOString() : undefined;
+            emitActiveGoalStatus();
             void persistCurrentGoalState();
           },
           handOverActiveTurnQueue: queuePersistence.handOver, // /cd
@@ -13587,9 +13749,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // — AFTER an auto-run fold hands the HUD back, never under a fold rewriting history.
             // The same words as in the round before are an answer too.
             const goalReply = lastAssistantMessage === replyBeforeTurn ? (goalLoop.isActive() && turnError === undefined && out ? textOf(out.content) : "") : lastAssistantMessage;
-            const turnFailedForGoal = turnError !== undefined; const goalCalls = goalLoop.isActive() ? finishedCallsOfTurn() : []; // read now: the next turn empties the trace
+            const turnFailedForGoal = turnError !== undefined; const goalErrorText = turnError instanceof Error ? turnError.message : turnError !== undefined ? String(turnError) : undefined; const goalCalls = goalLoop.isActive() ? finishedCallsOfTurn() : []; const goalFailedCalls = goalLoop.isActive() ? failedCallsOfTurn() : []; // read now: the next turn empties the trace
             const advanceGoal = (): void => {
               if (!ownsTurn()) { return; }
+              pendingGoalTurnMeta = { ...(goalErrorText !== undefined ? { errorMessage: goalErrorText } : {}), ...(goalFailedCalls.length > 0 ? { failedCalls: goalFailedCalls } : {}) };
               advanceGoalLoopOnSettle(h, { assistantText: goalReply, turnFailed: turnFailedForGoal, toolCalls: turnToolsUsed, finishedCalls: goalCalls }, out || undefined);
             };
             goalAdvanceAtPeriodEnd = undefined; // this newer settle carries the loop from here
@@ -13896,7 +14059,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const goalCommand = parseGoalLoopCommand(line);
       // `/goal status|show` with no loop running is a question about the passive session goal: it
       // falls through to the registry's `/goal`, which reads it (never sets it to "status").
-      const passiveGoalRead = goalCommand?.kind === "status" && goalCommand.passive === true && !goalLoop.isActive();
+      const passiveGoalRead = goalCommand?.kind === "status" && goalCommand.passive === true && !goalLoop.isActive() && !goalLoop.isPaused();
       if (goalCommand !== undefined && !passiveGoalRead) {
         handleGoalLoopCommand(h, goalCommand);
         return;
@@ -13940,6 +14103,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             return;
           }
           pendingTurnInput = nextTurnInput;
+          if (slashToken === "/goal" || slashToken === "/side") {
+            passiveGoalStartedAt = liveOperatorState?.goal !== undefined ? (passiveGoalStartedAt ?? new Date().toISOString()) : undefined;
+            emitActiveGoalStatus(h);
+            void persistCurrentGoalState();
+          }
           // Everything already went out before an approval, and nothing followed: nothing to add.
           if (out.length === 0 && scope.flushed) { return; }
           // X-6 (a) — a registered command that printed nothing must say so in words, not show the
@@ -14107,6 +14275,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // salvage path, and its disowned settle can no longer advance the now-inactive loop.
       if (goalLoop.isActive()) {
         const stopped = goalLoop.stop("interrupted");
+        emitActiveGoalStatus();
         void persistCurrentGoalState();
         if (stopped !== undefined) {
           handlers?.onMessage({ id: `goal-esc-${createIdentifierSuffix()}`, role: "system", text: formatGoalLoopStop(stopped) });
@@ -14378,6 +14547,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (!goalLoop.resume(goalLoopSessionTokens())) return false;
       noProgress = createNoProgressWatch();
       goalNews = 0;
+      emitActiveGoalStatus();
+      void persistCurrentGoalState();
       handlers?.onMessage({
         id: `goal-continue-${createIdentifierSuffix()}`,
         role: "system",

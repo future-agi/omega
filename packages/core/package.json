@@ -366,6 +366,10 @@
     "./society-coordination": {
       "types": "./dist/society-coordination/index.d.ts",
       "import": "./dist/society-coordination/index.js"
+    },
+    "./goal-loop-policy": {
+      "types": "./dist/goal-loop-policy.d.ts",
+      "import": "./dist/goal-loop-policy.js"
     }
   },
   "files": [
