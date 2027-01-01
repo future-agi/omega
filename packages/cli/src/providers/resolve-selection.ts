@@ -830,7 +830,7 @@ import { toolPictures } from "../connect/tool-pictures.js";
 import { modelRequestFetch } from "../connect/model-request-fetch.js";
 
 // Kept last so the lines above keep the numbers the docs cite.
-const CLI_OPENROUTER_DEFAULT_REFERER = "https://docs.futureagi.com/docs/omega";
+const CLI_OPENROUTER_DEFAULT_REFERER = "https://github.com/future-agi/omega";
 const CLI_OPENROUTER_DEFAULT_TITLE = "Omega";
 const CLI_OPENROUTER_DEFAULT_CATEGORIES = "cli-agent,programming-app";
 

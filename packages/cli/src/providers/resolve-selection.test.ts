@@ -773,7 +773,7 @@ describe("OpenRouter attribution headers through resolveModelSelection", () => {
 
   it("sends default OpenRouter attribution headers for resolved openrouter routes", async () => {
     const headers = await resolveAndCaptureHeaders("openrouter", "vendor/warm-model", {});
-    expect(headerValue(headers, "HTTP-Referer")).toBe("https://docs.futureagi.com/docs/omega");
+    expect(headerValue(headers, "HTTP-Referer")).toBe("https://github.com/future-agi/omega");
     expect(headerValue(headers, "X-OpenRouter-Title")).toBe("Omega");
     expect(headerValue(headers, "X-Title")).toBe("Omega");
     expect(headerValue(headers, "X-OpenRouter-Categories")).toBe("cli-agent,programming-app");

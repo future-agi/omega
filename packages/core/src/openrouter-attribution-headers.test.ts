@@ -3,7 +3,7 @@ import { ChatCompletionsCompatibleProvider, createProviderFromModel } from "./mo
 import { isOpenRouterAttributionHost } from "./open-router-options.js";
 import type { ModelRequest } from "./types.js";
 
-const DEFAULT_REFERER = "https://docs.futureagi.com/docs/omega";
+const DEFAULT_REFERER = "https://github.com/future-agi/omega";
 const DEFAULT_TITLE = "Omega";
 const DEFAULT_CATEGORIES = "cli-agent,programming-app";
 

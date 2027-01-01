@@ -393,7 +393,7 @@
     },
     "OMEGA_OPENROUTER_REFERER": {
       "group": "Model endpoints",
-      "description": "Overrides the default `HTTP-Referer` (`https://docs.futureagi.com/docs/omega`) sent to OpenRouter hosts when neither `openRouter.appAttribution.url` nor caller `defaultHeaders` sets it."
+      "description": "Overrides the default `HTTP-Referer` (`https://github.com/future-agi/omega`) sent to OpenRouter hosts when neither `openRouter.appAttribution.url` nor caller `defaultHeaders` sets it."
     },
     "OMEGA_OPENROUTER_TITLE": {
       "group": "Model endpoints",

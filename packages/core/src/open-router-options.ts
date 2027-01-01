@@ -1,7 +1,6 @@
 import type { JsonObject, JsonValue, ModelRequest } from "./types.js";
 import { readRequestReasoning } from "./model-request-reasoning.js";
 import { ownField } from "./own-fields.js";
-import { OMEGA_PUBLISHED_DOCS_URL } from "./published-names.js";
 import { deniedToolNameSet } from "./agent-tool-allowlist.js";
 
 function object(value: unknown, path: string): Record<string, unknown> {
@@ -93,7 +92,7 @@ function isOpenRouterHost(baseUrl: string): boolean {
 }
 
 /** The app OpenRouter credits by default (`HTTP-Referer`, `X-OpenRouter-Title`, `X-Title`, `X-OpenRouter-Categories`). */
-export const OPENROUTER_APP_ATTRIBUTION_DEFAULTS: { readonly url: string; readonly title: string; readonly categories: string } = Object.freeze({ url: `${OMEGA_PUBLISHED_DOCS_URL}docs/omega`, title: "Omega", categories: "cli-agent,programming-app" });
+export const OPENROUTER_APP_ATTRIBUTION_DEFAULTS: { readonly url: string; readonly title: string; readonly categories: string } = Object.freeze({ url: "https://github.com/future-agi/omega", title: "Omega", categories: "cli-agent,programming-app" });
 
 /** The environment switch that turns the default app attribution headers off: `off`, `0` or `false`. */
 export const OPENROUTER_APP_ATTRIBUTION_ENV = "OMEGA_OPENROUTER_APP_ATTRIBUTION";
