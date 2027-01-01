@@ -259,7 +259,7 @@ export async function main(baseUrl = "https://api.openai.com/v1", timeoutMs = 60
 
 <details><summary>Source</summary>
 
-The default idle limit is `packages/core/src/models.ts:285`, applied to each call by `modelCall` (`packages/core/src/model-call-deadline.ts:78-330`). `createProviderFromModel` takes `timeoutMs` and `totalTimeoutMs` and passes them to the provider it builds (`packages/core/src/models.ts:7036-7048`, `packages/core/src/models.ts:7193`).
+The default idle limit is `packages/core/src/models.ts:285`, applied to each call by `modelCall` (`packages/core/src/model-call-deadline.ts:81-362`). `createProviderFromModel` takes `timeoutMs` and `totalTimeoutMs` and passes them to the provider it builds (`packages/core/src/models.ts:7036-7048`, `packages/core/src/models.ts:7193`).
 
 </details>
 

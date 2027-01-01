@@ -8,7 +8,7 @@
       "packages/core/src/mcp.ts:4612-4655": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "d10b7038319b" }],
       "packages/core/src/openapi.ts:2067-2091": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "c93496fb86e7" }],
       "packages/core/src/openapi.ts:384-395": [{ "text": "const operationPolicy = context.classifyOperation?.(info);", "sha": "f3d76cb5271c" }],
-      "packages/core/src/runtime.ts:7234-7261": [{ "text": "finalizationPending = true;", "sha": "860cf9636740" }],
+      "packages/core/src/runtime.ts:7234-7261": [{ "text": "finalizationPending = true;", "sha": "d56810fcd7b5" }],
       "packages/core/src/runtime.ts:7263-7303": [{ "text": "completionAuditActive,", "sha": "a7fa2b4289d9" }],
       "packages/core/src/runtime.ts:7309-7318": [{ "text": "const sharedBudgetDenied = options.toolCallBudget !== undefined", "sha": "e28e5ed54ce0" }],
       "packages/core/src/runtime.ts:7323-7366": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],

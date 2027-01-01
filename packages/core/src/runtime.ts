@@ -4558,7 +4558,7 @@ export class OmegaRuntime {
       let thinkingOnlyReaskWasTruncated = false; let malformedToolCallBounces = 0, prematureStopBounces = 0; const apexFlags = resolveApexFeatureFlags(); const apexPruner = apexFlags.prunerEnabled && ownField(options, "cacheSafeOverflowTrim") === undefined && ownField(options, "contextOverflowRefillFraction") === undefined ? new StepwiseToolResultPruner() : undefined; const apexStagnationTracker = apexFlags.stagnationPivotEnabled ? new BasalGangliaStagnationTracker() : undefined; const prematureStopGuardEnabled = apexFlags.prematureStopGuardEnabled;
       let outputTruncationRecoveries = 0;
       let outputTruncationRecoveryPending = false;
-      let consecutiveOutputTruncations = 0;
+      let consecutiveOutputTruncations = 0, cappedToolTurns = 0;
       // A reply without tool calls that was cut at the output limit, while the model is asked to go on with it (cut-answer.ts).
       let cutAnswer: CutAnswer | undefined;
       let middlewareModelNudgePending = false;
@@ -4697,10 +4697,10 @@ export class OmegaRuntime {
       const epistemicLedger = ownField(options, "epistemicLedger");
       const pidBudgetController = ownField(options, "pidBudgetController");
       const rawPromptCacheKey = ownField(options, "promptCacheKey");
-      const promptCacheKey =
-        typeof rawPromptCacheKey === "string" && rawPromptCacheKey.trim().length > 0
-          ? rawPromptCacheKey.trim()
-          : undefined;
+      const promptCacheKey = typeof rawPromptCacheKey === "string" && rawPromptCacheKey.trim().length > 0
+        ? rawPromptCacheKey.trim() : undefined;
+      const cacheHealth = promptCacheHealth(this, explicitSessionId || promptCacheKey
+        ? [runScope, agent.id, agent.model, explicitSessionId ?? promptCacheKey] : undefined, modelSettings ?? {});
       const headlessAutonomousMode = pidBudgetController?.isHeadlessAutonomousMode() === true;
       const workspaceTransactions = ownField(options, "workspaceTransactions");
       const contractVerifier = ownField(options, "contractVerifier");
@@ -5385,7 +5385,6 @@ export class OmegaRuntime {
         if (resumedToolTurn === undefined) {
           const fitted = contextOverflowGuard.fit({ providerId: provider.id, limits: provider.limits, messages: turnMessages, tools, run: contextOverflowRun, ...(requestBodyLimit !== undefined ? { limitBytes: requestBodyLimit } : {}) });
           if (fitted.messages !== turnMessages) {
-            // A cut never reaches the transient tail, so it keeps the same number of messages after the baseline.
             cmTurnBaseLen += fitted.messages.length - turnMessages.length;
             turnMessages = [...fitted.messages]; if (fitted.stableMessage !== undefined) markStableMessage(turnMessages, fitted.stableMessage);
           }
@@ -5393,6 +5392,7 @@ export class OmegaRuntime {
             if (fitted.trim.dropped > 0 && defaultUndeclaredWindowBytes !== undefined) { // opt-in long-run bounding only: RunOutput.messages keeps every turn by default
               contextOverflowGuard.compactDroppedTranscript(messages, contextOverflowRunStart);
             }
+            cacheHealth.changed("compaction");
             await inputTrace.record(fitted.trim.cause === undefined ? traceEvent(traceId, runId, "model.context_overflow.trimmed", { turn, trigger: "estimate", ...fitted.trim }) : limitCompactionTraceEvent(traceId, runId, turn, "estimate", fitted.trim));
           }
           forgetRemovedToolResults(fitted.removedToolCallIds); if (fitted.tooLarge !== undefined) throw fitted.tooLarge; // still over the route's body limit after every cut: not sent
@@ -5459,7 +5459,7 @@ export class OmegaRuntime {
                     : {}),
             ...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),
             ...(turnByteLimit !== undefined ? { outputByteLimit: turnByteLimit } : {}),
-            ...(promptCacheKey !== undefined && ownField(agent, "promptCaching") !== false ? { promptCache: { key: promptCacheKey } } : {}),
+            ...cacheHealth.hints(promptCacheKey, ownField(agent, "promptCaching") !== false), ...(modelSettings?.thinkingGraceMs !== undefined ? { thinkingGraceMs: modelSettings.thinkingGraceMs } : {}),
             ...(providerMetadata !== undefined ? { metadata: providerMetadata } : {}),
             ...runEndsAtField(toolRunDeadline(deadlineRun, {}).deadlineAtMs ?? (context as Pick<ToolExecutionContext, "deadlineAtMs">).deadlineAtMs),
             ...(runSignal !== undefined ? { signal: runSignal } : {})
@@ -5591,7 +5591,7 @@ export class OmegaRuntime {
             messages: traceMessages(this.hostMiddleware, wire.messages),
             ...(wire.temperature !== undefined ? { temperature: wire.temperature } : {})
           })));
-          return wire;
+          return cacheHealth.request(wire, refit, toolMediaWindow.evictedParts());
         };
         if (resumedToolTurn === undefined) {
           initialToolChoicePending = false;
@@ -6272,7 +6272,7 @@ export class OmegaRuntime {
               ...(typeof reply.metadata?.fallbackFrom === "string" ? { fallbackFrom: reply.metadata.fallbackFrom } : {}),
               ...(typeof reply.metadata?.fallbackTo === "string" ? { fallbackTo: reply.metadata.fallbackTo } : {}),
               ...modelResponseRouteEvidence(reply),
-              ...modelResponseTelemetry(provider, reply)
+              ...cacheHealth.response(modelResponseTelemetry(provider, reply), reply, turnAppliedDefaults, provider.cacheWriteTtl)
             }), () => ({
               response: {
                 content: reply.content,
@@ -6514,13 +6514,13 @@ export class OmegaRuntime {
         }
         pauseContinuations = 0;
 
-        // A turn the provider declined, or stopped at its output limit, runs NONE of its tool calls
-        // (runtime-not-run-tool-turn.ts). Each is recorded as not run, with the reason, in `toolResults`, the
-        // transcript, its `tool.finished` event and `onToolResult`. A declined turn ends the run here, before its
-        // calls are counted; a cut turn is counted and admitted below like any plan, then asks the model again.
+        // No calls run on a declined or truncated turn (runtime-not-run-tool-turn.ts).
+        // Each result records why. A decline ends the run before counting calls; a cut plan
+        // counts against the usual limits before asking the model again.
         const providerNotRunTurn = notRunToolTurn(response);
         const notRunTurn = providerNotRunTurn ?? notRunHandoffRepair(response, capturedResponseHandoffs);
         const declinedToolTurn = notRunTurn?.reason === "provider_declined";
+        if (notRunTurn?.reason !== "output_limit_stop") cappedToolTurns = 0;
         const recordNotRunToolCalls = async (calls: readonly ToolCall[], notRun: NotRunToolTurn): Promise<void> => {
           const injectedMessages: Message[] = [];
           for (const call of calls) {
@@ -7233,12 +7233,12 @@ export class OmegaRuntime {
         ) {
           finalizationPending = true;
         }
-        // A turn cut at its output limit was counted and admitted above, so `toolCallLimits`, `maxToolCalls`
-        // and a shared `toolCallBudget` bound it as they bound any plan. None of its calls runs: each is
-        // recorded as not run, and the model is asked again.
         if (notRunTurn !== undefined) {
           if (options.onSelectedToolPlan !== undefined) await options.onSelectedToolPlan(createRuntimeSelectedToolPlan(messages, undefined, resumedToolTurn !== undefined ? "restored" : "fresh")); await recordNotRunToolCalls(responseToolCalls(response, capturedResponseHandoffs)!, notRunTurn);
           await onTurnCommitted?.({ index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() }, context);
+          // Even unbounded runs get at most two retries for a cut plan.
+          outputTruncationRecoveryPending = notRunTurn.reason === "output_limit_stop";
+          if (outputTruncationRecoveryPending && ++cappedToolTurns > 2) throw new OmegaFinalResponseRequiredError("output_truncated", turn, turnProviderTruncation?.providerStopReason);
           if (!this.unboundedTurns && !finalizationAttempted && turn + 1 >= this.maxTurns) finalizeAtTurnLimit(turn);
           continue;
         }
@@ -9813,8 +9813,8 @@ export class OmegaRuntime {
             // (only the transcript is reorganized). Absent compactedMessages ⇒ no-op (default).
             const before = messages.length;
             const estTokensBefore = estimateContextTokens(messages);
-            // Harvest BEFORE the array is cleared: a delegation folded into the progress summary is
-            // prose from here on, and prose is not a receipt.
+            // Keep delegation receipts before replacing the transcript with prose.
+            cacheHealth.changed("compaction");
             receiptCarry.harvest(messages, review.compactedMessages);
             messages.length = 0;
             messages.push(...review.compactedMessages);
@@ -14848,6 +14848,8 @@ async function planRecalledAgain(initial: InitialMessagePlan, asked: (input: Mes
   const contextVersionRecord = await initial.capturePack(contextPack);
   return { ...plan, ...again, contextPack, ...(contextVersionRecord === undefined ? {} : { contextVersionRecord }) };
 }
+
+import { promptCacheHealth } from "./prompt-cache.js";
 
 /**
  * Those of `ids` that are still stored, whichever chat, user or agent they belong to: the run had them already. A tenant

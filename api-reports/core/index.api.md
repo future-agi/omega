@@ -52590,6 +52590,7 @@ export interface ModelBidderRoster {
 // @public
 interface ModelCall {
     readonly fetch: typeof fetch;
+    readonly progress?: (kind: "reasoning" | "output") => void;
     readonly signal: AbortSignal | undefined;
 }
 
@@ -53451,11 +53452,13 @@ export interface ModelRequest {
         readonly key?: string;
         readonly breakpoints?: readonly ("system" | "tools" | "lastMessage")[];
     };
+    readonly promptCacheMode?: "system-only" | "off";
     readonly responseFormat?: ModelResponseFormat;
     readonly responsesChain?: {
         readonly previousResponseId?: string;
         readonly newMessagesFrom?: number;
     };
+    readonly thinkingGraceMs?: number;
     readonly toolSearch?: "regex" | "bm25";
 }
 
@@ -66345,8 +66348,16 @@ export class OmegaRunLimitExceededError extends Error {
 // @public
 export interface OmegaRunModelSettings {
     readonly maxOutputTokens?: number;
+    readonly onPromptCacheKeepAlive?: (hint: {
+        ttl: "5m" | "1h";
+        refreshAfterMs: number;
+        prefixTokens: number;
+    }) => void;
+    readonly promptCacheMode?: "system-only" | "off";
+    readonly promptCacheTtl?: "5m" | "1h";
     readonly reasoningEffort?: string;
     readonly temperature?: number;
+    readonly thinkingGraceMs?: number;
     readonly topP?: number;
 }
 

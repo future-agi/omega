@@ -529,7 +529,7 @@ The test reads the stream over a real socket: two `delta` events, then `done` wi
 
 <details><summary>Source</summary>
 
-The run's signal is selected at `packages/core/src/runtime.ts:2825-2826` and attached to the model request at `packages/core/src/runtime.ts:5465`. Stream iteration checks cancellation at `packages/core/src/streaming.ts:66-81`. The HTTP providers combine the signal with their own idle limit and wall clock: `packages/core/src/model-call-deadline.ts:78-330`.
+The run's signal is selected at `packages/core/src/runtime.ts:2825-2826` and attached to the model request at `packages/core/src/runtime.ts:5465`. Stream iteration checks cancellation at `packages/core/src/streaming.ts:66-81`. The HTTP providers combine the signal with their own idle limit and wall clock: `packages/core/src/model-call-deadline.ts:81-362`.
 
 </details>
 

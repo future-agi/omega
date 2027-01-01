@@ -10,7 +10,7 @@
       "packages/core/src/framework.ts:3895": [{ "text": "export function defineWorkflow(options: DefineWorkflowOptions): OmegaWorkflow {", "sha": "e14ce35128be" }],
       "packages/core/src/framework.ts:5264-5285": [{ "text": "/**", "sha": "ee99e4eb4836" }],
       "packages/core/src/runtime.ts:5701-5713": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "427538d99970" }],
-      "packages/core/src/runtime.ts:7231-7261": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "427cf7b391db" }],
+      "packages/core/src/runtime.ts:7231-7261": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "f628462ffb2a" }],
       "packages/core/src/workflow-scheduling.ts:64-88": [{ "text": "export function nodeIsReady(", "sha": "3fae7365fae4" }],
       "packages/core/src/workflow-validation.ts:619-621": [{ "text": "function isWorkflowNodeKind(value: unknown): value is AgentWorkflowNodeKind {", "sha": "82db5b594a23" }],
       "packages/core/src/workflow.ts:1010": [{ "text": "async resume(workflow: AgentWorkflow, input: AgentWorkflowRunInput, options: AgentWorkflowResumeOptions): Promise<AgentWorkflowRunOutput> {", "sha": "68cb6f03c42d" }],

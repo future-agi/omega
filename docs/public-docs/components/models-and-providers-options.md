@@ -341,7 +341,7 @@ export async function main(thoughtSignatureFallback = true) {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:678-941`. Headers, the endpoint and errors: `packages/core/src/models.ts:1378-1388`, `packages/core/src/models.ts:1417-1419`. The request body: `packages/core/src/models.ts:1608-1730`. The idle limit and the wall clock: `packages/core/src/models.ts:277-285`, `packages/core/src/model-call-deadline.ts:78-326`. Images and the bridge: `packages/core/src/models.ts:7866-8163`. The defaults of `chatCompletionsModel`: `packages/core/src/framework.ts:4384-4390`.
+The options: `packages/core/src/models.ts:678-941`. Headers, the endpoint and errors: `packages/core/src/models.ts:1378-1388`, `packages/core/src/models.ts:1417-1419`. The request body: `packages/core/src/models.ts:1608-1730`. The idle limit and the wall clock: `packages/core/src/models.ts:277-285`, `packages/core/src/model-call-deadline.ts:81-353`. Images and the bridge: `packages/core/src/models.ts:7866-8163`. The defaults of `chatCompletionsModel`: `packages/core/src/framework.ts:4384-4390`.
 
 </details>
 

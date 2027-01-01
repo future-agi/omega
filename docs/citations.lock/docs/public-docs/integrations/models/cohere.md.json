@@ -28,7 +28,7 @@
       "packages/core/src/native-provider-support.ts:40-66": [{ "text": "export function sanitizeNativeToolName(name: string): string {", "sha": "83fcdd19f2e2" }],
       "packages/core/src/native-provider-support.ts:80-83": [{ "text": "/** The error a native provider throws for a non-2xx answer; `status` lets `isTransientModelError` read it. */", "sha": "2bc1beb5a0c7" }],
       "packages/core/src/runtime.ts:5447-5449": [{ "text": "...(modelSettings?.temperature !== undefined", "sha": "be564fe14410" }],
-      "packages/core/src/runtime.ts:5460-5469": [{ "text": "...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),", "sha": "8966e4118ad8" }]
+      "packages/core/src/runtime.ts:5460-5469": [{ "text": "...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),", "sha": "3e41c71053f0" }]
     }
   }
 }

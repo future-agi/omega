@@ -217,3 +217,15 @@ describe("a declined turn ends the run before its calls are counted", () => {
     expect(notRunMarkers(result.toolResults)).toEqual(["provider_declined", "provider_declined", "provider_declined"]);
   });
 });
+
+it("bounds repeated cut plans even without a turn cap or a raw response", async () => {
+  const { provider, requests } = alwaysCut(1, { truncation: { kind: "max_tokens", providerReason: "length" } });
+  const executed: string[] = [];
+  const runtime = runtimeFor(provider, executed, { unboundedTurns: true });
+  await expect(runtime.run(agent, { input: "Write the note." })).rejects.toMatchObject({
+    reason: "output_truncated", providerFinishReason: "length"
+  });
+  expect(requests).toHaveLength(3);
+  expect(executed).toEqual([]);
+  expect(requests[1]?.messages.some(message => String(message.content).includes("fewer or smaller"))).toBe(true);
+});

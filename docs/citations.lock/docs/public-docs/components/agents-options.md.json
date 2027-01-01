@@ -231,7 +231,7 @@
       "packages/core/src/runtime.ts:9583-9591": [{ "text": "toolResult: outcome.toolResult,", "sha": "64757e29a50c" }],
       "packages/core/src/runtime.ts:9608-9634": [{ "text": "let reliabilityHalted = false;", "sha": "3edc0747d63e" }],
       "packages/core/src/runtime.ts:9712-9725": [{ "text": ".map((o) => JSON.stringify(o.toolResult!.content))", "sha": "8ffcafc0e92b" }],
-      "packages/core/src/runtime.ts:9800-9820": [{ "text": "cmLastProgressKey = undefined; successfulCalls.clear();", "sha": "fb1c7ed3e73d" }],
+      "packages/core/src/runtime.ts:9800-9820": [{ "text": "cmLastProgressKey = undefined; successfulCalls.clear();", "sha": "ca2313048f61" }],
       "packages/core/src/runtime.ts:9809-9811": [{ "text": "} else if (review.decision.action === \"compact\" && review.compactedMessages !== undefined && !(await compactionSkippedByHook(options, { runId, agentId: agent.id, turn, messageCount: messages.length }, this.trace, traceId))) {", "sha": "9917db3e8df5" }, { "text": "} else if (review.decision.action === \"compact\" && review.compactedMessages !== undefined && !(await compactionSkippedByHook(options, { runId, agentId: agent.id, turn, messageCount: messages.length }, this.trace, traceId))) {", "sha": "9917db3e8df5" }],
       "packages/core/src/runtime.ts:9907-9914": [{ "text": ".filter((o) => o.toolResult !== undefined && o.toolResult.ok)", "sha": "db23a9491ae9" }],
       "packages/core/src/sandbox.ts:2869-2879": [{ "text": "async deleteDirectory(dirPath: string, options?: SandboxDeleteDirectoryOptions): Promise<void> {", "sha": "248f3f5667b5" }],

@@ -356,6 +356,16 @@ The prefix route and where the key is read: `packages/core/src/models.ts:7198-72
 
 </details>
 
+For an extended thinking stream, pass `thinkingGraceMs: 300000` in the run’s `modelSettings` or on the request to allow up to five extra minutes past the total timeout. Once reasoning starts, answer and tool argument deltas also count as progress. Heartbeats alone cannot extend the call. The idle limits and the run deadline still apply.
+
+### Keep a session prefix stable
+
+With a session ID or `promptCacheKey`, the runtime uses a five-minute cache lifetime on Anthropic's own API. Pass `modelSettings: { promptCacheTtl: "1h" }` on the first cached run for a longer pause between turns. Reusing that session on the same runtime keeps the original choice. Explicit provider settings and hard spend limits still apply.
+
+For a single request such as a summary, set `promptCacheMode: "system-only"` to mark only the system prompt, or `"off"` to omit explicit cache hints. The provider can still cache automatically. Neither mode changes the session's lifetime.
+
+On `model.responded`, compare `cacheHealth.expectedPrefixTokens` (the previous request's reads plus writes) with `cacheHealth.cacheReadInputTokens`. A drop includes a best-effort `dropReason`. Missing read counts are not treated as zero. To schedule your own refresh, use the run's `modelSettings.onPromptCacheKeepAlive` callback. It receives the lifetime, prefix size and suggested delay in milliseconds. Omega sends no refresh requests.
+
 ### Web search and web fetch
 
 On `https://api.anthropic.com`, a request carries the `web_search` and `web_fetch` server tools after the agent's own tools, unless a hard spend budget is attached. Each search is billed per search ($10 per 1,000 searches) on top of tokens, and fetched pages add input tokens.

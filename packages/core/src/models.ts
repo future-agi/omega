@@ -1296,7 +1296,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     }
 
     if (gatewayEvidence !== undefined && response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() === "text/event-stream") {
-      return await collectModelStream(this.chatCompletionEvents(response, call.signal, toolNames.reverse, maskDiagnostic, withoutOutputByteLimit(providerRequest)));
+      return await collectModelStream(this.chatCompletionEvents(response, call, toolNames.reverse, maskDiagnostic, withoutOutputByteLimit(providerRequest)));
     }
     const parsed = parseChatCompletionJson(await response.text(), gatewayEvidence) as JsonObject;
     if (gatewayEvidence !== undefined && isObject(parsed) && isObject(parsed.error)) {
@@ -1379,7 +1379,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const gateway = trackOneKeyGatewayResponse(outputAllowanceFallbackFetch(promptCacheKeyFallbackFetch(refusedThinkingFallbackFetch(singlePostModelFetch(this.fetchImpl, this, unmaskedRequest, singlePostStream), this.thinkingBinding), () => { this.promptCacheKeyRefused = true; }), unmaskedRequest, this.outputTokenField, (limit) => { this.outputAllowanceLimit = limit; }));
     const call = modelCall(gateway.fetch, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
-      local: isLocalModelBaseUrl(this.options.baseUrl)
+      local: isLocalModelBaseUrl(this.options.baseUrl), thinkingGraceMs: ownField(providerRequest, "thinkingGraceMs") ?? 0
     });
     const signal = call.signal;
     try {
@@ -1400,7 +1400,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       body,
       ...signalInit(signal)
     });
-    yield* this.chatCompletionEvents(response, signal, toolNames.reverse, maskDiagnostic, providerRequest);
+    yield* this.chatCompletionEvents(response, call, toolNames.reverse, maskDiagnostic, providerRequest);
     } catch (error) {
       throw gateway.failure(error);
     }
@@ -1409,7 +1409,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   /** Decode one already-dispatched response; generate can collect a gateway event stream without a resend. */
   private async *chatCompletionEvents(
     response: Response,
-    signal: AbortSignal | undefined,
+    call: ModelCall,
     toolNameReverse: ReadonlyMap<string, string>,
     maskDiagnostic: (text: string, evidence?: OneKeyGatewayEvidence) => string,
     request?: ModelRequest
@@ -1429,16 +1429,16 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
 
     const state = new ChatCompletionStreamState(request);
     let sawDone = false;
-    for await (const data of readChatCompletionsSseData(response.body, signal, this.id, gatewayEvidence, () => state.answerEnd.reached)) {
+    for await (const data of readChatCompletionsSseData(response.body, call.signal, this.id, gatewayEvidence, () => state.answerEnd.reached)) {
       if (data === "[DONE]") {
         sawDone = true;
         break;
       }
 
       const chunk = parseSseJson(data, gatewayEvidence);
-      // A vendor may fail mid-stream with an `error` payload (Groq: `event: error`; OpenRouter: an `error` beside
-      // `choices` whose `finish_reason` is "error"). It is an error, not an answer, whatever `choices` holds: throw
-      // it with the status the payload names (`status_code` or `code`), so a refusal is sent again.
+      if (call.progress && Array.isArray(chunk.choices) && chunk.choices.some((choice) =>
+        isObject(choice) && isObject(choice.delta) && chatCompletionsHasReasoning(choice.delta))) call.progress("reasoning");
+      // An error beside choices still fails the stream. Preserve its status for retry handling.
       if (isObject(chunk) && isObject(chunk.error)) {
         throw withOneKeyGatewayEvidence(this.openRouterFailure(streamErrorChunk(this.id, chunk, (text) => maskSentHeaders(response, maskDiagnostic(text, gatewayEvidence))), chunk), gatewayEvidence);
       }
@@ -1453,8 +1453,8 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         }
       };
 
-      const events = state.accept(chunk);
-      for (const event of events) {
+      for (const event of state.accept(chunk)) {
+        noteAnswerProgress(call, event);
         yield withRestoredToolCallDeltaName(event, toolNameReverse);
       }
     }
@@ -2966,7 +2966,7 @@ export class StructuredResponsesProvider implements ModelProvider {
     const providerRequest = projectModelRequestForProviderToolResultMedia(this, request);
     const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, {
       providerId: this.id,
-      local: isLocalModelBaseUrl(this.options.baseUrl)
+      local: isLocalModelBaseUrl(this.options.baseUrl), thinkingGraceMs: ownField(providerRequest, "thinkingGraceMs") ?? 0
     });
     const signal = call.signal;
     namedToolChoiceName(providerRequest, this.id);
@@ -2991,15 +2991,15 @@ export class StructuredResponsesProvider implements ModelProvider {
             `Model provider ${this.id} Responses stream terminated at [DONE] before response.completed.`
           );
         }
-        // Nothing of the answer follows `[DONE]`: leave the loop, which closes the connection.
-        // A gateway that adds an end of its own (a second `response.completed` and `[DONE]`) only repeats the end of an
-        // answer that is already whole. It cannot hide a failure: a `response.failed` or `error` event has already
-        // thrown.
+        // Close on [DONE]. A gateway may repeat the terminal event; an earlier failure already threw.
+        // No subsequent event belongs to this answer.
         break;
       }
 
       const event = maskModelFailureDiagnostics(parseSseJson(data, oneKeyGatewayEvidenceOf(response)),
         (text) => maskDiagnostic(text, oneKeyGatewayEvidenceOf(response)));
+      if ((event.type === "response.reasoning_summary_text.delta" || event.type === "response.reasoning_text.delta")
+        && typeof event.delta === "string" && event.delta.trim()) call.progress?.("reasoning");
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, event);
       yield {
         kind: "model.stream.raw",
@@ -3009,8 +3009,8 @@ export class StructuredResponsesProvider implements ModelProvider {
           api: "responses"
         }
       };
-
       for (const normalized of state.accept(event)) {
+        noteAnswerProgress(call, normalized);
         yield withRestoredToolCallDeltaName(normalized, responsesNameReverse);
       }
       state.throwIfFailed();
@@ -3121,7 +3121,7 @@ export class StructuredResponsesProvider implements ModelProvider {
   private async headers(stream = false, request?: ModelRequest): Promise<Record<string, string>> {
     const tok = this.options.token ? await this.options.token() : this.options.apiKey;
     const reqCacheKey = request !== undefined ? promptCacheKeyField(request).prompt_cache_key : undefined;
-    const stickyKey =
+    const stickyKey = request && promptCacheMode(request) !== undefined ? undefined :
       typeof reqCacheKey === "string" && reqCacheKey.trim().length > 0
         ? reqCacheKey.trim()
         : typeof this.options.defaultPromptCacheKey === "string" && this.options.defaultPromptCacheKey.trim().length > 0
@@ -3309,7 +3309,7 @@ export class StructuredResponsesProvider implements ModelProvider {
         "maxOutputTokens; capped request refused before dispatch."
       );
     }
-    const retention = drop.dropRetention === true ? undefined : this.promptCacheRetention();
+    const retention = drop.dropRetention === true || promptCacheMode(request) !== undefined ? undefined : this.promptCacheRetention();
     // Without server-side storage a reasoning item can only be replayed with its encrypted content,
     // so ask for it whenever the model reasons: an effort is set, or the route says it reasons.
     const include = unstored && (reasoningEffort || this.options.reasoningModel === true)
@@ -3372,7 +3372,7 @@ export class StructuredResponsesProvider implements ModelProvider {
       ...(this.options.metadata !== undefined ? { metadata: this.options.metadata } : {}),
       ...(() => {
         const reqKey = promptCacheKeyField(request);
-        if (Object.keys(reqKey).length > 0) return reqKey;
+        if (promptCacheMode(request) !== undefined || Object.keys(reqKey).length > 0) return reqKey;
         const fallbackKey = typeof this.options.defaultPromptCacheKey === "string" ? this.options.defaultPromptCacheKey.trim() : "";
         return fallbackKey.length > 0 ? { prompt_cache_key: fallbackKey } : {};
       })(),
@@ -4854,7 +4854,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
 
   /** One streamed reply. Returns its response and usage when it missed its required format, else undefined after `model.stream.completed`. */
   private async *streamReply(providerRequest: ModelRequest, discarded: ModelUsage | undefined): AsyncGenerator<ModelStreamEvent, { readonly response: Response; readonly usage: ModelUsage | undefined; readonly content: readonly JsonObject[] } | undefined, undefined> {
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl(this.baseUrl) });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_MODEL_REQUEST_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl(this.baseUrl), thinkingGraceMs: ownField(providerRequest, "thinkingGraceMs") ?? 0 });
     const signal = call.signal;
     const response = await this.send(providerRequest, true, call);
     if (!response.body) {
@@ -4863,14 +4863,13 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const state = new AnthropicMessagesStreamState(providerRequest);
     const { reverse: toolNameReverse, client: clientTools } = this.toolNameMaps(providerRequest.tools);
     for await (const data of readAnswerEvents(readServerSentEventData, response.body, signal, { providerId: this.id, api: "anthropic.messages", expected: "message_stop" }, () => state.ended)) {
-      // Some gateways end the stream with a `[DONE]` of their own.
       if (data === "[DONE]" && state.stopped) break;
       const event = parseSseJson(data);
-      // Anthropic's documented mid-stream failure (`event: error`, e.g. `overloaded_error`, which "would normally
-      // correspond to an HTTP 529"): an error with the status its type maps to, never the text so far as an answer.
-      if (event.type === "error") {
-        throw anthropicStreamError(this.id, event, anthropicFailureMask(response));
-      }
+      if (event.type === "content_block_delta" && isObject(event.delta) && event.delta.type === "thinking_delta"
+        && typeof event.delta.thinking === "string" && event.delta.thinking.trim()) call.progress?.("reasoning");
+      // On a mid-stream error preserve its mapped status, not the partial answer.
+      if (event.type === "error") throw anthropicStreamError(this.id, event, anthropicFailureMask(response));
+
       assertNoDeniedProviderSearch(providerRequest.agent, this.id, event, this.vendorQualifiedId);
       assertNoDeniedMcpToolUse(providerRequest.agent, this.id, event);
       yield {
@@ -4879,6 +4878,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
         metadata: { providerId: this.id, api: "anthropic.messages" }
       };
       for (const normalized of state.accept(event)) {
+        noteAnswerProgress(call, normalized);
         yield withRestoredToolCallDeltaName(normalized, toolNameReverse);
       }
     }
@@ -5146,7 +5146,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
     const adaptiveThinking = thinkingEffort !== undefined || budgetRefused;
     const budgetThinking = budgetSet && !budgetRefused;
     const thinkingOn = adaptiveThinking || budgetThinking;
-    const baseMax = this.options.maxTokens ?? 4096;
+    const baseMax = this.options.maxTokens ?? (!isOwnOutputAllowance(request) ? request.maxOutputTokens : undefined) ?? 4096;
     // Extended thinking shares the `max_tokens` budget with the VISIBLE answer. Adaptive thinking
     // (newer models decide their own thinking depth) can spend the WHOLE budget on the thinking block
     // and stop at `stop_reason: max_tokens` before emitting a single answer token — the caller then
@@ -5387,7 +5387,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       anthropicPromptCaching(this.options.promptCaching, request.agent, request.messages, request.tools)
         ? ["system", "tools", "lastMessage"] : []
     );
-    const cacheTtl = this.cacheTtl();
+    const cacheTtl = (this.defaultsCacheTtl && !this.hardBudgeted ? sessionCacheTtl(request) : undefined) ?? this.cacheTtl();
     if (system) {
       const stablePrefixLen = stableSystemPrefixLengthOf(request.messages, system);
       if (breakpoints.includes("system") && stablePrefixLen !== undefined) {
@@ -5540,7 +5540,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
       // Adaptive thinking's effort goes in `output_config`, which also carries the native structured
       // output format; anthropicOutputConfigField builds the one object for both.
       ...anthropicOutputConfigField(request, this.options, this.baseUrl, adaptiveThinking ? thinkingEffort : undefined),
-      messages: !breakpoints.includes("lastMessage") ? withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl)
+      messages: !breakpoints.includes("lastMessage") ? withAnthropicStableBreakpoint(messages, breakpoints.length > 0 && promptCacheMode(request) === undefined, cacheTtl)
         : requestedBreakpoints === undefined ? withAnthropicReachBreakpoint(withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl), cacheTtl)
         : withAnthropicMessageBreakpoint(withAnthropicStableBreakpoint(messages, breakpoints.length > 0, cacheTtl), cacheTtl),
       ...(systemBlocks.length ? { system: systemBlocks } : {}),
@@ -8997,7 +8997,7 @@ export function normalizeModelUsage(value: unknown): ModelUsage | undefined {
   const reportedWrite1h = creation !== null && typeof creation === "object" && Object.hasOwn(creation, "ephemeral_1h_input_tokens")
     ? count((creation as Record<string, unknown>).ephemeral_1h_input_tokens) : undefined;
   const cacheWrite1hInputTokens = reportedWrite1h === undefined || cacheWriteInputTokens === undefined ? undefined : Math.min(reportedWrite1h, cacheWriteInputTokens);
-  const usage: { inputTokens?: number; outputTokens?: number; reasoningTokens?: number; totalTokens?: number; cacheReadInputTokens?: number; cacheWriteInputTokens?: number; cacheWrite1hInputTokens?: number } = {};
+  const usage = trackCacheRead(reportedRead);
   if (inputTokens !== undefined) usage.inputTokens = inputTokens;
   if (outputTokens !== undefined) usage.outputTokens = outputTokens;
   if (totalTokens !== undefined) usage.totalTokens = totalTokens;
@@ -10752,6 +10752,12 @@ function declareOpenRouterAnthropicCacheDefault(provider: ChatCompletionsCompati
   Object.defineProperty(provider, "cacheWriteTtl", { value: "5m", enumerable: true, configurable: true });
 }
 import { withAddressMaskedInCopy } from "./model-address-mask.js";
+function noteAnswerProgress(call: ModelCall, event: ModelStreamEvent): void {
+  if (event.kind === "model.stream.reasoning" && event.content) call.progress?.("reasoning");
+  if ((event.kind === "model.stream.delta" && event.content) || event.kind === "model.stream.tool_call_delta") call.progress?.("output");
+}
+
+import { promptCacheMode, trackCacheRead, sessionCacheTtl } from "./prompt-cache.js";
 import { capDefaultModelOutputAllowance, isOwnOutputAllowance } from "./default-output-allowance.js";
 import { ThinkingBinding, anthropicBindsThinking, refusedThinkingFallbackFetch } from "./anthropic-thinking-binding.js";
 import { takeModelResend } from "./model-resend-allowance.js";

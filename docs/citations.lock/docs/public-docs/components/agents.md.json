@@ -41,7 +41,7 @@
       "packages/core/src/runtime.ts:12874-12883": [{ "text": "function keepTurnHints(provider: ModelProvider, agent: AgentSpec, messages: Message[], turnMessages: Message[], baseLength: number, memory?: TurnHintMemory): Message[] {", "sha": "5752ae02ff54" }],
       "packages/core/src/runtime.ts:2713-2714": [{ "text": "}", "sha": "5a37f059318b" }],
       "packages/core/src/runtime.ts:4963-4977": [{ "text": "(ownField(options, \"strictToolAllowlist\") !== true || agent.tools?.includes(OMEGA_PLAN_ACTION_TOOL_NAME) === true);", "sha": "6ddbc5a00393" }],
-      "packages/core/src/runtime.ts:7231-7261": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "427cf7b391db" }],
+      "packages/core/src/runtime.ts:7231-7261": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "f628462ffb2a" }],
       "packages/core/src/runtime.ts:7323-7341": [{ "text": "metadata: {", "sha": "e8bc674bfc28" }],
       "packages/core/src/runtime.ts:7785-7789": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
       "packages/core/src/runtime.ts:7893-7902": [{ "text": "}", "sha": "2946db185565" }],

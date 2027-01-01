@@ -103,7 +103,7 @@
       "packages/core/src/personal-tools.ts:565-596": [{ "text": "}", "sha": "b6db7881c69e" }],
       "packages/core/src/personal-tools.ts:79-124": [{ "text": "export interface CorePersonalToolOptions {", "sha": "693e33ddfaf2" }, { "text": "export interface CorePersonalToolOptions {", "sha": "693e33ddfaf2" }],
       "packages/core/src/runtime.ts:6836-6844": [{ "text": "? \"Before finishing, check the current state against every requirement in the request, complete any missing or mismatched change, and then give your final answer.\"", "sha": "d49294c0f082" }],
-      "packages/core/src/runtime.ts:7230-7260": [{ "text": "(maxToolCalls !== undefined && admittedToolCalls >= maxToolCalls)", "sha": "15c2589835f6" }],
+      "packages/core/src/runtime.ts:7230-7260": [{ "text": "(maxToolCalls !== undefined && admittedToolCalls >= maxToolCalls)", "sha": "f29055e63b41" }],
       "packages/core/src/runtime.ts:8327": [{ "text": "try { await journalResponse.store.save({ ...claim, status: \"started\" }); } catch (claimErr) { if (isStartedTransitionConflictError(claimErr)) { throw new OmegaRunInProgressError(journalResponse.taskId, { stepId: journalResponse.identity.stepId, cause: claimErr }); } throw claimErr; }", "sha": "196686d791c1" }],
       "packages/core/src/sandbox.ts:643-675": [{ "text": "/**", "sha": "8d475cb1e18c" }],
       "packages/core/src/sandbox.ts:6701-6704": [{ "text": "stderrObserver.enqueue(stderr.push(chunk));", "sha": "aecfb6f5a10a" }],
