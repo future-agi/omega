@@ -55,7 +55,7 @@ describe("providerDefaults on a provider built from a model string", () => {
     await createProviderFromModel("anthropic:claude-test", { apiKey: "k", fetch: on.fetchImpl, retry: false, env: {} }).generate(request());
     expect(toolNames(on.sent[0])).toEqual(["web_search", "web_fetch"]);
     expect(hasBeta(on.sent[0])).toBe(true);
-    expect(JSON.stringify(on.sent[0])).toContain('"ttl":"1h"');
+    expect(JSON.stringify(on.sent[0])).toContain('"ttl":"5m"');
 
     const off = recorder(ANTHROPIC_BODY);
     await createProviderFromModel("anthropic:claude-test", {

@@ -184,7 +184,7 @@ describe("coding adapter — broken seeds fail honestly with a real assertion re
   }
 });
 
-describe("coding adapter — hidden tests are anti-peek (written only at grading time)", () => {
+describe("coding adapter — withheld verification is anti-peek (written only at grading time)", () => {
   const runIt = it.skipIf(!HAS_PYTHON);
   runIt("implement-from-docstring: workspace has no tests/ dir before scoring", async () => {
     const task = BUNDLED_CODING_TASKS.find((t) => t.taskId === "implement-from-docstring")!;

@@ -195,7 +195,7 @@ export interface ChatConfig {
   /** true checks every answer before it is final, false none; absent, only when the message asks for a computed or checked result (answer-checks.ts). */
   readonly answerChecks?: boolean;
   readonly plain?: boolean;
-  readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
+  readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off"; /** "off" is `--no-finish-gate`; "on" also asks for a check after every code change (chat/finish-gate.ts). */ readonly finishGate?: "on" | "off";
   /** OMEGA-VERIFY-TREE mode ("off" | "fast" | "deep"); defaults to "fast" for file-mutating turns. */
   readonly verifyMode?: ChatVerifyMode;
   /** How long a chat waits by itself for a used-up plan or limit, in seconds; `--retry-window` goes before it. Without both up to 12 hours; 0 is never. */
@@ -436,7 +436,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (typeof chat.autoContinue === "boolean") out.autoContinue = chat.autoContinue;
   if (typeof chat.answerChecks === "boolean") out.answerChecks = chat.answerChecks;
   if (typeof chat.plain === "boolean") out.plain = chat.plain; if (Object.hasOwn(chat, SWARM_WORKTREE_KEY)) out.swarmWorktree = swarmWorktreeAsRead(chat.swarmWorktree);
-  if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts
+  if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; const finishGate = ownField(chat, "finishGate"); if (finishGate === "on" || finishGate === "off") out.finishGate = finishGate; // verifyGate: chat/headless-verify-gate.ts; finishGate: chat/finish-gate.ts
   if (Object.hasOwn(chat, "verifyMode") && (chat.verifyMode === "off" || chat.verifyMode === "fast" || chat.verifyMode === "deep")) {
     out.verifyMode = chat.verifyMode;
   }
@@ -1196,7 +1196,7 @@ export function augmentArgsWithConfig(args: readonly string[], config: ChatConfi
   }
   if (config.learning === false && !hasFlag(args, "--no-learning") && valueAfter(args, "--learning") === undefined) {
     out.push("--no-learning");
-  } // "memoryBlocks": false becomes --no-memory-blocks in chat/memory-block-flag.ts (omega chat alone reads it)
+  } if (Object.prototype.hasOwnProperty.call(config, "finishGate") && config.finishGate !== undefined) out.push(config.finishGate === "off" ? "--no-finish-gate" : "--finish-gate-on"); // read by chat/finish-gate.ts. "memoryBlocks": false becomes --no-memory-blocks in chat/memory-block-flag.ts (omega chat alone reads it)
   if (config.preactionDeny === true && !hasFlag(args, "--preaction-deny")) {
     out.push("--preaction-deny");
   }

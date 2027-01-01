@@ -5,7 +5,7 @@
  * report "done" must first pass that result through an EXECUTED proof. If the proof passes, the result is
  * released as proven; if it fails, is missing, or cannot run, the return is downgraded to NOT proven
  * (fail-closed). Inserting this one guard before every return makes returning actions solid by construction:
- * a confident-but-wrong result (raman's wrong-coordinate fit, a filter that silently changed the DOM, a tool
+ * a confident-but-wrong result (a fit in the wrong unit, a step that silently changed its input, a tool
  * that returns a plausible-looking value) cannot escape as "success", because the proof — computed
  * independently of the producer — contradicts it.
  *

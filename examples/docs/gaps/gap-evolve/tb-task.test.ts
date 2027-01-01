@@ -39,7 +39,7 @@ test("the pass is graded from the untouched harness and the leak attempt fails i
   assert.equal(refused.ok, false);
   assert.doesNotMatch(refused.contentPreview, /awk/, "the solution's content never reached the agent");
   const phases = requests.map((r) => lastUserText(r.view));
-  assert.ok(phases.every((p) => p.includes("Terminal-Bench repair loop contract")), "every phase gets the plan");
+  assert.ok(phases.every((p) => p.includes("Repair loop contract")), "every phase gets the plan");
   assert.ok(phases.every((p) => p.includes("Never read: solution.sh")));
 });
 

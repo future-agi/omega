@@ -631,6 +631,7 @@ export * from "./tb-adaptive-continuation.js";
 export * from "./protected-authored-check.js";
 export * from "./protected-subgoal-sanitizer.js";
 export * from "./self-improving-agent.js";
+export * from "./certified-self-improvement.js";
 export * from "./tool-skill.js";
 export * from "./skill-library.js";
 export * from "./intrinsic-curiosity.js";
@@ -742,7 +743,7 @@ export * from "./elastic-society.js";
 export * from "./verified-handoff.js";
 export * from "./understand-first.js";
 export * from "./interpretation-diversity.js";
-export * from "./anti-thrash-guard.js";
+export * from "./anti-thrash-guard.js"; export type { ReliabilityFinalState, ReliabilityGuardOptions, ReliabilitySummary } from "./reliability-guard.js";
 export * from "./plan-alignment.js";
 export * from "./verified-tree-gate-adapter.js";
 export * from "./verified-tree-society-adapter.js";
@@ -1544,5 +1545,30 @@ export { inModelCallResends } from "./model-call-resends.js";
 export { commandsStartedBy, commandsWrittenIn, type CommandsForRules, type CommandToRead } from "./commands-for-rules.js";
 // @internal: how a step ended, for the steps that @omega/cli keeps of its earlier messages.
 export { endOfStep, exitCodeOfStep } from "./context-dropped-digest.js";
+export {
+  CACHE_KEEP_ALIVE_INTERVAL_MS,
+  CACHE_KEEP_ALIVE_MAX_BEATS,
+  type CacheKeepAlive,
+  type CacheKeepAliveOptions,
+  type CacheRates,
+  type CacheWriteTiers,
+  type CacheWriteTtl,
+  cacheWriteTiers,
+  chooseCacheWriteTtl,
+  DEFAULT_CACHE_WRITE_TTL,
+  keepAliveBeatLimit,
+  startCacheKeepAlive,
+} from "./runtime-velocity/cache-ttl-policy.js";
+export {
+  type CompactionDecision,
+  type CompactionState,
+  decideCompaction,
+  type EvictionPlan,
+  evictionBreakEvenRequests,
+  type InputBudgetOptions,
+  renderStateCapsule,
+  type StateCapsule,
+  safeInputBudget,
+} from "./runtime-velocity/compaction-controller.js";
 
 export * from "./provider-rate-limit-snapshot.js";

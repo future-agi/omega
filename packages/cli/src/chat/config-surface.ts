@@ -16,7 +16,7 @@ import {
   formatConfigStatus,
   formatPermissionsStatus,
   type ChatConfigStatusInput,
-  type ChatPermissionsStatusInput
+  type ChatPermissionsStatusInput, wholeFilesystemRoot
 } from "./status-formatters.js";
 import {
   buildWorkflowCockpitSummary,
@@ -305,7 +305,7 @@ function buildConfigProvenance(input: Pick<ConfigSafetySlashCommandInput, "io" |
     plain: status.config.plain,
     learning: status.learningEnabled,
     memoryBlocks: status.config.memoryBlocks,
-    verifyGate: status.config.verifyGate,
+    verifyGate: status.config.verifyGate, finishGate: Object.hasOwn(status.config, "finishGate") ? status.config.finishGate : undefined,
     verifyMode: status.config.verifyMode,
     mcpDeferLoading: status.config.mcpDeferLoading,
     telemetry: status.config.telemetry,
@@ -1014,7 +1014,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
   const { enforcement: confinement, tempDirectory, networkNone } = chatSandboxReceipt(
     input.workspaceRoot,
     input.operator.extraReadDirs,
-    { ...posture.sandbox, ...(input.networkHost !== undefined ? { networkHost: input.networkHost } : {}) }
+    { ...posture.sandbox, ...(input.fileTools !== undefined ? { fileTools: input.fileTools } : {}), ...(input.networkHost !== undefined ? { networkHost: input.networkHost } : {}) }
   ); const rules = postureReport(posture, ownField(confinement, "network"));
   const caches = buildCachesOfChat(input.workspaceRoot), written = confinement.shell.writableRoots;
   // The project's folder for build caches is in that list once a command ran.
@@ -1026,8 +1026,8 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
     status: "enabled",
     workspaceRoot: input.workspaceRoot,
     // File-tool claim only. See `enforcement.shell` for what a shell command can actually reach.
-    writableRoots: [input.workspaceRoot],
-    readRoots: [input.workspaceRoot, ...input.operator.extraReadDirs],
+    writableRoots: confinement.fileTools.writableRoots,
+    readRoots: confinement.fileTools.readRoots,
     claimScope: "file-tools",
     enforcement: confinement,
     extraReadDirs: input.operator.extraReadDirs,
@@ -1105,7 +1105,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
     "  sandbox:",
     "    status           : enabled",
     `    workspace root   : ${input.workspaceRoot}`,
-    `    file tools       : confined to ${input.workspaceRoot} (read + write)`,
+    wholeFilesystemRoot(confinement.fileTools.writableRoots) === undefined ? `    file tools       : confined to ${confinement.fileTools.writableRoots.join(", ")} (read + write)` : "    file tools       : NOT CONFINED — full access: they read and write the whole filesystem, except the home credential stores, the Omega home and this workspace's protected paths",
     ...(confinement.shell.writeConfinement === "enforced"
       ? [
           `    shell writes     : confined by ${confinement.shell.mechanism} to ${writable.join(", ")}${tempDirectory.mode === "private" ? `, plus a temp directory of the session's own under ${tempDirectory.parent ?? "the OS temp directory"} ($TMPDIR)` : ""}`,

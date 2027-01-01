@@ -5,9 +5,9 @@
  * global turn cap (OMEGA_TB_MAX_TURNS); the problem with a blunt cap is it wastes turns on easy
  * tasks AND still cuts off a task that is genuinely, productively working when it hits the wall.
  *
- * Grounded in real data: the task `winning-avg-corewars` ran 88 of 89 commands UNIQUE and
- * SUCCESSFUL (writing/testing Corewars warriors) and then got cut off exactly at the 80-turn
- * cap — productive varied work, not a loop. The opposite shape (`gpt2-codegolf`) had its sandbox
+ * Grounded in real data: one long task ran 88 of 89 commands UNIQUE and
+ * SUCCESSFUL (writing and testing programs) and then got cut off exactly at the 80-turn
+ * cap — productive varied work, not a loop. The opposite shape (another task) had its sandbox
  * die mid-run (10 failed commands, "couldn't restore the sandbox") — extending budget there is
  * futile. This module decides, from signals the bridge already has, whether a cap-stopped attempt
  * should be granted a bounded budget extension (continue in the SAME sandbox) or stopped.
@@ -39,7 +39,7 @@ export interface AdaptiveContinuationInput {
   /** True only when the attempt stopped because it hit a TURN/RETRY budget — NOT because
    *  verification passed or a fatal/non-budget error occurred. Derived from retryPlan.stoppedReason. */
   readonly capExhausted: boolean;
-  /** Sandbox/container lost mid-run (gpt2-codegolf shape) — extending a dead sandbox is futile. */
+  /** Sandbox/container lost mid-run (the second shape above) — extending a dead sandbox is futile. */
   readonly containerLost: boolean;
   /** Number of recorded integrity violations on the attempt (any > 0 ⇒ never extend). */
   readonly integrityViolations: number;
@@ -79,7 +79,7 @@ export interface AdaptiveContinuationDecision {
 }
 
 /** Thresholds for "actively progressing" inferred from command behavior. Tuned to the data:
- *  winning-avg-corewars had diversity ≈ 0.99 and successRate ≈ 0.99; a spinning agent has
+ *  the first shape above had diversity ≈ 0.99 and successRate ≈ 0.99; a spinning agent has
  *  diversity → 0. A minimum volume avoids calling 2 commands "active work". */
 const MIN_ACTIVE_COMMANDS = 6;
 const MIN_DIVERSITY = 0.5;
@@ -145,7 +145,7 @@ export function decideAdaptiveContinuation(input: AdaptiveContinuationInput): Ad
   // agent repeats one thing), with no deliverable change and no proof progress. The diversity gate
   // is load-bearing: a PRODUCTIVE agent (high diversity, all-succeeding) that merely re-runs its
   // verifier as the last few commands is NOT spinning — without this gate it was a false negative
-  // (winning-avg-corewars: diversity 0.89, success 1.0, identical tail → must still extend).
+  // (the first shape above: diversity 0.89, success 1.0, identical tail → must still extend).
   const spinning =
     trailingIdentical(input.recentCommandShas, SPIN_TAIL) &&
     commandDiversity < MIN_DIVERSITY &&

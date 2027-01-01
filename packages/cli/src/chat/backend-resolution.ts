@@ -313,10 +313,7 @@ async function gatewayDefault(
       fetchImpl,
     });
   // The prompt its list price covers, unless the person set a window in OMEGA_CONTEXT_WINDOW or, in `build`, in the config.
-  const window = (model: string) =>
-    env.OMEGA_CONTEXT_WINDOW?.trim()
-      ? undefined
-      : defaultModelLimits("gateway", model).inputTokens?.value;
+  const window = (model: string) => ownEnvValue(env, "OMEGA_CONTEXT_WINDOW")?.trim() ? undefined : defaultModelLimits("gateway", model).inputTokens?.value;
   let told = false; // One line is enough when the start says why it does not use the default.
   const notice = (line: string) => {
     told = true;
@@ -424,7 +421,7 @@ export function resolveGatewayLaunchModel(args: readonly string[], env: NodeJS.P
   return resolveGatewayModelId(env, normalizedRequestedModel);
 }
 
-export async function resolveChatBackend(
+async function resolveChatBackendRoute(
   io: ChatCommandIo,
   args: readonly string[],
   options?: {
@@ -1608,3 +1605,37 @@ function asProviderSpells(
 import { loadCustomProviders } from "./custom-providers/with-overlay.js";
 import { localOnlyRemoteRefusal } from "../local-only-guard.js";
 import type { ModelRef } from "@omega/core";
+
+/**
+ * The provider a chat starts with, with what the environment says about its route (`providers/route-overrides.ts`). A
+ * provider the caller passed in stays as the caller made it, but a modality list nobody can read stops that chat too.
+ */
+export async function resolveChatBackend(
+  ...[io, launchArgs, options]: Parameters<typeof resolveChatBackendRoute>
+): Promise<ChatBackendResolution> {
+  const env = io.env ?? process.env;
+  const reading = readRouteOverrides(env);
+  if (!reading.ok) return reading;
+  const resolution = await resolveChatBackendRoute(io, launchArgs, options);
+  if (!resolution.ok || io.provider !== undefined) return resolution;
+  if (options !== undefined && ownField(options, "chatTurns") === true) {
+    for (const notice of [...reading.notices, ...effortNotice(launchArgs, env)]) process.stderr.write(notice);
+  }
+  try {
+    return { ...resolution, provider: withRouteOverrides(resolution.provider, reading.overrides) };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** One line for an OMEGA_REASONING_EFFORT that names no level, which the chat otherwise passes over without a word. */
+function effortNotice(args: readonly string[], env: NodeJS.ProcessEnv): readonly string[] {
+  const named = ownEnvValue(env, "OMEGA_REASONING_EFFORT")?.trim();
+  if (!named || args.includes("--effort") || args.includes("--reasoning-effort")) return [];
+  if (resolveLaunchReasoningEffort([], env) !== undefined) return [];
+  return ["omega chat: OMEGA_REASONING_EFFORT is NOT in force: it takes low, medium, high, xhigh, max or default.\n"];
+}
+
+import { ownField } from "../own-fields.js";
+import { ownEnvValue, readRouteOverrides, withRouteOverrides } from "../providers/route-overrides.js";
+import { resolveLaunchReasoningEffort } from "./atif-trajectory.js";

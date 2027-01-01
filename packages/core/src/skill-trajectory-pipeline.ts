@@ -6,7 +6,7 @@
  * This is the UPSTREAM PRODUCER for skills (the developer-facing `harness.defineSkill` wrapper is the
  * downstream consumer). It composes existing machinery, it does not rebuild it:
  *   - the held-out eval is `runHeldOutEval` (held-out-eval.ts) — the SAME producer-independent gate the
- *     GAIA/TB harness uses: the skill is EXECUTED (injected `SkillExecutor`) against held-out inputs and
+ *     task harness uses: the skill is EXECUTED (injected `SkillExecutor`) against held-out inputs and
  *     graded against their withheld expected outputs by an injected scorer;
  *   - admission is the ONE promotion kernel (`decidePromotion`) under a strong/execution contract, with
  *     the decision (promote AND refusal) recorded in the durable promotion ledger — mirroring
@@ -465,7 +465,12 @@ function upsertSkillArtifact(existing: readonly OmegaSkillArtifact[], incoming: 
 
 /** Sanitize a trajectory summary into a stable, registry-safe skill name (<= 64 chars). */
 function slugifySkillName(summary: string, fallbackId: string): string {
-  const base = summary.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const normalized = summary.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  let start = 0;
+  let end = normalized.length;
+  while (start < end && normalized[start] === "_") start += 1;
+  while (end > start && normalized[end - 1] === "_") end -= 1;
+  const base = normalized.slice(start, end);
   return (base.length > 0 ? base : `skill_${fallbackId}`).slice(0, 64);
 }
 

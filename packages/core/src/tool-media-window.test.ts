@@ -110,6 +110,22 @@ describe("run tool media window", () => {
     expect(window.prune(messages)).toBe(0);
   });
 
+  it("evicts only an expired image when a committed result also carries audio", () => {
+    const window = createRunToolMediaWindow({ maxParts: 2, maxEncodedBytes: 1_000_000 });
+    const audio = (data: string): ContentPart => ({ type: "audio", mimeType: "audio/wav", data });
+    const first = [image("old"), audio("keep-audio")];
+    const second = [image("new")];
+    expect(window.admission.reserve(first, { replaceable: true }).accepted).toBe(true);
+    const messages: Message[] = [{ role: "tool", toolCallId: "c1", content: [{ type: "text", text: "{}" }, ...first] }];
+    expect(window.admission.reserve(second, { replaceable: true }).accepted).toBe(true);
+    expect(window.prune(messages)).toBe(1);
+    expect(messages[0]!.content).toEqual([
+      { type: "text", text: "{}" },
+      { type: "text", text: "[image:image/png omitted: moved out of the model's context to make room for newer tool media]" },
+      audio("keep-audio"),
+    ]);
+  });
+
   it("resolves toolMediaBudget: defaults, a partial override, and a clear error for a bad limit", () => {
     expect(resolveToolMediaBudget(undefined)).toEqual({
       maxParts: OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN,
@@ -223,7 +239,7 @@ describe("a run with a recent-retention tool", () => {
     expect(toolTurns.reduce((sum, message) => sum + images(message), 0)).toBe(OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN);
   });
 
-  it("never evicts another tool's media, and follows the toolMediaBudget option", async () => {
+  it("uses one FIFO image window across tools", async () => {
     const { model, runtime, agent } = runtimeWith(
       [snapTool("chart", undefined), snapTool("snap", "recent")],
       [callTurn("chart", "c1"), ...Array.from({ length: 6 }, (_, index) => callTurn("snap", `s${index + 1}`)), callTurn("chart", "c2"), "done"],
@@ -231,12 +247,11 @@ describe("a run with a recent-retention tool", () => {
     );
     const output = await runtime.run(agent, { input: "Chart, then pictures, then a chart." });
     const last = model.requests.at(-1)!.messages.filter((message) => message.role === "tool");
-    // The first chart stays; the pictures share the other two places, so the second chart replaces one.
-    expect(last.flatMap(imageData)).toEqual(["chart-1", "snap-6", "chart-2"]);
+    expect(last.flatMap(imageData)).toEqual(["snap-5", "snap-6", "chart-2"]);
     expect(output.toolResults.map((result) => result.ok)).toEqual(Array.from({ length: 8 }, () => true));
   });
 
-  it("still refuses media from a run-retention tool past the budget", async () => {
+  it("continues to honor explicit run retention", async () => {
     const { runtime, agent } = runtimeWith(
       [snapTool("chart", "run")],
       [callTurn("chart", "c1"), callTurn("chart", "c2"), callTurn("chart", "c3"), "done"],
@@ -245,6 +260,20 @@ describe("a run with a recent-retention tool", () => {
     const output = await runtime.run(agent, { input: "Three charts." });
     expect(output.toolResults.map((result) => result.ok)).toEqual([true, true, false]);
     expect(output.toolResults[2]!.error).toContain("Tool media budget exceeded for this run (part count)");
+    expect(runtime).toBeDefined();
+  });
+
+  it("accepts images 17 through 20 and keeps exactly the newest sixteen", async () => {
+    const total = OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN + 4;
+    const { model, runtime, agent } = runtimeWith(
+      [snapTool("fifo", undefined)],
+      [...Array.from({ length: total }, (_, index) => callTurn("fifo", `f${index + 1}`)), "done"]
+    );
+    const output = await runtime.run(agent, { input: "Keep the recent pictures." });
+    expect(output.toolResults.every((result) => result.ok)).toBe(true);
+    const images = model.requests.at(-1)!.messages.filter((message) => message.role === "tool").flatMap(imageData);
+    expect(images).toEqual(Array.from({ length: OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN }, (_, index) => `fifo-${index + 5}`));
+    expect(images.length).toBe(OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN);
   });
 });
 
@@ -311,13 +340,8 @@ describe("an afterTool middleware that rewrites a call's media", () => {
     );
     const output = await runtime.run(agent, { input: "Three notes." });
     expect(output.toolResults.map((result) => result.ok)).toEqual([true, true, true]);
-    expect(output.toolResults.map((result) => result.media?.length ?? 0)).toEqual([1, 1, 0]);
-    expect(output.toolResults[2]!.metadata).toMatchObject({
-      mediaAdmissionOmitted: true,
-      omittedMediaParts: 1,
-      mediaAdmissionOmissionReason: "budget_exceeded"
-    });
-    expect(model.requests.at(-1)!.messages.filter((message) => message.role === "tool").flatMap(imageData)).toEqual(["added-1", "added-2"]);
+    expect(output.toolResults.map((result) => result.media?.length ?? 0)).toEqual([1, 1, 1]);
+    expect(model.requests.at(-1)!.messages.filter((message) => message.role === "tool").flatMap(imageData)).toEqual(["added-2", "added-3"]);
   });
 
   it("fails the call when it returns required media that can never fit", async () => {

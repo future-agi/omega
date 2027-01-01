@@ -339,6 +339,7 @@ export const FORENSIC_KEYS = [
   "learning",
   "memoryBlocks",
   "verifyGate",
+  "finishGate",
   "verifyMode",
   "mcpDeferLoading",
   "retryWindowSeconds",

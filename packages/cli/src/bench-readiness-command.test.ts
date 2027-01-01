@@ -2301,7 +2301,7 @@ describe("bench readiness CLI commands", () => {
             expect.objectContaining({
               workItemId: "tb-score-loop-tb-score-loop-cli-task-b",
               to: expect.objectContaining({ id: "agent:tbench-repair-a", kind: "agent" }),
-              content: expect.stringContaining("Terminal-Bench score-loop repair item #1: task-b"),
+              content: expect.stringContaining("Score-loop repair item #1: task-b"),
               metadata: expect.objectContaining({
                 taskId: "task-b",
                 repairLane: "task-repair",

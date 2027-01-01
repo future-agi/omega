@@ -3036,3 +3036,12 @@ export interface RunNoProgress {
  * - `unknown`: nobody can tell, for example because a hook answered while the tool could still start.
  */
 export type ToolEffectDisposition = "confirmed_no_effect" | "effect_started" | "unknown";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+export interface ModelProvider {
+  /**
+   * Reads the cached prefix of a request that was already sent, without an answer, so that its lifetime starts again.
+   * Resolves to the read's usage, which is billed, or to undefined when the route cannot do it for this request.
+   */
+  readonly refreshPromptCache?: (request: ModelRequest) => Promise<ModelUsage | undefined>;
+}

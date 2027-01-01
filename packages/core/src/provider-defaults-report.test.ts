@@ -14,7 +14,7 @@ describe("modelProviderDefaults", () => {
       provider: "anthropic",
       serverTools: [],
       defaults: [
-        { name: "promptCacheTtl", value: "1h", optOut: "promptCacheTtl: false", cost: expect.any(String) },
+        { name: "promptCacheTtl", value: "5m", optOut: "promptCacheTtl: false", cost: expect.any(String) },
         { name: "contextManagement", value: "clear_thinking_20251015, clear_tool_uses_20250919, compact_20260112", optOut: "contextManagement: false", cost: expect.any(String) }
       ],
       optedOut: ["serverTools"]
@@ -47,7 +47,7 @@ describe("modelProviderDefaults cost and reasoning summary", () => {
     const openai = reportOf(core.createProviderFromModel("openai:o4-mini", { apiKey: "k", fetch: fetchUnused }));
     const cost = (report: typeof anthropic, name: string) => report?.defaults.find((entry) => entry.name === name)?.cost;
     expect(cost(anthropic, "serverTools")).toBe(costs.get("`web_search` and `web_fetch` server tools"));
-    expect(cost(anthropic, "promptCacheTtl")).toBe(costs.get("One-hour prompt-cache TTL"));
+    expect(cost(anthropic, "promptCacheTtl")).toBe(costs.get("Five-minute prompt-cache TTL"));
     expect(cost(anthropic, "contextManagement")).toBe(costs.get("Context management"));
     expect([...costs.keys()].some((row) => row.includes("service_tier"))).toBe(false);
     expect(cost(openai, "reasoningSummary")).toBe(costs.get("Reasoning summary"));

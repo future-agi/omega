@@ -87,7 +87,8 @@ const PLACES: Readonly<Record<string, Place>> = {
     "exempt: /model asks the policy (chat/model-surface.ts) before it calls this switch",
   ],
   // What those resolvers are made of.
-  "chat/backend-resolution.ts > resolveChatBackend": [15, "passes"],
+  "chat/backend-resolution.ts > resolveChatBackend": [1, "passes"],
+  "chat/backend-resolution.ts > resolveChatBackendRoute": [15, "passes"],
   "chat/backend-resolution.ts > insteadOfGatewayLogin": [1, "passes"],
   "chat/backend-resolution.ts > typedSignIn": [1, "passes"],
   "chat/typed-sign-in.ts > resolveTypedSignIn": [1, "passes"], // `openai/<model>` with a ChatGPT sign-in

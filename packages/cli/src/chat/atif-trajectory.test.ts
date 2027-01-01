@@ -113,7 +113,6 @@ describe("atif-trajectory", () => {
       expect(steps[1]!.metrics).toEqual({
         prompt_tokens: 100,
         completion_tokens: 50,
-        cached_tokens: 0,
         cost_usd: 0.01,
         extra: { reasoning_tokens: 30 },
       });
@@ -134,12 +133,10 @@ describe("atif-trajectory", () => {
       expect(partlyPriced.steps[2]!.metrics).toEqual({
         prompt_tokens: 10,
         completion_tokens: 5,
-        cached_tokens: 0,
       });
       expect(partlyPriced.final_metrics).toEqual({
         total_prompt_tokens: 20,
         total_completion_tokens: 10,
-        total_cached_tokens: 0,
         total_steps: 3,
       });
     });
@@ -429,6 +426,74 @@ describe("atif-trajectory", () => {
     expect(traj.final_metrics.total_cached_tokens).toBeGreaterThanOrEqual(1500);
     expect(traj.final_metrics.total_steps).toBe(traj.steps.length);
     expect(traj.final_metrics.total_cost_usd).toBeGreaterThan(0);
+  }, 20_000);
+
+  // gpt-5.4: $2.50 in and $15 out; twice that on the priority tier; $5 and $22.50 above 272,000 input tokens.
+  it.each([
+    ["the priority tier that served it", "priority", 100_000, 0.53],
+    ["the default tier that served it", "default", 100_000, 0.265],
+    ["a long prompt", "default", 300_000, 1.5225],
+  ])("exports what OpenAI bills for a call on %s", async (_name, tier, inputTokens, usd) => {
+    const outPath = join(workspace, "tier.json");
+    const item = {
+      id: "msg_1",
+      type: "message",
+      status: "completed",
+      role: "assistant",
+      content: [{ type: "output_text", text: "ok", annotations: [] }],
+    };
+    const answer = {
+      id: "resp_1",
+      object: "response",
+      status: "completed",
+      model: "gpt-5.4",
+      service_tier: tier,
+      output: [item],
+      usage: { input_tokens: inputTokens, output_tokens: 1000, total_tokens: inputTokens + 1000 },
+    };
+    // The direct OpenAI backend uses the global fetch, not the `fetch` option.
+    const vendor = vi.fn<typeof fetch>(async (_input, init) => {
+      const asked = JSON.parse(String(init?.body ?? "{}")) as { stream?: boolean };
+      if (asked.stream !== true) return Response.json(answer);
+      const events = [
+        { type: "response.output_text.delta", output_index: 0, content_index: 0, delta: "ok" },
+        { type: "response.output_item.done", output_index: 0, item },
+        { type: "response.completed", response: answer },
+      ];
+      return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), {
+        headers: { "content-type": "text/event-stream" },
+      });
+    });
+    vi.stubGlobal("fetch", vendor);
+    let stdout = "";
+    const code = await chatCommand(
+      [
+        ...["--backend", "openai", "--model", "gpt-5.4", "--atif-path", outPath],
+        ...["--trust-directory", "trusted", "--no-tui", "--no-onboarding", "--no-learning"],
+        ...["--verify-gate", "off", "--json", "Say ok"],
+      ],
+      {
+        workspace,
+        isTty: false,
+        stdin: Readable.from([]),
+        stdout: {
+          write: (s) => {
+            stdout += s;
+            return true;
+          },
+        },
+        env: {
+          ...process.env,
+          HOME: workspace,
+          OMEGA_HOME: join(workspace, ".omega-home"),
+          OPENAI_API_KEY: "test-placeholder",
+        },
+      },
+    );
+    expect(code, stdout).toBe(0);
+    expect(vendor).toHaveBeenCalled();
+    const { final_metrics } = JSON.parse(readFileSync(outPath, "utf8"));
+    expect(final_metrics.total_cost_usd).toBeCloseTo(usd, 9);
   });
 });
 

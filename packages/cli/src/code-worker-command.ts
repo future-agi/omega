@@ -212,9 +212,9 @@ export interface CodeWorkerCommandIo {
   readonly sandboxFactory?: SandboxFactory;
   /** Selected class for an injected sandbox factory when emitting an alpha parity receipt. */
   readonly sandboxKind?: string;
-  /** Trusted official-grader handoff for a named Terminal-Bench alpha trial. */
+  /** Trusted official-grader handoff for a named alpha trial. */
   readonly officialGraderAuthority?: typeof OMEGA_TERMINAL_BENCH_OFFICIAL_GRADER_RELEASE_AUTHORITY;
-  /** Process-local, package-issued authority for one exact official Harbor task runtime. */
+  /** Process-local, package-issued authority for one exact official task runtime. */
   readonly officialHarborRuntimeCapability?: TerminalBenchOfficialHarborRuntimeCapability;
 }
 
@@ -2103,7 +2103,10 @@ function preview(value: string, maxChars: number): string {
 }
 
 function shellQuote(value: string): string {
-  return value.includes(" ") ? `"${value.replace(/"/g, "\\\"")}"` : value;
+  if (/^[A-Za-z0-9_./:@=-]+$/.test(value)) {
+    return value;
+  }
+  return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
 function cleanJsonObject(value: Record<string, unknown>): JsonObject {

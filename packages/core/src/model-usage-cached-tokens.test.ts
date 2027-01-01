@@ -70,13 +70,14 @@ describe("F-L03-04 HIGH-3 — cached prompt tokens on the Chat Completions and R
   it("subset: caps the written count at the prompt the cached count leaves, and does not read it beside Anthropic's own keys", () => {
     const usage = (input_tokens_details: unknown, more = {}) => normalizeModelUsage({ input_tokens: 100, output_tokens: 1, input_tokens_details, ...more });
     expect(usage({ cached_tokens: 70, cache_write_tokens: 70 })).toEqual({ inputTokens: 100, outputTokens: 1, cacheReadInputTokens: 70, cacheWriteInputTokens: 30 });
-    for (const cache_write_tokens of [0, -3, 1.5, "7", null]) expect(usage({ cache_write_tokens })).toEqual({ inputTokens: 100, outputTokens: 1 });
+    for (const cache_write_tokens of [-3, 1.5, "7", null]) expect(usage({ cache_write_tokens })).toEqual({ inputTokens: 100, outputTokens: 1 });
+    expect(usage({ cache_write_tokens: 0 })).toEqual({ inputTokens: 100, outputTokens: 1, cacheWriteInputTokens: 0 });
     expect(usage({ cache_write_tokens: 7 }, { cache_creation_input_tokens: 30 })).toEqual({ inputTokens: 130, outputTokens: 1, cacheWriteInputTokens: 30 });
   });
 
-  it("subset: keeps the counts it read before: no cached part, a zero, and a proxy in front of Anthropic that sends both", () => {
+  it("subset: keeps a reported zero apart from no cached part, and reads a proxy in front of Anthropic that sends both", () => {
     expect(normalizeModelUsage({ prompt_tokens: 10, completion_tokens: 2, total_tokens: 12, prompt_tokens_details: { cached_tokens: 0 } }))
-      .toEqual({ inputTokens: 10, outputTokens: 2, totalTokens: 12 });
+      .toEqual({ inputTokens: 10, outputTokens: 2, totalTokens: 12, cacheReadInputTokens: 0 });
     expect(normalizeModelUsage({ prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 }))
       .toEqual({ inputTokens: 10, outputTokens: 2, totalTokens: 12 });
     // An OpenAI-compatible proxy in front of Anthropic sends Anthropic's keys beside prompt_tokens, which already counts

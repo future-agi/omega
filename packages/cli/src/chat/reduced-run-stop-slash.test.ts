@@ -208,7 +208,7 @@ class LaneFetchesProvider implements ModelProvider {
 }
 
 describe("an artifact-only background lane, REDUCED directory, nobody to answer: the stop is the lane's", () => {
-  it("the lane settles failed and names itself; the session's next command and turn go on, and chat exits 0", async () => {
+  it("the lane settles failed and names itself; the session's next command and turn go on, and chat exits 0", async () => { vi.stubEnv("OMEGA_OFFLINE", ""); vi.stubEnv("OMEGA_MODELS_DEV_REFRESH", "0"); // offline, the lane would not be offered fetch_url
     const workspace = workspaceWith("reduced");
     const provider = new LaneFetchesProvider();
     const buffer: string[] = [];

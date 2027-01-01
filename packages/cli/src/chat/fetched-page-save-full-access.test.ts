@@ -19,7 +19,8 @@ const FULL_ACCESS = "--dangerously-allow-all-tools";
 const cleanup: string[] = [];
 
 beforeEach(() => {
-  vi.stubEnv("OMEGA_OFFLINE", "1");
+  vi.stubEnv("OMEGA_OFFLINE", "");
+  vi.stubEnv("OMEGA_MODELS_DEV_REFRESH", "0"); // offline, the chat would not be offered web_fetch
   vi.stubEnv("OMEGA_SEMANTIC_RECALL", "");
   vi.stubEnv("OMEGA_HOME", tempDir("home"));
 });

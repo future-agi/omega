@@ -99,10 +99,20 @@ const TOO_MANY_WAIT = "Web search did not run: too many searches wait for the fr
 
 /** Minimal HTML-entity decode for the handful that appear in DDG result titles/snippets. */
 function decodeHtmlEntities(s: string): string {
-  return s
-    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"').replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ")
-    .replace(/&#(\d+);/g, (_m, d) => { try { return String.fromCodePoint(Number(d)); } catch { return _m; } });
+  return s.replace(/&(?:amp|lt|gt|quot|#x27|#39|apos|nbsp|#\d+);/g, (entity) => {
+    switch (entity) {
+      case "&amp;": return "&";
+      case "&lt;": return "<";
+      case "&gt;": return ">";
+      case "&quot;": return '"';
+      case "&#x27;":
+      case "&#39;":
+      case "&apos;": return "'";
+      case "&nbsp;": return " ";
+      default:
+        try { return String.fromCodePoint(Number(entity.slice(2, -1))); } catch { return entity; }
+    }
+  });
 }
 
 /** Strip tags + collapse whitespace from an HTML fragment (result titles/snippets carry <b> etc.). */
@@ -208,7 +218,7 @@ export function createDuckDuckGoSearchPort(options: { readonly fetchImpl?: Searc
   // NEVER throws — a scrape can rate-limit or drift. `ok` says whether the page REALLY answered: HTTP 200
   // with a result link or the no-results block (DDG_HTML_ANSWERED). A 202 (DDG's challenge), another 2xx or a
   // 200 page with neither did not answer, so the caller never reports it as "reached, no results".
-  async function htmlTopUp(query: string, out: WebSearchResult[], count: number, seen: Set<string>): Promise<{ ok: boolean; status?: number; unrecognized?: true }> {
+  async function htmlTopUp(query: string, out: WebSearchResult[], count: number, seen: Set<string>): Promise<{ ok: boolean; status?: number; unrecognized?: true; noRoute?: string }> {
     try {
       const res = await fetchImpl(htmlEndpoint, {
         method: "POST",
@@ -220,7 +230,7 @@ export function createDuckDuckGoSearchPort(options: { readonly fetchImpl?: Searc
       const page = await res.text();
       parseDuckDuckGoHtml(page, out, count, seen);
       return DDG_HTML_ANSWERED.test(page) ? { ok: true, status: 200 } : { ok: false, status: 200, unrecognized: true };
-    } catch { return { ok: false }; }
+    } catch (error) { return { ok: false, noRoute: noRouteText(error) }; }
   }
   return {
     // Kept for the surfaced-backend contract even though the port now also reads the HTML results page.
@@ -232,7 +242,7 @@ export function createDuckDuckGoSearchPort(options: { readonly fetchImpl?: Searc
       // 1. The Instant Answer API — fast, and the ONLY source of the curated abstract for entity queries.
       //    Fail-SOFT here (unlike before): a flaky IA response must not sink the whole search when the HTML
       //    results endpoint can still answer. Its status is kept for the error when the search cannot run.
-      let iaStatus: number | undefined;
+      let iaStatus: number | undefined; let iaNoRoute = "";
       try {
         const params = new URLSearchParams({ q: query, format: "json", no_html: "1", no_redirect: "1", t: "omega" });
         const res = await fetchImpl(`${endpoint}?${params.toString()}`, { headers: { Accept: "application/json" }, ...webRequestSignal() });
@@ -251,10 +261,10 @@ export function createDuckDuckGoSearchPort(options: { readonly fetchImpl?: Searc
           flattenDdgTopics(body.Results, out, count, seen);
           flattenDdgTopics(body.RelatedTopics, out, count, seen);
         }
-      } catch { /* fall through to the HTML results endpoint */ }
+      } catch (error) { iaNoRoute = noRouteText(error); /* fall through to the HTML results endpoint */ }
       // 2. Top up with REAL ranked web results whenever the IA API came up short (the common case for
       //    research-style queries, where the IA API returns nothing). This is what makes keyless search work.
-      let html: FreeSearchPage & { readonly unrecognized?: true } = { ok: false };
+      let html: FreeSearchPage & { readonly unrecognized?: true; readonly noRoute?: string } = { ok: false };
       if (out.length < count) {
         const ask = () => htmlTopUp(query, out, count, seen);
         const stop = opts === undefined ? undefined : (ownField(opts, FREE_SEARCH_STOP) as AbortSignal | undefined);
@@ -268,7 +278,7 @@ export function createDuckDuckGoSearchPort(options: { readonly fetchImpl?: Searc
         const tooMany = html.notAsked === true && status === undefined;
         const notAsked = tooMany ? ", not asked: too many searches wait" : html.notAsked === true ? ", not asked again" : "";
         const htmlStatus = `${status ?? "error"}${html.unrecognized === true ? " without a results page" : ""}${notAsked}`;
-        const detail = `DuckDuckGo search failed (Instant Answer HTTP ${iaStatus ?? "error"}, HTML HTTP ${htmlStatus})`;
+        const detail = `DuckDuckGo search failed (Instant Answer HTTP ${iaStatus ?? "error"}, HTML HTTP ${htmlStatus}${iaNoRoute || (html.noRoute ?? "")})`;
         const reason = tooMany ? "free_search_too_many" : status === 403 ? "free_search_refused" : turnsAway(status) ? "free_search_blocked" : "free_search_no_answer";
         const forModel = noFreeSearchForTheModel(tooMany ? TOO_MANY_WAIT : KEYLESS_SEARCH_DID_NOT_RUN_FIRST_SENTENCE);
         throw new FreeSearchError(`${detail}. ${KEYLESS_SEARCH_DID_NOT_RUN}`, reason, forModel, detail);
@@ -386,7 +396,8 @@ export function createSearxngSearchPort(options: {
   readonly fetchImpl?: SearchFetch;
 }): WebSearchPort {
   // Strip a trailing slash so `${baseUrl}/search` never double-slashes.
-  const baseUrl = options.baseUrl?.trim().replace(/\/+$/, "");
+  let baseUrl = options.baseUrl?.trim() ?? "";
+  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
   if (!baseUrl) {
     throw new Error("createSearxngSearchPort: baseUrl is required (web search is fail-closed).");
   }
@@ -901,3 +912,16 @@ async function googleSearchError(res: { readonly status: number; json(): Promise
 import { resultLinks, resultSnippets } from "./duckduckgo-result-page.js";
 import { replaceTags } from "./linear-text.js";
 import { sameHostFetch } from "./same-host-fetch.js";
+
+/** `: connect ENETUNREACH …` for each address the system had no route to, else nothing. `fetch` keeps them in its causes. */
+function noRouteText(error: unknown): string {
+  const found = new Set<string>();
+  const visit = (value: unknown, depth: number): void => {
+    if (!(value instanceof Error) || depth > 4) return;
+    if (value.message.includes("ENETUNREACH")) found.add(value.message.slice(0, 120));
+    if (value instanceof AggregateError) for (const inner of value.errors.slice(0, 8)) visit(inner, depth + 1);
+    visit(value.cause, depth + 1);
+  };
+  visit(error, 0);
+  return found.size === 0 ? "" : `: ${[...found].join(", ")}`;
+}

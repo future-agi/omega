@@ -59,7 +59,7 @@ describe("omega contract provider defaults on the --backend route", { timeout: 3
       .filter((line) => line.startsWith("- ")).map((line) => line.split(" Turn off: ")[0]);
     expect(block(text)).toEqual(block(spec));
     expect(block(text)).toHaveLength(3);
-    expect(text).toContain("- Prompt-cache TTL: 1h. One-hour cache writes cost twice the input rate. Turn off: providerDefaults.promptCacheTtl: false\n");
+    expect(text).toContain("- Prompt-cache TTL: 5m. Cache writes cost 1.25 times the input rate. Turn off: providerDefaults.promptCacheTtl: false\n");
     expect(text).toContain("The providerDefaults.* switches are options of createProviderFromModel in code; from the command line, OMEGA_ANTHROPIC_SERVER_TOOLS=off turns off the server tools, and the other defaults have no switch.\n");
   });
 
@@ -81,7 +81,7 @@ describe("omega contract provider defaults on the --backend route", { timeout: 3
       text: "web_search, web_fetch",
       optOut: { option: "providerDefaults.serverTools", value: false, env: "OMEGA_ANTHROPIC_SERVER_TOOLS=off" }
     });
-    expect(cacheTtl).toMatchObject({ name: "promptCacheTtl", value: { ttl: "1h" }, text: "1h", optOut: { option: "providerDefaults.promptCacheTtl", value: false } });
+    expect(cacheTtl).toMatchObject({ name: "promptCacheTtl", value: { ttl: "5m" }, text: "5m", optOut: { option: "providerDefaults.promptCacheTtl", value: false } });
     expect(cacheTtl.optOut).not.toHaveProperty("env");
     expect(json.providerDefaults.defaults[2]).toMatchObject({ name: "contextManagement", value: { edits: ["clear_thinking_20251015", "clear_tool_uses_20250919", "compact_20260112"] } });
     const openai = JSON.parse(await contract(["openai.json", "--backend", "openai", "--model", "o4-mini", "--json"]));

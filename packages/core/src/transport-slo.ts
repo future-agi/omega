@@ -7,7 +7,7 @@
  * metrics and a single SLO VERDICT that names exactly which objectives breached.
  *
  * It answers the operator's question "is this connection healthy?" the way
- * Terminal-Bench answers "did the agent pass?": a pure function over a recorded
+ * A task suite answers "did the agent pass?": a pure function over a recorded
  * event log, re-derivable by hand.
  *
  *   - connectionSuccessRate — succeeded handshakes / connection attempts.

@@ -84,7 +84,7 @@ export interface ChatToolRuntime {
   /** True only when this runtime constructed the Docker, network-disabled hard-isolation sandbox. */
   readonly hardIsolationProven: boolean;
   /** The constructed default for terminal_exec and shell tools, captured for release evidence. */
-  readonly terminalToolTimeoutMs: 0 | 60_000;
+  readonly terminalToolTimeoutMs: 0 | 60_000 | 300_000;
   readonly mentionSandbox: LocalSandbox;
   /** Rebuild provider-sensitive built-ins after a live model switch; callers merge these by tool name. */
   readonly rebuildToolsForProvider: (provider: ModelProvider) => readonly ToolDefinition[];
@@ -212,7 +212,7 @@ const RELEASE_TASK_BINDING_SHA256 = "TUI_SIM_RELEASE_TASK_BINDING_SHA256";
 type BenchmarkSandboxRuntimeKind = "model-sandbox" | "terminal-bench-task-runtime";
 
 interface RequestedBenchmarkIsolationConfig {
-  /** Generic model image by default; exact Terminal-Bench tasks use their immutable task image. */
+  /** Generic model image by default; graded tasks use their immutable task image. */
   readonly runtimeKind: BenchmarkSandboxRuntimeKind;
   /** Mutable request from the benchmark environment. It is never passed to Docker execution. */
   readonly image: string;
@@ -222,9 +222,9 @@ interface RequestedBenchmarkIsolationConfig {
   readonly expectedDockerfileSha256?: string;
   /** Container path to which the trusted host workspace is mounted. */
   readonly containerWorkspaceRoot: "/workspace" | "/app";
-  /** Exact task-image OCI repository digest, only for Terminal-Bench task runtimes. */
+  /** Exact task-image OCI repository digest, only for task runtimes. */
   readonly repositoryDigest?: string;
-  /** Exact Terminal-Bench task identity, only for task runtimes. */
+  /** Exact task identity, only for task runtimes. */
   readonly taskId?: string;
   /** Trusted task binding supplied by the exact release harness. */
   readonly taskBindingSha256?: string;
@@ -713,7 +713,7 @@ function defaultHardIsolationPreflightForRuntime(
 
 /**
  * Resolve a mutable image request once, then prove the exact runtime boundary. Generic model
- * isolation uses a disposable read-only container; Terminal-Bench verifies the already-provisioned,
+ * isolation uses a disposable read-only container; a task runtime verifies the already-provisioned,
  * nonce-owned task lease that the official grader will later inspect.
  */
 export async function preflightDockerHardIsolation(
@@ -1050,7 +1050,7 @@ class BenchmarkIsolationSandbox extends LocalSandbox {
   readonly shellExecutionTarget = "sandbox" as const;
   private readonly executionSandbox: DockerSandbox | TerminalBenchDockerExecSandbox;
   /**
-   * Terminal-Bench agent commands must remain attached to the harness-owned
+   * Task-runtime agent commands must remain attached to the harness-owned
    * lease, but verification cannot clone that writable lease. This separate
    * sandbox reconstructs an attempt from the release-bound immutable task
    * image and stages only a point-in-time candidate workspace snapshot.
@@ -1199,7 +1199,7 @@ class BenchmarkIsolationSandbox extends LocalSandbox {
     if (this.dockerPin !== undefined) assertPinnedDockerExecutable(this.dockerPin);
     await this.assertLeaseRuntime();
     try {
-      // A Terminal-Bench lease is writable by the task and is owned by the
+      // A task lease is writable by the task and is owned by the
       // harness, so it is deliberately never used as verifier source state.
       // The exact image ID was checked against the repository digest and task
       // binding before this object was constructed.
@@ -1292,7 +1292,7 @@ async function closeMcpClients(clients: Set<McpClient>): Promise<void> {
   ])));
 }
 
-export async function createChatToolRuntime(options: CreateChatToolRuntimeOptions): Promise<ChatToolRuntime> {
+/** With a person at the terminal a command keeps the one-minute default. */ export async function createChatToolRuntime(options: CreateChatToolRuntimeOptions & { readonly isTty: true; readonly json: false }): Promise<ChatToolRuntime & { readonly terminalToolTimeoutMs: 0 | 60_000 }>; export async function createChatToolRuntime(options: CreateChatToolRuntimeOptions): Promise<ChatToolRuntime>; export async function createChatToolRuntime(options: CreateChatToolRuntimeOptions): Promise<ChatToolRuntime> {
   const runtimeEnv = options.io.env ?? process.env;
   const chatSecretEnvNames = options.sandboxPolicyOptions?.secretEnv ?? resolveChatSecretEnvNames(runtimeEnv);
   const chatSecretEnv: Record<string, string> = {};
@@ -1304,8 +1304,8 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     }
   }
   const browserOriginPolicy = options.browserOriginPolicy ?? browserOriginPolicyFromConfig(options.config);
-  const browserCdpEndpoint = browserCdpEndpointFromConfig(options.config, runtimeEnv);
-  const terminalBenchReleasePolicy = resolveTerminalBenchReleasePolicy(runtimeEnv);
+  const browserCdpEndpoint = browserCdpEndpointFromConfig(options.config, runtimeEnv); const unattended = chatRunsUnattended({ json: options.json, isTty: options.isTty, oneShot: options.io.oneShot === true }); const webToolsOff = chatWebToolsUnreachable({ env: runtimeEnv, unattended, network: options.sandboxPolicyOptions === undefined ? undefined : ownField(options.sandboxPolicyOptions, "network") });
+  const terminalBenchReleasePolicy = resolveTerminalBenchReleasePolicy(runtimeEnv); const commandTimeoutMs = terminalBenchReleasePolicy.releaseGate ? 0 : defaultChatCommandTimeoutMs(unattended);
   const releaseDocker = terminalBenchReleasePolicy.releaseGate
     ? releasePinnedDockerExecutable(runtimeEnv)
     : undefined;
@@ -1420,7 +1420,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const readingChat = () => options.pageRules?.() ?? { profile: undefined, canAsk: false };
   const buildBaseTools = options.buildBaseTools
     ?? ((provider: ModelProvider) => chatTools(provider, {
-      defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate, backgroundInput: options.typesInto !== undefined,
+      defaultTimeoutMs: commandTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate, backgroundInput: options.typesInto !== undefined,
       ...(options.getSessionSpend !== undefined ? { getSessionSpend: options.getSessionSpend } : {}),
       ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {})
     }).map((tool) => tool.name === "fetch_url" ? readsPagesFor(tool, readingChat) : options.typesInto === undefined ? tool : typesOnlyInto(tool, options.typesInto)));
@@ -1536,7 +1536,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     return provided;
   };
   const startupBaseTools = buildBaseTools(options.provider);
-  const baseTools = withChatExplorationBudget(filterBenchmarkIsolationTools(
+  const baseTools = withChatExplorationBudget(withoutUnreachableWebTools(filterBenchmarkIsolationTools(
     [
       ...followRebuilds(startupBaseTools),
       ...mcp.tools,
@@ -1545,7 +1545,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(terminalBenchReleasePolicy.releaseGate ? [] : (options.extraTools ?? []))
     ],
     runtimeEnv
-  ).map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool)));
+  ), webToolsOff).map((tool) => benchmarkIsolation === undefined ? tool : rootHardIsolatedCommandTool(tool)));
   recordBuiltFrom(baseTools, startupBaseTools);
   // Phase X: ensure a default `web_search` is ALWAYS available (DuckDuckGo keyless out-of-box; a keyed provider when keyed).
   // Dedup-safe: agent-platform-tools already pushes a web_search when a provider's key is set, so only
@@ -1553,7 +1553,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const benchmarkAllowsDefaultWebSearch = benchmarkIsolation !== undefined &&
     toolNameAllowed("web_search", benchmarkIsolation.allowedTools);
   if (
-    (benchmarkIsolation === undefined || benchmarkAllowsDefaultWebSearch) &&
+    !webToolsOff && (benchmarkIsolation === undefined || benchmarkAllowsDefaultWebSearch) &&
     !baseTools.some((tool) => tool.name === "web_search")
   ) {
     showFreeSearchWaits();
@@ -1573,7 +1573,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const benchmarkAllowsDefaultWebFetch = benchmarkIsolation !== undefined &&
     toolNameAllowed("web_fetch", benchmarkIsolation.allowedTools);
   if (
-    (benchmarkIsolation === undefined || benchmarkAllowsDefaultWebFetch) &&
+    !webToolsOff && (benchmarkIsolation === undefined || benchmarkAllowsDefaultWebFetch) &&
     !baseTools.some((tool) => tool.name === "web_fetch")
   ) {
     // Production deliberately stays on the DNS-pinned native transport. An explicit host adapter
@@ -1628,7 +1628,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const benchmarkAllowsVideoTranscript = benchmarkIsolation !== undefined &&
     toolNameAllowed("video_transcript", benchmarkIsolation.allowedTools);
   if (
-    (benchmarkIsolation === undefined || benchmarkAllowsVideoTranscript) &&
+    !webToolsOff && (benchmarkIsolation === undefined || benchmarkAllowsVideoTranscript) &&
     !baseTools.some((tool) => tool.name === "video_transcript")
   ) {
     let speech: ReturnType<typeof createServeSpeechProvider>;
@@ -1645,6 +1645,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...(speech !== undefined ? { speech: speech.provider } : {})
     }), readingChat));
   }
+  if (unattended && benchmarkIsolation === undefined) { const webReach = new WebReach(); for (const [at, tool] of baseTools.entries()) { const watched = webReach.watch(tool); if (watched !== tool) { recordBuiltFrom([watched], [builtFrom.get(tool) ?? tool]); baseTools[at] = watched; } } }
   // Each entry carries its input schema: `tool_search` returns full definitions, which is how the
   // model discovers and then calls a tool the default core surface withholds (`tool-surface.ts`).
   const searchableTools: SearchableTool[] = baseTools.map(searchableChatTool);
@@ -1721,7 +1722,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ? guardCompileCacheFolders(options.getExtraWritableDirs?.() ?? [])
     : [];
   const createSandbox = (): LocalSandbox => benchmarkIsolation === undefined
-    ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, getExtraWritableDirs, policyOptions: { env: runtimeEnv, secretEnv: chatSecretEnvNames, ...(options.sandboxPolicyOptions ?? {}) }, chatSecretEnv, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) && isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) })
+    ? createReadRootSandbox({ primaryRoot: options.workspaceRoot, getExtraReadDirs, getExtraWritableDirs, policyOptions: { env: runtimeEnv, secretEnv: chatSecretEnvNames, ...(options.sandboxPolicyOptions ?? {}) }, chatSecretEnv, ...(options.fullAccess === true && directoryTrustAllowsRelaxations({ workspaceRoot: options.workspaceRoot, env: runtimeEnv }) ? { fullAccess: true, ...(isIsolatedLinuxContainer() ? { containerFullAccess: true } : {}) } : {}) })
     : new BenchmarkIsolationSandbox(
         benchmarkIsolation,
         options.workspaceRoot,
@@ -1796,7 +1797,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     sandboxFactory,
     ...(executedVerifierSandboxFactory !== undefined ? { executedVerifierSandboxFactory } : {}),
     hardIsolationProven: benchmarkIsolation !== undefined,
-    terminalToolTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs,
+    terminalToolTimeoutMs: commandTimeoutMs,
     mentionSandbox,
     rebuildToolsForProvider,
     useBaseToolsFrom,
@@ -1894,3 +1895,4 @@ import { withoutOwnFolders } from "./own-folder.js";
 import { withUsualLimit } from "./usual-command-limit.js";
 import type { RunShellJobs } from "@omega/core";
 import { typesOnlyInto } from "./typed-input.js";
+import { WebReach, chatRunsUnattended, chatWebToolsUnreachable, defaultChatCommandTimeoutMs, withoutUnreachableWebTools } from "./unattended-run.js";

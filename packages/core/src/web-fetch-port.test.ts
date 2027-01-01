@@ -124,6 +124,30 @@ beforeAll(async () => {
       res.end("this is not a PDF");
       return;
     }
+    if (req.url === "/sheet.xlsx") {
+      const body = Buffer.from("PK\x03\x04\xff\x00fixture-sheet", "latin1");
+      res.writeHead(200, { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-length": String(body.length) });
+      res.end(body);
+      return;
+    }
+    if (req.url === "/text.csv.pdf") {
+      const body = "name,value\nalpha,1\n";
+      res.writeHead(200, { "content-type": "text/csv", "content-length": String(Buffer.byteLength(body)) });
+      res.end(body);
+      return;
+    }
+    if (req.url === "/text.html.pdf") {
+      const body = "<html><body><h1>HTML remains text</h1></body></html>";
+      res.writeHead(200, { "content-type": "text/html", "content-length": String(Buffer.byteLength(body)) });
+      res.end(body);
+      return;
+    }
+    if (req.url === "/text.docx") {
+      const body = "plain text at a docx-looking URL";
+      res.writeHead(200, { "content-type": "text/plain", "content-length": String(Buffer.byteLength(body)) });
+      res.end(body);
+      return;
+    }
     res.writeHead(200, { "content-type": "text/html" });
     res.end(WEATHER_PAGE);
   });
@@ -159,6 +183,47 @@ describe("htmlToText", () => {
 });
 
 describe("the http web_fetch port", () => {
+  it.each([
+    ["text.csv.pdf", "name,value", "text/csv"],
+    ["text.html.pdf", "HTML remains text", "text/html"],
+    ["text.docx", "plain text at a docx-looking URL", "text/plain"],
+  ])("keeps %s as full text even when the URL looks binary", async (path, expected, contentType) => {
+    const result = await createWebFetchTool(createLocalHttpWebFetchPort()).execute({ url: `${base}/${path}` }) as JsonObject;
+    expect(result.ok).toBe(true);
+    expect(result.text).toContain(expected);
+    expect(result.contentType).toBe(contentType);
+    expect(result.artifact).toBeDefined();
+  });
+
+  it("saves genuine PDF bytes through the raw workspace writer", async () => {
+    const writes = new Map<string, Uint8Array>();
+    const context = { sandbox: {
+      async writeFile() { throw new Error("text write is not allowed for a binary document"); },
+      async writeFileBytes(filePath: string, content: Uint8Array) { writes.set(filePath, content); },
+    } } as unknown as ToolExecutionContext;
+    const result = await createWebFetchTool(createLocalHttpWebFetchPort()).execute({ url: `${base}/paper.pdf` }, context) as JsonObject;
+    const artifact = result.artifact as JsonObject;
+    expect(result.ok).toBe(true);
+    expect(artifact.saved).toBe(true);
+    expect(artifact.encoding).toBe("binary");
+    expect([...writes.get(String(artifact.path)) ?? []]).toEqual([...PAPER_PDF]);
+  });
+
+  it("saves a bounded downloadable document as raw workspace bytes", async () => {
+    const writes = new Map<string, Uint8Array>();
+    const context = { sandbox: {
+      async writeFile() { throw new Error("text write is not allowed for a binary document"); },
+      async writeFileBytes(filePath: string, content: Uint8Array) { writes.set(filePath, content); },
+    } } as unknown as ToolExecutionContext;
+    const result = await createWebFetchTool(createLocalHttpWebFetchPort()).execute({ url: `${base}/sheet.xlsx` }, context) as JsonObject;
+    expect(result.ok).toBe(true);
+    const artifact = result.artifact as JsonObject;
+    expect(artifact.saved).toBe(true);
+    expect(artifact.contentType).toContain("spreadsheetml");
+    expect(artifact.bytes).toBeGreaterThan(0);
+    expect(String(artifact.path)).toMatch(/\.xlsx$/u);
+    expect([...writes.get(String(artifact.path)) ?? []]).toEqual([...Buffer.from("PK\x03\x04\xff\x00fixture-sheet", "latin1")]);
+  });
   it("returns the page text the agent actually needs", async () => {
     const tool = createWebFetchTool(createLocalHttpWebFetchPort());
     const result = (await tool.execute({ url: `${base}/today` })) as {

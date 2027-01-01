@@ -78,7 +78,7 @@ export function createCodexProvider(model: string, credential: CodexCredential):
 const EVAL_AGENT: AgentSpec = {
   id: "memory-eval",
   name: "memory-eval",
-  instructions: "You are a scoring and answering component inside a memory evaluation harness.",
+  instructions: "You are a scoring and answering component. Follow the supplied rubric and return a grounded result.",
   tools: [],
   modalities: ["text"]
 } as unknown as AgentSpec;

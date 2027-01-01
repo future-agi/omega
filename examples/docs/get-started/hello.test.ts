@@ -145,7 +145,7 @@ test("show-trace.ts on an Anthropic run: the server tools are counted apart, and
   const lines = log.mock.calls.map((call) => String(call.arguments[0]));
   const requested = lines.findIndex((line) => line.startsWith("model.requested"));
   assert.equal(lines[requested], "model.requested           turn 0, 1 tool + 2 server tools");
-  assert.equal(lines[requested + 1], "                          Provider defaults: context management, cache 1 h, server tools web_search + web_fetch");
+  assert.equal(lines[requested + 1], "                          Provider defaults: context management, cache 5 min, server tools web_search + web_fetch");
   assert.ok(lines[requested + 2]?.trimStart().startsWith("- Server tools: web_search, web_fetch. Each search is billed per search on top of tokens"));
 });
 

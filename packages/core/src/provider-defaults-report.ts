@@ -55,7 +55,7 @@ export function providerDefaultCosts(names: readonly string[], serverTools: read
 }
 
 function defaultCost(name: string, value: string): string {
-  if (name !== "serverTools") return DEFAULT_COSTS[name] ?? "";
+  if (name !== "serverTools") return (name === "promptCacheTtl" && value === "5m" ? FIVE_MINUTE_CACHE_COST : DEFAULT_COSTS[name]) ?? "";
   const clauses = value.split(", ").map((tool) => SERVER_TOOL_COSTS[tool]).filter((clause): clause is string => clause !== undefined);
   const text = clauses.join(", and ");
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -71,7 +71,7 @@ export function carryModelProviderDefaults(from: ModelProvider, to: ModelProvide
   carryAppliedDefaultsReader(from, to);
 }
 
-// A later turn of a conversation: Anthropic's one-hour cache marks a conversation from its second request.
+// A later turn of a conversation: Anthropic's cache lifetime marks a conversation from its second request.
 const LATER_TURN = [
   { role: "user", content: "." },
   { role: "assistant", content: "." },
@@ -148,3 +148,5 @@ function defaultValue(applied: Readonly<Record<string, unknown>>, name: string):
     default: return "";
   }
 }
+
+const FIVE_MINUTE_CACHE_COST = "Cache writes cost 1.25 times the input rate";

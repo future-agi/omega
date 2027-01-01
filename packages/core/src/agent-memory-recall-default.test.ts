@@ -955,7 +955,10 @@ describe("off-path differential run contract", () => {
         : await app.runtime.run(agent, input);
       expect(output.content).toBe("new");
       expect(order).toEqual(["recall-start", "recall-end", "memory.recalled", "route", "model.route.policy_applied", "beforeModel", "generate:new", "afterModel"]);
-      return { bytes: JSON.stringify(output), order };
+      // The pinned runtime is older than `metadata.terminalOutcome`. That one field is checked here; every other byte is compared.
+      const { terminalOutcome, ...metadata } = output.metadata ?? {};
+      expect(terminalOutcome).toBe(base ? undefined : "completed_with_output");
+      return { bytes: JSON.stringify({ ...output, metadata }), order };
     };
     const base = await compare(true); const candidate = await compare(false);
     expect(candidate).toEqual(base);

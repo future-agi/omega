@@ -3,15 +3,15 @@
  *
  * WHY THIS IS A REAL COMPONENT (not a prompt): it RUNS checks and returns a verdict that CHANGES THE ACTION —
  * an output that fails is REJECTED (the loop must fix it before finalizing), not merely described. Delete it and
- * the agent can finalize a physically-impossible / XSS-leaking result; with it, the finalize is blocked until the
+ * the agent can finalize an impossible or unsafe result; with it, the finalize is blocked until the
  * output actually passes an executed check. This operationalizes the one law (verify by EXECUTION + a known
  * reference, never by self-opinion) at the deliverable boundary.
  *
- * It closes the two gaps the close-check exposed (docs/programs/omega-terminal-bench/EMERGENT-SOCIETY-DESIGN.md):
- *   - raman: shipped a fit on the RAW axis (x0=3745, outside the Raman-shift range) — a `range` constraint catches
- *     it and forces applying the conversion the agent already explored (the commit/think-act gap).
- *   - filter: let XSS vectors through — a `command` constraint runs the real browser battery and rejects on any
- *     alert (asymmetric verification: checking is far cheaper than producing).
+ * It closes the two gaps the close-check exposed (the emergent-society design note):
+ *   - a value in the wrong unit, outside the range it can physically have — a `range` constraint catches it and forces
+ *     applying the conversion the agent already explored (the commit/think-act gap).
+ *   - an output that is unsafe although it looks finished — a `command` constraint runs the real check and rejects on
+ *     any finding (asymmetric verification: checking is far cheaper than producing).
  *
  * The verifier holds NO model and runs NO I/O itself: `command` constraints receive an injected `run` that the
  * caller wires to the real environment (e.g. the container's headless Chrome). That keeps it a pure, testable
@@ -28,7 +28,7 @@ export type AcceptanceConstraint =
       readonly label?: string;
     }
   | {
-      /** An executable acceptance check the caller runs against reality (e.g. "no XSS alert fires in Chrome"). */
+      /** An executable acceptance check the caller runs against reality (e.g. "the built page loads"). */
       readonly kind: "command";
       readonly label: string;
       readonly run: () => Promise<{ readonly ok: boolean; readonly detail?: string }>;
