@@ -328,7 +328,6 @@ function cacheHints(mode: ModelRequest["promptCacheMode"], cache: ModelRequest["
   return cache !== null && typeof cache === "object" && !Array.isArray(cache) ? cache : undefined;
 }
 
-import { createHash } from "node:crypto";
 import type { ModelResponse, ModelUsage } from "./types.js";
 
 type Ttl = "5m" | "1h";
@@ -392,10 +391,35 @@ function prefixChanged(previous: ModelRequest, next: ModelRequest): boolean {
   });
 }
 
+type SessionScope = readonly [
+  tenant: { readonly userId?: string; readonly orgId?: string; readonly workspaceId?: string },
+  agentId: string,
+  modelId: string,
+  sessionId: string | undefined,
+];
+
+// FNV-1a 128 for the in-memory TTL map only. Never serialize a config object or retain a routing key.
+function sessionFingerprint([tenant, agentId, modelId, sessionId]: SessionScope): string | undefined {
+  const ids = [
+    ownField(tenant, "userId"),
+    ownField(tenant, "orgId"),
+    ownField(tenant, "workspaceId"),
+    agentId,
+    modelId,
+    sessionId,
+  ];
+  if (ids.some((id) => id !== undefined && typeof id !== "string")) return undefined;
+  let hash = 0x6c62272e07bb014262b821756295c58dn;
+  for (const byte of Buffer.from(JSON.stringify(ids))) {
+    hash = BigInt.asUintN(128, (hash ^ BigInt(byte)) * 0x1000000000000000000013bn);
+  }
+  return hash.toString(16).padStart(32, "0");
+}
+
 /** One observer per run. A transport retry is still one logical request. */
 export function promptCacheHealth(
   runtime: object,
-  scope: readonly unknown[] | undefined,
+  scope: SessionScope | undefined,
   options: {
     promptCacheMode?: ModelRequest["promptCacheMode"];
     promptCacheTtl?: Ttl | undefined;
@@ -405,7 +429,7 @@ export function promptCacheHealth(
   const mode = ownField(options, "promptCacheMode");
   const requested = ownField(options, "promptCacheTtl");
   const notify = ownField(options, "onPromptCacheKeepAlive");
-  const key = scope && createHash("sha256").update(JSON.stringify(scope)).digest("hex");
+  const key = scope && sessionFingerprint(scope);
   let previous: Sample | undefined;
   let change: Change | undefined;
   let sent: ModelRequest | undefined;
@@ -458,7 +482,7 @@ export function promptCacheHealth(
         telemetry.selectedProviderId ?? telemetry.providerName,
         telemetry.responseModel,
         response.metadata?.fallbackTo,
-      ]);
+      ].map((id) => typeof id === "string" ? id : undefined));
       const expected = prior?.route === route ? prior.tokens : undefined;
       const tokens = (actual ?? 0) + (written ?? 0);
       const effective =

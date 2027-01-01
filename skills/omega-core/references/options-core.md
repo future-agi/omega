@@ -4250,7 +4250,7 @@ Fields: `wire`, `createProvider`, `caseTimeoutMs`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/types.ts`; reached from `buildDeliverableGemini().generate(request) (@future-agi/omega-core API imported by a docs example) (documented by a fields region)`.
 
-Fields: `runtimeContinuation`, `agent`, `messages`, `tools`, `modalities`, `toolChoice`, `parallelToolCalls`, `truncation`, `logprobs`, `topLogprobs`, `topP`, `seed`, `stop`, `frequencyPenalty`, `presencePenalty`, `openRouterAttribution`, `temperature`, `maxOutputTokens`, `outputByteLimit`, `reasoningEffort`, `thinkingBudget`, `speed`, `metadata`, `signal`, `mcpApprover (from ModelRequest)`, `responsesChain (from ModelRequest)`, `responseFormat (from ModelRequest)`, `promptCache (from ModelRequest)`, `toolSearch (from ModelRequest)`.
+Fields: `runtimeContinuation`, `agent`, `messages`, `tools`, `modalities`, `toolChoice`, `parallelToolCalls`, `truncation`, `logprobs`, `topLogprobs`, `topP`, `seed`, `stop`, `frequencyPenalty`, `presencePenalty`, `openRouterAttribution`, `temperature`, `maxOutputTokens`, `outputByteLimit`, `reasoningEffort`, `thinkingBudget`, `speed`, `metadata`, `signal`, `mcpApprover (from ModelRequest)`, `responsesChain (from ModelRequest)`, `responseFormat (from ModelRequest)`, `thinkingGraceMs (from ModelRequest)`, `promptCacheMode (from ModelRequest)`, `promptCache (from ModelRequest)`, `toolSearch (from ModelRequest)`.
 
 ## ModelResponse
 
@@ -5486,7 +5486,7 @@ Fields: `id`, `service`, `request`, `metadata`, `call`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/run-model-settings.ts`; reached from `OmegaAppRunOptions.modelSettings`.
 
-Fields: `temperature`, `topP`, `maxOutputTokens`, `reasoningEffort`.
+Fields: `temperature`, `topP`, `maxOutputTokens`, `reasoningEffort`, `thinkingGraceMs`, `promptCacheMode`, `promptCacheTtl`, `onPromptCacheKeepAlive`.
 
 ## OmegaRuntimeAdapterBridgeDispatchInput
 

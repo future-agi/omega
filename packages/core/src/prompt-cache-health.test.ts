@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AnthropicMessagesProvider, normalizeModelUsage, ProviderRegistry } from "./models.js";
-import { promptCacheHealth } from "./prompt-cache.js";
+import { promptCacheHealth, sessionCacheTtl } from "./prompt-cache.js";
 import { OmegaRuntime } from "./runtime.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { AgentSpec, ModelProvider, ModelRequest } from "./types.js";
@@ -108,6 +108,30 @@ describe("cache health", () => {
       refreshAfterMs: expect.any(Number),
     });
     expect(calls).toBe(2);
+  });
+
+  it("pins by tenant and route IDs without reading extra configuration", () => {
+    const runtime = {};
+    const tenant = {
+      orgId: "org",
+      workspaceId: "workspace",
+      userId: "user",
+      get oauth(): never {
+        throw new Error("unexpected config access");
+      },
+    };
+    const first = promptCacheHealth(runtime, [tenant, "a", "m", "s"], { promptCacheTtl: "1h" });
+    first.request({ ...request, ...first.hints(undefined, true) });
+    first.response({}, { content: "", usage: { cacheWriteInputTokens: 100 } });
+
+    function ttl(scope: typeof ids, model = "m") {
+      const observer = promptCacheHealth(runtime, [scope, "a", model, "s"], {});
+      return sessionCacheTtl({ ...request, ...observer.hints(undefined, true) });
+    }
+    const ids = { userId: "user", workspaceId: "workspace", orgId: "org" };
+    expect(ttl(ids)).toBe("1h");
+    expect(ttl({ ...ids, workspaceId: "other" })).toBe("5m");
+    expect(ttl(ids, "other")).toBe("5m");
   });
 
   it("pins the first lifetime on actual session requests and keeps one-shots separate", async () => {

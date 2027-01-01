@@ -1368,11 +1368,23 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 | `signal` | `AbortSignal` | No | — | The run's abort signal. A provider should stop the call and reject when it fires. |
 | `mcpApprover` | `(ask) => …` | No | — | Decides a remote MCP approval of an OpenAI Responses provider (its `mcpServers`) when the provider has no `mcpApproval` callback and `mcpApprovalBridge` is not `false`. Host runtime control: the runtime sets it from the run's `approveTool`; it is not copied from RunInput metadata or imported message metadata. Only `approved: true` approves; a throw fails the call and approves nothing. A denial may carry a `reason` (a stock phrase or the approver's own words: keep values of the request out of it): it is redacted, cut to 200 characters (a cut reason ends with `…`), and listed in the response's `metadata.mcpApprovalDenials`. With `shareReason: true` it is also sent to the model on the approval response. Other providers ignore it. |
 | `responsesChain` | `{ previousResponseId, newMessagesFrom }` | No | — | Continue a stored Responses API response instead of sending the whole history: the OpenAI Responses provider sends `previous_response_id` and only `messages` from `newMessagesFrom` on (the system text goes again as `instructions`). Other providers ignore it. The provider refuses it with `store: false`, sends the whole history when OpenAI rejects the id, and reports how the call went out in `response.metadata.responsesChain`. An empty object sends the whole history and only adds the response id to `response.metadata.providerResponseId`; without the field the response carries no id. The runtime sets it under `responsesChaining`. |
-| `responseFormat` | `ModelResponseFormat` | No | — | Native structured output for the answer, set by the runtime when the agent declares an output schema (`agent({ output })`, or `runJson`'s `output`). A provider that supports it (see `nativeStructuredOutput`) sends the part of the schema its API accepts; every other provider ignores it, and the schema still reaches the model in the instructions. |
+| `responseFormat` | `ModelResponseFormat` | No | — | A provider with nativeStructuredOutput sends the supported part of the agent or runJson output schema. The full schema also reaches the model in the instructions. |
+| `thinkingGraceMs` | `number` | No | — | Maximum extra time for a stream with active reasoning beyond the total deadline, in milliseconds. Off by default. |
+| `promptCacheMode` | `"system-only"` \| `"off"` | No | — | Limit explicit cache writes to the system prompt, or omit all cache hints. Providers may still cache automatically. |
 | `promptCache` | `{ key, breakpoints }` | No | — | Per-request prompt-cache hints, read only from own fields. Omit for unchanged provider defaults. |
 | `toolSearch` | `"regex"` \| `"bm25"` | No | — | Ask Anthropic Messages to search deferred tools (`deferLoading`) on this request even when the route is not Anthropic's API and the provider sets neither `toolSearch` nor `toolChoiceControls`. Read only from own fields, and honoured only on a model that supports tool search; with `false` on the provider it is ignored. Every other provider ignores it, and a request with no deferred tool is unchanged. Omit to keep the provider's own rule. |
 
 <!-- /fields -->
+
+`ModelRequest.thinkingGraceMs` defaults to zero. Set a positive number of milliseconds if a stream often reaches `totalTimeoutMs` while the model is still reasoning. The call times out when reasoning stalls or the extra time runs out, whichever comes first. Keepalive pings do not count as progress.
+
+`ModelRequest.promptCacheMode` is unset by default, so the usual cache hints apply. For a one-off request, use `"system-only"` to mark only the system prompt or `"off"` to omit all explicit hints. Neither setting prevents automatic caching by the provider. Other values throw a `TypeError`.
+
+<details><summary>Source</summary>
+
+`packages/core/src/types.ts:2823-2826`, `packages/core/src/model-call-deadline.ts:176-205`, `packages/core/src/prompt-cache.ts:320-329`.
+
+</details>
 
 `ModelRequest.truncation` sets Responses context truncation for one request. `"auto"` drops the earliest input to fit the context window. `"disabled"` rejects input that does not fit. It is unset by default, which uses the provider's `truncation` default, and the API's own default when that is absent too. Set it on a request that must fail instead of losing history, or that must keep running past the window. Chat Completions ignores it. Any other value throws a `TypeError` before the request is sent. A non-enumerable accessor is read once per retry-wrapper invocation, and nested retry layers may read it again, so a getter must return the same answer each time.
 
