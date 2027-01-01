@@ -31,7 +31,7 @@ export const CHAT_START = [
     // The late support modules of the runtime count here too; the 2.2 MB per-file guard below keeps them out of one startup file.
     limits: {
       core: 13.1,
-      cli: 14.7, // 0.01 of it reads the rules of a company for commands that another command starts
+      cli: 14.6,
       memory: 3.3,
       "agent-harness": 0.6,
       bench: 0.35,
