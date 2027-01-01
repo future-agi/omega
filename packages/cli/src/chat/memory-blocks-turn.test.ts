@@ -199,7 +199,9 @@ describe("omega chat sends the project's memory blocks each turn", () => {
 // Re-recorded (was a74431e4) once the chat's instructions on who Omega is, how it works and how it reports got shorter and firmer, and a chat that can
 // open a browser is told to look at a page before it calls it done (the canonical form drops that sentence). The tools and every message that is not
 // a system message are the same. With the earlier files of capability-operating-instructions/ the requests hash to a74431e4; no memory block.
-const BASE_NO_BLOCK_REQUEST_SHA256 = "6a3dc7b755e57e099f211be44c0971bcf526e9fa31194b7beff965ea9909f5bf";
+// Re-recorded (was 6a3dc7b7) once `shell_output` and `shell_kill` wait behind `tool_search` until a command runs in the background, and are named in its
+// list. With the two back among the core tools the requests hash to 6a3dc7b7; no memory block.
+const BASE_NO_BLOCK_REQUEST_SHA256 = "b51ecadc2f86c977642afb07e998a0b517a944939d06cba4d4be2f5ee68d30ad";
 
 // L4k brief, LEAD DECISION: "memory blocks are a chat feature; code-worker does NOT read `--no-memory-blocks`.
 // ... keep it chat-only, so omega chat still reads it ... Do not add it to code-worker-declared-flags.ts." omega chat's

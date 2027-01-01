@@ -22,8 +22,7 @@ describe("the saved list of models", () => {
       file,
       JSON.stringify({
         fetchedAt: Date.now(),
-        api: { openai: { id: "openai", models: {} } },
-        mark: "one-reading",
+        api: { openai: { id: "openai", models: {}, mark: "one-reading" } },
       }),
     );
     const parse = vi.spyOn(JSON, "parse");

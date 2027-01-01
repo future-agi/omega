@@ -206,7 +206,6 @@ describe("TUI workflow task-tree entry", () => {
     expect(parseChatWorkflowStatusInspectionControl(String(statusControl?.content))).toMatchObject({
       intent: "status_inspection",
       focus: "progress",
-      startNewWork: false,
     });
 
     expect(resolveTuiWorkflowStatusControl({
@@ -237,8 +236,7 @@ describe("TUI workflow task-tree entry", () => {
     expect(parseChatWorkflowStatusInspectionControl(String(statusControl?.content))).toMatchObject({
       intent: "status_inspection",
       focus: "failure_diagnosis",
-      startNewWork: false,
     });
-    expect(statusControl?.content).toContain("Failure diagnosis focus");
+    expect(statusControl?.content).toContain("whether a run is still active, failed, blocked or waiting");
   });
 });

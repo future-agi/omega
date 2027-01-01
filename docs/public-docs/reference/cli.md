@@ -139,6 +139,7 @@ Getting started:
   omega setup                            connect a model, step by step
   omega login [<vendor>]                 sign in, or save an API key
   omega auth status                      show what is connected (no secrets)
+  omega accounts | usage | limits        manage pooled accounts, usage, and limits
   omega doctor                           check your setup
   omega update                           get the newest version
 
@@ -192,6 +193,8 @@ omega login [--device | --api-key <key>] [--gateway-url <url>] [--json]
 omega login --provider <id> [options]
 omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]
 omega login chatgpt
+omega login bedrock [--profile <name>] [--region <region>] [--model <id>] [--default]
+omega login antigravity
 ```
 
 Source: `omega help --all`.
@@ -813,6 +816,9 @@ Source: `omega help --all`.
 
 ```text
 omega gateway --platform telegram --allow <userId> [--allow <userId>…]
+omega gateway service install [--activate] [--env <NAME>] --allow <userId>
+omega gateway service status
+omega gateway service uninstall
 omega gateway <connect|approve|status|disconnect|unpair>   owner setup and pairing management
 omega gateway connect <platform> --bot-token <token> [--webhook-secret <secret>] [--verify-token <t>] [--phone-number-id <id>]
 omega gateway disconnect <platform>
@@ -1955,6 +1961,7 @@ omega account models
 omega account run "..."
 omega account watch <conversationId>
 omega account usage
+omega account org sso [--json]
 omega account org members [list]
 omega account org members invite EMAIL [--role owner|admin|member]
 omega account org members role ACCOUNT_ID ROLE --yes

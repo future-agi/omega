@@ -36,6 +36,11 @@ export interface AcpDiffPayload {
   readonly newText: string;
 }
 
+/** What a tool call or a question about one carries: diffs, or text such as the whole command. */
+export type AcpToolContent =
+  | AcpDiffPayload
+  | { readonly type: "content"; readonly content: { readonly type: "text"; readonly text: string } };
+
 export interface AcpPlanEntry {
   readonly content: string;
   readonly priority: "high" | "medium" | "low";
@@ -48,7 +53,7 @@ export interface AcpSessionUpdateNotification {
     readonly sessionUpdate: string;
     readonly content?:
       | { readonly type: "text"; readonly text: string }
-      | ReadonlyArray<AcpDiffPayload | { readonly type: "content"; readonly content: { readonly type: "text"; readonly text: string } }>;
+      | ReadonlyArray<AcpToolContent>;
     readonly entries?: ReadonlyArray<AcpPlanEntry>;
     readonly toolCallId?: string;
     readonly title?: string;
@@ -66,6 +71,7 @@ export interface AcpPermissionPromptEvent {
     readonly title: string;
     readonly kind?: string;
     readonly rawInput?: Record<string, unknown>;
+    readonly content?: ReadonlyArray<AcpToolContent>;
   };
   readonly options: ReadonlyArray<{
     readonly optionId: string;
@@ -96,7 +102,7 @@ export class AcpRequestError extends Error {
 interface PendingRequest {
   readonly resolve: (result: unknown) => void;
   readonly reject: (err: Error) => void;
-  readonly timer: ReturnType<typeof setTimeout>;
+  readonly timer: ReturnType<typeof setTimeout> | undefined;
 }
 
 export class AcpClient extends EventEmitter {
@@ -294,7 +300,9 @@ export class AcpClient extends EventEmitter {
     sessionId = this.sessionId
   ): Promise<{ stopReason: string; usage?: { inputTokens?: number; outputTokens?: number } }> {
     if (!sessionId) throw new Error("No active ACP session");
-    return (await this.sendRequest("session/prompt", { sessionId, prompt: blocks })) as {
+    // A turn lasts as long as the agent works and the person thinks about its questions. It ends with the answer, a
+    // cancel, or the end of the server, never by itself.
+    return (await this.sendRequestInternal("session/prompt", { sessionId, prompt: blocks }, false, null)) as {
       stopReason: string;
       usage?: { inputTokens?: number; outputTokens?: number };
     };
@@ -341,19 +349,19 @@ export class AcpClient extends EventEmitter {
   private sendRequestInternal(
     method: string,
     params: Record<string, unknown>,
-    allowConnecting: boolean
+    allowConnecting: boolean,
+    timeoutMs: number | null = this.options.requestTimeoutMs ?? 60_000
   ): Promise<unknown> {
     if ((!this.connected && !(allowConnecting && this.connecting)) || !this.output) {
       return Promise.reject(new Error("ACP client is not connected"));
     }
     const id = this.nextId++;
-    const timeoutMs = this.options.requestTimeoutMs ?? 60_000;
     return new Promise<unknown>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const timer = timeoutMs === null ? undefined : setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`ACP request ${method} timed out after ${timeoutMs}ms`));
       }, timeoutMs);
-      timer.unref?.();
+      timer?.unref?.();
       this.pending.set(id, { resolve, reject, timer });
       this.writeRaw({ jsonrpc: "2.0", id, method, params });
     });

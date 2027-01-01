@@ -88,7 +88,7 @@ The model received this when the session above asked "What is left before the re
 
 <details><summary>Source</summary>
 
-`applyOperatorControlFrame`, `packages/cli/src/chat/operator-state.ts:337-365`, applied to each turn in line mode at `packages/cli/src/chat-command.ts:2830` and in the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:9572`. The limits are `packages/cli/src/chat/operator-controls-surface.ts:356` and `:254`.
+`applyOperatorControlFrame`, `packages/cli/src/chat/operator-state.ts:337-365`, applied to each turn in line mode at `packages/cli/src/chat-command.ts:2814` and in the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:9631`. The limits are `packages/cli/src/chat/operator-controls-surface.ts:356` and `:254`.
 
 </details>
 
@@ -233,7 +233,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat
 ```text
 /theme      future-agi, midnight-obsidian, tokyo-night, catppuccin-mocha, nord-frost, solarized-light, paper-light, color, dark, auto, terminal, light, plain, forge, nebula, matrix, ice
 /skin       default, mono, neon, paper
-/indicator  braille, line, arc, circle, bounce, dots, pulse
+/indicator  star, braille, line, arc, circle, bounce, dots, pulse
 /motion     full, reduced, off
 /keymap set palette ctrl+o  ok: palette → ctrl+o
 /keymap set palette ctrl+t  refused: ctrl+t is reserved (transcript pager). Free: ctrl+n, ctrl+q
@@ -308,6 +308,7 @@ A card that asks you something, such as an approval, takes the keys while it is 
 | `⌃C` | interrupt the turn · clear the draft · exit when idle (press twice) |
 | `⌃P` | command palette |
 | `⌃O` | all steps, also while Omega works (your helpers when the message has a team) |
+| `⌃N` | open the last steps in the chat, and close them again (a click does it too, on any step) |
 | `⌃F` | find words in the chat (↑ ↓ the next one) |
 | `⌃T` | transcript pager — full tool output · /copy · /raw |
 | `⌃X` | switch session (resume picker) |
@@ -319,7 +320,7 @@ With no shell, `⌃Z` undoes in the draft. With the message box at the bottom, `
 
 <details><summary>Source</summary>
 
-The names are `TUI_THEME_NAMES` and `SPINNER_STYLE_NAMES` (`packages/cli/src/chat/tui/theme.ts:252`, `packages/cli/src/chat/tui/theme.ts:674-684`), `SKIN_NAMES` (`packages/cli/src/chat/tui/skin.ts:76`) and `MOTION_LEVELS` (`packages/cli/src/chat/tui/motion.ts:24`); the commands' summaries, `/access` among them, are `packages/cli/src/chat/tui/slash.ts:157-169`. The preferences file is `packages/cli/src/chat/tui/preferences.ts:20-33`. The keymap, its reserved chords and its file are `packages/cli/src/chat/tui/keymap.ts:1-99` and `packages/cli/src/chat/tui/keymap.ts:188-222`. The key reference is `KEYBINDINGS`, `packages/cli/src/chat/tui/keybindings.ts:22-95`. The default theme is `DEFAULT_TUI_THEME_NAME`, `packages/cli/src/chat/tui/theme.ts:261-267`. The background detection, its order and the override are `packages/cli/src/chat/tui/terminal-background.ts:1-24` and `packages/cli/src/chat/tui/terminal-background.ts:63-67`; the launch asks the terminal when `shouldQueryTerminalBackground` says so, `packages/cli/src/chat/tui/terminal-background.ts:287-303`, with OSC 11 and the DA1 reply that ends the wait, `packages/cli/src/chat/tui/terminal-background.ts:194-259`, wired at `packages/cli/src/chat/tui/entry.tsx:861-898`; an ordinary start asks in `askBeforeFirstScreen`, `packages/cli/src/chat/tui/background-question.ts:115-140`, and puts a cut answer together in `replyReader`, `packages/cli/src/chat/tui/background-question.ts:315-358`. A late answer is dropped by `createTerminalReplyFilter`, `packages/cli/src/chat/tui/terminal-input.ts:266-402`, which the input guard runs outside a paste once it has decoded any Windows console key record, `packages/cli/src/chat/tui/terminal-input-guard.ts:356-430`. The terminal's own text colour is `TERMINAL_DEFAULT_FOREGROUND`, `packages/cli/src/chat/tui/theme.ts:74-80`; the plain and neutral palettes are `packages/cli/src/chat/tui/theme.ts:175-224`, the mono skin is `packages/cli/src/chat/tui/skin.ts:46-53`, the crash card's palette is `crashCardTheme`, `packages/cli/src/chat/tui/components/TuiCrashBoundary.tsx:50-77`, and `readablePalette` corrects every theme for the terminal, `packages/cli/src/chat/tui/readable-palette.ts:424-516`. `--fullscreen` takes the alternate screen at `packages/cli/src/chat/tui/entry.tsx:903-917`, and the transcript scrolls itself at `packages/cli/src/chat/tui/App.tsx:3219-3233`. Without it, every frame is held below the terminal's height, keeping its bottom rows, at `packages/cli/src/chat/tui/live-region-cap.ts:89-106`; the commands that clear the screen on purpose call `clearScreen`, `packages/cli/src/chat/tui/App.tsx:1645`. `/terminal-setup` is `packages/cli/src/chat/terminal-setup-surface.ts:295-313`.
+The names are `TUI_THEME_NAMES` and `SPINNER_STYLE_NAMES` (`packages/cli/src/chat/tui/theme.ts:252`, `packages/cli/src/chat/tui/theme.ts:674-684`), `SKIN_NAMES` (`packages/cli/src/chat/tui/skin.ts:76`) and `MOTION_LEVELS` (`packages/cli/src/chat/tui/motion.ts:24`); the commands' summaries, `/access` among them, are `packages/cli/src/chat/tui/slash.ts:157-169`. The preferences file is `packages/cli/src/chat/tui/preferences.ts:20-33`. The keymap, its reserved chords and its file are `packages/cli/src/chat/tui/keymap.ts:1-99` and `packages/cli/src/chat/tui/keymap.ts:188-222`. The key reference is `KEYBINDINGS`, `packages/cli/src/chat/tui/keybindings.ts:22-97`. The default theme is `DEFAULT_TUI_THEME_NAME`, `packages/cli/src/chat/tui/theme.ts:261-267`. The background detection, its order and the override are `packages/cli/src/chat/tui/terminal-background.ts:1-24` and `packages/cli/src/chat/tui/terminal-background.ts:63-67`; the launch asks the terminal when `shouldQueryTerminalBackground` says so, `packages/cli/src/chat/tui/terminal-background.ts:287-303`, with OSC 11 and the DA1 reply that ends the wait, `packages/cli/src/chat/tui/terminal-background.ts:194-259`, wired at `packages/cli/src/chat/tui/entry.tsx:864-901`; an ordinary start asks in `askBeforeFirstScreen`, `packages/cli/src/chat/tui/background-question.ts:115-140`, and puts a cut answer together in `replyReader`, `packages/cli/src/chat/tui/background-question.ts:315-358`. A late answer is dropped by `createTerminalReplyFilter`, `packages/cli/src/chat/tui/terminal-input.ts:266-402`, which the input guard runs outside a paste once it has decoded any Windows console key record, `packages/cli/src/chat/tui/terminal-input-guard.ts:356-430`. The terminal's own text colour is `TERMINAL_DEFAULT_FOREGROUND`, `packages/cli/src/chat/tui/theme.ts:74-80`; the plain and neutral palettes are `packages/cli/src/chat/tui/theme.ts:175-224`, the mono skin is `packages/cli/src/chat/tui/skin.ts:46-53`, the crash card's palette is `crashCardTheme`, `packages/cli/src/chat/tui/components/TuiCrashBoundary.tsx:50-77`, and `readablePalette` corrects every theme for the terminal, `packages/cli/src/chat/tui/readable-palette.ts:509-601`. `--fullscreen` takes the alternate screen at `packages/cli/src/chat/tui/entry.tsx:906-920`, and the transcript scrolls itself at `packages/cli/src/chat/tui/App.tsx:3244-3258`. Without it, every frame is held below the terminal's height, keeping its bottom rows, at `packages/cli/src/chat/tui/live-region-cap.ts:89-106`; the commands that clear the screen on purpose call `clearScreen`, `packages/cli/src/chat/tui/App.tsx:1659`. `/terminal-setup` is `packages/cli/src/chat/terminal-setup-surface.ts:295-313`.
 
 </details>
 
@@ -443,7 +444,7 @@ Omega's own git calls start only the filters, hooks and other programs your glob
 | --- | --- | --- | --- |
 | `theme` | a `/theme` name | `auto` | Colours |
 | `skin` | a `/skin` name | `default` | Branding |
-| `indicator` | an `/indicator` name | `braille` | The busy spinner |
+| `indicator` | an `/indicator` name | `star` | The busy spinner |
 | `motion` | `full`, `reduced`, `off` | `full` | Animation; `off` is what `/access on` sets |
 | `hardwareCursor` | boolean | `true` | Keep the terminal's cursor at the composer's insertion point so Japanese, Chinese, Korean and other IME candidate windows follow the caret; `/ime on\|off` controls it independently, and `/access on` also enables it |
 | `backgrounds` | map of terminal to `light` or `dark` | none | The background measured for each terminal program, used when a later start gets no answer from the terminal and no `COLORFGBG` |

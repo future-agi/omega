@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.17.3 (2026-12-31)
+
+- **Complete memory erasure, restored startup star, and local-only enforcement.** 5 changes, with no breaking changes to stable exports. See the [Omega 1.17.3 release notes](docs/public-docs/releases/1.17.3.md).
+
 ### v1.17.2 (2026-12-30)
 
 - **Clearer commands, safer sandboxes, and approvals on the web.** 10 changes, with no breaking changes to stable exports. See the [Omega 1.17.2 release notes](docs/public-docs/releases/1.17.2.md).
@@ -236,6 +240,18 @@ omega provider catalog --json
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.17.3 (2026-12-31)
+
+A patch release on the `1.17.y` line with no breaking changes to stable exports. See the [Omega 1.17.3 release notes](docs/public-docs/releases/1.17.3.md).
+
+### Changed
+
+- Complete memory erasure across transcripts, sessions, and audit logs with /forget and omega memory delete --erase.
+- Restored the animated Future AGI startup star and full What's New summary in interactive chat, plus bundled /changelog history.
+- Durable /undo and /compact history that persists across restarts.
+- Enforced OMEGA_LOCAL_ONLY=1 across interactive chat, one-shot prompts, and /model switching.
+- Isolated Omega account usage checks from foreign tool credentials, respected the configured default provider, and aligned hosted compute pricing.
 
 ## v1.17.2 (2026-12-30)
 

@@ -29,7 +29,7 @@ import { toolWireAliasRouteDeclaration, type ToolWireAliasRouteDeclaration } fro
 export { memorySelectionProviderDeclaration } from "./agent-memory-selection-reasoning.js";
 
 /** The self-description fields a projection must carry, in a shape a wrapper object literal can spread. */
-export interface ModelProviderDeclaration extends ToolWireAliasRouteDeclaration {
+export interface ModelProviderDeclaration extends ToolWireAliasRouteDeclaration, Pick<ModelProvider, "holdsConversation"> {
   readonly capabilities?: NonNullable<ModelProvider["capabilities"]>;
   readonly limits?: NonNullable<ModelProvider["limits"]>;
   readonly route?: NonNullable<ModelProvider["route"]>;

@@ -79,7 +79,13 @@ const html = () => renderToStaticMarkup(<>{host!.tree}</>);
 const content = (markup: string) => markup.replace(/<[^>]*>/g, " ");
 const markupOf = (id: string) => renderToStaticMarkup(<>{controls(host!.tree, id)}</>);
 const value = (id: string) => controls(host!.tree, id)[0]?.props.value;
-const wordsOn = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.parse(iso));
+// Cross-run comparisons include the year for older checkpoints; saved-point labels use month and day only.
+const wordsOn = (iso: string) => new Intl.DateTimeFormat("en-US", {
+  month: "short", day: "numeric",
+  ...(new Date(iso).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
+  hour: "numeric", minute: "2-digit"
+}).format(Date.parse(iso));
+const savedPointWords = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.parse(iso));
 
 beforeAll(() => loadDrawer("compare-run-checkpoints"));
 beforeEach(() => {
@@ -147,8 +153,8 @@ describe("Compare checkpoints: house-style times and no raw ids", () => {
     mountOne(RUN_A, `#/e/entry?run=${RUN_A}&cmp=${RUN_A},cp_a1_0001,${RUN_B},cp_b1_0001`); await settle();
     const from = markupOf("checkpoint-compare-from");
     expect(from).toMatch(/<time[^>]*dateTime="2026-11-16T09:00:00Z"/i);
-    expect(content(from)).toContain(wordsOn("2026-11-16T09:00:00Z"));
-    expect(content(markupOf("compare-from-checkpoint"))).toContain(wordsOn("2026-11-16T09:00:00Z"));
+    expect(content(from)).toContain(savedPointWords("2026-11-16T09:00:00Z"));
+    expect(content(markupOf("compare-from-checkpoint"))).toContain(savedPointWords("2026-11-16T09:00:00Z"));
   });
 
   it("a linked checkpoint off the listed page reads as words, not as its id", async () => {

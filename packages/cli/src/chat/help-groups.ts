@@ -59,6 +59,9 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
 export const MORE_HELP: HelpGroup = {
   title: "More",
   commands: [
+    { name: "/accounts", wish: "Manage pooled accounts" },
+    { name: "/usage", wish: "See usage and cost" },
+    { name: "/limits", wish: "Check account rate limits" },
     { name: "/status", wish: "See how this chat is set up" },
     { name: "/doctor", wish: "Check that everything works" },
     { name: "/connect", wish: "Connect other tools" },

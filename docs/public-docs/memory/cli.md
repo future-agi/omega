@@ -814,7 +814,7 @@ A block write whose content is longer than the block limit is refused too, with 
 
 <details><summary>Source</summary>
 
-A thrown error is printed on stderr with exit status 1 by `packages/cli/src/index.ts:182-187`. The scope refusals are built in `packages/cli/src/memory-scope-binding.ts:79-108` and `packages/cli/src/memory-scope-binding.ts:222-247`, and rendered as JSON under `--json` by `packages/cli/src/memory-command.ts:3009-3029`. The `rest-cycle` exit statuses are `packages/cli/src/memory-command.ts:1562-1605` and, for a plan that does not match the store, `packages/cli/src/memory-command.ts:1628-1636`. The watch mode exit statuses and cleanup are in `packages/cli/src/memory-command.ts:1478-1545`. `lessons sweep` and `purge-expired` exit 1 when a record fails, `packages/cli/src/memory-command.ts:1208` and `packages/cli/src/memory-command.ts:1230`.
+A thrown error is printed on stderr with exit status 1 by `packages/cli/src/index.ts:184-189`. The scope refusals are built in `packages/cli/src/memory-scope-binding.ts:79-108` and `packages/cli/src/memory-scope-binding.ts:222-247`, and rendered as JSON under `--json` by `packages/cli/src/memory-command.ts:3009-3029`. The `rest-cycle` exit statuses are `packages/cli/src/memory-command.ts:1562-1605` and, for a plan that does not match the store, `packages/cli/src/memory-command.ts:1628-1636`. The watch mode exit statuses and cleanup are in `packages/cli/src/memory-command.ts:1478-1545`. `lessons sweep` and `purge-expired` exit 1 when a record fails, `packages/cli/src/memory-command.ts:1208` and `packages/cli/src/memory-command.ts:1230`.
 
 </details>
 

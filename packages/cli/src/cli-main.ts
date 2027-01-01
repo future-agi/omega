@@ -12624,7 +12624,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega hub publish [folder] [--notes text] [--wait] [--token-file f]   (upload for review; show, add and run take hub:<publisher>/<name>[@<version>])
   omega hub status [submission-id] [--json]
   omega hub outdated [--fix]   (newer, yanked, removed and moved hub: entries in your lock; --fix rewrites moved references only)
-  ${["omega login [--device | --api-key <key>] [--gateway-url <url>] [--json]", "  omega login --provider <id> [--api-key <key> | --token <token> | --oauth | --pkce | --device] [--client-id <id>] [--scopes <list>] [--account <label>] [--base-url <url>] [--json]", "  omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]", "  omega login chatgpt"].join("\n")}
+  ${["omega login [--device | --api-key <key>] [--gateway-url <url>] [--json]", "  omega login --provider <id> [--api-key <key> | --token <token> | --oauth | --pkce | --device] [--client-id <id>] [--scopes <list>] [--account <label>] [--base-url <url>] [--json]", "  omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]", "  omega login chatgpt", "  omega login bedrock [--profile <name>] [--region <region>] [--model <id>] [--default]", "  omega login antigravity"].join("\n")}
   omega logout [--json]
   omega whoami [--json]
   omega credits [--json]

@@ -1,6 +1,6 @@
 import { isAuthUserFieldName } from "./sensitive-field-names.js";
 import { createHash } from "node:crypto";
-import { redactFindings, SECRET_AND_PII_DETECTORS, type GuardFinding } from "@omega/memory/guards"; import { ANY_KEY, KEY_BEHIND_A_WORD, KEY_START, KEY_STARTS, WRITTEN_SIGN } from "./secret-key-starts.js";
+import { redactFindings, SECRET_AND_PII_DETECTORS, type GuardFinding } from "@omega/memory/guards"; import { ANY_KEY, KEY_BEHIND_A_WORD, KEY_START, KEY_STARTS, NAMED_KEYS, WRITTEN_SIGN } from "./secret-key-starts.js";
 import type { JsonObject, JsonValue } from "./types.js";
 
 /**
@@ -590,7 +590,7 @@ let countOfTokensTest: ReturnType<typeof regExpTester> | undefined;
 const BEHIND_A_WORD = new RegExp(KEY_BEHIND_A_WORD, "g");
 /** The keys straight behind a word. Last: inside another key a piece can look like one, and all the others are masked by now. */
 function redactKeysBehindWords(text: string, mode: SecretRedactionMode): string {
-  return regExpReplace(text, BEHIND_A_WORD, (key) => redactedSecretMarker(key, mode));
+  return hasLongTokenRun(text) && hasKeyBehindWordCandidate(text) ? regExpReplace(text, BEHIND_A_WORD, (key) => redactedSecretMarker(key, mode)) : text;
 }
 
 /**
@@ -610,7 +610,7 @@ const WHOLE_KEYS_IN_TEXT = wholeKeys(KEY_RULES);
 const heldKeys = ({ source }: RegExp): ((text: string) => boolean) => regExpTester(new RegExp(`(?<=[+/.-])(?:${source})`));
 const holdsAnother = new Map([WHOLE_KEYS, WHOLE_KEYS_IN_TEXT].map((keys) => [keys, heldKeys(keys)] as const));
 function redactWholeKeys(text: string, keys: RegExp, mode: SecretRedactionMode): string {
-  if (!holdsAnother.get(keys)!(text)) return text;
+  if (!mayHoldAnotherKey(keys, text)) return text;
   const hide = (part: string): string => regExpReplace(part, keys, (key) => redactedSecretMarker(key, mode));
   let read = "", from = 0;
   // From each key behind a written sign on, as redactSecretValuesInText reads: there it stands at the beginning of a word.
@@ -1701,4 +1701,38 @@ function commandLineFindings(text: string): GuardFinding[] {
     line += name.length + value.length + 2;
     return judged.has(at) ? [{ detector: "secret.assigned-value", class: "secret" as const, span: { start, end: start + value.length }, redactedPreview: `…(${value.length} chars)` }] : [];
   });
+}
+
+const SHORT_AMBIGUOUS_STARTS = new Set(["k_live_", "gh", "pat", "re_", "shp", "dapi", "fc-", "m0-", "sk_", "sk-", "dp."]);
+const KEY_LITERAL_STRINGS: readonly string[] = [...new Set([
+  ...[...KEY_STARTS, ...NAMED_KEYS].flatMap(({ start }) =>
+    start === "k_live_" ? ["sk_live_", "rk_live_"] : start === "gh" ? ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"] : SHORT_AMBIGUOUS_STARTS.has(start) ? [] : [start]
+  ),
+  "shpat_", "shpca_", "shppa_", "shpss_", "shpua_", "dp.pt.", "dp.ct.", "dp.sa.", "dp.scim.", "dp.audit.", "dp.st.", "eyJ"
+])];
+const hasShortKeyHint = regExpTester(/(?:^|[^A-Za-z0-9_])(?:re_[A-Za-z0-9]{8}_[A-Za-z0-9]{24}|fc-[0-9a-f]{32}|m0-[A-Za-z0-9]{40}|dapi[0-9a-f]{32}|sk_[0-9a-f]{48}|dp\.(?:pt|ct|sa|scim|audit|st)\.|sk-[A-Za-z0-9][A-Za-z0-9_-]{16})|sk-[A-Za-z0-9]{32}|pat[A-Za-z0-9]{14}\./);
+const hasBehindSkHint = regExpTester(/[A-Za-z0-9_]sk-[A-Za-z0-9]{32}/);
+function hasKeyStartString(text: string): boolean {
+  for (const start of KEY_LITERAL_STRINGS) {
+    if (text.includes(start)) return true;
+  }
+  return (text.includes("re_") || text.includes("fc-") || text.includes("m0-") || text.includes("dapi") || text.includes("sk_") || text.includes("sk-") || text.includes("dp.") || text.includes("pat")) && hasShortKeyHint(text);
+}
+function hasKeyBehindWordCandidate(text: string): boolean {
+  for (let i = 0; i < KEY_LITERAL_STRINGS.length; i += 1) {
+    const start = KEY_LITERAL_STRINGS[i]!;
+    const at = text.indexOf(start);
+    if (at > 0 && isWordByte(text.charCodeAt(at - 1))) return true;
+    if (at !== -1 && text.includes(start, at + 1)) return true;
+  }
+  return text.includes("sk-") && hasBehindSkHint(text);
+}
+function isWordByte(code: number): boolean {
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || code === 95 || (code >= 97 && code <= 122);
+}
+const hasLongTokenRun = regExpTester(/[A-Za-z0-9_-]{18}|eyJ[A-Za-z0-9_-]{8}\.|(?:ABSK|fm1a_|fm1r_|fm2_|ops_eyJ|sntrys_eyJ|glc_eyJ|bedrock-api-key-)/);
+const hasKeySepFollowed = regExpTester(/[+/.-][A-Za-z0-9]/);
+/** Fast necessary precheck before running the heavy lookbehind patterns in {@link holdsAnother}. */
+function mayHoldAnotherKey(keys: RegExp, text: string): boolean {
+  return hasLongTokenRun(text) && hasKeySepFollowed(text) && hasKeyStartString(text) && holdsAnother.get(keys)!(text);
 }

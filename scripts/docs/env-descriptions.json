@@ -201,7 +201,7 @@
     },
     "AWS_PROFILE": {
       "group": "Model endpoints",
-      "description": "The shared-config profile that the `bedrock:` route reads static keys from when the access-key variables are not set, and a `region` from when no region variable is set. When unset, `default`; the `profile` option wins over it."
+      "description": "The shared-config profile that the `bedrock:` route takes its credentials from when the access-key variables are not set (static keys, an assumed role, a web identity token, a `credential_process` or IAM Identity Center), and a `region` from when no region variable is set. When unset, `default`; the `profile` option wins over it."
     },
     "AWS_SHARED_CREDENTIALS_FILE": {
       "group": "Model endpoints",
@@ -218,6 +218,46 @@
     "AWS_DEFAULT_REGION": {
       "group": "Model endpoints",
       "description": "The Bedrock region when neither the `region` option nor `AWS_REGION` is set. The CLI's semantic recall reads it the same way."
+    },
+    "AWS_ENDPOINT_URL": {
+      "group": "Model endpoints",
+      "description": "The endpoint for every AWS service the `bedrock:` route calls (Bedrock itself, and SSO and STS when a profile signs in through them), as the AWS CLI reads it. The variable of one service (`AWS_ENDPOINT_URL_BEDROCK_RUNTIME` and the like) and the `endpoint` option win over it."
+    },
+    "AWS_ENDPOINT_URL_BEDROCK": {
+      "group": "Model endpoints",
+      "description": "The endpoint that `listBedrockModels` asks for the models of an account, for a VPC endpoint or a proxy. When unset, `AWS_ENDPOINT_URL`, the profile's `endpoint_url`, then AWS's own host."
+    },
+    "AWS_ENDPOINT_URL_BEDROCK_RUNTIME": {
+      "group": "Model endpoints",
+      "description": "The endpoint that the `bedrock:` route and `createBedrockProvider` send model requests to, for a VPC endpoint or a proxy. The `endpoint` option wins over it; without either, `AWS_ENDPOINT_URL`, the profile's `endpoint_url`, then AWS's own host."
+    },
+    "AWS_ENDPOINT_URL_SSO": {
+      "group": "Model endpoints",
+      "description": "The endpoint that gives the keys of an IAM Identity Center profile. When unset, `AWS_ENDPOINT_URL`, the profile's `endpoint_url`, then AWS's own host."
+    },
+    "AWS_ENDPOINT_URL_SSO_OIDC": {
+      "group": "Model endpoints",
+      "description": "The endpoint that renews the sign-in of an IAM Identity Center profile. When unset, `AWS_ENDPOINT_URL`, the profile's `endpoint_url`, then AWS's own host."
+    },
+    "AWS_ENDPOINT_URL_STS": {
+      "group": "Model endpoints",
+      "description": "The STS endpoint that gives the keys of an assumed role. When unset, `AWS_ENDPOINT_URL`, the profile's `endpoint_url`, then AWS's own host."
+    },
+    "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS": {
+      "group": "Model endpoints",
+      "description": "Set to `true` so that the `bedrock:` route uses AWS's own hosts and reads neither the `AWS_ENDPOINT_URL` variables nor the `endpoint_url` of a profile."
+    },
+    "AWS_ROLE_ARN": {
+      "group": "Model endpoints",
+      "description": "The role that the `bedrock:` route assumes with the token in `AWS_WEB_IDENTITY_TOKEN_FILE`, when neither the access-key variables nor the profile give credentials."
+    },
+    "AWS_ROLE_SESSION_NAME": {
+      "group": "Model endpoints",
+      "description": "The session name sent when `AWS_ROLE_ARN` is assumed with a web identity token. When unset, Omega makes one."
+    },
+    "AWS_WEB_IDENTITY_TOKEN_FILE": {
+      "group": "Model endpoints",
+      "description": "Path of the file with the web identity token that `AWS_ROLE_ARN` is assumed with, as an EKS service account or a CI job provides it. It is read when neither the access-key variables nor the profile give credentials."
     },
     "DASHSCOPE_API_KEY": {
       "group": "Model endpoints",
@@ -2133,7 +2173,7 @@
     },
     "OMEGA_SANDBOX_COMMAND_ENV": {
       "group": "Internal names (not settings)",
-      "description": "The Linux sandbox wrapper ignores any caller-supplied value and uses this variable to restore the command’s environment after dropping capabilities, then unsets it before starting the command (`packages/core/src/sandbox-linux-mount-confinement.ts:1528-1544`)."
+      "description": "The Linux sandbox wrapper ignores any caller-supplied value and uses this variable to restore the command’s environment after dropping capabilities, then unsets it before starting the command (`packages/core/src/sandbox-linux-mount-confinement.ts:1542-1558`)."
     },
     "OMEGA_MEMORY_FILE_ENCRYPTION": {
       "group": "Stores and paths",

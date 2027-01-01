@@ -1248,6 +1248,12 @@ jobs:
         timeout-minutes: 10
         run: pnpm --filter @omega/cli exec vitest run src/update/update.test.ts -t "start-notice helpers|cachedUpdateNotice"
 
+      - name: Run the npm update and rollback tests
+        # The real npm, the command files it writes, and the update of a copy that an open window still runs from.
+        continue-on-error: true
+        timeout-minutes: 10
+        run: pnpm --filter @omega/cli exec vitest run src/update/npm-on-windows.win32.test.ts src/update/npm-rollback.process.test.ts
+
       - name: Run the installed CLI smoke
         continue-on-error: true
         timeout-minutes: 15

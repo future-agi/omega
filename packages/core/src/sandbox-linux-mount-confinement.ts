@@ -19,7 +19,7 @@
  * the sandbox runs as it did, reporting that nothing here is enforced (the protected paths are still put back
  * after the command). Nothing here is claimed unless the probe made a real mount namespace.
  */
-import { spawnSync } from "./own-programs.js";
+import { execFile, spawnSync } from "./own-programs.js";
 import { accessSync, constants as fsConstants, lstatSync, readFileSync, readdirSync, realpathSync, statSync, watch, type Dirent } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
@@ -908,7 +908,7 @@ function readLinuxFilesystemUnixSockets(): LinuxProcNetUnixSockets {
   return { ok: true, paths: [...paths], relativePaths: [...relativePaths] };
 }
 
-function walkChildSubtree(
+function* walkChildSubtree(
   childDir: string,
   workspace: string,
   rootIdentity: string,
@@ -916,7 +916,7 @@ function walkChildSubtree(
   now: number,
   procOk: boolean,
   rootProcPaths: ReadonlySet<string>
-): CachedChildSubtree | undefined {
+): Generator<undefined, CachedChildSubtree | undefined> {
   if (contains(workspace, childDir)) return undefined;
   const rootStat = readDirStatResult(childDir);
   if (rootStat.status === "missing") return undefined;
@@ -950,6 +950,7 @@ function walkChildSubtree(
   let usedProcFallback = false;
 
   while (pending.length > 0) {
+    yield; // a folder is one step
     const directory = pending.shift()!;
     if (contains(workspace, directory)) continue;
     let info: DirStatWithIdentity;
@@ -1099,7 +1100,7 @@ function storeSocketCensusRoot(cacheKey: string, realRoot: string, record: Cache
   socketCensusCache.set(cacheKey, record);
 }
 
-function scanRootIncremental(
+function* scanRootIncremental(
   realRoot: string,
   workspace: string,
   previous: CachedSocketCensusRoot | undefined,
@@ -1108,7 +1109,7 @@ function scanRootIncremental(
   rescanProcFallback: boolean,
   forceFull: boolean,
   now: number
-): CachedSocketCensusRoot | undefined {
+): Generator<undefined, CachedSocketCensusRoot | undefined> {
   const rootStat = readDirStatResult(realRoot);
   if (rootStat.status === "missing") return undefined;
   if (rootStat.status === "error") {
@@ -1206,7 +1207,7 @@ function scanRootIncremental(
       children.set(childDir, prevChild);
       continue;
     }
-    const scanned = walkChildSubtree(childDir, workspace, rootInfo.identity, budget, now, procOk, rootProcPaths);
+    const scanned = yield* walkChildSubtree(childDir, workspace, rootInfo.identity, budget, now, procOk, rootProcPaths);
     if (scanned === undefined) continue;
     budget -= scanned.entryCount;
     if (scanned.usedProcFallback) usedProcFallback = true;
@@ -1233,11 +1234,23 @@ function scanRootIncremental(
   };
 }
 
-function cachedDirectorySocketCensus(
+interface DirectorySocketCensus { readonly found: string[]; readonly skipped: { path: string; reason: string }[]; readonly complete: boolean }
+
+/** The census of a root in one piece, as a plan needs it. */
+function cachedDirectorySocketCensus(realRoot: string, workspace: string, proc: LinuxProcNetUnixSockets): DirectorySocketCensus {
+  const steps = directorySocketCensusSteps(realRoot, workspace, proc);
+  for (;;) {
+    const step = steps.next();
+    if (step.done === true) return step.value;
+  }
+}
+
+/** The same census, which stops after each folder, so that who looks ahead can let the event loop go on in between. */
+function* directorySocketCensusSteps(
   realRoot: string,
   workspace: string,
   proc: LinuxProcNetUnixSockets
-): { readonly found: string[]; readonly skipped: { path: string; reason: string }[]; readonly complete: boolean } {
+): Generator<undefined, DirectorySocketCensus> {
   const now = Date.now();
   const cacheKey = socketCensusCacheKey(realRoot, workspace);
   const existing = socketCensusCache.get(cacheKey);
@@ -1289,7 +1302,8 @@ function cachedDirectorySocketCensus(
 
   const forceFull = existing === undefined || (now - existing.scannedAt) >= SOCKET_CENSUS_CACHE_TTL_MS;
   const rescanProcFallback = !proc.ok || procPathsChanged;
-  const scanned = scanRootIncremental(realRoot, workspace, existing, proc.ok, rootProcPaths, rescanProcFallback, forceFull, now);
+  const scanned = yield* scanRootIncremental(realRoot, workspace, existing, proc.ok, rootProcPaths, rescanProcFallback, forceFull, now);
+  if (socketCensusCache.get(cacheKey) !== existing) return scanned === undefined ? { found: [], skipped: [], complete: true } : flattenCachedRoot(scanned); // a plan looked in between: what it saw is newer
   if (scanned === undefined) {
     if (existing !== undefined) {
       try { existing.watcher?.close(); } catch { /* already closed */ }
@@ -1691,18 +1705,47 @@ export function probeLinuxMountConfinement(): LinuxMountProbe {
     return (cached = { ok: false, reason: `missing ${missing.join(", ")} (util-linux ${missing.join(", ")} at ${missing.map((name) => CANDIDATES[name][0]).join(", ")})` });
   }
   const tools = { ...found } as Required<LinuxMountTools>;
-  const sandboxMountProbeCurrentNode = process.execPath;
-  const probePath = path.dirname(sandboxMountProbeCurrentNode); nodeFolder = probePath;
-  const wrapped = linuxMountCommand(undefined, { readOnly: [probePath], hidden: [], skipped: [] }, tools, "/bin/true", [], { unshare: tools.unshare });
-  const result = spawnSync(wrapped.command, [...wrapped.args], { encoding: "utf8", timeout: 5_000, env: { PATH: "/usr/bin:/bin" } });
+  const wrapped = mountProbeCommand(tools);
+  const result = spawnSync(wrapped.command, [...wrapped.args], MOUNT_PROBE_OPTIONS);
   if (result.status === 0) return (cached = { ok: true, ...tools });
   const said = `${result.stderr ?? ""}`.trim() || (result.error?.message ?? `exit ${String(result.status)}`);
-  const restriction = readSysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
-  return (cached = {
+  return (cached = notMade(said, readSysctl(USERNS_RESTRICTION)));
+}
+const USERNS_RESTRICTION = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+const notMade = (said: string, restriction: string | undefined): LinuxMountProbe => ({
     ok: false,
-    reason: `a user and mount namespace could not be made (${said})` +
-      (restriction === "1" ? "; this host sets kernel.apparmor_restrict_unprivileged_userns=1, which restricts unprivileged user namespaces" : "")
+    reason: `a user and mount namespace could not be made (${said})` + (restriction === "1" ? "; this host sets kernel.apparmor_restrict_unprivileged_userns=1, which restricts unprivileged user namespaces" : "")
+});
+
+const MOUNT_PROBE_OPTIONS = { encoding: "utf8", timeout: 5_000, env: { PATH: "/usr/bin:/bin" } } as const;
+
+function mountProbeCommand(tools: Required<LinuxMountTools>): ReturnType<typeof linuxMountCommand> {
+  const sandboxMountProbeCurrentNode = process.execPath;
+  const probePath = path.dirname(sandboxMountProbeCurrentNode); nodeFolder = probePath;
+  return linuxMountCommand(undefined, { readOnly: [probePath], hidden: [], skipped: [] }, tools, "/bin/true", [], { unshare: tools.unshare });
+}
+
+/**
+ * Makes the namespace of {@link probeLinuxMountConfinement} without holding the event loop, which has the answer at once afterwards.
+ * A no is kept when a second try, the one that function would make, ends with a no too. After anything else it tries for itself. Never rejects.
+ */
+export async function askLinuxMountConfinement(): Promise<void> {
+  if (cached !== undefined || process.platform !== "linux") return;
+  const found = {
+    unshare: firstExecutable(CANDIDATES.unshare), mount: firstExecutable(CANDIDATES.mount),
+    setpriv: firstExecutable(CANDIDATES.setpriv), shell: firstExecutable(CANDIDATES.shell), stat: firstExecutable(CANDIDATES.stat)
+  };
+  if (Object.values(found).includes(undefined)) return;
+  const tools = { ...found } as Required<LinuxMountTools>;
+  const ask = (words: () => { readonly command: string; readonly args: readonly string[] }, options: { readonly encoding: "utf8"; readonly timeout: number }) => new Promise<readonly [ended: unknown, out: string, said: string]>((resolve) => {
+    try { const { command, args } = words(); execFile(command, [...args], options, (error, out, said) => resolve([error === null ? 0 : error.code, out.trim(), said.trim()])); } catch { resolve([undefined, "", ""]); }
   });
+  const make = () => ask(() => mountProbeCommand(tools), MOUNT_PROBE_OPTIONS);
+  let [ended, , said] = await make(); if (typeof ended === "number" && ended !== 0) [ended, , said] = await make();
+  if (ended === 0) cached ??= { ok: true, ...tools };
+  if (ended === 0 || typeof ended !== "number") return; // one that was stopped, or could not be started, says nothing about this host
+  const [read, restriction] = await ask(() => ({ command: "/bin/cat", args: [USERNS_RESTRICTION] }), { encoding: "utf8", timeout: 2_000 });
+  cached ??= notMade(said || `exit ${ended}`, read === 0 ? restriction : undefined);
 }
 
 function readSysctl(file: string): string | undefined {
@@ -1765,21 +1808,103 @@ export function probeLinuxGroupIsolation(): LinuxGroupIsolationProbe {
   const gids = [...new Set([process.getgid?.(), process.getegid?.(), ...(process.getgroups?.() ?? [])].filter((gid): gid is number => gid !== undefined))];
   let helpers = false;
   if (process.platform === "linux") {
+    const asked = groupHelpersFor(uid);
+    const help = asked.unshare === undefined ? undefined : spawnSync(asked.unshare, GROUP_HELP_ARGS, GROUP_HELP_OPTIONS);
+    const trial = asked.trialWith(help?.stdout);
+    if (trial !== undefined) helpers = linuxGroupTrialCleared(spawnSync(trial.command, trial.args, GROUP_TRIAL_OPTIONS));
+  }
+  return (groupProbe = { helpers, gids, uid });
+}
+
+const GROUP_HELP_ARGS = ["--help"];
+const GROUP_HELP_OPTIONS = { encoding: "utf8", timeout: 2_000, env: { ...LINUX_WRAPPER_FIXED_ENVIRONMENT } } as const;
+const GROUP_TRIAL_OPTIONS = { encoding: "utf8", timeout: 5_000, env: { ...LINUX_WRAPPER_FIXED_ENVIRONMENT } } as const;
+
+/** Where `unshare` is, and the trial to run once its help is known. No trial where a helper or an entry is missing. */
+function groupHelpersFor(uid: number): {
+  readonly unshare: string | undefined;
+  readonly trialWith: (help: string | null | undefined) => { readonly command: string; readonly args: string[] } | undefined;
+} {
     const onPath = (name: string): boolean => firstExecutable(LINUX_WRAPPER_FIXED_ENVIRONMENT.PATH.split(":").map((directory) => path.join(directory, name))) !== undefined;
     const read = (file: string): string | undefined => { try { return readFileSync(file, "utf8"); } catch { return undefined; } };
     const unshare = firstExecutable(CANDIDATES.unshare), setpriv = firstExecutable(CANDIDATES.setpriv), id = firstExecutable(CANDIDATES.id);
-    const help = unshare === undefined ? undefined : spawnSync(unshare, ["--help"], { encoding: "utf8", timeout: 2_000, env: { ...LINUX_WRAPPER_FIXED_ENVIRONMENT } });
-    let user: string | undefined;
-    try { user = userInfo().username; } catch { /* no passwd entry: the uid alone is matched */ }
-    if (unshare !== undefined && setpriv !== undefined && id !== undefined && linuxGroupHelpersPresent({
-      ...(user === undefined ? {} : { user }), uid, newuidmap: onPath("newuidmap"), newgidmap: onPath("newgidmap"),
-      mapAuto: `${help?.stdout ?? ""}`.includes("--map-auto"), subuid: read("/etc/subuid"), subgid: read("/etc/subgid")
-    })) {
-      const tried = spawnSync(unshare, ["--user", "--map-auto", "--map-root-user", "--", setpriv, "--clear-groups", "--", id, "-G"], { encoding: "utf8", timeout: 5_000, env: { ...LINUX_WRAPPER_FIXED_ENVIRONMENT } });
-      helpers = linuxGroupTrialCleared(tried);
+    return {
+      unshare,
+      trialWith: (help) => {
+        let user: string | undefined;
+        try { user = userInfo().username; } catch { /* no passwd entry: the uid alone is matched */ }
+        return unshare !== undefined && setpriv !== undefined && id !== undefined && linuxGroupHelpersPresent({
+          ...(user === undefined ? {} : { user }), uid, newuidmap: onPath("newuidmap"), newgidmap: onPath("newgidmap"),
+          mapAuto: `${help ?? ""}`.includes("--map-auto"), subuid: read("/etc/subuid"), subgid: read("/etc/subgid")
+        }) ? { command: unshare, args: ["--user", "--map-auto", "--map-root-user", "--", setpriv, "--clear-groups", "--", id, "-G"] } : undefined;
+      },
+    };
+}
+
+/** How long the look ahead for sockets holds the event loop at a time. */
+const SOCKETS_AHEAD_SLICE_MS = 5;
+
+/** A whole round of the event loop, so that input is read: after a single `setImmediate` the next look at it can still be to come. */
+export async function eventLoopTurn(): Promise<void> {
+  for (let time = 0; time < 2; time += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
+/**
+ * Looks for the sockets that a plan for `workspace` hides ahead of it, for a few milliseconds in each turn of the event loop, however many
+ * folders a root holds. The plan then finds what
+ * was seen, and looks again for itself wherever a folder has changed since, or after some seconds. Never rejects.
+ */
+export async function lookForLinuxSocketsAhead(workspace: string, roots: readonly string[] = LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS): Promise<void> {
+  if (process.platform !== "linux") return;
+  const real = (folder: string): string | undefined => { try { return realpathSync(folder); } catch { return undefined; } };
+  const inside = real(workspace);
+  if (inside === undefined) return;
+  for (const root of new Set(roots.map(real))) {
+    if (root === undefined || contains(inside, root)) continue;
+    try {
+      const steps = directorySocketCensusSteps(root, inside, readLinuxFilesystemUnixSockets());
+      for (let since = performance.now(); steps.next().done !== true; ) {
+        if (performance.now() - since < SOCKETS_AHEAD_SLICE_MS) continue;
+        await eventLoopTurn();
+        since = performance.now();
+      }
+    } catch {
+      // the plan says what is wrong
     }
+    await eventLoopTurn(); // the plan itself is a piece of work too
   }
-  return (groupProbe = { helpers, gids, uid });
+}
+
+/**
+ * Finds out what {@link probeLinuxGroupIsolation} finds out without holding the event loop, which has the answer at once afterwards. It is
+ * kept after a completed trial, even a refusal. A program that could not start or was stopped leaves the question open. Never rejects.
+ */
+export async function askLinuxGroupIsolation(): Promise<void> {
+  if (groupProbe !== undefined || process.platform !== "linux") return;
+  const uid = process.getuid?.() ?? -1;
+  const run = (command: string, args: string[], options: typeof GROUP_HELP_OPTIONS | typeof GROUP_TRIAL_OPTIONS): Promise<readonly [ended: unknown, stdout: string]> =>
+    new Promise((resolve) => {
+      try {
+        execFile(command, args, options, (error, stdout) => resolve([error === null ? 0 : error.code, String(stdout)]));
+      } catch {
+        resolve([undefined, ""]);
+      }
+    });
+  const asked = groupHelpersFor(uid);
+  if (asked.unshare === undefined) return;
+  const [helpEnded, help] = await run(asked.unshare, GROUP_HELP_ARGS, GROUP_HELP_OPTIONS);
+  if (helpEnded !== 0) return;
+  const trial = asked.trialWith(help);
+  let helpers = false;
+  if (trial !== undefined) {
+    const attempt = () => run(trial.command, trial.args, GROUP_TRIAL_OPTIONS);
+    let [ended, said] = await attempt();
+    if (typeof ended === "number" && ended !== 0) [ended, said] = await attempt();
+    if (typeof ended !== "number") return;
+    helpers = ended === 0 && linuxGroupTrialCleared({ status: 0, stdout: said });
+  }
+  const gids = [...new Set([process.getgid?.(), process.getegid?.(), ...(process.getgroups?.() ?? [])].filter((gid): gid is number => gid !== undefined))];
+  groupProbe ??= { helpers, gids, uid };
 }
 
 /** Test seam: the group probe a sandbox uses after this call (`undefined` restores the real one). */

@@ -28,7 +28,7 @@ const MOST_FILES_FOR_AN_ENTER = 6;
 /** A window needs so many rows besides the names: the sentence, some lines of text, the choices, the rows at the bottom. */
 const ROWS_BESIDES = 14;
 
-interface Where extends EditAnswers {
+export interface Where extends EditAnswers {
   /** The level of the chat. A yes that was given at another one does not count. */
   readonly level: string;
   /** Whether something asks about exactly this call, whatever was answered: a rule of the company or of the person, a character that nobody sees. */
@@ -68,7 +68,7 @@ const isMissing = (file: string): boolean => {
     return false;
   }
 };
-const inOneSpelling = (place: string): string => place.normalize("NFC").toLowerCase();
+export const inOneSpelling = (place: string): string => place.normalize("NFC").toLowerCase();
 
 /** Says itself that it is a program to start. One that says so by its name has a card of its own ({@link isReadBeforeYes}). */
 const isProgram = ({ text }: NewFile): boolean => text.startsWith("#!");
@@ -122,7 +122,7 @@ function newFileOf(where: Where, callId: string, args: unknown): NewFile | undef
 }
 
 /** All that the yes was for: every argument, the real place, and what held then. */
-function keyOf({ root, standing, level }: Where, args: JsonObject, place: string): string {
+export function keyOf({ root, standing, level }: Where, args: JsonObject, place: string): string {
   const whole = JSON.stringify(
     ownJsonCopy(Object.entries(args).sort(([one], [other]) => (one < other ? -1 : 1))),
   );
@@ -138,7 +138,7 @@ function keyOf({ root, standing, level }: Where, args: JsonObject, place: string
 }
 
 /** Two files that cannot both be there. */
-const clash = (one: NewFile, other: NewFile): boolean =>
+export const clash = (one: Pick<NewFile, "place">, other: Pick<NewFile, "place">): boolean =>
   one.place === other.place ||
   one.place.startsWith(`${other.place}/`) ||
   other.place.startsWith(`${one.place}/`);

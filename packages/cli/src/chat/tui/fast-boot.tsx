@@ -1,7 +1,7 @@
 import { messageBoxAtBottom } from "./message-box.js";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs"; import { constants } from "node:os";
 import path from "node:path";
-import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createElement, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, render, Text, useInput, useStdin, useStdout } from "ink";
 import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js"; import { showTypingBehindScreen } from "../../typing-held.js";
@@ -294,10 +294,18 @@ async function folderQuestion(seed: FastBootSeed, env: NodeJS.ProcessEnv): Promi
   }
   const { columns = 80, rows = 24 } = process.stdout;
   if (process.stdout.isTTY !== true || process.stdin.isTTY !== true) return undefined; // nobody is asked, and nothing is loaded for it
+  for (const load of PACKED_QUESTION)
+    if (typeof load === "function") {
+      await load();
+      await loopTurn();
+    }
   const { FolderQuestionFirst, folderToAskAbout, isAnswerKept } = await import("./folder-question-first.js");
   const directory = folderToAskAbout(seed.workspaceRoot, env, { isTTY: true, columns, rows, isOwnScreen: seed.fullscreen });
   return directory === undefined ? undefined : { directory, isKept: isAnswerKept(seed.workspaceRoot, env), Question: FolderQuestionFirst };
 }
+
+/** In the installed program: the files that the question needs in portions, which bundle.mjs writes in place of these words (bundle-chat-parts.mjs). */
+const PACKED_QUESTION: readonly (string | (() => Promise<unknown>))[] = ["omega-packed-question"];
 
 interface FolderQuestion {
   readonly directory: string;
@@ -537,7 +545,10 @@ function BootableChatRoot({
           }
           onReadyBind(result);
           setHydrationFailure(undefined);
-          setPrepared(result);
+          // Drawing the app for the first time is 60 ms of work. As a transition it is done in slices, and a key is read between two of
+          // them. A letter begins it anew, with what stands in the box by then: for somebody who goes on typing it is drawn at once in the end.
+          startTransition(() => setPrepared(result));
+          setTimeout(() => setPrepared(result), LONGEST_IN_SLICES_MS);
         } catch (error) {
           const text = await startupFailureText(error);
           if (!active || cancelledRef.current) return;
@@ -825,6 +836,8 @@ const LONGEST_WAIT_FOR_STAR_MS = 400;
 const PICTURE_MS = 40;
 /** The chat is not loaded later than this for a folder that takes long to read: its code goes on, and the reading beside it. */
 const LONGEST_READ_MS = 300;
+/** The app is drawn in one piece when letters have kept it from being drawn in slices for so long. */
+const LONGEST_IN_SLICES_MS = 400;
 /** Within this time the first question notes twice that no key waits (LOOK_MS in folder-question-first.tsx). */
 const KEYS_TAKEN_MS = 50;
 /** The app is not drawn later than this for that: about as long as its first picture takes. */
@@ -1016,6 +1029,10 @@ export async function tryRunFastChatTui(
   };
   process.once("exit", onEnd);
 
+  // Its first picture is 40 ms of work alone, so the patterns that the message box uses for the first time have a turn of their own.
+  await loopTurn();
+  keysHidden("what comes next");
+  await loopTurn();
   const { waitUntilExit, unmount, clear } = render(
     createElement(BootableChatRoot, {
       args: expandedArgs,
@@ -1078,6 +1095,8 @@ export async function tryRunFastChatTui(
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
+import { loopTurn } from "../../loop-turn.js";
+import { keysHidden } from "../hidden-keys.js";
 import { asksToLeave, waitingInputNotSent } from "./exit-epilogue.js";
 import { keyRuns } from "./held-key.js";
 import { expandPastePlaceholders } from "./paste-collapse.js";

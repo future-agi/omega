@@ -35,9 +35,27 @@ test("of two runs the lower one counts, for each number by itself", () => {
   assert.deepEqual(lower({ start: 3, key: 200 }, { start: 2, key: 250 }), { start: 2, key: 200 });
 });
 
+test("the names behind a count are those of the last run", () => {
+  assert.deepEqual(
+    lower({ waited: 2, waitedFor: ["git", "python3"] }, { waited: 1, waitedFor: ["git"] }),
+    { waited: 1, waitedFor: ["git"] },
+  );
+});
+
+test("a start that holds the event loop stops a change: for 51 ms, for a second program, or for a text of 1 MB", () => {
+  const fine = Object.fromEntries(Object.entries(LIMITS).map(([name, { most }]) => [name, most]));
+  assert.deepEqual(judge(fine).over, []);
+  assert.deepEqual(judge({ ...fine, stall: 51, stallWithKey: 51, waited: 2, json: 1001 }).over, [
+    "stall",
+    "stallWithKey",
+    "waited",
+    "json",
+  ]);
+});
+
 test("every limit is set", () => {
   for (const [name, { most, says }] of Object.entries(LIMITS))
-    assert.ok(most > 0 && says.length > 10, name);
+    assert.ok(most >= 0 && says.length > 10, name);
 });
 
 test("a part of a bundle that cannot be loaded alone is found, and no bundle passes on nothing", async () => {

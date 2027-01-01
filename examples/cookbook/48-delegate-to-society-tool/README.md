@@ -248,7 +248,7 @@ A refused proposal costs no member call, so the drill makes two member calls in 
 
 <details><summary>Source</summary>
 
-The fan-out input schema and the roles: `packages/core/src/delegate-society-tool.ts:163-172`, `packages/core/src/delegate-society-tool.ts:1385-1451`. The one-delegation check: `packages/core/src/delegate-society-tool.ts:665-672`. Single and refused proposals: `packages/core/src/delegate-society-tool.ts:1507-1518`, `packages/core/src/delegate-society-tool.ts:1541-1567`, `packages/core/src/delegate-society-tool.ts:2027-2049`. Workspace isolation: `packages/core/src/delegate-society-tool.ts:1630-1641`, `packages/core/src/delegate-society-tool.ts:1838-1853`.
+The fan-out input schema and the roles: `packages/core/src/delegate-society-tool.ts:163-172`, `packages/core/src/delegate-society-tool.ts:1385-1451`. The one-delegation check: `packages/core/src/delegate-society-tool.ts:681-688`. Single and refused proposals: `packages/core/src/delegate-society-tool.ts:1507-1518`, `packages/core/src/delegate-society-tool.ts:1541-1567`, `packages/core/src/delegate-society-tool.ts:2027-2049`. Workspace isolation: `packages/core/src/delegate-society-tool.ts:1630-1641`, `packages/core/src/delegate-society-tool.ts:1838-1853`.
 
 </details>
 

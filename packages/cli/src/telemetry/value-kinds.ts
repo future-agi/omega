@@ -82,7 +82,7 @@ export const KNOWN_PROVIDERS = words(`
 /** Omega's own chat tools. The tools of MCP servers, connectors, skills and forged tools are not among them. */
 export const KNOWN_TOOLS = words(`
   file_read file_list file_search file_write file_delete file_move edit_file find_files grep view_image
-  shell shell_output shell_kill terminal_exec bash exec run_command code_act code_interpreter
+  shell shell_output shell_kill shell_input terminal_exec bash exec run_command code_act code_interpreter
   web_search web_fetch web_fetch_many fetch_url wide_research extract_pdf extract_spreadsheet parse_csv
   remember recall forget session_search workspace_search workspace_snapshot memory_status
   tool_search search_tools describe_tool call_tool compose_tool sync_tools search_connectors load_skill

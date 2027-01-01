@@ -642,3 +642,21 @@ describe("Down from the message", () => {
     expect(screen()).toContain("❯ npm run watch · 3m");
   });
 });
+
+it("while an answer waits for a command, /processes and three keys let the answer go on without it", async () => {
+  const gone: string[] = [];
+  const step: RunningProcess = { ...server(), id: "tool-call-1", label: "npm test", detail: "shell tool · this turn", holdsChat: true };
+  const { screen, press, write, handlers, killed, sent } = await open([step], { letGoProcess: (id) => void gone.push(id) });
+  handlers().onStatus({ busy: true, statusLabel: "Running npm test" });
+  write("/processes");
+  await vi.waitFor(() => expect(screen()).toContain("/processes"));
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  await press(ENTER);
+  await vi.waitFor(() => expect(screen()).toContain("Running work"));
+  await press(ENTER);
+  await vi.waitFor(() => expect(screen()).toMatch(/Let it run[^]*Go on while it runs[^]*Stop it/u));
+  await press(DOWN, ENTER);
+  await vi.waitFor(() => expect(gone).toEqual(["tool-call-1"]));
+  expect([killed, sent]).toEqual([[], []]);
+  await vi.waitFor(() => expect(screen()).not.toContain("Running work"));
+});

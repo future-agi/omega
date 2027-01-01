@@ -800,6 +800,7 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
   },
   {
     name: "/reload-plugins",
+    inventoryOnly: true, // `/plugins` and `/skills` answer to it (capability-surface.ts)
     summary: "plugin reload posture - /reload-plugins [--force]",
     category: "integration",
     argumentMode: { kind: "optional-enum", values: ["--force"] },
@@ -810,6 +811,7 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
   },
   {
     name: "/reload-skills",
+    inventoryOnly: true, // `/plugins` and `/skills` answer to it (capability-surface.ts)
     summary: "skill reload posture",
     category: "integration",
     argumentMode: { kind: "none" },
@@ -941,6 +943,7 @@ const EXTERNAL_PLATFORM_COMMANDS: readonly ExternalPlatformCommandSpec[] = [
   },
   {
     name: "/plugin",
+    inventoryOnly: true, // `/plugins` and `/skills` answer to it (capability-surface.ts)
     summary: "singular plugin-management posture - /plugin [subcommand]",
     category: "integration",
     argumentMode: { kind: "freeform" },
@@ -1365,7 +1368,7 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/passes", omegaCommand: "/passes", coverage: "posture", note: "account pass/credit actions stay external" },
   { externalCommand: "/permissions", omegaCommand: "/permissions --json", coverage: "native", note: "permission queue/grant posture is native" },
   { externalCommand: "/plan", omegaCommand: "/plan <goal>", coverage: "native", note: "plan mode prompt workflow is native and governed" },
-  { externalCommand: "/plugin", omegaCommand: "/plugin [subcommand]", coverage: "posture", note: "singular plugin vocabulary maps to plugin posture and reload receipts" },
+  { externalCommand: "/plugin", omegaCommand: "/plugins", coverage: "native-alias", note: "singular plugin vocabulary maps to the native plugin list and its verbs" },
   { externalCommand: "/plugins", omegaCommand: "/plugins --json", coverage: "native", note: "plugin inventory posture is native capability inspection" },
   { externalCommand: "/powerup", omegaCommand: "/quickstart", coverage: "posture", note: "retired: typed, it answers one line pointing at /quickstart" },
   { externalCommand: "/pr-comments", omegaCommand: "/pr-comments --json", coverage: "native", note: "PR comment inspection is native even when older vendor commands are removed" },
@@ -1373,8 +1376,8 @@ const CLAUDE_CODE_COMMAND_PARITY_ROWS: readonly ExternalPlatformParityRowSpec[] 
   { externalCommand: "/radio", omegaCommand: "/handoff --json | /feedback <note> | /copy-context --json", coverage: "posture", note: "not available in this release: no hosted broadcast or status radio; /handoff, /feedback and /copy-context run here" },
   { externalCommand: "/recap", omegaCommand: "/recap --json", coverage: "native", note: "deterministic local session recap is native" },
   { externalCommand: "/release-notes", omegaCommand: "/release-notes --json", coverage: "native", note: "local release notes receipt is native" },
-  { externalCommand: "/reload-plugins", omegaCommand: "/reload-plugins [--force]", coverage: "posture", note: "plugin reload intent is inspected without mutating active tools" },
-  { externalCommand: "/reload-skills", omegaCommand: "/reload-skills", coverage: "posture", note: "skill reload intent is inspected without rescanning directories from chat" },
+  { externalCommand: "/reload-plugins", omegaCommand: "/plugins reload", coverage: "native-alias", note: "the servers of installed plugins start anew in the running full-screen chat" },
+  { externalCommand: "/reload-skills", omegaCommand: "/skills reload", coverage: "native-alias", note: "skill folders are read again in the running full-screen chat" },
   { externalCommand: "/remote-control", omegaCommand: "/handoff", coverage: "posture", note: "retired: there is no remote control; typed, it answers one line pointing at /handoff" },
   { externalCommand: "/remote-env", omegaCommand: "/models --json | /setup verify --json | /doctor --json", coverage: "posture", note: "cloud-agent environment setup requires hosted backend support and remains explicit external configuration" },
   { externalCommand: "/rename", omegaCommand: "/title <title|clear>", coverage: "native-alias", note: "session rename maps to the native title command" },
@@ -1816,7 +1819,7 @@ function externalPlatformParityBehaviour(row: ExternalPlatformParityRowSpec): Ex
     return "guidance-only";
   }
   const token = row.externalCommand.trim().split(/\s+/, 1)[0]?.toLowerCase() ?? "";
-  return chatCommandPaletteTokens().has(token) ? "runs" : "not-available";
+  return chatCommandPaletteTokens().has(token) || ALIASES_OF_PLUGINS_AND_SKILLS.has(token) ? "runs" : "not-available";
 }
 
 function buildExternalPlatformInventoryCommand(spec: ExternalPlatformCommandSpec): ExternalPlatformInventoryCommand {
@@ -3071,3 +3074,6 @@ function formatParityEquivalents(receipt: Pick<ExternalPlatformParityCoverage, "
   const served = receipt.equivalents.map((row) => `${row.externalCommand}, served by ${row.servedBy}`).join("; ");
   return `${receipt.workflowEquivalent} equivalent${served.length > 0 ? ` (${served})` : ""}`;
 }
+
+/** `/plugins` and `/skills` answer to these (capability-surface.ts); the menus list only the two. */
+const ALIASES_OF_PLUGINS_AND_SKILLS: ReadonlySet<string> = new Set(["/plugin", "/reload-plugins", "/reload-skills"]);

@@ -328,11 +328,7 @@ function messageChars(message: Message, tokensPerChar = DEFAULT_TOKENS_PER_CHAR)
   let toolChars = 0;
   if (message.toolCalls !== undefined) {
     for (const c of message.toolCalls) {
-      try {
-        toolChars += (c.name?.length ?? 0) + JSON.stringify(c.arguments ?? {}).length;
-      } catch {
-        toolChars += c.name?.length ?? 0;
-      }
+      toolChars += (c.name?.length ?? 0) + jsonCharsAtLeast(c.arguments ?? {});
     }
   }
   // Captured reasoning a Chat Completions route sends back with this message (interleaved reasoning) is input too.
@@ -344,7 +340,7 @@ function contentPartChars(part: ContentPart, tokensPerChar = DEFAULT_TOKENS_PER_
     return part.text.length;
   }
   if (part.type === "event") {
-    return JSON.stringify(part.payload).length;
+    return jsonCharsAtLeast(part.payload);
   }
   if (part.type === "search_result") {
     return part.content.reduce((total, block) => total + block.text.length, part.source.length + part.title.length);
@@ -361,3 +357,4 @@ function contentPartChars(part: ContentPart, tokensPerChar = DEFAULT_TOKENS_PER_
   // binary/audio/file referenced by url or base64 — count a small fixed cost, not the bytes
   return Object.hasOwn(part, "url") && part.url ? part.url.length : 32;
 }
+import { jsonCharsAtLeast } from "./prompt-cache.js"; // last, so the lines above keep their numbers

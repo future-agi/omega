@@ -5,9 +5,10 @@ Native sidebar chat, workspace file context attachment, inline diff preview/appl
 ## Features
 
 - **Sidebar Omega Chat (`omega.chatView`)** — Streamed responses, reasoning chunks, and session management directly in the Activity Bar.
+- **An Agent That Works in the Folder** — The bundled server lists, reads and searches the files of the workspace, edits them, and runs commands, with the same tools as `omega acp`.
 - **Workspace File Context (`omega.attachActiveFile`)** — Attach the active file as an embedded ACP `resource` block with one click.
-- **Inline Diff Preview & Apply (`omega-diff:`)** — Inspect proposed edits side-by-side via `vscode.diff`, then Apply (workspace-confined) or Reject.
-- **Permission Prompts** — Interactive Approve / Always Allow / Reject cards for ACP `session/request_permission` requests.
+- **Questions Before a Change** — A card in the chat shows the changed lines of an edit, or the whole command, with Allow once / Allow in this session / Reject. **Show change** opens the full diff side by side. The agent writes the file after the yes; the extension itself does not.
+- **Inline Diff Review (`omega-diff:`)** — `omega ide diff` in the terminal opens a proposed edit side by side; **Omega: Apply Proposed Diff** writes it, only inside the workspace.
 - **Cooperative Cancellation (`omega.cancelTurn`)** — Immediately cancels active turns via ACP `session/cancel`.
 
 ## Install
@@ -22,8 +23,22 @@ From the repository root:
 pnpm --filter @omega/agent-server build
 node integrations/vscode/scripts/build.mjs
 pnpm exec tsc -p integrations/vscode/tsconfig.json --noEmit
-pnpm exec vitest run integrations/vscode/src/extension.test.ts
+pnpm exec vitest run integrations/vscode/src
 ```
+
+## Modes
+
+The picker above the chat changes the mode at once, also while the agent works. The server enforces it.
+
+| Mode | Setting | Edits | Commands and deletions |
+| --- | --- | --- | --- |
+| Ask | `read-only` | none | none |
+| Plan | `plan` | none; the agent proposes and keeps a plan | none |
+| Agent | `default` | asks | asks |
+| Auto-edit | `auto-edit` | without asking | asks |
+| Full access | `full-access` | without asking | without asking, except a command that deletes with `rm` |
+
+Auto-edit still asks before a file that starts something by itself, such as `.vscode/tasks.json` or a shell profile. In every mode protected files (`.git`, `.env*`, `.ssh`, `.omega`, `secrets`, credential files) stay closed to the file tools, and `sudo` and similar programs are refused. Full access ends with the server: a session that is loaded again after a restart comes back as Agent.
 
 ## Configuration
 
@@ -31,6 +46,6 @@ pnpm exec vitest run integrations/vscode/src/extension.test.ts
 | --- | --- | --- |
 | `omega.acp.command` | empty | Executable override used to spawn the Omega ACP stdio server; empty uses the bundled server. User or remote settings only: a value in a project's `.vscode/settings.json` is ignored |
 | `omega.acp.args` | `[]` | Arguments for `omega.acp.command`; empty uses the bundled server. User or remote settings only, as above |
-| `omega.acp.mode` | `"default"` | Default ACP session mode (`default`, `auto-edit`, `plan`, `read-only`, `full-access`). User or remote settings; from a project's `.vscode/settings.json` only `read-only` is used. `auto-edit` asks the server to apply workspace file edits without asking; the bundled server only reads, so it allows nothing more there |
+| `omega.acp.mode` | `"default"` | Default ACP session mode (`default`, `auto-edit`, `plan`, `read-only`, `full-access`). User or remote settings; from a project's `.vscode/settings.json` only `read-only` is used. See [Modes](#modes) |
 | `omega.telemetry.enabled` | `true` | Usage analytics and scrubbed crash reports |
 | `omega.ideBridge.enabled` | `true` | Loopback bridge that lets `omega ide` read the active file and open diff previews |

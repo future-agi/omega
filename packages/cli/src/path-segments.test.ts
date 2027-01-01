@@ -920,6 +920,8 @@ describe("request paths in the source", () => {
     "hub/hub-source.ts": [
       'https://codeload.github.com/${github.owner}/${github.repo}/tar.gz/${isOmegasVersion(github) ? "refs/tags/" : ""}${github.ref}',
     ],
+    // `owner/repo` of a plugin's marketplace; REPOSITORY there lets nothing else through.
+    "plugin-import.ts": ["https://github.com/${repository}.git"],
     "update/homebrew-formula.ts": [
       "https://formulae.brew.sh/api/formula/${trimmed}.json",
       "https://raw.githubusercontent.com/${owner}/${repo}/main/Formula/${name}.rb",

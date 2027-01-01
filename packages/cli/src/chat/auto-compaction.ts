@@ -64,11 +64,11 @@ export interface AutoCompactionMonitor {
  */
 export function createAutoCompactionMonitor(
   canFold: () => boolean,
-  thresholds: () => AutoCompactionThresholds = () => ({ forecastPct: AUTO_COMPACT_FORECAST_PCT, consentPct: AUTO_COMPACT_CONSENT_PCT }),
+  thresholds: () => AutoCompactionThresholds = () => ({ forecastPct: AUTO_COMPACT_FORECAST_PCT, consentPct: AUTO_COMPACT_CONSENT_PCT }), canRetryFold: () => boolean = canFold,
 ): AutoCompactionMonitor {
   let firedForecast = false;
   let firedConsent = false;
-  let restsOnce = false;
+  let restsOnce = false; let triedAutoRun = false;
   return {
     evaluate(pressure: AutoCompactionPressure, isOptedIn: () => boolean): AutoCompactionAction | undefined {
       const { forecastPct, consentPct } = thresholds();
@@ -84,14 +84,14 @@ export function createAutoCompactionMonitor(
         // refused one is not asked again on the very next turn.
         if (firedConsent && !optedIn) { return undefined; }
         if (optedIn && restsOnce) { restsOnce = false; return undefined; }
-        if (!canFold()) { return undefined; }
+        if (!(optedIn && triedAutoRun ? canRetryFold() : canFold())) { return undefined; }
         firedConsent = !optedIn;
-        restsOnce = optedIn;
+        restsOnce = optedIn; if (optedIn) { triedAutoRun = true; }
         firedForecast = true; // 90 supersedes — never follow with the milder forecast
         return optedIn ? { kind: "auto-run", pct } : { kind: "consent", pct };
       }
       firedConsent = false; // fell back below the fold threshold → re-arm
-      restsOnce = false;
+      restsOnce = false; triedAutoRun = false;
       if (pctExact >= forecastPct) {
         if (firedForecast) { return undefined; }
         firedForecast = true;

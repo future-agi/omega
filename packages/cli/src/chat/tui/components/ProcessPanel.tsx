@@ -121,6 +121,8 @@ export interface ProcessPanelProps extends WithTheme {
   readonly selectedId?: string;
   /** Cancel/kill callback — surfaced in the hint row; the integrator invokes it from the live controller. */
   readonly onCancel?: (id: string | undefined) => void;
+  /** The answer goes on without waiting for this command, which runs on beside the chat. */
+  readonly onLetGo?: (id: string) => void;
   /**
    * The panel's keys, delivered only while the panel is MOUNTED. The handler used to live in App behind
    * `isActive: processPanelOpen`, independent of which overlay actually rendered — so with a session
@@ -136,7 +138,7 @@ export interface ProcessPanelProps extends WithTheme {
  * fixed-width kind tag, the label, and an optional detail. Empty list → a single muted line. The kill hint
  * appears only when `onCancel` is wired (the integrator owns the actual interrupt).
  */
-export function ProcessPanel({ rows, theme, processes, resources, selectedId, onCancel, onKey, onText }: ProcessPanelProps) {
+export function ProcessPanel({ rows, theme, processes, resources, selectedId, onCancel, onLetGo, onKey, onText }: ProcessPanelProps) {
   const summary = summarizeProcesses(processes);
   // Enter opens what can be done with the marked one. No letter stops anything: it would be the begin of a message.
   const [openId, setOpenId] = useState<string | undefined>(undefined);
@@ -155,7 +157,7 @@ export function ProcessPanel({ rows, theme, processes, resources, selectedId, on
   if (open !== undefined) {
     const isOver = open.status === "done" || open.status === "failed";
     return (
-      <ChoiceScreen<"follow" | "keep" | "stop">
+      <ChoiceScreen<"follow" | "keep" | "let-go" | "stop">
         key={open.id}
         theme={theme}
         title={open.label}
@@ -163,11 +165,13 @@ export function ProcessPanel({ rows, theme, processes, resources, selectedId, on
         lines={[
           ...(open.kind === "background-task" ? [{ value: "follow" as const, words: "See what it does" }] : []),
           { value: "keep", words: isOver ? "Close" : "Let it run" },
+          ...(isOver || open.holdsChat !== true || onLetGo === undefined ? [] : [{ value: "let-go" as const, words: "Go on while it runs" }]),
           ...(isOver ? [] : [{ value: "stop" as const, words: "Stop it" }]),
         ]}
         onChoose={(chosen) => {
           setOpenId(undefined);
           if (chosen === "follow") onKey?.({ kind: "followSelected" });
+          else if (chosen === "let-go") onLetGo?.(open.id);
           else if (chosen === "stop") onCancel?.(open.id);
         }}
         onBack={() => setOpenId(undefined)}

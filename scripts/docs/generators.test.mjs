@@ -558,11 +558,21 @@ test("the env reference describes every AWS variable the bedrock: route reads, a
     "AWS_BEARER_TOKEN_BEDROCK",
     "AWS_CONFIG_FILE",
     "AWS_DEFAULT_REGION",
+    "AWS_ENDPOINT_URL",
+    "AWS_ENDPOINT_URL_BEDROCK",
+    "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
+    "AWS_ENDPOINT_URL_SSO",
+    "AWS_ENDPOINT_URL_SSO_OIDC",
+    "AWS_ENDPOINT_URL_STS",
+    "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS",
     "AWS_PROFILE",
     "AWS_REGION",
+    "AWS_ROLE_ARN",
+    "AWS_ROLE_SESSION_NAME",
     "AWS_SECRET_ACCESS_KEY",
     "AWS_SESSION_TOKEN",
-    "AWS_SHARED_CREDENTIALS_FILE"
+    "AWS_SHARED_CREDENTIALS_FILE",
+    "AWS_WEB_IDENTITY_TOKEN_FILE"
   ];
   assert.deepEqual([...reads].sort(), expected);
   const described = JSON.parse(readFileSync(path.join(REPO_ROOT, "scripts", "docs", "env-descriptions.json"), "utf8")).variables;

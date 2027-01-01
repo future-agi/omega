@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, hasEmptyChatPromptArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, splitBackendAndModelFlags, withoutScriptTitle } from "./launch-args.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, hasEmptyChatPromptArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, splitBackendAndModelFlags, withContinueFlag, withoutScriptTitle } from "./launch-args.js";
 import { PASSED_OVER_TOKEN, passedOverFlag, passedOverLines } from "./joined-flags.js";
 import { chatContinueWord, parseChatContinueFlag } from "../chat/session-switch.js";
 import { valueAfter } from "../chat/utils.js";
@@ -25,6 +25,13 @@ describe("expandBackendModelArgument: the glued form and the echo model", () => 
     expect(expandBackendModelArgument(["--model", "ollama:qwen2.5:3b"])).toEqual(["--backend", "ollama", "--model", "qwen2.5:3b"]);
     expect(expandBackendModelArgument(["--model", "ollama:mistral:7b"])).toEqual(["--backend", "ollama", "--model", "mistral:7b"]);
     expect(expandBackendModelArgument(["--model", "mistral:mistral-large-latest"])).toEqual(["--backend", "mistral", "--model", "mistral-large-latest"]);
+  });
+
+  it("withContinueFlag turns -c and -c=<title> into --continue before --", () => {
+    expect(withContinueFlag(["-c"])).toEqual(["--continue"]);
+    expect(withContinueFlag(["-c", "Parser Fix"])).toEqual(["--continue", "Parser Fix"]);
+    expect(withContinueFlag(["-c=Parser Fix"])).toEqual(["--continue=Parser Fix"]);
+    expect(withContinueFlag(["--", "-c"])).toEqual(["--", "-c"]);
   });
 
   it("--model echo names the echo backend, so a saved backend does not answer for it", () => {

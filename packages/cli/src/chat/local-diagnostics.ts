@@ -78,6 +78,12 @@ export interface DiagnosticPerfReport {
   readonly p95DeltaMs?: number;
   readonly contextHigh: boolean;
   readonly hint?: string;
+  /** The timing history by Omega version, the version used last first. */
+  readonly versions?: readonly DiagnosticPerfVersion[];
+  /** Where the turns of this session spend most of their time; absent before its first recorded turn. */
+  readonly slowestPhase?: DiagnosticPerfPhaseShare;
+  /** Set when this version is clearly slower than the one used before it. */
+  readonly versionRegression?: DiagnosticPerfRegression;
 }
 
 /** A ledger that failed verification and was moved aside by a save (never silently discarded). */
@@ -429,6 +435,45 @@ export function summarizeDiagnostics(entries: readonly DiagnosticEntry[]): Recor
 
 const RECENT_PERF_SAMPLE_LIMIT = 8;
 
+/**
+ * The parts of a turn that the recorded timings can tell apart: the wait for the first word, the tools, and the rest (the model
+ * writing its answer, and Omega drawing it). What this computer itself took is not measured on its own.
+ */
+export type DiagnosticPerfPhase = "first-token" | "tools" | "answer";
+const PERF_PHASES: readonly DiagnosticPerfPhase[] = ["first-token", "tools", "answer"];
+
+export interface DiagnosticPerfPhaseShare {
+  readonly phase: DiagnosticPerfPhase;
+  readonly medianMs: number;
+  /** Its part of the measured time of a turn, in whole percent. */
+  readonly sharePct: number;
+}
+
+/** What the turns with one version of Omega took. */
+export interface DiagnosticPerfVersion {
+  readonly version: string;
+  readonly count: number;
+  readonly lastUsedAt: string;
+  readonly medianMs: number;
+  readonly p95Ms: number;
+  /** The median of each phase, over the turns that measured it. */
+  readonly phases: Partial<Record<DiagnosticPerfPhase, number>>;
+}
+
+export interface DiagnosticPerfRegression {
+  readonly version: string;
+  readonly comparedTo: string;
+  readonly phase: DiagnosticPerfPhase | "turn";
+  readonly medianMs: number;
+  readonly comparedMedianMs: number;
+  readonly ratio: number;
+}
+
+/** So many turns each version needs before one is called slower than the other: a single slow answer is no regression. */
+const REGRESSION_MIN_SAMPLES = 3;
+const REGRESSION_MIN_RATIO = 1.5;
+const REGRESSION_MIN_DELTA_MS = 500;
+
 function perfStats(samples: readonly DiagnosticPerfReceipt[]): DiagnosticPerfStats {
   const durations = samples.map((sample) => sample.durationMs).sort((a, b) => a - b);
   if (durations.length === 0) return { count: 0 };
@@ -438,6 +483,89 @@ function perfStats(samples: readonly DiagnosticPerfReceipt[]): DiagnosticPerfSta
     : durations[middle]!;
   const p95Ms = durations[Math.max(0, Math.ceil(durations.length * 0.95) - 1)]!;
   return { count: durations.length, medianMs, p95Ms };
+}
+
+/** The time of one turn, phase by phase. A turn whose first word was not measured has no `first-token`, and then `answer` holds that wait too, so it is left out. */
+function phasesOf(sample: DiagnosticPerfSample): Partial<Record<DiagnosticPerfPhase, number>> {
+  const tools = Math.min(sample.toolTimeMs, sample.durationMs); // tools that run beside each other add up to more than the turn
+  const first = ownField(sample, "ttftMs");
+  if (first === undefined) return { tools };
+  return { "first-token": first, tools, answer: Math.max(0, sample.durationMs - first - tools) };
+}
+
+function phaseMedians(samples: readonly DiagnosticPerfSample[]): Partial<Record<DiagnosticPerfPhase, number>> {
+  const measured = samples.map(phasesOf);
+  return Object.fromEntries(PERF_PHASES.flatMap((phase) => {
+    const middle = medianOf(measured.flatMap((one) => ownField(one, phase) ?? []));
+    return middle === undefined ? [] : [[phase, middle]];
+  }));
+}
+
+function medianOf(values: readonly number[]): number | undefined {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  if (sorted.length === 0) return undefined;
+  return sorted.length % 2 === 0 ? Math.round((sorted[middle - 1]! + sorted[middle]!) / 2) : sorted[middle]!;
+}
+
+/** The phase that takes most of a turn. Undefined when no turn measured its first word: the rest cannot be told apart then. */
+function slowestPhaseOf(samples: readonly DiagnosticPerfSample[]): DiagnosticPerfPhaseShare | undefined {
+  const whole = samples.filter((sample) => ownField(sample, "ttftMs") !== undefined);
+  const medians = phaseMedians(whole);
+  const total = PERF_PHASES.reduce((sum, phase) => sum + (ownField(medians, phase) ?? 0), 0);
+  if (total === 0) return undefined;
+  const phase = PERF_PHASES.reduce((slowest, one) => ((ownField(medians, one) ?? 0) > (ownField(medians, slowest) ?? 0) ? one : slowest));
+  const medianMs = ownField(medians, phase) ?? 0;
+  return { phase, medianMs, sharePct: Math.round((medianMs / total) * 100) };
+}
+
+/** The history by version, the one used last first. */
+function perfVersions(samples: readonly DiagnosticPerfReceipt[]): DiagnosticPerfVersion[] {
+  const byVersion = new Map<string, DiagnosticPerfReceipt[]>();
+  for (const sample of [...samples].reverse()) {
+    const same = byVersion.get(sample.version);
+    if (same === undefined) byVersion.set(sample.version, [sample]);
+    else same.push(sample);
+  }
+  return [...byVersion].map(([version, turns]) => {
+    const { count, medianMs = 0, p95Ms = 0 } = perfStats(turns);
+    return { version, count, lastUsedAt: turns[0]!.createdAt, medianMs, p95Ms, phases: phaseMedians(turns) };
+  });
+}
+
+/** The phase (or the whole turn) that got slower by most since the version used before this one. */
+function versionRegressionOf([now, before]: readonly DiagnosticPerfVersion[]): DiagnosticPerfRegression | undefined {
+  if (now === undefined || before === undefined) return undefined;
+  if (now.count < REGRESSION_MIN_SAMPLES || before.count < REGRESSION_MIN_SAMPLES) return undefined;
+  const slower = (phase: DiagnosticPerfPhase | "turn", medianMs: number | undefined, comparedMedianMs: number | undefined): DiagnosticPerfRegression[] => {
+    if (medianMs === undefined || comparedMedianMs === undefined || medianMs - comparedMedianMs < REGRESSION_MIN_DELTA_MS) return [];
+    const ratio = Math.round((medianMs / Math.max(1, comparedMedianMs)) * 10) / 10;
+    return ratio < REGRESSION_MIN_RATIO ? [] : [{ version: now.version, comparedTo: before.version, phase, medianMs, comparedMedianMs, ratio }];
+  };
+  const phases = PERF_PHASES.flatMap((phase) => slower(phase, ownField(now.phases, phase), ownField(before.phases, phase)));
+  const lost = (one: DiagnosticPerfRegression): number => one.medianMs - one.comparedMedianMs;
+  return phases.sort((a, b) => lost(b) - lost(a))[0] ?? slower("turn", now.medianMs, before.medianMs)[0];
+}
+
+const PHASE_WORDS: Readonly<Record<DiagnosticPerfPhase | "turn", string>> = {
+  "first-token": "the wait for the first word",
+  tools: "the tools",
+  answer: "the answer itself",
+  turn: "a whole turn"
+};
+/** What a person can do about each phase. */
+const PHASE_ADVICE: Readonly<Record<DiagnosticPerfPhase, string>> = {
+  "first-token": "the provider and the size of the chat decide that: /compact makes the chat smaller, /model picks another model",
+  tools: "/tasks shows what still runs",
+  answer: "/effort and /model decide how long an answer takes"
+};
+
+function regressionHint(found: DiagnosticPerfRegression): string {
+  return `version ${found.version} is ${found.ratio}x slower than ${found.comparedTo} at ${PHASE_WORDS[found.phase]} (${found.medianMs}ms against ${found.comparedMedianMs}ms); omega update rollback goes back to the version before`;
+}
+
+function slowestPhaseHint({ phase, medianMs, sharePct }: DiagnosticPerfPhaseShare): string {
+  return `slowest part: ${PHASE_WORDS[phase]} (${medianMs}ms, ${sharePct}% of a turn); ${PHASE_ADVICE[phase]}`;
 }
 
 /** Build the local-only performance receipt shown by `/doctor perf`. */
@@ -474,11 +602,19 @@ export function buildDiagnosticPerfReport(
   const p95DeltaMs = currentSession.p95Ms !== undefined && baselineStats.p95Ms !== undefined
     ? currentSession.p95Ms - baselineStats.p95Ms
     : undefined;
-  const hint = contextHigh
-    ? `${contextLeftOf(latestCurrent!.context.pct)} — run /compact before the next turn`
-    : p95DeltaMs !== undefined && p95DeltaMs > 0
-      ? `current-session p95 is ${p95DeltaMs}ms slower than the local baseline`
-      : undefined;
+  const versions = perfVersions(all);
+  // Only what this session runs is judged: with no turn of its own yet, the newest history can be another version's.
+  const versionRegression = latestCurrent === undefined || versions[0]?.version !== latestCurrent.version ? undefined : versionRegressionOf(versions);
+  const slowestPhase = slowestPhaseOf(current);
+  const hints = [
+    ...(contextHigh ? [`${contextLeftOf(latestCurrent!.context.pct)} — run /compact before the next turn`] : []),
+    ...(versionRegression !== undefined ? [regressionHint(versionRegression)] : []),
+    ...(!contextHigh && versionRegression === undefined && p95DeltaMs !== undefined && p95DeltaMs > 0
+      ? [`current-session p95 is ${p95DeltaMs}ms slower than the local baseline`]
+      : []),
+    ...(slowestPhase !== undefined ? [slowestPhaseHint(slowestPhase)] : [])
+  ];
+  const hint = hints.length === 0 ? undefined : hints.join(" · ");
   return {
     enabled: true,
     chainOk: true,
@@ -487,7 +623,10 @@ export function buildDiagnosticPerfReport(
     baseline: baselineStats,
     ...(p95DeltaMs !== undefined ? { p95DeltaMs } : {}),
     contextHigh,
-    ...(hint !== undefined ? { hint } : {})
+    ...(hint !== undefined ? { hint } : {}),
+    versions,
+    ...(slowestPhase !== undefined ? { slowestPhase } : {}),
+    ...(versionRegression !== undefined ? { versionRegression } : {})
   };
 }
 

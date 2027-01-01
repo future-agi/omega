@@ -1533,7 +1533,7 @@ let cachedUnlistedTokens: readonly string[] | undefined;
 /** Built-in names the catalog does not carry. A test compares them with the names the chat registers. */
 const NAMES_OUTSIDE_THE_CATALOG: readonly string[] = [
   "/add-repo", "/allowed-tools", "/bashes", "/checkpoint", "/continue-fresh", "/fresh-start", "/lang", "/locale",
-  "/project-instructions", "/remotes", "/repo-add", "/reset", "/restart-chat", "/retry-start", "/tree", "/webhooks",
+  "/plugin", "/project-instructions", "/reload-plugins", "/reload-skills", "/remotes", "/repo-add", "/reset", "/restart-chat", "/retry-start", "/tree", "/webhooks",
   "/whatsnew",
 ];
 export async function unlistedSlashTokens(): Promise<readonly string[]> {

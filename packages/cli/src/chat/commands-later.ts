@@ -219,20 +219,6 @@ const EXTERNAL_PLATFORM: readonly Listed[] = [
     hidden: true,
   },
   {
-    name: "/reload-plugins",
-    summary: "does not change session state; plugin reload posture - /reload-plugins [--force]",
-    acceptsArgs: true,
-    source: "builtin",
-    hidden: true,
-  },
-  {
-    name: "/reload-skills",
-    summary: "does not change session state; skill reload posture",
-    acceptsArgs: true,
-    source: "builtin",
-    hidden: true,
-  },
-  {
     name: "/upgrade",
     summary: "does not change session state; account upgrade posture",
     acceptsArgs: true,
@@ -305,14 +291,6 @@ const EXTERNAL_PLATFORM: readonly Listed[] = [
   {
     name: "/chrome",
     summary: "does not change session state; browser integration posture",
-    acceptsArgs: true,
-    source: "builtin",
-    hidden: true,
-  },
-  {
-    name: "/plugin",
-    summary:
-      "does not change session state; singular plugin-management posture - /plugin [subcommand]",
     acceptsArgs: true,
     source: "builtin",
     hidden: true,
@@ -448,6 +426,7 @@ const CAPABILITY_INTEGRATIONS: readonly Listed[] = [
   },
   {
     name: "/plugins",
+    aliases: ["/plugin", "/reload-plugins"],
     summary: "show plugin/tool extension surfaces",
     acceptsArgs: true,
     source: "builtin",
@@ -518,6 +497,7 @@ const READINESS: readonly Listed[] = [
 
 const SKILLS: Listed = {
   name: "/skills",
+  aliases: ["/reload-skills"],
   summary: "learning, skills, and capability-growth surfaces",
   acceptsArgs: true,
   source: "builtin",
@@ -630,7 +610,7 @@ const SESSION_LIFECYCLE: readonly Listed[] = [
   },
   {
     name: "/export",
-    summary: "export the current transcript - /export [file]",
+    summary: "export the current transcript - /export [file], or everything of the project - /export --archive [file]",
     acceptsArgs: true,
     source: "builtin",
     match: matchTokens("/export"),

@@ -313,7 +313,8 @@ function screenshotRun(steps: number, options: ConstructorParameters<typeof Omeg
     ...options,
     providers: new ProviderRegistry().register(model),
     tools: registry,
-    maxTurns: steps + 5,
+    // Far more than it needs, so that the notice about the turns left (from 75% of the limit on) is in none of these requests.
+    maxTurns: steps * 2,
   });
   const agent = {
     id: "screens",

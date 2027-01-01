@@ -502,7 +502,7 @@ export interface DurableRunDueTaskSchedulerOptions {
 
 export const DURABLE_RUN_DUE_TASK_DEFAULT_MAX_ATTEMPTS = 3;
 
-export class InMemoryDurableRunStore implements DurableRunStore {
+export class InMemoryDurableRunStore implements DurableRunDeleteStore {
   private readonly records = new Map<string, DurableRunRecord>();
 
   async create(run: DurableRunCreate): Promise<DurableRunRecord> {
@@ -578,27 +578,33 @@ export class InMemoryDurableRunStore implements DurableRunStore {
     this.records.set(record.id, record);
     return record;
   }
+
+  async deleteMany(ids: readonly string[]): Promise<string[]> {
+    return ids.filter((id) => this.records.delete(id));
+  }
 }
 
-export class FileDurableRunStore implements DurableRunStore {
-  private records = new Map<string, DurableRunRecord>();
-  /** Entries in the file that are not run records (a newer version's, or hand-edited): kept on every rewrite. */
-  private foreign: unknown[] = [];
+/** Optional stronger store contract: many runs deleted as one change. The built-in memory and file stores implement it. */
+export interface DurableRunDeleteStore extends DurableRunStore {
+  /**
+   * Delete the runs `ids`, whatever their status, and return the ids that were there, each once. A worker that still executes one
+   * of them gets "Durable run not found" at its next write, so cancel a running run first. The file store writes its file once for all.
+   */
+  deleteMany(ids: readonly string[]): Promise<string[]>;
+}
 
+export class FileDurableRunStore implements DurableRunDeleteStore {
+  /**
+   * The runs in one JSON file, which several processes of a host can share. The file is written whole, so changes that wait for it
+   * at the same time, through any store object of this process, are written together in the order they came: see `changeRunFile`.
+   */
   constructor(private readonly filePath: string) {}
 
   async create(run: DurableRunCreate): Promise<DurableRunRecord> {
-    return withPrivateStoreLock(this.filePath, "durable run store", async () => {
-      await this.load();
-      const record = createDurableRunRecord(run);
-      this.records.set(record.id, record);
-      await this.flush();
-      return record;
-    });
+    return changeRunFile(this.filePath, ({ put }) => put(createDurableRunRecord(run)));
   }
 
-  // Reads take no lock, so they read into a map of their own: replacing `this.records` here could
-  // land between a locked writer's change and its flush, and the flush would drop the change.
+  // Reads take no lock and wait for no change: they see the file as the last write left it.
   async get(id: string): Promise<DurableRunRecord | undefined> {
     return (await this.readRecords()).get(id);
   }
@@ -610,58 +616,39 @@ export class FileDurableRunStore implements DurableRunStore {
   }
 
   async update(id: string, patch: DurableRunPatch): Promise<DurableRunRecord> {
-    return withPrivateStoreLock(this.filePath, "durable run store", async () => {
-      await this.load();
-      const current = requireKnownRun(this.records.get(id), id);
-      const updated = patchDurableRunRecord(current, patch);
-      this.records.set(id, updated);
-      await this.flush();
-      return updated;
+    return changeRunFile(this.filePath, ({ records, put }) => {
+      const current = requireKnownRun(records.get(id), id);
+      return put(patchDurableRunRecord(current, patch));
     });
   }
 
   async checkpoint(id: string, checkpoint: Omit<DurableRunCheckpoint, "id" | "createdAt">): Promise<DurableRunRecord> {
-    return withPrivateStoreLock(this.filePath, "durable run store", async () => {
-      await this.load();
-      const current = requireKnownRun(this.records.get(id), id);
-      const updated = checkpointDurableRunRecord(current, checkpoint);
-      this.records.set(id, updated);
-      await this.flush();
-      return updated;
+    return changeRunFile(this.filePath, ({ records, put }) => {
+      const current = requireKnownRun(records.get(id), id);
+      return put(checkpointDurableRunRecord(current, checkpoint));
     });
   }
 
   async park(id: string, status: "paused" | "waiting_for_input", reason: string, metadata?: JsonObject): Promise<DurableRunRecord> {
-    return withPrivateStoreLock(this.filePath, "durable run store", async () => {
-      await this.load();
-      const parked = parkedDurableRunRecord(requireKnownRun(this.records.get(id), id), status, reason, metadata);
-      this.records.set(id, parked);
-      await this.flush();
-      return parked;
+    return changeRunFile(this.filePath, ({ records, put }) => {
+      const current = requireKnownRun(records.get(id), id);
+      return put(parkedDurableRunRecord(current, status, reason, metadata));
     });
   }
 
   async heartbeat(id: string, expectedStartedAt: string | undefined): Promise<DurableRunRecord> {
-    return withPrivateStoreLock(this.filePath, "durable run store", async () => {
-      await this.load();
-      const current = requireKnownRun(this.records.get(id), id);
+    return changeRunFile(this.filePath, ({ records, put }) => {
+      const current = requireKnownRun(records.get(id), id);
       if (current.status !== "running" || current.startedAt !== expectedStartedAt) return current;
-      const updated = patchDurableRunRecord(current, {});
-      this.records.set(id, updated);
-      await this.flush();
-      return updated;
+      return put(patchDurableRunRecord(current, {}));
     });
   }
 
   async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {
-    return withPrivateStoreLock(this.filePath, "durable run store", async () => {
-      await this.load();
-      const current = requireKnownRun(this.records.get(id), id);
+    return changeRunFile(this.filePath, ({ records, put }) => {
+      const current = requireKnownRun(records.get(id), id);
       assertClaimable(current, expectedStatus);
-      const claimed = patchDurableRunRecord(current, patch);
-      this.records.set(id, claimed);
-      await this.flush();
-      return { previous: current, claimed };
+      return { previous: current, claimed: put(patchDurableRunRecord(current, patch)) };
     });
   }
 
@@ -672,77 +659,90 @@ export class FileDurableRunStore implements DurableRunStore {
     patch: DurableRunPatch,
     staleBefore?: number
   ): Promise<DurableRunRecord | undefined> {
-    return withPrivateStoreLock(this.filePath, "durable run store", async () => {
-      await this.load();
-      const recovered = recoveredDurableRunRecord(requireKnownRun(this.records.get(id), id), expectedStartedAt, checkpoint, patch, staleBefore);
-      if (recovered === undefined) return undefined;
-      this.records.set(id, recovered);
-      await this.flush();
-      return recovered;
+    return changeRunFile(this.filePath, ({ records, put }) => {
+      const current = requireKnownRun(records.get(id), id);
+      const recovered = recoveredDurableRunRecord(current, expectedStartedAt, checkpoint, patch, staleBefore);
+      return recovered === undefined ? undefined : put(recovered);
     });
   }
 
   async createIfAbsent(run: DurableRunCreate, isDuplicate: DurableRunDuplicateCheck): Promise<DurableRunRecord | undefined> {
-    // Check and create under the store's cross-process file lock.
-    return withPrivateStoreLock(this.filePath, "durable run store", async () => {
-      await this.load();
-      if (isDuplicate(Array.from(this.records.values()))) {
-        return undefined;
-      }
-      const record = createDurableRunRecord(run);
-      this.records.set(record.id, record);
-      await this.flush();
-      return record;
-    });
+    // Check and create under the store's cross-process file lock. The check also sees the runs made just before in the same write.
+    return changeRunFile(this.filePath, ({ records, put }) =>
+      isDuplicate(Array.from(records.values())) ? undefined : put(createDurableRunRecord(run)));
   }
 
-  /** Called only under the store lock. */
-  private async load(): Promise<void> {
-    const { records, foreign } = await this.readFile();
-    this.records = records;
-    this.foreign = foreign;
+  /** Takes all of them out in one write of the file, or in none when no such run is there. */
+  async deleteMany(ids: readonly string[]): Promise<string[]> {
+    return changeRunFile(this.filePath, ({ remove }) => ids.filter((id) => remove(id)));
   }
 
   private async readRecords(): Promise<Map<string, DurableRunRecord>> {
-    return (await this.readFile()).records;
+    return (await readRunFile(this.filePath)).records;
   }
+}
 
-  private async readFile(): Promise<{ records: Map<string, DurableRunRecord>; foreign: unknown[] }> {
-    let records = new Map<string, DurableRunRecord>();
-    let foreign: unknown[] = [];
-    try {
-      const raw = parseJsonOfFile(await readStoreText(this.filePath, "durable-runs"), this.filePath);
-      if (Array.isArray(raw)) {
-        records = new Map(raw.filter(isDurableRunRecord).map(withoutDurableRunSignal).map((record) => [record.id, record]));
-        foreign = raw.filter((entry) => !isDurableRunRecord(entry));
-      }
-    } catch (error) {
-      if (!isMissingFileError(error)) {
-        throw error;
-      }
+/** `foreign`: entries in the file that are not run records (a newer version's, or hand-edited), kept on every rewrite. */
+interface RunFileContent {
+  readonly records: Map<string, DurableRunRecord>;
+  readonly foreign: readonly unknown[];
+}
+
+/** What the file holds now. A file that is not there holds nothing. */
+async function readRunFile(filePath: string): Promise<RunFileContent> {
+  let records = new Map<string, DurableRunRecord>();
+  let foreign: unknown[] = [];
+  try {
+    const raw = parseJsonOfFile(await readStoreText(filePath, "durable-runs"), filePath);
+    if (Array.isArray(raw)) {
+      records = new Map(raw.filter(isDurableRunRecord).map(withoutDurableRunSignal).map((record) => [record.id, record]));
+      foreign = raw.filter((entry) => !isDurableRunRecord(entry));
     }
-    return { records, foreign };
+  } catch (error) {
+    if (!isMissingFileError(error)) {
+      throw error;
+    }
   }
+  return { records, foreign };
+}
 
-  private async flush(): Promise<void> {
-    // Durable run records can hold chat transcripts (the chat-sessions store is a
-    // FileDurableRunStore). Keep the file owner-only, and the directory too where it
-    // is Omega's own, so no other user of the machine can read the session state.
-    const dir = path.dirname(this.filePath);
-    await mkdir(dir, { recursive: true, mode: 0o700 });
-    // mkdir's mode is unreliable (umask masking + recursive quirks), so tighten
-    // the dir explicitly. A folder that was there before may serve others too.
-    if (isOwnFolder(dir)) await chmod(dir, 0o700).catch(() => undefined);
-    const tmpPath = `${this.filePath}.${process.pid}.tmp`;
-    const records = Array.from(this.records.values()).map(withoutDurableRunSignal).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    const text = encodeStoreText(`${JSON.stringify([...records, ...this.foreign], null, 2)}\n`, { label: "durable-runs", file: this.filePath });
-    await writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
-    // writeFile's mode only applies on create; chmod guarantees 0600 even if a
-    // stale tmp from this pid pre-existed with looser perms.
-    await chmod(tmpPath, 0o600).catch(() => undefined);
-    await rename(tmpPath, this.filePath);
-    recordStoreWrite(text, { label: "durable-runs", file: this.filePath });
-  }
+/** What a change of the run file works on. It decides before it calls `put` or `remove`: where it throws, nothing is changed. */
+interface RunFileEdit {
+  readonly records: ReadonlyMap<string, DurableRunRecord>;
+  /** Stores the record under its id, and returns it. */
+  readonly put: (record: DurableRunRecord) => DurableRunRecord;
+  /** Whether the run was there. */
+  readonly remove: (id: string) => boolean;
+}
+
+interface WaitingRunChange {
+  readonly make: (edit: RunFileEdit) => unknown;
+  readonly resolve: (value: unknown) => void;
+  readonly reject: (error: unknown) => void;
+}
+
+/** By run file, the changes that nobody has begun to write. A file is in here while one of its changes waits or is written. */
+const waitingRunChanges = new Map<string, WaitingRunChange[]>();
+
+/** Puts a new file in the place of the old one. Called only under the store lock. */
+async function writeRunFile(filePath: string, content: RunFileContent): Promise<void> {
+  // Durable run records can hold chat transcripts (the chat-sessions store is a
+  // FileDurableRunStore). Keep the file owner-only, and the directory too where it
+  // is Omega's own, so no other user of the machine can read the session state.
+  const dir = path.dirname(filePath);
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  // mkdir's mode is unreliable (umask masking + recursive quirks), so tighten
+  // the dir explicitly. A folder that was there before may serve others too.
+  if (isOwnFolder(dir)) await chmod(dir, 0o700).catch(() => undefined);
+  const tmpPath = `${filePath}.${process.pid}.tmp`;
+  const records = Array.from(content.records.values()).map(withoutDurableRunSignal).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const text = encodeStoreText(`${JSON.stringify([...records, ...content.foreign], null, 2)}\n`, { label: "durable-runs", file: filePath });
+  await writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
+  // writeFile's mode only applies on create; chmod guarantees 0600 even if a
+  // stale tmp from this pid pre-existed with looser perms.
+  await chmod(tmpPath, 0o600).catch(() => undefined);
+  await rename(tmpPath, filePath);
+  recordStoreWrite(text, { label: "durable-runs", file: filePath });
 }
 
 export class DurableRunController {
@@ -2389,3 +2389,81 @@ function formatDurableWorkerMissingProviderError(message: string, claimedMetadat
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { parseJsonOfFile } from "@omega/memory/json-fault";
+
+/**
+ * Makes a change of a run file, and returns what `make` does once the change is in the file. The file is written whole, so what waits
+ * is written together: a change that comes during a write waits for the next one, with all the others that come meanwhile.
+ */
+function changeRunFile<T>(filePath: string, make: (edit: RunFileEdit) => T): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const file = path.resolve(filePath), change: WaitingRunChange = { make, resolve: resolve as (value: unknown) => void, reject };
+    const waiting = waitingRunChanges.get(file);
+    if (waiting !== undefined) {
+      waiting.push(change);
+      return;
+    }
+    const first = [change];
+    waitingRunChanges.set(file, first);
+    void writeWaitingRunChanges(file, first);
+  });
+}
+
+/** Writes what waits until nothing does. Nobody is answered before the lock is free again. It never throws. */
+async function writeWaitingRunChanges(file: string, waiting: WaitingRunChange[]): Promise<void> {
+  while (waiting.length > 0) {
+    // So many wait for the lock from its first try on. Where it is not to be had, one that came later gets a wait of its own.
+    const fromTheStart = waiting.length, turn: { taken?: readonly WaitingRunChange[]; answers: readonly (() => void)[] } = { answers: [] };
+    try {
+      await withPrivateStoreLock(file, "durable run store", async () => {
+        const content = await readRunFile(file);
+        turn.taken = waiting.splice(0);
+        turn.answers = await writeRunChanges(file, content, turn.taken);
+      });
+    } catch (error) {
+      for (const change of turn.taken ?? waiting.splice(0, fromTheStart)) change.reject(error);
+      continue;
+    }
+    for (const answer of turn.answers) answer();
+  }
+  waitingRunChanges.delete(file);
+}
+
+/**
+ * Makes `changes` one after the other and writes the file once, if it is another one then. Returns the answers to those who asked. A
+ * change that throws is answered with its own error and leaves the others alone. Where the write fails, its error is the answer to
+ * every change that needed it, and to each whose answer rests on one of those.
+ */
+async function writeRunChanges(file: string, content: RunFileContent, changes: readonly WaitingRunChange[]): Promise<(() => void)[]> {
+  const { records } = content;
+  let differs = false;
+  const edit: RunFileEdit = {
+    records,
+    put: (record) => {
+      // The next change sees what it would read from the file. A record that is no JSON fails here, and not the write of all.
+      records.set(record.id, changes.length === 1 ? record : JSON.parse(JSON.stringify(withoutDurableRunSignal(record))) as DurableRunRecord);
+      differs = true;
+      return record;
+    },
+    remove: (id) => {
+      const wasThere = records.delete(id);
+      differs ||= wasThere;
+      return wasThere;
+    }
+  };
+  const answers = changes.map(({ make, resolve, reject }) => {
+    let answer: () => void;
+    try {
+      const value = make(edit);
+      answer = () => resolve(value);
+    } catch (error) {
+      answer = () => reject(error);
+    }
+    return { answer, reject, needsWrite: differs };
+  });
+  try {
+    if (differs) await writeRunFile(file, content);
+  } catch (error) {
+    return answers.map(({ answer, reject, needsWrite }) => (needsWrite ? () => reject(error) : answer));
+  }
+  return answers.map(({ answer }) => answer);
+}

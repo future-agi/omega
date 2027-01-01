@@ -283,7 +283,8 @@ async function approveFileEdit(
   io: ChatCommandIo,
   isTty: boolean,
   sandbox: LocalSandbox,
-  offer?: EditAnswer
+  offer?: EditAnswer,
+  several?: SeveralNewFiles
 ): Promise<ToolApprovalDecision> {
   const pathArg = stringField(request.arguments, "path") ?? "";
   let current: string | undefined;
@@ -295,7 +296,10 @@ async function approveFileEdit(
   const edit = editApprovalPayload(pathArg, current, request.arguments);
   const change = editApprovalPreview(pathArg, current, request.arguments, Number.POSITIVE_INFINITY);
   const shown = io.confirm !== undefined ? change : editApprovalPreview(pathArg, current, request.arguments, APPROVAL_PREVIEW_MAX_LINES);
-  const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, {
+  const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, several !== undefined ? {
+    command: several.command, risk: "high", factor: "file_edit", kind: "file_edit", tool: String(request.toolName), detail: several.detail,
+    grants: ["session"], yes: several.card, onApprovalScope: laneLocalApprovalGrant(several.keep), onAnswerForAll: several.answered, workspaceContained: true
+  } : {
     command: `edit ${pathArg || "(unknown path)"}`,
     ...(hidesInEdit(request, current) ? { hasHiddenControlCharacters: true } : {}),
     risk: "high",
@@ -810,7 +814,7 @@ function makeChatApproveToolBase(
     if (profileToolEffect === "deny") {
       return { approved: false, reason: refusedByProfile(activeProfile!.name, profileToolDecision!, request.reason === RULE_NAMES_CALL), ...(profileToolDecision?.through === undefined ? {} : { metadata: { posture: "sandbox-policy", ...goesThroughClosed(profileToolDecision.through, isOfCompany(activeProfile) ? "company" : "profile") } }) };
     }
-    const tooLong = mode === "plan" ? undefined : refuseTooLongCommand(request, builtIn, sandbox); if (tooLong !== undefined) return tooLong;
+    if (builtIn === "shell_input" && mode !== "plan") { const nobody = lane !== undefined || asksAsLane() || !canAsk ? `Not typed: nobody can be asked about it here. Run it as a command of its own with shell.` : undefined; const no = nobody ?? whyNothingIsTyped(io, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io) ?? process.cwd()); return no !== undefined ? { approved: false, reason: no, reviewerId: CHAT_CONFIRM_REVIEWER } : approveNonShellTool(request, io, isTty, sandbox); } const tooLong = mode === "plan" ? undefined : refuseTooLongCommand(request, builtIn, sandbox); if (tooLong !== undefined) return tooLong;
     const asking = managedToolDecision.decision === "ask" || profileToolEffect === "ask" ? ruleForCall(ruledCall, { company: managedSettings.tools, profile: activeProfile }, goesPast ? commands : withStartedCommands(commands, request.arguments), goesPast) : undefined;
     // Without the rule this call would not have come here, or nothing would have asked because of it (tool-rules-in-force.ts).
     const onlyTheRule = asking !== undefined && request.reason === RULE_NAMES_CALL;
@@ -994,25 +998,27 @@ function makeChatApproveToolBase(
       ? answerToEditRequest(request, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io), chatToolApprovals, trustAllowsAutoApprovals?.() === true, ((held) => !chatShellConfined(held) && !chatShellUnconfined(held))(describedOnce(sandbox)), undoKeeps) : undefined;
     const editCovered = editOffer?.covered === true && !forcedAskByPolicy && !hidesInEdit(request);
     const fileQuestion = (tool: "file_write" | "edit_file") => ({ tool, callId: String(request.callId), args: request.arguments, sandbox, isPerson: personAnswers(io, isTty), warn: (line: string) => { (io.stderr ?? process.stderr).write(`${line}\n`); }, isSettled: () => secondLook.getStore()?.settled !== undefined }), editApproved = { approved: true, reason: `Session approval matched edits in ${editOffer?.card.place ?? "this folder"}.`, reviewerId: CHAT_CONFIRM_REVIEWER };
+    /** Where several files of one answer can be one question, and what still asks about each of them. */
+    const whereSeveral = () => ({
+          ...editsWhere(sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io) ?? "", chatToolApprovals, trustAllowsAutoApprovals?.() === true, !chatShellConfined(sandbox) && !chatShellUnconfined(sandbox), undoKeeps), level: mode,
+          // A rule can name a path, so it is asked for each file.
+          asksAlone: (args: ToolApprovalRequest["arguments"]) => hidesInEdit({ ...request, arguments: args }) || readingRules(() => ruleOver({ ...request, arguments: args }, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io))) !== undefined
+            || ruleForCall({ ...ruledCall, arguments: args }, { company: managedSettings.tools, profile: activeProfile }) !== undefined
+            || [managedSettings.tools, activeProfile?.tools].some((tools) => tools !== undefined && ["ask", "deny"].includes(evaluateManagedToolPolicy(tools, request.toolName, stringField(args, "path") ?? undefined).decision))
+    });
     if (ownFileTool && builtIn === "file_write") {
       // auto-edit mode auto-approves the write (the sandbox anti-leak still governs WHERE it can write).
       // Otherwise the normal diff-review/confirm path runs.
       return mode === "auto-edit" && !forcedAskByPolicy && !startsLater
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
-        : editCovered ? editApproved : askAboutNewFiles(request, !HELD.newFiles || editOffer === undefined || forcedAskByPolicy || isUnderRule() ? undefined : {
-          ...editsWhere(sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io) ?? "", chatToolApprovals, trustAllowsAutoApprovals?.() === true, !chatShellConfined(sandbox) && !chatShellUnconfined(sandbox), undoKeeps), level: mode,
-          // A rule can name a path, so it is asked for each file.
-          asksAlone: (args) => hidesInEdit({ ...request, arguments: args }) || readingRules(() => ruleOver({ ...request, arguments: args }, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io))) !== undefined
-            || ruleForCall({ ...ruledCall, arguments: args }, { company: managedSettings.tools, profile: activeProfile }) !== undefined
-            || [managedSettings.tools, activeProfile?.tools].some((tools) => tools !== undefined && ["ask", "deny"].includes(evaluateManagedToolPolicy(tools, request.toolName, stringField(args, "path") ?? undefined).decision))
-        }, io, (several) => askAboutTheFileAsItIs(fileQuestion(builtIn), editOffer, (offer) => askedByRule(ruleSays, () => approveFileWrite(request, io, surfaceIsTty, sandbox, json, offer, undefined, offer === editOffer ? several : undefined))));
+        : editCovered ? editApproved : askAboutNewFiles(request, !HELD.newFiles || editOffer === undefined || forcedAskByPolicy || isUnderRule() ? undefined : whereSeveral(), io, (several) => askAboutTheFileAsItIs(fileQuestion(builtIn), editOffer, (offer) => askedByRule(ruleSays, () => approveFileWrite(request, io, surfaceIsTty, sandbox, json, offer, undefined, offer === editOffer ? several : undefined))));
     }
     // F4 — `edit_file` is a file edit like `file_write`: auto-edit mode runs it (the posture promises
     // "file edits auto-approved; delete & shell still ask"), otherwise the card shows the diff.
     if (ownFileTool && builtIn === "edit_file") {
       return mode === "auto-edit" && !forcedAskByPolicy && !startsLater
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
-        : editCovered ? editApproved : askAboutTheFileAsItIs(fileQuestion(builtIn), editOffer, (offer) => askedByRule(ruleSays, () => approveFileEdit(request, io, isTty, sandbox, offer)));
+        : editCovered ? editApproved : askAboutChangedFiles(request, !HELD.changedFiles || editOffer === undefined || forcedAskByPolicy || io.confirm === undefined || isUnderRule() ? undefined : whereSeveral(), (several) => askAboutTheFileAsItIs(fileQuestion(builtIn), editOffer, (offer) => askedByRule(ruleSays, () => approveFileEdit(request, io, isTty, sandbox, offer, offer === editOffer ? several : undefined))));
     }
     if (editCovered) return editApproved;
     // `run_orchestration_script` asks with a card that shows every byte of the script (escaped), pins its
@@ -4441,6 +4447,15 @@ async function askAboutNewFiles(request: ToolApprovalRequest, where: Parameters<
   return ask(severalNewFiles(where, callId, request.arguments, String(request.toolName), io.confirm === undefined ? undefined : process.stdout.rows));
 }
 
+/** The same for an edit: it can have been answered on the card of another one of its answer, or bring the ones behind it onto its own card. */
+async function askAboutChangedFiles(request: ToolApprovalRequest, where: Parameters<typeof severalChangedFiles>[0] | undefined, ask: (several: SeveralNewFiles | undefined) => Promise<ToolApprovalDecision>): Promise<ToolApprovalDecision> {
+  if (where === undefined) return ask(undefined);
+  const callId = String(request.callId), said = saidOfChangeWithOthers(where, callId, request.arguments), file = stringField(request.arguments, "path") ?? "";
+  if (said === "yes") return { approved: true, reason: "Confirmed by operator on the card of the edits it came with.", reviewerId: CHAT_CONFIRM_REVIEWER };
+  if (said === "no") return { approved: false, reason: approvalDeclineReason(`the edit to ${file}`, "denied", `Declined: the operator did not confirm the edit to ${file}.`), reviewerId: CHAT_CONFIRM_REVIEWER, ...approvalDeclineMetadata("denied") };
+  return ask(severalChangedFiles(where, callId, request.arguments, String(request.toolName), process.stdout.rows));
+}
+
 /** What the chat's answers say about a call of Omega's own edit tools. A fence around commands does not matter for them. */
 function answerToEditRequest(request: ToolApprovalRequest, root: string | undefined, answers: SessionToolApprovals, trustedFolder: boolean, isLoose: boolean, undoKeeps?: (path: string, isChange?: boolean) => boolean): EditAnswer | undefined {
   if (root === undefined) return undefined;
@@ -4902,3 +4917,5 @@ const toldInPlanMode = (builtIn: string): { readonly reasonForModel?: string } =
   ["file_write", "edit_file", "file_move", "file_delete"].includes(builtIn)
     ? { reasonForModel: `${PLAN_MODE_REFUSAL_REASON} Nothing was changed, and the person has not seen this change. Show it in your answer: the name of the file and the lines that would change.` }
     : {};
+import { saidOfChangeWithOthers, severalChangedFiles } from "./several-changed-files.js";
+import { whyNothingIsTyped } from "./typed-input.js";

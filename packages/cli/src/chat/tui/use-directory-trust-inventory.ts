@@ -195,7 +195,8 @@ async function readTrustReach(directory: string): Promise<TrustReach> {
 
 async function askTrustReach(directory: string): Promise<TrustReach> {
   try {
-    const [{ chatOwnShell }, { confinementReportUnconfined }] = await Promise.all([import("../sandbox-policy.js"), import("../shell-confinement-posture.js")]);
+    const [{ chatOwnShell, prepareChatShell }, { confinementReportUnconfined }] = await Promise.all([import("../sandbox-policy.js"), import("../shell-confinement-posture.js")]);
+    await prepareChatShell(directory);
     const report = chatOwnShell(directory, { tools: [], hardIsolationProven: false }).confinement?.();
     if (report === undefined) return "free";
     return confinementReportUnconfined(report) ? "asks" : report.shell.writeConfinement === "enforced" ? "held" : "free";

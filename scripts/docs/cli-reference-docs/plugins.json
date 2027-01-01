@@ -10,6 +10,7 @@
     "words": "The words to look for among reviewed community plugins.",
     "id": "The plugin id. `omega plugins list` shows them.",
     "publisher.name": "The new plugin's id, such as `acme.my-plugin`.",
-    "dir": "The plugin's folder."
+    "dir": "The plugin's folder.",
+    "owner/repo[#ref]:plugin": "A plugin of a marketplace on GitHub: the repository, optionally a branch, tag or commit after `#`, and the plugin's name there. `./folder:plugin` names one on this computer."
   }
 }

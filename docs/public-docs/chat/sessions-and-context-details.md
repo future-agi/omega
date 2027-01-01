@@ -23,7 +23,7 @@ The file list: `packages/cli/src/instruction-files.ts:32` and `:355`; the limits
 
 ## Add files to the context, and teach conventions
 
-`/add` pins a file to every turn and `@path` attaches one to a single message. Write a path with a space in quotes (`@"my dir/notes.txt"`). The `@` file list leaves out files that `.gitignore` excludes, but a path you type in full is still attached. On the echo backend the reply repeats what the model was sent, so this transcript shows exactly how the files arrive. A convention taught with `/learn` in one session is listed by `/learned` in the next:
+`/add` pins a file to every turn and `@path` attaches one to a single message. On the echo backend the reply repeats what the model was sent, so this transcript shows exactly how the files arrive. A convention taught with `/learn` in one session is listed by `/learned` in the next:
 
 <!-- verified-by: examples/docs/chat/ch1/context.test.ts -->
 ```bash
@@ -77,7 +77,7 @@ At a terminal `/context` names the project's memory blocks only when it has some
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:78-94`. The memory store path is `packages/cli/src/chat-command.ts:1206-1234`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:112-118`, `:965-969` and `:1964-1967`; the `scope` object is at `:1110-1117`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:80-96`. The memory store path is `packages/cli/src/chat-command.ts:1206-1234`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:112-118`, `:965-969` and `:1964-1967`; the `scope` object is at `:1110-1117`.
 
 </details>
 
@@ -249,7 +249,7 @@ The estimate leaves out recalled memory, skills and other text the runtime adds 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:73-100`, `packages/cli/src/chat-command.ts:3766-3767`, `packages/cli/src/chat/tui/context-ledger.ts:253-255`, `packages/core/src/context-budget.ts:39-52`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:73-100`, `packages/cli/src/chat-command.ts:3776-3777`, `packages/cli/src/chat/tui/context-ledger.ts:253-255`, `packages/core/src/context-budget.ts:39-52`.
 
 </details>
 

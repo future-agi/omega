@@ -37,7 +37,7 @@ import { START_PACK, startParts, writeStartPack } from './start-pack.mjs';
 import { checkLoadSites } from '../../../scripts/release/load-sites.mjs';
 import { thirdPartyNotices, requireThirdPartyNotices } from '../../../scripts/release/third-party-notices.mjs';
 import { HELD_NAME_WARNING, lintText } from '../../../scripts/release/held-text-lint.mjs';
-import { GUARD_IMPORT, GUARD_NAME, assertHeldNameGuard, assertPackageScope, prewarmNoopPlugin } from './bundle-held-names.mjs'; import { directImportsPlugin } from './bundle-direct-imports.mjs'; import { layoutBytesPlugin } from './bundle-layout-bytes.mjs'; import { assertChatStart } from './bundle-start-graph.mjs'; import { writeChatParts } from './bundle-chat-parts.mjs'; import { joinFirstParts } from './bundle-first-parts.mjs'; import { productionReactPlugin } from './bundle-production-react.mjs';
+import { GUARD_IMPORT, GUARD_NAME, assertHeldNameGuard, assertPackageScope, prewarmNoopPlugin } from './bundle-held-names.mjs'; import { directImportsPlugin } from './bundle-direct-imports.mjs'; import { aheadStep, whollyAhead } from './bundle-compiled-ahead.mjs'; import { chatCuts } from './bundle-chat-cuts.mjs'; import { layoutBytesPlugin } from './bundle-layout-bytes.mjs'; import { assertChatStart } from './bundle-start-graph.mjs'; import { writeChatParts } from './bundle-chat-parts.mjs'; import { joinFirstParts } from './bundle-first-parts.mjs'; import { productionReactPlugin } from './bundle-production-react.mjs';
 import { missingFiles, readPackage } from '../../../scripts/release/shipped-imports.mjs';
 import { loadTypeScript } from '../../../scripts/release/rewrite-specifiers.mjs';
 import { hasWideLetter, narrowText } from './narrow-text.mjs';
@@ -486,11 +486,32 @@ async function main() {
     throw new Error(`the Studio worker is not built (${studioWorkerEntry}); run pnpm --filter @omega/studio build first`);
   }
 
+  const ahead = aheadStep(), cuts = chatCuts({ repoRoot });
+  const lateMemoryMinifyPlugin = {
+    name: "bundle-late-memory-minify",
+    setup(build) {
+      build.onLoad({ filter: /[\\/]packages[\\/]memory[\\/]dist[\\/].*\.js$/ }, async (args) => {
+        const source = await readFile(args.path, "utf8");
+        const transformed = await esbuild.transform(source, { loader: "js", target: "node22", minify: true, legalComments: "none" });
+        return { contents: transformed.code, loader: "js" };
+      });
+    },
+  };
+  const lateRuntimeMinifyPlugin = {
+    name: "bundle-late-runtime-minify",
+    setup(build) {
+      build.onLoad({ filter: /[\\/]packages[\\/](?:core)[\\/](?:dist[\\/])(?:runtime|workflow-evals|learning|workflow)\.js$/ }, async (args) => {
+        const source = await readFile(args.path, "utf8");
+        const transformed = await esbuild.transform(source, { loader: "js", target: "node22", minify: true, legalComments: "none" });
+        return { contents: transformed.code, loader: "js" };
+      });
+    },
+  };
   const result = await esbuild.build({
     absWorkingDir: repoRoot,
     entryPoints: {
       omega: entry,
-      'studio-worker': studioWorkerEntry,
+      'studio-worker': studioWorkerEntry, ...cuts.entryPoints,
       'hub-core': 'omega-hub-runtime:core',
       'hub-core-testing': path.join(here, 'hub-core-testing-entry.mjs'),
       'hub-gateway': path.resolve(repoRoot, 'packages', 'gateway', 'dist', 'index.js'),
@@ -511,7 +532,7 @@ async function main() {
       __OMEGA_NODE_TOO_OLD__: JSON.stringify(nodeTooOld(MIN_NODE_VERSION)),
     },
     external,
-    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, pythonBridgePlacePlugin, hubRuntimeEntryPlugin, prewarm.plugin, layoutBytes.plugin, directImportsPlugin({ repoRoot }).plugin, productionReactPlugin()],
+    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, pythonBridgePlacePlugin, hubRuntimeEntryPlugin, prewarm.plugin, layoutBytes.plugin, cuts.plugin, lateMemoryMinifyPlugin, lateRuntimeMinifyPlugin, directImportsPlugin({ repoRoot, then: ahead.apply }).plugin, productionReactPlugin()],
     splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks
     logLevel: 'info',
     metafile: true,
@@ -520,7 +541,7 @@ async function main() {
     minify: false,
   });
 
-  prewarm.assertApplied(); layoutBytes.assertApplied(); const joinedParts = await joinFirstParts({ esbuild, metafile: result.metafile, repoRoot }); const chatStart = assertChatStart(result.metafile), chatParts = await writeChatParts(result.metafile, repoRoot);
+  prewarm.assertApplied(); layoutBytes.assertApplied(); ahead.assertApplied(); await cuts.clean(result.metafile); const joinedParts = await joinFirstParts({ esbuild, metafile: result.metafile, repoRoot }); await whollyAhead(result.metafile, repoRoot); const chatStart = assertChatStart(result.metafile), chatParts = await writeChatParts(result.metafile, repoRoot);
 
   // What esbuild inlined, for the release SBOM (scripts/release/sbom.mjs). It stays beside the bundle
   // and is not in the package's `files`, so it is never shipped. Paths are relative to the CLI package.

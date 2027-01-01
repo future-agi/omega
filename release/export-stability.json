@@ -528,6 +528,10 @@
           "tier": "experimental",
           "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
           "docsAllowed": true
+        },
+        "./foreground-stop": {
+          "tier": "experimental",
+          "note": "Shared by the omega and omega-agents programs, so that Ctrl-Z at a question stops the whole job. For their use, not a library feature."
         }
       }
     },

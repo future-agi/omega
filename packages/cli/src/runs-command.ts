@@ -422,6 +422,7 @@ async function chatSessionRows(storePath: string, out: (text: string) => void, e
     if (noRuns && note === undefined) chatSessionsHint(storePath, err);
     return;
   }
+  const { chatToCopy } = await import("./chat/chat-to-copy.js"); // loaded here, not for `omega --help`
   out(`omega chat sessions in ${printable(sessions)}${path.sep} (kept apart from durable runs), newest first:\n`);
   for (const row of rows) {
     out(`${printable(`${row.id}  saved  ${row.turns} ${row.turns === 1 ? "turn" : "turns"}  started ${row.createdAt}  last ${row.updatedAt}  open: omega chat --session ${chatToCopy(row.id)}`)}\n`);
@@ -468,7 +469,6 @@ import type { OwnChatFiles } from "./chat/session-store-v2.js";
 
 import { runControlRecord, runControlRefusal, type JsonObject, type RunControlActor, type RunControlRecord } from "@omega/core";
 import { RUN_CONTROL_SELF, runControlSummaryLine } from "./run-control-summary.js";
-import { chatToCopy } from "./chat/chat-to-copy.js";
 
 /** The controller's cancel and pause with their options argument (`{ actor }`): the run's control events name the CLI's principal. */
 type ControlWithActor = (id: string, reason?: string, metadata?: JsonObject, options?: { readonly actor?: RunControlActor }) => Promise<DurableRunRecord>;

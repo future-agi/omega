@@ -5,11 +5,11 @@
 
 Configurable agent profiles, an agents application API and benchmark runners for Omega.
 
-Publication receipt: `@future-agi/omega-agent-harness@1.17.2` at `https://registry.npmjs.org/` (2026-12-30T16:05:55.088Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-agent-harness@1.17.3` at `https://registry.npmjs.org/` (2026-12-31T07:30:14.838Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-agent-harness@1.17.2
+npm install @future-agi/omega-agent-harness@1.17.3
 ```
 
 ## Entry points
@@ -19,6 +19,7 @@ npm install @future-agi/omega-agent-harness@1.17.2
 | `@omega/agent-harness` | @omega/agent-harness — configurable agent profiles and benchmark runners; the legacy createHarnessAgent default fullProfile has society off and fresh per-task in-memory stores, with file-backed stores selected by memory.persistDir. | `packages/agent-harness/src/index.ts` | `packages/agent-harness/dist/index.js` | 212 |
 | `@omega/agent-harness/agent` | The agent barrel — the shared "one composed agent" surface (the TUI/managed adoption seam imports this). | `packages/agent-harness/src/agent/index.ts` | `packages/agent-harness/dist/agent/index.js` | 163 |
 | `@omega/agent-harness/agents` | No module comment. | `packages/agent-harness/src/agents/index.ts` | `packages/agent-harness/dist/agents/index.js` | 30 |
+| `@omega/agent-harness/foreground-stop` | No module comment. | `packages/agent-harness/src/foreground-stop.ts` | `packages/agent-harness/dist/foreground-stop.js` | 2 |
 
 ## Commands
 
@@ -448,6 +449,13 @@ Installing the package puts these commands on the `PATH`:
 | `purgeOmegaAgentSession` | function | Remove one named session, refusing an active process claim and unsafe filesystem aliases. | `packages/agent-harness/src/agents/purge.ts` |
 | `readOmegaAgentSession` | function | Read a named session's committed state, pending approval and unknown effects, for display. | `packages/agent-harness/src/agents/session-read.ts` |
 | `runOmegaAgentsCli` | function | Shared CLI entry point; neither CLI owns another execution loop. | `packages/agent-harness/src/agents/cli.ts` |
+
+## `@omega/agent-harness/foreground-stop` value exports
+
+| Export | Kind | Summary | Declared in |
+| --- | --- | --- | --- |
+| `goOnAfterStop` | function | Ctrl-Z at the readline prompt `rl`, which reads the terminal `input`, stops the whole job, and the prompt goes on afterwards, also after a stop from outside. | `packages/agent-harness/src/foreground-stop.ts` |
+| `stopForegroundJob` | function | Stops the program for a Ctrl-Z that arrived as a key. | `packages/agent-harness/src/foreground-stop.ts` |
 
 ## Documented in
 

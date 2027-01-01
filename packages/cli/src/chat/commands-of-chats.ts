@@ -1,5 +1,5 @@
 /**
- * `shell_output` and `shell_kill` for the model of now. A command that a chat started runs on in the window after /new, and its line
+ * `shell_output`, `shell_kill` and `shell_input` for the model of now. A command that a chat started runs on in the window after /new, and its line
  * and its output are words of that chat: where they may not go (words-of-chats.ts), the command is not listed and its id names
  * nothing. The person sees it and stops it as before.
  */
@@ -26,7 +26,7 @@ export function toolsForCommandsOfChats<T extends Tool>(
   const isHidden = (jobId: unknown): boolean =>
     commands().some((one) => one.jobId === jobId && !mayRead(one));
   return tools.map((tool) => {
-    if (tool.name !== "shell_output" && tool.name !== "shell_kill") return tool;
+    if (!/^shell_(?:output|kill|input)$/u.test(tool.name)) return tool;
     const execute = async (input: object, context: never): Promise<unknown> => {
       const isAsked = isHidden(ownField(input, "jobId"));
       const said = isAsked ? { ...input, jobId: OF_ANOTHER_CHAT } : input;

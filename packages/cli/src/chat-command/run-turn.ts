@@ -155,7 +155,7 @@ export async function runChatCommandTurnRuntime(
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
     let first: { readonly streamed: string; readonly completedContent: string; readonly events: number } | undefined;
-    const waits = input.saysWaits === true ? createWaitWords((line) => void (input.io.stderr ?? process.stderr).write(!input.json && input.held === undefined && /[^\n]$/u.test(streamed) ? `\n${line}` : line), () => toolCalls, input.waitHint) : undefined;
+    const waits = input.saysWaits === true ? createWaitWords((line) => void (input.io.stderr ?? process.stderr).write(!input.json && input.held === undefined && /[^\n]$/u.test(streamed) ? `\n${line}` : line), () => toolCalls, input.waitHint) : undefined; const quiet = input.saysWaits === true ? createQuietWatch((line) => void (input.io.stderr ?? process.stderr).write(!input.json && input.held === undefined && /[^\n]$/u.test(streamed) ? `\n${line}` : line)) : undefined;
     let activeAttempt = true; let printed = false; const resends = trackResends(input, attempt, () => printed);
     input.eventStream?.beginAttempt(attempt);
     try {
@@ -176,7 +176,7 @@ export async function runChatCommandTurnRuntime(
           first = undefined;
         },
         onTraceEvent: (event) => {
-          if (!activeAttempt) return; waits?.trace(event); if (event.kind === "model.requested") { resends.newRequest(); printed = false; answer.begin(streamed); input.held?.asked(); }
+          if (!activeAttempt) return; waits?.trace(event); quiet?.trace(event); if (event.kind === "model.requested") { resends.newRequest(); printed = false; answer.begin(streamed); input.held?.asked(); }
           if (event.kind === "run.started") foregroundRunId ??= event.runId;
           if (event.runId === foregroundRunId) answer.follow(event);
           if (input.eventStream !== undefined) {
@@ -373,7 +373,7 @@ export async function runChatCommandTurnRuntime(
       runError = error;
     } finally {
       // Each retry is a fresh runtime run; keep the logical stream, not the old detail subscription.
-      activeAttempt = false; resends.stop(); retries = attempt - 1 + resends.again(); layout?.flush(); waits?.stop();
+      activeAttempt = false; resends.stop(); retries = attempt - 1 + resends.again(); layout?.flush(); waits?.stop(); quiet?.stop();
       input.eventStream?.close();
     }
     if (output === undefined) streamed = answer.restore(streamed);
@@ -609,3 +609,4 @@ function clearFromCall(events: JsonObject[], from: number): void {
   if (started !== undefined) events.push(started);
 }
 import { namedWaitMs, waitInWords } from "../chat/asked-wait.js";
+import { createQuietWatch } from "../chat/turn-output.js";

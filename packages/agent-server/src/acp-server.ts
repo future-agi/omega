@@ -63,7 +63,7 @@ import {
   type ToolDefinition,
   type ToolExecutionContext,
   type ToolResult,
-} from "@omega/core"; import { createAcpImageGuard } from "./acp-image-guard.js";
+} from "@omega/core"; import { createAcpImageGuard } from "./acp-image-guard.js"; import { AcpActions, shortenOldToolResults, type AcpToolCard, type AcpToolPolicy } from "./acp-workspace-actions.js";
 
 export const ACP_PROTOCOL_VERSION = 1;
 export const ACP_MAX_FRAME_BYTES = 4 * 1024 * 1024; // 4 MiB hard cap
@@ -198,7 +198,7 @@ export interface AcpPermissionRequest {
   readonly toolCallId: string;
   readonly title: string;
   readonly kind?: "edit" | "delete" | "execute" | "other";
-  readonly rawInput?: Record<string, unknown>;
+  readonly rawInput?: Record<string, unknown>; /** The change as the person is to see it: a diff, or the whole command. */ readonly content?: readonly AcpToolCallContent[]; readonly locations?: readonly AcpToolLocation[];
   readonly options?: readonly AcpPermissionOption[];
 }
 
@@ -325,7 +325,7 @@ function storedAcpSession(file: string, sessionId: string): AcpSessionRecord | u
     return {
       sessionId,
       cwd: raw["cwd"],
-      mode: raw["mode"] as AcpSessionMode,
+      mode: raw["mode"] === "full-access" ? "default" : (raw["mode"] as AcpSessionMode), // it holds for the session in which it was chosen, not for a later process
       mcpServers: [],
       history: turns,
       createdAt: raw["createdAt"],
@@ -412,12 +412,12 @@ export interface OmegaAcpBackendOptions {
   readonly model?: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetch?: typeof fetch;
-  readonly systemPrompt?: string;
+  readonly systemPrompt?: string; /** The host's own rules, asked before every tool call. Without them the agent only reads on a computer with managed settings. */ readonly toolPolicy?: AcpToolPolicy;
 }
 
 /**
- * The first ACP workspace slice is deliberately read-only. Keep this list closed so a newly-added core tool is
- * never exposed to editors until its ACP governance and event mapping are reviewed.
+ * The tools that only read, offered in every mode. Keep this list closed so a newly-added core tool is never exposed
+ * to editors until its ACP governance and event mapping are reviewed. What changes something: acp-workspace-actions.ts.
  */
 export const ACP_READ_ONLY_WORKSPACE_TOOL_NAMES = [
   "file_list",
@@ -426,7 +426,7 @@ export const ACP_READ_ONLY_WORKSPACE_TOOL_NAMES = [
   "find_files",
 ] as const;
 
-const ACP_MAX_TOOL_TURNS = 8;
+const ACP_MAX_TOOL_TURNS = 100;
 const ownField = (value: unknown, key: PropertyKey): unknown =>
   value !== null && typeof value === "object" && Object.hasOwn(value, key)
     ? Reflect.get(value, key)
@@ -434,10 +434,12 @@ const ownField = (value: unknown, key: PropertyKey): unknown =>
 
 interface AcpWorkspaceToolkit {
   readonly sandbox: LocalSandbox;
+  readonly root: string;
+  readonly forbiddenPaths: readonly string[];
+  readonly protectedRoots: readonly string[];
   /** The sandbox the tools see: every path is canonicalised and checked before {@link sandbox} is touched. */
   readonly guardedSandbox: Sandbox;
   readonly registry: ToolRegistry;
-  readonly schemas: ReturnType<ToolRegistry["schemas"]>;
 }
 
 const ACP_SEARCH_MAX_FILES = 4_096;
@@ -558,7 +560,7 @@ function acpIsProtectedPath(
 }
 
 function acpPathError(input: string): Error {
-  return new Error(`ACP read-only workspace tool refuses protected path: ${input}`);
+  return new Error(`ACP workspace tool refuses protected path: ${input}`);
 }
 
 function acpErrorCode(error: unknown): unknown {
@@ -999,9 +1001,9 @@ function createAcpWorkspaceToolkit(
   );
   return {
     sandbox,
+    root, forbiddenPaths, protectedRoots,
     guardedSandbox,
     registry,
-    schemas: registry.schemas([...ACP_READ_ONLY_WORKSPACE_TOOL_NAMES]),
   };
 }
 
@@ -1023,19 +1025,17 @@ function serializeAcpToolResult(result: ToolResult): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
-function acpToolUpdateContent(result: ToolResult): readonly AcpToolCallContent[] {
-  return [{ type: "content", content: { type: "text", text: serializeAcpToolResult(result) } }];
-}
-
-function safeToolResult(call: ToolCall, error: string): ToolResult {
-  return { id: call.id, name: call.name, ok: false, content: null, error };
-}
-
-function acpToolInput(call: ToolCall): JsonObject {
-  const args = call.arguments;
-  return args !== null && typeof args === "object" && !Array.isArray(args)
-    ? (args as JsonObject)
-    : {};
+/**
+ * How the editor shows a call of one of the reading tools. What such a call returns stands below its card, so the
+ * title names the tool alone; the place it looks at goes along for editors that follow the agent through the files.
+ */
+function acpReadCard(name: string, input: JsonObject): AcpToolCard {
+  const locations = acpToolLocations(input);
+  return {
+    title: `Inspect workspace with ${name}`,
+    kind: acpToolKind(name),
+    ...(locations !== undefined ? { locations } : {}),
+  };
 }
 
 function filterAcpFileListContent(
@@ -1646,11 +1646,13 @@ function acpResult(stopReason: AcpStopReason, usage: AcpUsageAccumulator): AcpPr
 /**
  * Real Omega agent ACP backend backed by a configured {@link ModelProvider}.
  *
- * ACP gets a deliberately closed, read-only workspace surface here. The model may inspect the workspace and search
- * its contents, but the backend never registers a write, delete, edit, shell, network, plan, or execution tool.
+ * The model may inspect the workspace and search its contents in every mode. Editing, deleting and running commands go
+ * through {@link AcpActions}: only in a mode that allows them, and with `session/request_permission` before they happen.
  */
 export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): AcpAgentBackend {
   let cachedProvider: ModelProvider | undefined = options.provider; const images = createAcpImageGuard(withoutImages);
+  /** What the person allowed for the rest of a session. It ends with this process and is never stored. */
+  const allowedInSession = new WeakMap<AcpSessionRecord, Set<string>>();
   const getProvider = (): ModelProvider => {
     if (!cachedProvider) cachedProvider = resolveOmegaAcpProvider(options);
     return cachedProvider;
@@ -1661,11 +1663,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
       if (ctx.signal.aborted) return { stopReason: "cancelled" };
 
       const provider = getProvider();
-      const systemPrompt =
-        options.systemPrompt ??
-        `You are Omega, an expert AI software engineering assistant operating via ACP in workspace "${ctx.session.cwd}" (mode: ${ctx.session.mode}). ` +
-          "This ACP slice is read-only: inspect and search workspace files, but never claim to edit, delete, or execute anything.";
-      const messages: Message[] = [{ role: "system", content: systemPrompt }];
+      const messages: Message[] = [{ role: "system", content: options.systemPrompt ?? "" }];
       for (const turn of ctx.session.history)
         messages.push({ role: turn.role, content: turn.content ?? turn.text });
       if (messages.length === 1)
@@ -1690,38 +1688,49 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
         hasImage && supportsImages ? ["text", "image"] : ["text"];
 
       let workspace: AcpWorkspaceToolkit | undefined;
+      let actions: AcpActions | undefined;
       const usage: AcpUsageAccumulator = {};
       try {
-        workspace = createAcpWorkspaceToolkit(ctx.session.cwd, options.env ?? process.env);
-        const toolNames = [...ACP_READ_ONLY_WORKSPACE_TOOL_NAMES] as string[];
-        const allowedTools = new Set<string>(toolNames);
-        const acpAgentSpec: AgentSpec = {
-          id: "omega-acp-agent",
-          name: "Omega ACP Agent",
-          model: provider.id,
-          instructions: systemPrompt,
-          tools: toolNames,
-          modalities,
-        };
-        const toolContext: ToolExecutionContext = {
-          runId: `acp:${ctx.session.sessionId}`,
-          traceId: `acp:${ctx.session.sessionId}`,
-          agent: acpAgentSpec,
-          sessionId: ctx.session.sessionId,
-          sandbox: workspace.guardedSandbox,
-          signal: ctx.signal,
-          remember: async () => {
-            throw new Error("ACP read-only workspace tools cannot write memory.");
-          },
-          learn: async () => undefined,
-        };
+        const { root, forbiddenPaths, protectedRoots, guardedSandbox, registry } = (workspace =
+          createAcpWorkspaceToolkit(ctx.session.cwd, options.env ?? process.env));
+        const grants = allowedInSession.get(ctx.session) ?? new Set<string>();
+        allowedInSession.set(ctx.session, grants);
+        const governed = (actions = new AcpActions({
+          ctx,
+          root,
+          env: options.env ?? process.env,
+          forbiddenPaths,
+          guard: (input) => acpResolveWorkspacePath(root, input, protectedRoots),
+          isProtected: (relative) => acpIsProtectedRelative(root, relative, protectedRoots),
+          readSandbox: guardedSandbox,
+          readToolNames: ACP_READ_ONLY_WORKSPACE_TOOL_NAMES,
+          describeRead: acpReadCard,
+          registry,
+          toolPolicy: options.toolPolicy,
+          grants,
+        }));
 
         for (let turn = 0; turn < ACP_MAX_TOOL_TURNS; turn += 1) {
           if (ctx.signal.aborted) return acpResult("cancelled", usage);
+          // The person can change the mode while the model works: each request offers and says what counts now.
+          const systemPrompt =
+            options.systemPrompt ??
+            `You are Omega, an expert AI software engineering assistant operating via ACP in workspace "${ctx.session.cwd}" (mode: ${governed.mode}). ${governed.instructions()}`;
+          messages[0] = { role: "system", content: systemPrompt };
+          const toolNames = governed.toolNames();
+          const acpAgentSpec: AgentSpec = {
+            id: "omega-acp-agent",
+            name: "Omega ACP Agent",
+            model: provider.id,
+            instructions: systemPrompt,
+            tools: toolNames,
+            modalities,
+          };
+          shortenOldToolResults(messages);
           const request: ModelRequest = {
             agent: acpAgentSpec,
             messages,
-            tools: workspace.schemas,
+            tools: registry.schemas(toolNames),
             modalities,
             signal: ctx.signal,
           };
@@ -1744,37 +1753,22 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
 
           messages.push({ role: "assistant", content: response.content, toolCalls });
           for (const call of toolCalls) {
-            const rawInput = acpToolInput(call);
-            const locations = acpToolLocations(rawInput);
-            ctx.emitUpdate({
-              sessionUpdate: "tool_call",
-              toolCallId: call.id,
-              title: `Inspect workspace with ${call.name}`,
-              kind: acpToolKind(call.name),
-              status: "in_progress",
-              rawInput,
-              ...(locations !== undefined ? { locations } : {}),
-            });
-
-            const result = allowedTools.has(call.name)
-              ? await workspace.registry.execute(call.name, rawInput, {
-                  ...toolContext,
-                  toolCallId: call.id,
-                })
-              : safeToolResult(
-                  call,
-                  `ACP read-only workspace agent does not expose '${call.name}'. Mutating and execute tools are unavailable.`,
-                );
-            ctx.emitUpdate({
-              sessionUpdate: "tool_call_update",
-              toolCallId: call.id,
-              status: result.ok ? "completed" : "failed",
-              content: acpToolUpdateContent(result),
-              rawOutput: result.ok
-                ? result.content
-                : { error: result.error ?? "Tool call failed." },
-              ...(locations !== undefined ? { locations } : {}),
-            });
+            if (ctx.signal.aborted) return acpResult("cancelled", usage);
+            const result = await governed.run(call, (input, sandbox) =>
+              registry.execute(call.name, input, {
+                runId: `acp:${ctx.session.sessionId}`,
+                traceId: `acp:${ctx.session.sessionId}`,
+                agent: acpAgentSpec,
+                sessionId: ctx.session.sessionId,
+                sandbox,
+                signal: ctx.signal,
+                remember: async () => {
+                  throw new Error("ACP workspace tools cannot write memory.");
+                },
+                learn: async () => undefined,
+                toolCallId: call.id,
+              }),
+            );
             messages.push({
               role: "tool",
               name: call.name,
@@ -1784,8 +1778,13 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
           }
         }
 
+        ctx.emitUpdate({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: `\n\nStopped after ${ACP_MAX_TOOL_TURNS} steps in one turn. Send another message to go on.` },
+        });
         return acpResult("max_tokens", usage);
       } finally {
+        await actions?.dispose();
         await workspace?.sandbox.dispose();
       }
     },
@@ -1871,7 +1870,7 @@ export class AcpServer {
     this.serverName = options.serverName ?? "omega-acp";
     this.serverVersion = options.serverVersion ?? "0.1.0";
     this.framing = options.framing ?? "ndjson";
-    this.permissionTimeoutMs = options.permissionTimeoutMs ?? 120_000;
+    this.permissionTimeoutMs = options.permissionTimeoutMs ?? 30 * 60_000; // a person reads the change first, and no answer in time is a no
     this.maxFrameBytes = Math.max(
       1024,
       Math.min(options.maxFrameBytes ?? ACP_MAX_FRAME_BYTES, ACP_MAX_FRAME_BYTES),
@@ -2282,14 +2281,10 @@ export class AcpServer {
 
     if (method === "initialize") {
       this.initialized = true;
-      const requestedVersion = params["protocolVersion"];
-      const protocolVersion =
-        typeof requestedVersion === "number" || typeof requestedVersion === "string"
-          ? requestedVersion
-          : ACP_PROTOCOL_VERSION;
       if (id !== undefined) {
         this.sendResponse(id, {
-          protocolVersion,
+          // The version this server speaks, whatever the client asked for: the client decides whether it can go on.
+          protocolVersion: ACP_PROTOCOL_VERSION,
           agentInfo: {
             name: this.serverName,
             title: "Omega Agent",
@@ -2373,36 +2368,7 @@ export class AcpServer {
       if (id !== undefined) {
         this.sendResponse(id, {
           sessionId,
-          modes: {
-            currentModeId: record.mode,
-            availableModes: [
-              {
-                id: "default",
-                name: "Default",
-                description: "Ask before risky edits or shell commands",
-              },
-              {
-                id: "auto-edit",
-                name: "Auto Edit",
-                description: "Automatically apply workspace file edits",
-              },
-              {
-                id: "plan",
-                name: "Plan",
-                description: "Analyze and plan changes without mutating files",
-              },
-              {
-                id: "read-only",
-                name: "Read Only",
-                description: "Inspect code without editing or running commands",
-              },
-              {
-                id: "full-access",
-                name: "Full Access",
-                description: "Automatically approve all actions",
-              },
-            ],
-          },
+          modes: acpModes(record.mode),
         });
       }
       return;
@@ -2454,7 +2420,7 @@ export class AcpServer {
           sessionId: session.sessionId,
           cwd: session.cwd,
           title: toAcpSessionSummary(session).title,
-          modes: { currentModeId: session.mode },
+          modes: acpModes(session.mode),
         });
       }
       return;
@@ -2580,6 +2546,8 @@ export class AcpServer {
                     title: permReq.title,
                     ...(permReq.kind !== undefined ? { kind: permReq.kind } : {}),
                     ...(permReq.rawInput !== undefined ? { rawInput: permReq.rawInput } : {}),
+                    ...(permReq.content !== undefined ? { content: permReq.content } : {}),
+                    ...(permReq.locations !== undefined ? { locations: permReq.locations } : {}),
                   },
                   options: permReq.options ?? DEFAULT_PERMISSION_OPTIONS,
                 },
@@ -2634,6 +2602,38 @@ export class AcpServer {
 
 function isValidRpcId(value: unknown): value is JsonRpcId {
   return typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
+}
+
+/** The modes for the picker of an editor. An id says what the server enforces: see acp-workspace-actions.ts. */
+function acpModes(currentModeId: AcpSessionMode) {
+  const availableModes: { id: AcpSessionMode; name: string; description: string }[] = [
+    {
+      id: "read-only",
+      name: "Ask",
+      description: "Read and answer; no edits, no commands",
+    },
+    {
+      id: "plan",
+      name: "Plan",
+      description: "Propose changes without making them",
+    },
+    {
+      id: "default",
+      name: "Agent",
+      description: "Ask before each edit and each command",
+    },
+    {
+      id: "auto-edit",
+      name: "Auto-edit",
+      description: "Edit files without asking; ask before commands and deletions",
+    },
+    {
+      id: "full-access",
+      name: "Full access",
+      description: "Edit, delete and run commands without asking",
+    },
+  ];
+  return { currentModeId, availableModes };
 }
 
 function toAcpSessionSummary(session: AcpSessionRecord): AcpSessionSummary {

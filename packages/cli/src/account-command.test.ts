@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { accountCommand } from "./account-command.js";
+import { accountCommand, authenticatedPrincipal, selfApprovalRefusal, type AuthenticatedPrincipal } from "./account-command.js";
 import { OmegaAccountStore } from "./account/session-store.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { PromptInterruptedError } from "./auth-command.js";
@@ -581,5 +581,134 @@ describe("omega account help", () => {
     const out = collector();
     expect(await accountCommand(["help"], { stdout: out.stream })).toBe(0);
     expect(out.text()).toContain("`omega login` is a different command");
+  });
+});
+
+describe("omega account org and org sso", () => {
+  const SSO = { orgId: "org-team", providerId: "okta", issuer: "https://login.example.test", clientId: "omega-web", createdAt: "2026-08-01T00:00:00.000Z" };
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const denied = () => json({ error: { message: "Only an owner or admin may see this." } }, 403);
+
+  async function run(args: readonly string[], routes: Readonly<Record<string, () => Response>>, signedIn = true) {
+    const store = tempStore();
+    if (signedIn) {
+      await store.save({ version: 1, serverUrl: "http://omega.test", token: new RedactedSecret(SESSION_TOKEN, "omega-account-session"), accountId: "acct-alice", email: "alice@example.test", loggedInAt: "2026-07-27T00:00:00.000Z" });
+    }
+    const out = collector();
+    const err = collector();
+    const asked: string[] = [];
+    const code = await accountCommand(["org", ...args], {
+      stdout: out.stream,
+      stderr: err.stream,
+      store,
+      fetch: async (input, init) => {
+        const route = `${init?.method ?? "GET"} ${new URL(input).pathname}`;
+        asked.push(route);
+        if (route === "GET /auth/cli/session") return json(ATTACHMENT);
+        return routes[route.replace("/auth/orgs/org-team", "")]?.() ?? json({ error: { message: `unexpected ${route}` } }, 404);
+      }
+    });
+    return { code, out: out.text(), err: err.text(), asked };
+  }
+
+  it("says how the org signs in, without a secret, and changes nothing", async () => {
+    const shown = await run(["sso"], { "GET /sso": () => json({ sso: { ...SSO, clientSecret: "never-shown" } }) });
+    expect(shown.code).toBe(0);
+    expect(shown.out).toContain("Single sign-on is set up for Alice team (org-team).");
+    expect(shown.out).toContain("https://login.example.test");
+    expect(shown.out).toContain("okta");
+    expect(shown.out).not.toContain("never-shown");
+    expect(shown.asked).toEqual(["GET /auth/cli/session", "GET /auth/orgs/org-team/sso"]);
+
+    const none = await run(["sso", "status"], { "GET /sso": () => json({ sso: null }) });
+    expect(none.code).toBe(0);
+    expect(none.out).toContain("Single sign-on is not set up for Alice team (org-team).");
+
+    const machine = await run(["sso", "--json"], { "GET /sso": () => json({ sso: { ...SSO, clientSecret: "never-shown" } }) });
+    expect(JSON.parse(machine.out)).toEqual({ org: { id: "org-team", name: "Alice team" }, sso: SSO });
+  });
+
+  it("writes what the server sends as text, never as orders to the terminal", async () => {
+    const shown = await run(["sso"], { "GET /sso": () => json({ sso: { ...SSO, issuer: "https://x\u001b[2J.test\nSingle" } }) });
+    expect(shown.out).not.toContain("\u001b");
+    expect(shown.out.trim().split("\n")).toHaveLength(5);
+  });
+
+  it("leaves the decision who may see it to the server", async () => {
+    const refused = await run(["sso"], { "GET /sso": denied });
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain("Only an owner or admin may see this.");
+    expect((await run(["sso"], {}, false)).code).toBe(1);
+  });
+
+  it.each([[["sso", "set"]], [["sso", "--yes"]], [["roles"]], [["--all"]]])("refuses %j before any request", async (args) => {
+    const refused = await run(args, {});
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain("omega account org");
+    expect(refused.asked).toEqual([]);
+  });
+
+  it("shows an admin the whole org on one page", async () => {
+    const page = await run([], {
+      "GET ": () => json({ id: "org-team", name: "Alice team", settings: { requireApproval: true } }),
+      "GET /members": () => json({ members: [{ accountId: "acct-alice", role: "owner" }, { accountId: "acct-bob", role: "member" }, { accountId: "acct-carol", role: "member" }] }),
+      "GET /invites": () => json({ invites: [{ email: "dan@example.test", role: "admin", status: "pending", token: "never-shown" }, { email: "old@example.test", role: "member", status: "consumed" }] }),
+      "GET /sso": () => json({ sso: SSO })
+    });
+    expect(page.code).toBe(0);
+    expect(page.out).toMatch(/You +alice@example\.test \(owner\)/u);
+    expect(page.out).toMatch(/Members +3: 1 owner, 2 member/u);
+    expect(page.out).toMatch(/Invites +1 open: dan@example\.test \(admin\)/u);
+    expect(page.out).toMatch(/SSO +okta, https:\/\/login\.example\.test/u);
+    expect(page.out).toMatch(/Approval +required/u);
+    expect(page.out).not.toContain("never-shown");
+  });
+
+  it("a member sees what the server shows a member, and a server that is broken is no empty org", async () => {
+    const members = () => json({ members: [{ accountId: "acct-alice", role: "member" }] });
+    const page = await run([], { "GET ": () => json({ id: "org-team", name: "Alice team" }), "GET /members": members, "GET /invites": denied, "GET /sso": denied });
+    expect(page.code).toBe(0);
+    expect(page.out).toMatch(/Invites +not shown to your role/u);
+    expect(page.out).toMatch(/SSO +not shown to your role/u);
+    const broken = await run([], { "GET ": () => json({ id: "org-team" }), "GET /members": members, "GET /invites": () => json({ error: { message: "down" } }, 400), "GET /sso": denied });
+    expect(broken.code).toBe(2);
+    expect(broken.err).toContain("down");
+  });
+});
+
+describe("an approver who is not the requester", () => {
+  const alice: AuthenticatedPrincipal = { serverUrl: "https://omega.test", accountId: "acct-alice", email: "alice@example.test", orgId: "org-team", role: "owner" };
+  const bob: AuthenticatedPrincipal = { ...alice, accountId: "acct-bob", email: "bob@example.test", role: "admin" };
+  const refusal = (requester?: AuthenticatedPrincipal, approver?: AuthenticatedPrincipal, disallowSelfApproval = true) =>
+    selfApprovalRefusal({ requester, approver, disallowSelfApproval });
+
+  it("one person alone approves their own work unless the policy says otherwise", () => {
+    expect(refusal(alice, alice, false)).toBeUndefined();
+    expect(refusal(undefined, undefined, false)).toBeUndefined();
+  });
+
+  it("with the policy somebody else has to", () => {
+    expect(refusal(alice, bob)).toBeUndefined();
+    expect(refusal(alice, alice)).toContain("asked for this");
+    expect(refusal(alice, { ...bob, email: "Alice@Example.test " })).toContain("asked for this"); // a second account of the same person
+  });
+
+  it("refuses whom it cannot tell apart for certain", () => {
+    expect(refusal(undefined, bob)).toContain("who asked");
+    expect(refusal(alice, undefined)).toContain("signed in");
+    expect(refusal({ ...alice, accountId: " " }, bob)).toContain("who asked");
+    expect(refusal(alice, { ...bob, serverUrl: "https://other.test" })).toContain("same server");
+    expect(refusal(alice, { ...bob, orgId: "org-other" })).toContain("same organization");
+    const { orgId: _, ...noOrg } = bob;
+    expect(refusal(alice, noOrg)).toContain("same organization");
+  });
+
+  it("the server says who somebody is, not the stored session", async () => {
+    const store = tempStore();
+    const fetch = async () => new Response(JSON.stringify(ATTACHMENT), { status: 200, headers: { "content-type": "application/json" } });
+    expect(await authenticatedPrincipal({ store, fetch })).toBeUndefined();
+    await store.save({ version: 1, serverUrl: "http://omega.test", token: new RedactedSecret(SESSION_TOKEN, "omega-account-session"), accountId: "acct-somebody-else", email: "else@example.test", loggedInAt: "2026-07-27T00:00:00.000Z" });
+    expect(await authenticatedPrincipal({ store, fetch })).toEqual({ serverUrl: "http://omega.test", accountId: "acct-alice", email: "alice@example.test", orgId: "org-team", role: "owner" });
+    await expect(authenticatedPrincipal({ store, fetch: async () => new Response("{}", { status: 401 }) })).rejects.toThrow();
   });
 });

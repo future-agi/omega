@@ -3993,8 +3993,6 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
   readonly mcpServerCount: number;
   readonly mcpToolCount: number;
   readonly notes: readonly string[];
-  /** `/plugins` only: the installed plugins, as receipt rows and as the lines a person reads. */
-  readonly installed?: { readonly rows: readonly object[]; readonly lines: readonly string[] };
   readonly color?: boolean;
   readonly width?: number;
 }): string {
@@ -4005,7 +4003,6 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
     workspace: input.workspaceRoot,
     mcpServers: input.mcpServerCount,
     mcpTools: input.mcpToolCount,
-    ...(input.installed !== undefined ? { installed: input.installed.rows } : {}),
     posture,
     surfaces,
     notes: input.notes,
@@ -4026,13 +4023,12 @@ export function formatIntegrationStatus(kind: "apps" | "plugins", input: {
   const width = Math.min(input.width ?? 60, 60);
   return [
     "",
-    `  ${sectionRule(`${kind}${input.installed !== undefined ? ` · ${input.installed.rows.length} installed` : ""} · ${surfaces.length} surface(s)`, width, s)}`,
+    `  ${sectionRule(`${kind} · ${surfaces.length} surface(s)`, width, s)}`,
     styledKv(s, "receipt", s.muted(status.protocol), 11),
     styledKv(s, "posture", formatPostureOneLine(posture), 11),
     styledKv(s, "workspace", s.muted(input.workspaceRoot), 11),
     styledKv(s, "mcp", `${input.mcpServerCount} server(s) · ${input.mcpToolCount} bridged tool(s)`, 11),
     "",
-    ...(input.installed !== undefined ? [...input.installed.lines.map((line) => `    ${line}`), ""] : []),
     ...surfaces.map((row) => formatPostureRowStyled(row, s)),
     ...input.notes.map((note) => `    ${s.muted(`• ${note}`)}`),
     "",
@@ -4304,7 +4300,10 @@ export function formatDiagnosticPerfStatus(report: DiagnosticPerfReport, json: b
     baseline: report.baseline,
     ...(report.p95DeltaMs !== undefined ? { p95DeltaMs: report.p95DeltaMs } : {}),
     contextHigh: report.contextHigh,
-    ...(report.hint !== undefined ? { hint: report.hint } : {})
+    ...(report.hint !== undefined ? { hint: report.hint } : {}),
+    ...(report.versions !== undefined ? { versions: report.versions } : {}),
+    ...(report.slowestPhase !== undefined ? { slowestPhase: report.slowestPhase } : {}),
+    ...(report.versionRegression !== undefined ? { versionRegression: report.versionRegression } : {})
   };
   if (json) return `${JSON.stringify({ perf: payload })}\n`;
   if (!report.enabled) {
@@ -4328,6 +4327,7 @@ export function formatDiagnosticPerfStatus(report: DiagnosticPerfReport, json: b
     `    session      ${report.currentSession.count} sample(s) · median ${formatPerfMillis(report.currentSession.medianMs)} · p95 ${formatPerfMillis(report.currentSession.p95Ms)}`,
     `    baseline     ${report.baseline.count} sample(s) · median ${formatPerfMillis(report.baseline.medianMs)} · p95 ${formatPerfMillis(report.baseline.p95Ms)}`,
     ...(report.p95DeltaMs !== undefined ? [`    comparison   p95 ${report.p95DeltaMs >= 0 ? "+" : ""}${report.p95DeltaMs}ms versus baseline`] : []),
+    ...(report.versions ?? []).map((one, at) => `    ${at === 0 ? "versions " : "         "}    ${one.version} · ${one.count} sample(s) · median ${formatPerfMillis(one.medianMs)}${Object.entries(one.phases).map(([phase, ms]) => ` · ${phase} ${formatPerfMillis(ms)}`).join("")}`),
     ...samples,
     ...(report.hint !== undefined ? [`    hint         ${report.hint}`] : []),
     ""

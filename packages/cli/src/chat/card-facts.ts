@@ -96,7 +96,7 @@ const NOTHING_OF_THE_PERSON =
   /^(?:web_search|web_fetch|web_fetch_many|video_transcript|tool_search|file_write|edit_file|file_move|file_delete|.*_status|plan_task_tree|remember|load_skill|delegate_to_society|wide_research|ask_member|delegate_to_member)$/u;
 /** Omega's own tools that read files or run commands. */
 const FILES_AND_COMMANDS =
-  /^(?:file_read|file_list|find_files|file_search|grep|shell|bash|shell_output|shell_kill|terminal_exec)$/u;
+  /^(?:file_read|file_list|find_files|file_search|grep|shell|bash|shell_output|shell_kill|shell_input|terminal_exec)$/u;
 /** A picture, a document, a recording, an archive: the model can know words of it that stand in no text here. */
 const HAS_NO_TEXT =
   /\.(?:pdf|png|jpe?g|jfif|gif|webp|avif|bmp|ico|tiff?|hei[cf]|psd|docx?|xlsx?|pptx?|od[tsp]|rtf|epub|pages|numbers|key(?:note)?|mp[34]|m4[av]|wav|ogg|opus|flac|aac|mov|webm|avi|mkv|zip|tar|t?gz|bz2|xz|zst|7z|rar|jar|sqlite3?|db)(?![\w-])/iu;
@@ -1531,8 +1531,13 @@ export function cardFactsMiddleware(
   return {
     name: "chat-card-facts",
     editsArguments: false,
-    beforeModel(request, { agent, runId }) {
+    async beforeAgent({ agentId }) {
+      if (!isInternal(agentId)) await loopTurn(); // the run has begun; what its first request needs is work of its own
+      return undefined;
+    },
+    async beforeModel(request, { agent, runId }) {
       if (isInternal(agent.id)) return undefined;
+      await loopTurn(); // what puts the request together ran before this, and what sends it runs behind it
       if (isHelper(agent.id)) facts().noteHelper(runId);
       facts().noteRequest(request.messages, root);
       return undefined;
@@ -1594,3 +1599,4 @@ function isPlainHost(hostname: string): boolean {
     before.every((label) => regExpTest(/^[a-z]{1,12}$/u, label))
   );
 }
+import { loopTurn } from "../loop-turn.js";

@@ -11,6 +11,7 @@ import {
   expandBackendModelArgument,
   separateFlagValues,
   splitAtPromptText,
+  withContinueFlag,
 } from "../../chat-command/launch-args.js";
 import { withPlainNames } from "../../chat-command/plain-names.js";
 import {
@@ -19,6 +20,7 @@ import {
   shouldRouteToChatTui,
 } from "../../chat-command/tui-routing.js";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../../connect/vendor-metadata.js";
+import { loopTurn } from "../../loop-turn.js";
 import { readPlainJsonSync } from "../../plain-file.js";
 import { customProvidersPath } from "../custom-providers/path.js";
 import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
@@ -81,9 +83,27 @@ export async function chatStart(
 /** A key only in the environment is asked about once, in one plain line before the full screen (env-key-question.ts). */
 async function asksAboutEnvKey(args: readonly string[], env: NodeJS.ProcessEnv): Promise<boolean> {
   if (!CONNECT_VENDORS.some((vendor) => vendorEnvApiKey(vendor, env) !== undefined)) return false;
+  const { hasNothingToAsk } = await import("../../chat-command/env-key-settled.js");
+  if (await hasNothingToAsk(args, env)) return false;
+  await loopTurn();
+  await inPortions(PACKED_KEY_QUESTION);
   const { envKeyToAsk } = await import("../../chat-command/env-key-question.js");
-  return (await envKeyToAsk(args, { env })) !== undefined;
+  if ((await envKeyToAsk(args, { env })) === undefined) return false;
+  await inPortions(PACKED_FULL_START).catch(() => {}); // `chatCommand` asks; what cannot be loaded is told where it is needed
+  return true;
 }
+type Portions = readonly (string | (() => Promise<unknown>))[];
+/** One portion after another. Keys are read between two of them. */
+async function inPortions(portions: Portions): Promise<void> {
+  for (const load of portions)
+    if (typeof load === "function") {
+      await load();
+      await loopTurn();
+    }
+}
+/** In the installed program: the files that the question needs, and those behind it. bundle.mjs writes them in place of these words (bundle-chat-parts.mjs). */
+const PACKED_KEY_QUESTION: Portions = ["omega-packed-key-question"];
+const PACKED_FULL_START: Portions = ["omega-packed-full-start"];
 
 /**
  * A start for which `chatCommand` checks more than the plain one needs: a saved chat, a prompt for the full screen, or a
@@ -95,7 +115,7 @@ async function checkedStart(rawArgs: readonly string[], env: NodeJS.ProcessEnv):
   if (process.platform === "win32" || hasManagedSettingsPresent(env)) return OTHER;
   const opens = (args: readonly string[]): boolean =>
     shouldRouteToChatTui(args, {}, true) && chatPromptArgument(args) === undefined;
-  const { args } = chatArgsWithResume(rawArgs, opens); // `chatCommand` checks the flags in this form too
+  const { args } = chatArgsWithResume(withContinueFlag(rawArgs), opens); // `chatCommand` checks the flags in this form too
   if (chatLaunchError(args, env) !== undefined) return OTHER;
   // The word behind a bare `--continue` can be a title or a prompt; only the saved chats say which.
   if (args.some((arg, index) => args[index - 1] === "--continue" && !arg.startsWith("--"))) return OTHER;
@@ -257,7 +277,8 @@ export function hasOnlyFastBootAllowedArgs(
   return true;
 }
 
-function readConfiguredBackend(raw: Record<string, unknown> | undefined): string | undefined {
+/** The provider that a chat config names, in either form of the file. */
+export function readConfiguredBackend(raw: Record<string, unknown> | undefined): string | undefined {
   if (raw === undefined) return undefined;
   const chatSection =
     Object.hasOwn(raw, "chat") &&

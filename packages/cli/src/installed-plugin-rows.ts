@@ -1,11 +1,10 @@
-/** The installed plugins as `omega plugins list` and the chat's `/plugins` show them, so the two cannot disagree. */
+/** The installed plugins as `omega plugins list` shows them; the chat's `/plugins` reads them from that command, so the two cannot disagree. */
 import {
-  describeOmegaPluginAvailability,
   resolveOmegaPluginAvailability,
   type InstalledOmegaPlugin,
   type OmegaPluginAvailability,
 } from "@omega/core";
-import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
+import { withoutLoadedImportedContributions } from "./plugin-import.js";
 import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "./plugin-store.js";
 
 export interface InstalledPluginRow {
@@ -39,30 +38,6 @@ export function installedPluginRows(
       integrityOf: options.integrityOf ?? pluginIntegrityCheck,
     }),
     servers: plugin.manifest.contributes.mcpServers.map((server) => `${plugin.id}.${server.name}`),
-    unsupportedContributions: plugin.manifest.unsupportedContributions,
+    unsupportedContributions: withoutLoadedImportedContributions(plugin.manifest.unsupportedContributions, plugin.root, plugin.manifest.compatibility !== undefined),
   }));
-}
-
-/** The rows of the chat's `/plugins`. The manifest is third-party text, so control characters are removed. */
-function formatInstalledPluginRows(rows: readonly InstalledPluginRow[]): readonly string[] {
-  if (rows.length === 0)
-    return ["no plugins installed · install one with: omega plugins add <dir>"];
-  return rows
-    .flatMap((row) => [
-      `${row.id}@${row.version} · ${describeOmegaPluginAvailability(row.availability)}`,
-      `  ${row.name}${row.servers.length > 0 ? ` · servers: ${row.servers.join(", ")}` : ""}`,
-      ...(row.unsupportedContributions.length > 0
-        ? [`  declared, NOT loaded: ${row.unsupportedContributions.join(", ")}`]
-        : []),
-    ])
-    .map((line) => sanitizeExternalTerminalText(line).replace(/\s*[\r\n]+\s*/gu, " "));
-}
-
-/** What `/plugins` in chat reports: the rows for --json and their printed lines. */
-export function installedPluginStatus(env: NodeJS.ProcessEnv): {
-  readonly rows: readonly InstalledPluginRow[];
-  readonly lines: readonly string[];
-} {
-  const rows = installedPluginRows(env);
-  return { rows, lines: formatInstalledPluginRows(rows) };
 }

@@ -186,11 +186,16 @@ describe("Omega VS Code / Cursor Extension", () => {
     expect(posted.some((m) => m["type"] === "permissionRequest")).toBe(true);
     expect(posted.some((m) => m["type"] === "assistantChunk" && m["text"] === "Updated greeting.")).toBe(true);
     expect(posted.some((m) => m["type"] === "toolCallUpdate" && m["status"] === "completed")).toBe(true);
-    const pendingDiffs = ext.diffProvider.listPendingDiffs();
-    expect(pendingDiffs).toHaveLength(1);
+    // The agent writes its change itself, so nothing waits to be applied here.
+    expect(ext.diffProvider.listPendingDiffs()).toHaveLength(0);
 
-    // Preview and apply proposed diff
-    const diffId = pendingDiffs[0]!.id;
+    // Preview the agent's change, then preview and apply a proposal of `omega ide diff`
+    expect(await mock.registeredCommands.get("omega.previewDiff")?.()).toBe(true);
+    const diffId = ext.diffProvider.registerDiff({
+      filePath: "src/app.ts",
+      oldText: "export const greeting = 'hello';\n",
+      newText: "export const greeting = 'hello omega';\n"
+    }).id;
     const previewed = await mock.registeredCommands.get("omega.previewDiff")?.(diffId);
     expect(previewed).toBe(true);
     expect(mock.executedCommands.some((c) => c.command === "vscode.diff")).toBe(true);
@@ -600,12 +605,10 @@ describe("Omega VS Code / Cursor Extension", () => {
     const res = await client.prompt([{ type: "text", text: "after reconnect" }]);
     expect(res.stopReason).toBe("end_turn");
 
-    // Webview HTML script handles error, thoughtChunk, toolCall, diffApplied, diffRejected
+    // Webview HTML script handles error, thoughtChunk, toolCall
     const html = renderChatWebviewHtml("test-nonce");
     expect(html).toContain('msg.type === "error"');
     expect(html).toContain('msg.type === "thoughtChunk"');
     expect(html).toContain('msg.type === "toolCall"');
-    expect(html).toContain('msg.type === "diffApplied"');
-    expect(html).toContain('msg.type === "diffRejected"');
   });
 });

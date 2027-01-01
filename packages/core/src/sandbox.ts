@@ -150,7 +150,8 @@ import {
   watchLinuxMountExposedSockets,
   type LinuxMountPlan,
   type LinuxMountSocketWatchdog,
-  type LinuxMountTools
+  type LinuxMountTools,
+  askLinuxGroupIsolation, askLinuxMountConfinement, eventLoopTurn, lookForLinuxSocketsAhead
 } from "./sandbox-linux-mount-confinement.js"; import { throwClosedFolder } from "./sandbox-linux-hidden-folders.js";
 import {
   MACOS_SEATBELT_EXECUTABLE,
@@ -164,7 +165,7 @@ import {
   type SandboxShellConfinementInput,
   type SandboxShellConfinementMode
 } from "./sandbox-shell-confinement.js";
-import { buildLinuxLandlockCommand, withUnixSocketsBlockedNote } from "./sandbox-linux-landlock.js";
+import { askLinuxLandlock, buildLinuxLandlockCommand, withUnixSocketsBlockedNote } from "./sandbox-linux-landlock.js";
 import { SandboxTempDirectory, type SandboxTempDirectoryMode, type SandboxTempDirectoryOptions, type SandboxTempDirectoryReport } from "./sandbox-temp-directory.js";
 import type { CacheLinks } from "./sandbox-build-cache-links.js"; import { canonicalizeForPolicy } from "./sandbox-kernel-rules.js"; import { applySandboxNpmCache, buildCachesOf, isWritable, makeBuildCaches } from "./sandbox-npm-cache.js";
 import { SandboxOutputCapture, effectiveSandboxMaxOutputBytes, effectiveSandboxOutputEncoding, validatedSandboxOutputEncoding, type SandboxOutputDecoding } from "./sandbox-output-capture.js";
@@ -1040,7 +1041,7 @@ export class LocalSandbox implements Sandbox {
     const looked = await this.snapshotAntiLeakProtectedPaths(readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, ownFieldOf(this.antiLeak, "readOnlyPaths")), shell, onlyReads === true);
     const commandToken = looked.some((entry) => entry.copy !== undefined) ? newSandboxCommandToken() : undefined;
     // Wrapped AFTER every policy check, so the denylist/allowlist/approval gates still grade the command the caller actually asked for.
-    const plan = this.confineCommand(shell, proxyPort, nameInSandbox(command.command, env, cwd), command.args ?? [], searchEnvironment(command.args ?? [], env, cwd), cwd, opened), confined = linuxCommandThatEndsWithUs(withSandboxCommandReaper(plan, commandToken)), protectedPathSnapshot = await heldByKernel(looked, plan.unwritable, this.knownLinks, this.antiLeak !== undefined && lookLimit(this.antiLeak) !== undefined); refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); // again, as that took time
+    const isSearch = this.network.enforcement === "refused", plan = this.confineCommand(shell, proxyPort, (isSearch ? searchShell(env) : undefined) ?? nameInSandbox(command.command, env, cwd), isSearch ? withoutStartupFiles(command.args ?? []) : command.args ?? [], searchEnvironment(command.args ?? [], env, cwd), cwd, opened), confined = linuxCommandThatEndsWithUs(withSandboxCommandReaper(plan, commandToken)), protectedPathSnapshot = await heldByKernel(looked, plan.unwritable, this.knownLinks, this.antiLeak !== undefined && lookLimit(this.antiLeak) !== undefined); refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); // again, as that took time
     // `exposed-groups`: watched from before the spawn until the command has ended; a watch that cannot be set up refuses it.
     let watchdog: LinuxMountSocketWatchdog | undefined;
     try {
@@ -1064,7 +1065,7 @@ export class LocalSandbox implements Sandbox {
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone. Nor do restored read-only paths.
         ...(this.network.mechanism === "linux-network-namespace" || commandToken !== undefined ? { reapGroup: true } : {}), ...sandboxCommandSupervision(confined, commandToken), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine), onStop: (pid: number, graceMs: number) => notifySandboxSpawn(command, { stopping: noteLocalSandboxCommandStop(this, pid, command.command, graceMs, command.args) }),
         ...(this.network.egressBridge !== undefined && this.egressProxy !== undefined ? { channel: (stream: Duplex) => this.egressProxy?.serveChannel(stream) } : {}),
-        ...(command.stdin !== undefined ? { stdin: command.stdin } : {}),
+        ...(command.stdin !== undefined ? { stdin: command.stdin } : {}), ...openInputOf(original),
         ...(command.signal !== undefined ? { signal: command.signal } : {}),
         ...(command.onStdoutChunk !== undefined ? { onStdoutChunk: command.onStdoutChunk } : {}),
         ...(command.onStderrChunk !== undefined ? { onStderrChunk: command.onStderrChunk } : {}),
@@ -1089,7 +1090,7 @@ export class LocalSandbox implements Sandbox {
    */
   async spawn(command: SandboxRunCommand): Promise<ChildProcessWithoutNullStreams> {
     const normalized = ownRunCommand(command);
-    const { cwd, env, shell, proxyPort } = await this.preflightCommand(normalized, true);
+    const { cwd, env, shell, proxyPort } = await this.preflightCommand(normalized, true); if (this.network.enforcement === "refused") throw sandboxNetworkRefusedError(this.network);
     if (!shell.active) throw sandboxShellConfinementUnavailableError(shell);
     // `run` copies a read-only path the kernel does not hold and puts it back after the command. A long-lived child has no "after".
     const readOnlyPaths = ownFieldOf(this.antiLeak, "readOnlyPaths")?.filter((entry) => entry !== "") ?? [];
@@ -1167,8 +1168,8 @@ export class LocalSandbox implements Sandbox {
     const unconfined = this.shellConfinement.requested !== "required" ? undefined
       : this.shellConfinement.active ? requiredLinuxMountRefusal(this.shellConfinement) : sandboxShellConfinementUnavailableError(this.shellConfinement);
     if (unconfined !== undefined) throw unconfined;
-    // The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it.
-    if (this.network.enforcement === "refused") {
+    // The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it. Only a built-in search runs, see below.
+    if (this.network.enforcement === "refused" && !isBuiltInSearch(command)) {
       throw sandboxNetworkRefusedError(this.network);
     }
     const cwd = this.resolveInsideRoot(command.cwd ?? ".");
@@ -1186,7 +1187,7 @@ export class LocalSandbox implements Sandbox {
     if (shell.active && directory !== undefined) applySandboxNpmCache(env, { tempDirectory: directory, writableRoots: shell.writableRoots });
     this.currentTempDirectory = directory; // before a held helper starts: its own /tmp shows this folder only then
     // Other tools keep theirs in the project's folder for caches, which stays between runs.
-    const caches = shell.active ? makeBuildCaches(this.policy, directory) : undefined;
+    const caches = shell.active && this.network.enforcement !== "refused" ? makeBuildCaches(this.policy, directory) : undefined;
     if (caches !== undefined && isWritable(caches, shell.writableRoots)) {
       // Loaded when a command runs. The hold stands already and does not depend on it: when it cannot be loaded, because an update has
       // put other files there, the tools keep to their usual places, which the command cannot write.
@@ -1194,7 +1195,7 @@ export class LocalSandbox implements Sandbox {
       const links = await tools?.applySandboxBuildCaches(env, { directory: caches, root: this.root, cwd, writableRoots: shell.writableRoots, link: notify });
       if (links !== undefined && links.make.length + links.drop.length > 0) await this.makeCacheLinks(links, shell, cwd);
     }
-    const proxyPort = await this.applyEgressProxy(env);
+    const proxyPort = await this.applyEgressProxy(env); if (this.network.enforcement === "refused" && !restrictSearchEnvironment(env, [this.root, ...this.fileToolReadRoots(), ...(ownField(this.policy, "extraWritablePaths") ?? [])])) throw sandboxNetworkRefusedError(this.network);
     const programs: (readonly (string | undefined)[])[] = [];
     const verdict = await this.guardCommandLine(command, cwd, env, (words) => programs.push(words), pathDirectories);
     if (verdict?.denied !== undefined) {
@@ -1528,7 +1529,7 @@ export class LocalSandbox implements Sandbox {
       if (real !== absolute) protectedTargets.push({ path: real, matched });
     }
     const stdin = ownField(command, "stdin");
-    return guardShellCommandReading([command.command, ...(command.args ?? [])], ownCopy<ShellLineReadingPolicy>({
+    return guardCommandWithInput([command.command, ...(command.args ?? [])], ownCopy<ShellLineReadingPolicy>({
       root: this.root,
       cwd,
       env,
@@ -2487,7 +2488,7 @@ export class DockerSandbox implements Sandbox {
       return verifierPreparation.result;
     }
     const user = await this.dockerUserArgs(local, lifecycleOperation, timeoutMs);
-    if ("stopped" in user) return user.stopped;
+    if ("stopped" in user) return user.stopped; await makeDockerWorkFolder(path.resolve(ownField(this.policy, "root")!), containerCwd, containerWorkspaceRoot, () => this.fileSandbox(true), sourceContainers);
     const dockerEnvironment = dockerHostValues(verifierPreparation?.kind === "ready"
       ? verifierPreparation.dockerEnvArgs
       : ["--env", "HOME=/tmp", ...dockerEnvArgs(this.policy, command.env)]);
@@ -4056,7 +4057,7 @@ class CrossProcessSourceRootLease {
     const ownerState = isProcessAlive(existing.pid) ? "live" : "stale";
     throw new Error(
       `DockerSandbox source root has a foreign ${ownerState} lease owned by process ${existing.pid}; ` +
-      "cross-process sharing or automatic stale-lease reclamation is unsupported."
+      `cross-process sharing or automatic stale-lease reclamation is unsupported.${ownerState === "stale" ? wayOutOfStaleLease(this.canonicalRoot, prepared.lockPath) : ""}`
     );
   }
 
@@ -6451,7 +6452,7 @@ interface SpawnOptions {
   readonly onStdoutChunk?: (chunk: string) => void | Promise<void>;
   readonly onStderrChunk?: (chunk: string) => void | Promise<void>;
   /** Bytes kept per stream ({@link effectiveSandboxMaxOutputBytes}); the rest is dropped from the middle. */
-  readonly maxOutputBytes: number;
+  readonly maxOutputBytes: number; /** Gets the input, which then stays open behind `stdin`. */ readonly onInput?: (input: Writable) => void;
   /** Linux `exposed-groups`: when it trips, the command's whole process group is killed with SIGKILL and the result says why. */
   readonly watchdog?: LinuxMountSocketWatchdog;
 }
@@ -6779,7 +6780,7 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       if (options.stdin !== undefined) {
         child.stdin.write(options.stdin);
       }
-      child.stdin.end();
+      if (options.onInput === undefined) child.stdin.end(); else options.onInput(child.stdin);
     }
   });
 }
@@ -7009,7 +7010,7 @@ async function assertDockerCommandLineNotDenied(
   const constructs: string[] = [], otherFiles = new Map<string, string>();
   let requiresApproval: string | undefined, askedUnread = false;
   const stdin = ownField(command, "stdin");
-  const verdict = await guardShellCommandReading([command.command, ...(command.args ?? [])], ownCopy<ShellLineReadingPolicy>({
+  const verdict = await guardCommandWithInput([command.command, ...(command.args ?? [])], ownCopy<ShellLineReadingPolicy>({
     root, elsewhere: true, searchText: searchTextPlaces(command),
     cwd: containerRoot === undefined ? cwdOnHost : folderInContainer(cwdOnHost, root, containerRoot), cwdOnHost,
     env: Object.assign(childEnvironment(), command.env, containerHome !== undefined ? { HOME: containerHome } : {}),
@@ -7020,7 +7021,7 @@ async function assertDockerCommandLineNotDenied(
     ...(forbidden.length > 0 || names.length > 0 ? { protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot), protectedPaths: listedPaths(root, forbidden), protectedNames: [...forbiddenNamesInCommands(names), ...forbidden] } : {}),
     ...(command.signal !== undefined ? { signal: command.signal } : {}),
     ...(stdin !== undefined ? { stdin } : {})
-  }), (reads) => (forbidden.length > 0 || names.length > 0 ? containerPathsOnHost(commandPathRules(root, forbidden, ownField(policy, "antiLeak"), reads), root, containerRoot, reads, otherFiles) : {}));
+  }), (reads) => (forbidden.length > 0 || names.length > 0 ? containerPathsOnHost(commandPathRules(root, forbidden, ownField(policy, "antiLeak"), reads), root, containerRoot, reads, otherFiles) : {}), ownField(command, "env"));
   if (verdict.denied !== undefined) {
     const via = verdict.denied.via !== undefined ? ` (${verdict.denied.via})` : "";
     throw new Error(`Sandbox command is denied by policy: ${verdict.denied.program}${via}`);
@@ -7907,7 +7908,7 @@ void executedVerificationAttemptOptionFieldsComplete;
 // PPOLL-SANDBOX: the request, the policy and the host variables are read as their owners hold them (sandbox-request.ts).
 // Imports are hoisted; they sit here so the change leaves every earlier line where it was.
 import { ownCopy, ownField } from "./own-fields.js";
-import { childEnvironment, hostVariable, ownFieldOf, ownOptionCopy, ownRunCommand, searchTextPlaces, withoutSearchText, type EveryField } from "./sandbox-request.js";
+import { childEnvironment, hostVariable, isBuiltInSearch, ownFieldOf, ownOptionCopy, ownRunCommand, searchTextPlaces, withoutSearchText, type EveryField } from "./sandbox-request.js";
 import type { FileHandle } from "node:fs/promises";
 
 // Source-root lease parents. Another process that releases its last lease removes the shared parents once they are
@@ -8066,7 +8067,7 @@ function settleOnExitAfterDrain(child: ChildProcess, settled: () => boolean, set
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import type { ChildProcess } from "node:child_process";
 import { SANDBOX_REAP_TOKEN_ENV, getSandboxReapToken, noteLocalSandboxCommandStop, reapLocalSandboxCommandGroups, trackLocalSandboxCommandGroup, type SandboxCommandStop } from "./sandbox-orphan-reap.js"; import { linuxCommandThatEndsWithUs } from "./sandbox-linux-mount-confinement.js";
-import type { McpStdioSpawnPlan } from "./mcp-stdio-spawn.js";
+import type { McpStdioSpawnPlan } from "./mcp-stdio-spawn.js"; import type { Writable } from "node:stream";
 import { bashLine, killWindowsProcessTree, searchEnvironment, windowsCommandSpawn, windowsMissingCommandMessage, windowsSpawnHost } from "./windows-command-spawn.js";
 
 // The spawn observer (background shell jobs and the run-end orphan reap). At the end so that no line above it moves (the docs cite this file by line number).
@@ -8080,6 +8081,15 @@ function withSpawnObserverOf(original: SandboxRunCommand, copy: SandboxRunComman
   const observer = typeof original === "object" && original !== null && Object.hasOwn(original, SANDBOX_SPAWN_OBSERVER) ? (original as { readonly [SANDBOX_SPAWN_OBSERVER]?: unknown })[SANDBOX_SPAWN_OBSERVER] : undefined;
   if (typeof observer === "function") sandboxSpawnObservers.set(copy, observer as (spawn: SandboxSpawn) => void);
   return copy;
+}
+/**
+ * A run command may carry a function under this symbol: it gets the input of the command, which stays open behind `stdin`. Everything else about
+ * the run is as without it, so a sandbox that puts its own rules around `run` has them around a background job that reads input too.
+ */
+const SANDBOX_OPEN_INPUT: unique symbol = Symbol.for("omega.sandbox.open-input");
+function openInputOf(command: SandboxRunCommand): { readonly onInput?: (input: Writable) => void } {
+  const give = Object.hasOwn(command, SANDBOX_OPEN_INPUT) ? (command as { readonly [SANDBOX_OPEN_INPUT]?: unknown })[SANDBOX_OPEN_INPUT] : undefined;
+  return typeof give === "function" ? { onInput: give as (input: Writable) => void } : {};
 }
 function notifySandboxSpawn(command: SandboxRunCommand, spawn: SandboxSpawn): void {
   try { sandboxSpawnObservers.get(command)?.(spawn); } catch { /* an observer cannot change or fail the command */ }
@@ -8215,7 +8225,7 @@ function dockerHostValueCarried(policy: SandboxPolicy, key: string): boolean {
 }
 import { PODMAN_STEERING_ENVIRONMENT } from "./container-runtime-trust.js"; // Podman's own names steer it the same way.
 const DOCKER_CLI_STEERING_ENVIRONMENT = /^(?:HOME|PATH|TMPDIR|TMP|TEMP|DOCKER_\w*|GO(?:DEBUG|GC|MAXPROCS|MEMLIMIT|TRACEBACK)|(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR))$/i;
-import { regExpTest } from "./own-fields.js";
+import { regExpExec, regExpTest } from "./own-fields.js";
 import { cannotBeResolved, checkComparing, checkReadingOnce, PathReads, UNRESOLVED, type PathLookup } from "./path-lookups.js"; import { containerPathOnHost, folderInContainer, nameTowardsWorkspace, holdsContainerPath, MISSING, otherContainerPathOnHost } from "./docker-container-paths.js";
 
 /** Run `docker create` with {@link dockerHostValues}: its env file is mode 0600 in a new 0700 directory, gone after the call. */
@@ -9550,4 +9560,498 @@ class DockerFilePause {
       this.notify();
     }
   }
+}
+
+/**
+ * Makes the folder a container's command starts in, where it is missing (`work-folder.ts`). It is a write like that of a file tool: a
+ * protected place is refused. The commands that run meanwhile go on, for no link they put there is followed.
+ */
+async function makeDockerWorkFolder(root: string, workdir: string, containerRoot: string, files: () => LocalSandbox, sourceContainers: DockerSandboxSourceContainerState | undefined): Promise<void> {
+  const folder = await missingWorkFolder(root, workdir, containerRoot);
+  if (folder === undefined) return;
+  const lease = await sourceContainers?.beginFileOperation();
+  try {
+    await makeWorkFolder(root, folder, files()["admitAntiLeak"]("write"));
+  } finally {
+    await lease?.release();
+  }
+}
+import { makeWorkFolder, missingWorkFolder } from "./harness-os/sandbox-docker/work-folder.js";
+
+/** What a person does about a workspace that an ended process still holds. Its container may run on, so nothing takes the workspace over by itself. */
+function wayOutOfStaleLease(root: string, lease: string): string {
+  const folder = regExpTest(/^[\w./-]+$/, root) ? root : "FOLDER";
+  return ` That process ended without giving the folder back, and its container may still run. Look with \`docker ps -a --filter label=${DOCKER_SOURCE_SANDBOX_LABEL} --filter volume=${folder}\`, ` +
+    `remove what it lists with \`docker rm -f\`, and then delete ${lease}`;
+}
+
+// The links a line makes itself. At the end so that no line above it moves (the docs cite this file by line number).
+type GuardedPaths = Pick<ShellLineReadingPolicy, "protectedPathOf" | "mayRead" | "mayStart" | "directoryOnHost" | "nameTowardsWorkspace">;
+type ToldWords = readonly (string | undefined)[];
+
+/** So many folders and links of one line are followed. A line with more is asked about. */
+const MAX_FOLLOWED_FOLDERS = 64, MAX_FOLLOWED_LINKS = 1_024;
+/** So many links are followed that a line makes in one place, one after the other (`ln -sfn`), and so many without a known name. */
+const MAX_LINKS_IN_PLACE = 8;
+/** As the kernel: past it a path leads nowhere. */
+const MAX_LINK_HOPS = 40;
+const LINK_IN_THE_WAY = "The command reaches it through a link that it makes itself";
+const LINK_TO_ANY_PLACE = "the command makes a link that is known only when it runs, and this protected path may lie behind it";
+const TOO_MANY_LINKS = "the command makes more links, or changes its folder more often, than is followed";
+
+/**
+ * {@link guardShellCommandReading}, and a second look at a line that makes links, which follows them. The second look only adds what lies
+ * behind such a link. In which order the line makes and uses them does not count.
+ */
+async function guardLineAsItRuns(argv: readonly string[], policy: ShellLineReadingPolicy, pathsOf: (reads: PathReads) => GuardedPaths): Promise<ShellLineVerdict> {
+  const programs: ToldWords[] = [];
+  const verdict = await guardShellCommandReading(argv, ownCopy<ShellLineReadingPolicy>({ ...policy, onProgram: (words, wrapped) => { programs.push(words); policy.onProgram?.(words, wrapped); } }), pathsOf);
+  if (verdict.denied !== undefined || verdict.protectedPath !== undefined || policy.protectedTargets === undefined || !programs.some(mayMakeLinks)) return verdict;
+  const asks = new Map<string, SandboxCommandUnresolved>();
+  const ask = (detail: string, matched?: string): void => void asks.set(`${detail}\0${matched}`, { factor: "unresolvable_path_shape", detail, ...(matched !== undefined ? { path: matched } : {}) });
+  const walk = new LinkWalk(policy, new PathReads(true));
+  if (!(await walk.follow(programs))) ask(TOO_MANY_LINKS);
+  if (!walk.hasLinks) return asks.size === 0 ? verdict : { ...verdict, unresolved: [...verdict.unresolved, ...asks.values()] };
+  // It tells nothing of the programs, and a git command is judged by the first look alone.
+  const { onProgram: _told, onScriptProgram: _toldToo, onUnresolvableConstruct: _heard, protectedGitDirectory: _git, ...quiet } = policy;
+  const second = await guardShellCommandReading(argv, ownCopy<ShellLineReadingPolicy>({ ...quiet, protectedTargets: await walk.behindLinks(policy.protectedTargets) }), (reads) => pathsBehindLinks(walk, policy, pathsOf(reads), ask));
+  const known = new Set(verdict.unresolved.map((entry) => entry.path));
+  return {
+    ...verdict,
+    ...(second.unfinished !== undefined && verdict.unfinished === undefined ? { unfinished: second.unfinished } : {}),
+    ...(second.protectedPath !== undefined ? { protectedPath: second.protectedPath, instead: LINK_IN_THE_WAY } : {}),
+    unresolved: [...verdict.unresolved, ...[...asks.values(), ...second.unresolved].filter((entry) => entry.path !== undefined ? !known.has(entry.path) : asks.has(`${entry.detail}\0undefined`))]
+  };
+}
+
+/** The path rules of the second look: only what lies behind a link of the line counts. The first look judged the rest. */
+function pathsBehindLinks(walk: LinkWalk, policy: ShellLineReadingPolicy, given: GuardedPaths, ask: (detail: string, matched?: string) => void): GuardedPaths {
+  const { protectedPathOf: matcher, mayRead, mayStart, directoryOnHost } = given;
+  if (matcher === undefined) return given;
+  /** What a path with a `..` leads to behind a link: its text alone no longer shows the link. */
+  const reached = new Set<string>();
+  /** The protected places that a path may lead to through a link of the line. */
+  const protectedBehind = async (absolute: string): Promise<{ readonly place: string; readonly matched: string }[]> => {
+    const places = reached.has(absolute) ? [absolute] : [];
+    for (let turn = 0; turn < walk.turns; turn += 1) {
+      const { place, isThrough, below } = await walk.lead(absolute, turn);
+      const other = isThrough ? { places: below === undefined ? [place] : [], unknown: below } : await walk.behindNameless(place);
+      places.push(...other.places);
+      if (other.unknown !== undefined && other.unknown !== "") {
+        const { unknown } = other, matched = policy.protectedTargets?.find((target) => target.path.endsWith(path.sep + unknown))?.matched ?? await matcher(path.join(policy.root, unknown));
+        if (matched !== undefined) ask(LINK_TO_ANY_PLACE, matched);
+      }
+    }
+    const found = await Promise.all([...new Set(places)].map(async (place) => ({ place, matched: await matcher(place) })));
+    return found.flatMap(({ place, matched }) => (matched === undefined ? [] : [{ place, matched }]));
+  };
+  /** Whether a command may do so in every protected place that the path may lead to. */
+  const everywhere = (may: (place: string) => Promise<boolean>) => async (absolute: string): Promise<boolean> => {
+    const found = await protectedBehind(absolute);
+    return (await Promise.all((found.length === 0 ? [absolute] : found.map(({ place }) => place)).map(may))).every(Boolean);
+  };
+  return {
+    protectedPathOf: async (absolute) => (await protectedBehind(absolute))[0]?.matched,
+    ...(mayRead !== undefined ? { mayRead: everywhere(mayRead) } : {}),
+    ...(mayStart !== undefined ? { mayStart: everywhere(mayStart) } : {}),
+    // Where a folder lies whose files a pattern lists. With it the guard would read no path by the rules of Windows there.
+    ...(process.platform === "win32" && directoryOnHost === undefined ? {} : { directoryOnHost: async (folder) => {
+      const { place, isThrough } = await walk.lead(folder), onHost = directoryOnHost === undefined ? place : await directoryOnHost(place);
+      if (isThrough && onHost !== undefined) reached.add(onHost);
+      return onHost;
+    } })
+  };
+}
+
+/** Follows paths name by name as the kernel does, through the links on disk and those that a line makes. */
+class LinkWalk {
+  /** By place, what the links that the line makes there say; undefined when only the run tells. */
+  private readonly links = new Map<string, (string | undefined)[]>();
+  /** What links say whose names only the run tells (`xargs ln -s .`). */
+  private readonly nameless = new Set<string | undefined>();
+  private readonly textOf: PathLookup<string>;
+  private readonly root: string;
+  private readonly starts: readonly string[];
+  /** The workspace as a container names it, where the line runs in one. */
+  private readonly mount: string | undefined;
+  /** The folders that the line makes. */
+  private readonly folders = new Set<string>();
+  /** The folders that the line runs its programs in, once it was followed. */
+  workFolders: readonly string[] = [];
+  private isCut = false;
+
+  constructor(policy: ShellLineReadingPolicy, private readonly reads: PathReads) {
+    const { root, cwd, cwdOnHost = cwd } = policy, below = path.relative(root, cwdOnHost);
+    this.root = root;
+    this.starts = [...new Set([cwd, cwdOnHost])];
+    this.mount = cwd === cwdOnHost ? undefined : below === "" ? cwd : cwd.slice(0, -below.length - 1);
+    this.textOf = reads.lookup((link) => readlink(link));
+  }
+
+  /** Each turn follows another one of the links that the line makes in one place. */
+  get turns(): number {
+    return Math.max(1, ...[...this.links.values()].map((says) => says.length));
+  }
+
+  get hasLinks(): boolean {
+    return this.links.size + this.nameless.size > 0;
+  }
+
+  /** Reads twice what the line does, so that a link counts also for what stands before it in a loop. False past the limits. */
+  async follow(programs: readonly ToldWords[]): Promise<boolean> {
+    const isNameless = namelessPlaces(programs);
+    for (let round = 0; round < 2; round += 1) {
+      const folders = new Set<string>();
+      for (const start of this.starts) folders.add((await this.lead(start)).place);
+      for (const words of programs) {
+        const goes = folderChange(words), made = goes === undefined && mayMakeLinks(words) ? linksOf(words, isNameless(words)) : [], own = regExpTest(/^(?:mkdir|install)$/u, programOf(words)) ? words.slice(1) : [];
+        for (const folder of goes === undefined && made.length + own.length === 0 ? [] : [...folders]) {
+          if (goes !== undefined) folders.add((await this.lead(fromFolder(folder, goes))).place);
+          for (const word of own) if (word !== undefined && !word.startsWith("-") && this.folders.size < MAX_FOLLOWED_LINKS) this.folders.add((await this.lead(fromFolder(folder, word))).place);
+          for (const link of made) await this.add(link, folder);
+          if (folders.size > MAX_FOLLOWED_FOLDERS || this.links.size > MAX_FOLLOWED_LINKS) return false;
+        }
+      }
+      this.workFolders = [...folders];
+    }
+    return !this.isCut;
+  }
+
+  private async add({ text, place, into, from }: LinkWords, folder: string): Promise<void> {
+    let says = text;
+    if (from !== "link" && text !== undefined) says = fromFolder(folder, text);
+    if (from === "copy" && says !== undefined) {
+      const source = path.join((await this.lead(path.dirname(says))).place, path.basename(says));
+      says = this.links.get(source)?.[0] ?? await this.onDisk(source);
+      if (says === undefined) return; // no link: a copy is a file of its own
+    }
+    if (place === undefined) {
+      if (this.nameless.size < MAX_LINKS_IN_PLACE || this.nameless.has(says)) this.nameless.add(says);
+      else this.isCut = true;
+      return;
+    }
+    const spelled = fromFolder(folder, place).replace(/(?<=[^\\/])[\\/]+$/u, ""), own = path.join((await this.lead(path.dirname(spelled))).place, path.basename(spelled));
+    const info = into === "never" ? undefined : await askDisk(this.onHost(own), (each) => lstat(each)).catch(() => undefined), isFolder = info?.isDirectory() === true || (into !== "never" && this.folders.has(own));
+    // In a folder, the link gets the name of what it is told to lead to. A name that is not there may be one that is made in some other way.
+    const isInside = into === "always" || isFolder || (into === "maybe" && info?.isFile() !== true && this.links.get(own)?.includes(says) !== true), name = path.basename(text ?? "");
+    if (isInside && !regExpTest(/^\.{0,2}$/u, name)) this.put(path.join((await this.lead(own)).place, name), says);
+    if (into !== "always" && !isFolder) this.put(own, says);
+  }
+
+  private put(place: string, says: string | undefined): void {
+    if (place === this.root || place === this.mount || path.dirname(place) === place) return;
+    const known = this.links.get(place) ?? [];
+    if (known.includes(says)) return;
+    if (known.length >= MAX_LINKS_IN_PLACE) this.isCut = true;
+    else this.links.set(place, [...known, says]);
+  }
+
+  /** `below`: what is left of the path behind a link whose end only the run tells. */
+  async lead(spelling: string, turn = 0): Promise<{ readonly place: string; readonly isThrough: boolean; readonly below?: string }> {
+    const { root: top } = path.parse(spelling), left = namesFrom(spelling, top);
+    let at = top, hops = 0, isThrough = false;
+    while (left.length > 0) {
+      const name = left.pop()!;
+      if (name === "" || name === ".") continue;
+      if (name === "..") {
+        at = path.dirname(at);
+        continue;
+      }
+      const next = path.join(at, name), made = this.links.get(next), isMade = made !== undefined, says = isMade ? made[Math.min(turn, made.length - 1)] : await this.onDisk(next);
+      if (isMade && says === undefined) return { place: next, isThrough: true, below: path.join(...left.reverse(), "").replace(/^\.$/u, "") };
+      if (says === undefined || hops >= MAX_LINK_HOPS) {
+        at = next;
+        continue;
+      }
+      hops += 1;
+      isThrough ||= isMade;
+      const way = fromFolder(at, says), start = path.parse(way).root;
+      left.push(...namesFrom(way, start));
+      at = start;
+    }
+    return { place: at, isThrough };
+  }
+
+  /** Where `place` may lead when the first of its names that is not on disk is a link without a known name; `unknown`: what lies below that name. */
+  async behindNameless(place: string): Promise<{ readonly places: readonly string[]; readonly unknown?: string }> {
+    const host = this.onHost(place);
+    if (this.nameless.size === 0 || !hasNameInsideRoot(this.root, host)) return { places: [] };
+    const names = path.relative(this.root, host).split(path.sep);
+    let folder = this.root, at = 0;
+    while (at < names.length && await askDisk(path.join(folder, names[at]!), (each) => lstat(each)).then(() => true, () => false)) folder = path.join(folder, names[at++]!);
+    if (at >= names.length) return { places: [] };
+    const below = names.slice(at + 1).join(path.sep), told = [...this.nameless].filter((says) => says !== undefined);
+    const places = await Promise.all(told.map(async (says) => (await this.lead(`${fromFolder(folder, says)}${path.sep}${below}`)).place));
+    return { places, ...(told.length < this.nameless.size ? { unknown: below } : {}) };
+  }
+
+  /** `targets` under the names they get behind the links of the line, for a pattern (`d/.e*`) that finds nothing on disk yet. */
+  async behindLinks(targets: NonNullable<ShellLineReadingPolicy["protectedTargets"]>): Promise<NonNullable<ShellLineReadingPolicy["protectedTargets"]>> {
+    const found: { readonly path: string; readonly matched: string }[] = [];
+    for (const [link, says] of [...this.links].flatMap(([place, texts]) => texts.map((text) => [place, text] as const))) {
+      if (says === undefined) continue;
+      const end = (await this.lead(fromFolder(path.dirname(link), says))).place;
+      for (const target of targets) {
+        if (hasNameInsideRoot(target.path, end)) found.push({ path: link, matched: target.matched });
+        else if (hasNameInsideRoot(end, target.path)) found.push({ path: path.join(link, path.relative(end, target.path)), matched: target.matched });
+      }
+    }
+    return found;
+  }
+
+  private onHost(place: string): string {
+    return this.mount !== undefined && hasNameInsideRoot(this.mount, place) ? path.join(this.root, path.relative(this.mount, place)) : place;
+  }
+
+  /** What a link on disk says; undefined for anything else. */
+  private async onDisk(place: string): Promise<string | undefined> {
+    if (place === this.mount) return undefined; // the workspace of a container: its place on the host is no matter of the container
+    const host = this.onHost(place);
+    if (process.platform !== "win32") return this.textOf(host);
+    const real = await this.reads.realPath(host);
+    return real === undefined || sameName(real) === sameName(host) ? undefined : real;
+  }
+}
+
+/** The names of a path below its `top`, the last one first. */
+function namesFrom(spelling: string, top: string): string[] {
+  return spelling.slice(top.length).split(process.platform === "win32" ? /[\\/]/u : "/").reverse();
+}
+
+/** `text` from `folder`, with every `..` kept: behind a link it leaves the folder that the link leads to. */
+function fromFolder(folder: string, text: string): string {
+  return path.isAbsolute(text) ? text : `${folder}${path.sep}${text}`;
+}
+
+const programOf = (words: ToldWords): string => path.basename(words[0] ?? "").toLowerCase().replace(/\.exe$/u, "");
+
+/** Where `cd` goes, or a program that starts another one in a folder (`env -C DIR`). */
+function folderChange(words: ToldWords): string | undefined {
+  const own = regExpTest(/^(?:builtin|command)$/u, words[0] ?? "") ? words.slice(1) : words, program = programOf(own);
+  if (regExpTest(/^(?:cd|pushd|chdir)$/u, program)) return own.slice(1).find((word) => word !== undefined && !regExpTest(/^[-+]/u, word));
+  if (!regExpTest(/^(?:env|sudo|doas)$/u, program)) return undefined;
+  const at = own.findIndex((word) => word !== undefined && regExpTest(/^(?:-[CD]|--chdir(?:=|$))/u, word)), word = own[at];
+  return word === undefined ? undefined : regExpTest(/^(?:-[CD]|--chdir)$/u, word) ? own[at + 1] : word.replace(/^(?:-[CD]|--chdir=)/u, "");
+}
+
+/** Whether another program of the line gives one more words (`xargs`), or starts it in folders that only the run tells (`find -execdir`). */
+function namelessPlaces(programs: readonly ToldWords[]): (words: ToldWords) => boolean {
+  const starters = programs.filter((words) => regExpTest(/^(?:xargs|parallel)$/u, programOf(words)) || (programOf(words) === "find" && words.some((word) => word === "-execdir" || word === "-okdir")));
+  const told = [...new Set(starters.map((words) => JSON.stringify(words)))];
+  return (words) => told.length > 0 && told.some((starter) => starter.includes(`,${JSON.stringify(words).slice(1, -1)}`));
+}
+
+/**
+ * A link as a program is told to make it. `into`: whether `place` is a folder that gets the link: never, always, or when it is one.
+ * `from`: what `text` counts from: where the link is, or the folder the program runs in. A `copy` is a link where its source is one.
+ */
+interface LinkWords { readonly text: string | undefined; readonly place: string | undefined; readonly into: "never" | "always" | "maybe"; readonly from: "link" | "folder" | "copy" }
+
+/** Calls that make a link, in the languages whose programs take code as a word: what it says and its place, or the other way round. */
+const LINK_CALL = /\b(?:symlink(?:Sync)?|link(?:Sync)?|make_symlink|ln_sf?)\s*(?:\(\s*)?[bru]{0,2}(["'`])((?:(?!\1).)*)\1\s*,\s*[bru]{0,2}(["'`])((?:(?!\3).)*)\3/su;
+const LINK_METHOD = /\bPath\s*\(\s*(["'])((?:(?!\1).)*)\1\s*\)\s*\.\s*(?:sym|hard)link_to\s*\(\s*(?:(?:pathlib\s*\.\s*)?Path\s*\(\s*)?(["'])((?:(?!\3).)*)\3/su;
+const NAMES_A_LINK = /symlink|\bln_sf?\b|\blink(?:Sync|_to)?\s*\(|\bln\s+-/u;
+const RUNS_CODE = /^(?:python[\d.]*|pypy[\d.]*|node(?:js)?|bun|deno|perl[\d.]*|ruby[\d.]*|php[\d.]*)$/u;
+
+function mayMakeLinks(words: ToldWords): boolean {
+  const program = programOf(words);
+  if (program === "busybox" || program === "toybox") return mayMakeLinks(words.slice(1));
+  if (regExpTest(RUNS_CODE, program)) return words.some((word) => word !== undefined && regExpTest(NAMES_A_LINK, word));
+  return regExpTest(/^(?:g?ln|link|g?cp|g?mv|mklink|new-item|ni)$/u, program) || (program === "cmd" && words.some((word) => regExpTest(/\bmklink\b/iu, word ?? "")));
+}
+
+/** The links that a program with these words makes. `isFed`: more words come behind them, or it runs in another folder. */
+function linksOf(words: ToldWords, isFed: boolean): LinkWords[] {
+  if (!mayMakeLinks(words)) return [];
+  const program = programOf(words), rest = words.slice(1);
+  if (program === "busybox" || program === "toybox") return linksOf(rest, isFed);
+  if (regExpTest(RUNS_CODE, program)) return rest.flatMap((word) => (word !== undefined && regExpTest(NAMES_A_LINK, word) ? linksInCode(word) : []));
+  if (program === "cmd" || program === "mklink") {
+    const own = rest.flatMap((word) => word?.split(/\s+/u) ?? [undefined]).filter((word) => word === undefined || !regExpTest(/^(?:\/[A-Za-z]|mklink)?$/iu, word));
+    return own.length < 2 ? [] : [{ text: own[1], place: own[0], into: "never", from: "link" }];
+  }
+  if (program === "new-item" || program === "ni") {
+    const value = (name: RegExp): string | undefined => { const at = rest.findIndex((word) => regExpTest(name, word ?? "")); return at < 0 ? undefined : rest[at + 1]; };
+    if (!regExpTest(/^(?:symboliclink|junction|hardlink)$/iu, value(/^-(?:item)?t(?:y[a-z]*)?$/iu) ?? "")) return [];
+    return [{ text: value(/^-(?:ta[a-z]*|v[a-z]*)$/iu), place: value(/^-p[a-z]*$/iu) ?? value(/^-n[a-z]*$/iu), into: "never", from: "link" }];
+  }
+  return linksOfUnixProgram(program.replace(/^g/u, ""), rest, isFed);
+}
+
+function linksInCode(code: string): LinkWords[] {
+  const found: LinkWords[] = [];
+  for (const [call, text, place] of [[LINK_CALL, 2, 4], [LINK_METHOD, 4, 2]] as const) {
+    for (let left = code; found.length < MAX_FOLLOWED_LINKS;) {
+      const match = regExpExec(call, left);
+      if (match === null) break;
+      found.push({ text: match[text], place: match[place], into: "never", from: "link" });
+      left = left.slice(match.index + match[0].length);
+    }
+  }
+  return found.length > 0 ? found : [{ text: undefined, place: undefined, into: "never", from: "link" }];
+}
+
+/** For `ln`, `link`, `cp` and `mv`. */
+function linksOfUnixProgram(program: string, words: ToldWords, isFed: boolean): LinkWords[] {
+  const operands: (string | undefined)[] = [], options = new Set<string>();
+  let folder: string | undefined, hasFolder = false, isOver = false;
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index];
+    if (isOver || word === undefined || word === "-" || !word.startsWith("-")) operands.push(word);
+    else if (word === "--") isOver = true;
+    else if (word.startsWith("--")) {
+      const equals = word.indexOf("="), name = word.slice(2, equals < 0 ? undefined : equals), value = equals < 0 ? undefined : word.slice(equals + 1);
+      const means = [["symbolic", "s"], ["symbolic-link", "s"], ["relative", "r"], ["no-target-directory", "T"], ["target-directory", "t"], ["suffix", "S"]].find(([long]) => name.length > 1 && long!.startsWith(name))?.[1] ?? name;
+      options.add(means);
+      if (means === "t") [folder, hasFolder] = [value ?? words[++index], true];
+      else if (means === "S" && value === undefined) index += 1;
+    } else {
+      const takes = word.search(/[tS]/u), letters = takes < 0 ? word.slice(1) : word.slice(1, takes), value = takes < 0 ? undefined : word.slice(takes + 1);
+      for (const letter of letters) options.add(letter);
+      if (word[takes] === "t") [folder, hasFolder] = [value !== "" ? value : words[++index], true];
+      else if (word[takes] === "S" && value === "") index += 1;
+    }
+  }
+  const isLn = program === "ln" || program === "link";
+  // A hard link, `cp -s`, `cp -l` and `ln -r` are told what they lead to from the folder they run in, not from where the link is.
+  const from = isLn ? (options.has("s") && !options.has("r") ? "link" : "folder") : program === "cp" && (options.has("s") || options.has("l") || options.has("link")) ? "folder" : "copy";
+  const texts = hasFolder || operands.length < 2 ? operands : operands.slice(0, -1), place = hasFolder ? folder : operands.length < 2 ? "." : operands.at(-1);
+  const isNameless = (isFed && !hasFolder) || [...texts, place].some((word) => word?.includes("{}") === true);
+  if (isNameless) return texts.slice(0, 1).map((text) => ({ text: text?.includes("{}") === true ? undefined : text, place: undefined, into: "never", from }));
+  const into = hasFolder || operands.length !== 2 || place?.endsWith("/") === true ? "always" : options.has("T") ? "never" : "maybe";
+  return texts.map((text) => ({ text, place, into, from }));
+}
+
+// What a command gets beside its line. At the end so that no line above it moves.
+/** So many names are read from the input of a command, in all folders that it may run in, and so many commands of `xargs -I`. One with more is asked about. */
+const MAX_NAMES_FROM_INPUT = 10_000, MAX_COMMANDS_FROM_INPUT = 256;
+const FROM_INPUT = "The command gets the name of this file through its input";
+const TOO_MANY_NAMES = "the command takes more names of files from its input than are read";
+
+/**
+ * {@link guardLineAsItRuns} for a command with its input: a program that takes names of files from there (`xargs cat`, `tar -T -`) is
+ * judged as if they stood behind it. `callEnv`: the variables of a call that no other scan reads, whose values may name a file too.
+ */
+async function guardCommandWithInput(argv: readonly string[], policy: ShellLineReadingPolicy, pathsOf: (reads: PathReads) => GuardedPaths, callEnv?: Readonly<Record<string, string>>): Promise<ShellLineVerdict> {
+  const programs: ToldWords[] = [], { stdin, onProgram: _told, onScriptProgram: _toldToo, onUnresolvableConstruct: _heard, cwdOnHost: _host, ...quiet } = policy;
+  const verdict = await guardLineAsItRuns(argv, ownCopy<ShellLineReadingPolicy>({ ...policy, onProgram: (words, wrapped) => { programs.push(words); policy.onProgram?.(words, wrapped); } }), pathsOf);
+  if (verdict.denied !== undefined || verdict.protectedPath !== undefined) return verdict;
+  const inValues = callEnv === undefined ? undefined : await namedInValues(callEnv, policy, pathsOf);
+  if (inValues !== undefined) return { ...verdict, protectedPath: inValues };
+  const unresolved = new Map(verdict.unresolved.map((entry) => [`${entry.detail}\0${entry.path}`, entry]));
+  if (stdin !== undefined && stdin !== "" && programs.some(mayTakeNames)) {
+    const walk = new LinkWalk(policy, new PathReads(true));
+    await walk.follow(programs);
+    const { commands, isCut } = commandsWithNames(programs, stdin, walk.workFolders.length);
+    if (isCut) unresolved.set(TOO_MANY_NAMES, { factor: "unresolvable_path_shape", detail: TOO_MANY_NAMES });
+    for (const cwd of walk.workFolders) for (const command of commands) {
+      const found = await guardShellCommandReading(command, ownCopy<ShellLineReadingPolicy>({ ...quiet, cwd }), pathsOf);
+      if (found.denied !== undefined) return { ...verdict, denied: { ...found.denied, via: found.denied.via ?? "named by the input of the command" } };
+      if (found.protectedPath !== undefined) return { ...verdict, protectedPath: found.protectedPath, instead: FROM_INPUT };
+      for (const entry of found.unresolved) if (entry.path !== undefined) unresolved.set(`${entry.detail}\0${entry.path}`, entry);
+    }
+  }
+  return unresolved.size === verdict.unresolved.length ? verdict : { ...verdict, unresolved: [...unresolved.values()] };
+}
+
+/** The first protected path that one of `values` names, by the rules of the local sandbox's scan of a command. */
+async function namedInValues(values: Readonly<Record<string, string>>, policy: ShellLineReadingPolicy, pathsOf: (reads: PathReads) => GuardedPaths): Promise<ShellLineVerdict["protectedPath"]> {
+  const candidates = [...commandPathTokenCandidates({ command: "", env: { ...values } })].filter(([candidate]) => candidate !== "" && !regExpTest(/^-|[*?$]/u, candidate));
+  return checkReadingOnce(async (reads) => {
+    const { protectedPathOf, mayRead, directoryOnHost } = pathsOf(reads);
+    if (protectedPathOf === undefined) return undefined;
+    for (const [candidate, inWord] of candidates) {
+      const resolved = path.resolve(policy.cwd, candidate);
+      if (!hasNameInsideRoot(policy.root, resolved) && await directoryOnHost?.(resolved) === undefined) continue; // a place of the image, or of a remote machine
+      const matched = await protectedPathOf(resolved);
+      // A value too long for a path is no path, and one that may be read is no reason to refuse a value that a program may only read.
+      if (matched !== undefined && matched !== UNRESOLVED && (await mayRead?.(resolved)) !== true) return { matched, inWord };
+    }
+    return undefined;
+  }, (found) => found !== undefined);
+}
+
+/** Options that name `-`, the input, as the list of files to open. */
+const LIST_OPTION = /^--(?:files-from|files0-from|pathspec-from-file|exclude-from)$/u;
+
+/** Whether a program with these words may take names of files from its input. */
+function mayTakeNames(words: ToldWords): boolean {
+  const program = programOf(words);
+  return regExpTest(/^(?:xargs|parallel|cpio)$/u, program) || words.some((word) => word === "-@" || word === "-T-" || (word === "-" && regExpTest(/tar$/u, program)) || regExpTest(/^--(?:files-from|files0-from|pathspec-from-file|exclude-from)(?:=-)?$/u, word ?? ""));
+}
+
+/** The commands of the line with the names that they take from `stdin` behind them. Each is read once for each of `folders`. */
+function commandsWithNames(programs: readonly ToldWords[], stdin: string, folders: number): { readonly commands: readonly (readonly string[])[]; readonly isCut: boolean } {
+  const commands: string[][] = [], told = [...new Map(programs.map((words) => [JSON.stringify(words), words])).entries()];
+  let names = Math.floor(MAX_NAMES_FROM_INPUT / Math.max(1, folders)), runs = Math.floor(MAX_COMMANDS_FROM_INPUT / Math.max(1, folders)), isCut = false;
+  const add = (words: readonly string[], readings: readonly (readonly string[])[]): void => {
+    for (const reading of readings) {
+      const taken = reading.slice(0, names);
+      isCut ||= taken.length < reading.length || runs <= 0;
+      if (taken.length === 0 || runs <= 0) return;
+      names -= taken.length;
+      runs -= 1;
+      commands.push([...words, ...taken]);
+    }
+  };
+  for (const [text, words] of told) {
+    if (!mayTakeNames(words)) continue;
+    if (names <= 0 || runs <= 0) return { commands, isCut: true };
+    const program = programOf(words), given = words.map((word) => word ?? "");
+    if (program === "xargs" || program === "parallel") {
+      const started = startedBy(text, words, told), marker = replacedText(given) ?? (started.some((word) => word.includes("{}")) && program === "parallel" ? "{}" : undefined);
+      if (started.length === 0) continue; // it prints the names
+      const readings = namesIn(stdin, given);
+      if (marker === undefined || marker === "") add(started, readings);
+      else for (const name of new Set(readings.flat())) {
+        if (names <= 0 || runs <= 0) return { commands, isCut: true };
+        names -= 1;
+        runs -= 1;
+        commands.push(started.map((word) => word.replaceAll(marker, () => name)));
+      }
+      continue;
+    }
+    const isList = (word: string, index: number): boolean => word === "-" && (regExpTest(LIST_OPTION, given[index - 1] ?? "") || (regExpTest(/tar$/u, program) && regExpTest(/^-?[A-Za-z]*T$/u, given[index - 1] ?? "")));
+    const own = given.filter((word, index) => !isList(word, index) && !(regExpTest(/^--[a-z0-9-]+=-$/u, word) && regExpTest(LIST_OPTION, word.slice(0, -2))) && !(regExpTest(/tar$/u, program) && word === "-T-"));
+    if (own.length === given.length && !(program === "cpio" && given.some((word) => regExpTest(/^(?:-[A-Za-z]*[op][A-Za-z]*|--create|--pass-through)$/u, word))) && !(program === "zip" && given.includes("-@"))) continue;
+    add(own, namesIn(stdin, given));
+  }
+  return { commands, isCut };
+}
+
+/** The words of the program that `xargs` with these words starts: the longest that the guard told of which stands at their end. */
+function startedBy(own: string, words: ToldWords, told: readonly (readonly [string, ToldWords])[]): string[] {
+  let found: ToldWords = [];
+  for (const [text, other] of told) if (other.length > found.length && other.length < words.length && own.endsWith(`,${text.slice(1)}`)) found = other;
+  return found.map((word) => word ?? "");
+}
+
+/** What `xargs -I R` puts each name in the place of. */
+function replacedText(words: readonly string[]): string | undefined {
+  const at = words.findIndex((word) => regExpTest(/^(?:-[Ii]|--replace(?:=|$))/u, word)), word = words[at];
+  if (word === undefined) return undefined;
+  if (word === "-I") return words[at + 1];
+  return word.replace(/^(?:-[Ii]|--replace=?)/u, "") || "{}";
+}
+
+/** The names in `text`, in each way that a program may read them: by lines or NUL, by blanks with quotes, and by the sign of `xargs -d`. */
+function namesIn(text: string, words: readonly string[]): string[][] {
+  const at = words.findIndex((word) => regExpTest(/^(?:-d|--delimiter(?:=|$))/u, word)), sign = at < 0 ? "" : words[at]!.replace(/^(?:-d|--delimiter=?)/u, "") || (words[at + 1] ?? "");
+  const lines = text.split(/[\0\n]/u).map((line) => line.replace(/\r$/u, ""));
+  const readings = [lines, text.split(/[\s\0]+/u).map((name) => name.replace(/["'\\]/gu, "")), ...(sign.length === 1 ? [text.split(sign)] : [])].map((names) => names.filter((name) => name !== ""));
+  return [...new Map(readings.map((names) => [names.join("\0"), names])).values()].filter((names) => names.length > 0);
+}
+import { restrictSearchEnvironment, searchShell, withoutStartupFiles } from "./sandbox-search-process.js";
+
+/**
+ * Asks ahead what a sandbox on Linux asks when it is made: whether the kernel holds Landlock,
+ * allows a mount namespace, and can free a command of the user's groups. Each answer is started
+ * between event-loop turns so the chat can keep reading input while launch work proceeds.
+ */
+export async function prepareSandboxProbes(workspace?: string): Promise<void> {
+  await Promise.all([askLinuxLandlock, askLinuxMountConfinement, askLinuxGroupIsolation].map(async (ask, turns) => {
+    for (let turn = 0; turn < turns; turn += 1) await eventLoopTurn();
+    await ask();
+  }));
+  if (workspace !== undefined) await lookForLinuxSocketsAhead(workspace);
 }

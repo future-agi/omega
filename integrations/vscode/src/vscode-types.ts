@@ -53,6 +53,7 @@ export interface VsCodeWebview {
 
 export interface VsCodeWebviewView {
   readonly webview: VsCodeWebview;
+  readonly visible?: boolean;
   show?(preserveFocus?: boolean): void;
 }
 
@@ -110,7 +111,11 @@ export interface VsCodeApi {
   };
   readonly window: {
     readonly activeTextEditor?: VsCodeTextEditor;
-    registerWebviewViewProvider(viewId: string, provider: VsCodeWebviewViewProvider): VsCodeDisposable;
+    registerWebviewViewProvider(
+      viewId: string,
+      provider: VsCodeWebviewViewProvider,
+      options?: { readonly webviewOptions?: { readonly retainContextWhenHidden?: boolean } }
+    ): VsCodeDisposable;
     showInformationMessage(message: string, ...items: string[]): PromiseLike<string | undefined>;
     showWarningMessage(message: string, ...items: string[]): PromiseLike<string | undefined>;
     showErrorMessage(message: string, ...items: string[]): PromiseLike<string | undefined>;

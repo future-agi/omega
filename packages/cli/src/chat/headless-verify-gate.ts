@@ -30,6 +30,7 @@ import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { isChatContractVerifierExplicitlyOff, resolveChatContractVerifierSetting } from "./headless-contract-verifier.js";
 import { contentToText } from "./utils.js";
 import { resolveVerifyTreeMode } from "./verify-tree.js";
+import { testInvocation } from "./tui/red-green-invocation.js";
 
 /** The launch flag that turns the headless gate on or off. */
 export const CHAT_VERIFY_GATE_FLAG = "--verify-gate";
@@ -122,14 +123,16 @@ export function chatHeadlessVerifyGateOption(input: {
 }): { readonly verifyGate?: VerifyGatePolicy } {
   if (input.oneShot && input.refusal !== undefined) throw new Error(input.refusal);
   if (!input.oneShot || input.setting === "off") return {};
+  const gate = withPackageScripts(input.workspaceRoot, createVerifyGate(input.workspaceRoot, {
+    strictFallbackCommands: true,
+    extendedTestRunners: true,
+    allowCompoundVerification: true,
+    ignoreReadOnlyCommands: true
+  })) as ReturnType<typeof createVerifyGate>;
   return {
     verifyGate: Object.assign(
-      withPackageScripts(input.workspaceRoot, createVerifyGate(input.workspaceRoot, {
-        strictFallbackCommands: true,
-        extendedTestRunners: true,
-        allowCompoundVerification: true,
-        ignoreReadOnlyCommands: true
-      })),
+      gate,
+      passingTests(gate, input.workspaceRoot),
       { maxNudges: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES, workspaceState: projectState(input.workspaceRoot), nudgeText: REMINDER }
     )
   };
@@ -294,6 +297,58 @@ function withPackageScripts(root: string, gate: VerifyGatePolicy): VerifyGatePol
       return gate.invokesEntryPoint(there) && gate.testsRan?.(there, result) === true;
     }
   };
+}
+
+/** Said by a runner that ends with exit code 0 and ran nothing, or that hides a failure. */
+const NOTHING_RAN = /\bno tests? (?:ran|found|files? found|to run|specified)\b|\bno test files\b|(?:^|[^\d.])0 (?:tests?|passed|passing)\b|\b(?:ran|tests?:?|collected) 0\b/iu;
+const SOME_FAILED = /(?:^|[^\d.])[1-9]\d* (?:failed|failing|failures?|errors?)\b|^not ok\b|\bfail(?:ed|ures?)?[:=] ?[1-9]|^# fail [1-9]|^FAIL\b/imu;
+
+/**
+ * The gate reads a pass from the summary of the runners it knows. `node test.js` with a few asserts prints nothing, or "ok", and ends
+ * with exit code 0: the small fix was done, and the model was sent back to run the tests it had just run. So a plain test command
+ * whose exit code is the tests' own counts, unless its output says that nothing ran or something failed, or this run rewrote what
+ * the command starts (`package.json`, a makefile).
+ */
+function passingTests(
+  gate: ReturnType<typeof createVerifyGate>,
+  root: string
+): Pick<ReturnType<typeof createVerifyGate>, "invokesEntryPoint" | "testsRan"> {
+  const invokes = gate.invokesEntryPoint.bind(gate);
+  const ran = gate.testsRan?.bind(gate);
+  const startsTests = scriptsOf(root);
+  const isPlainTest = (call: ToolCall): boolean => {
+    if (call.name !== "shell" && call.name !== "terminal_exec") return false;
+    if (ownField(call.arguments, "background") === true || !gate.graderPathsAbsent()) return false;
+    const words = ownField(call.arguments, "args");
+    const line = [ownField(call.arguments, "command"), ...(Array.isArray(words) ? words : [])].join(" ");
+    const run = testInvocation({ name: call.name, ok: true, detail: line, arguments: call.arguments }, root);
+    return run !== undefined && run.pure && run.exitIsTheTests && scriptsOf(root) === startsTests;
+  };
+  return {
+    invokesEntryPoint: (call) => invokes(call) || isPlainTest(call),
+    testsRan: (call, result) => {
+      if (ran?.(call, result) === true) return true;
+      const { content } = result;
+      if (!result.ok || !isPlainTest(call) || content === null || typeof content !== "object" || Array.isArray(content)) return false;
+      if (ownField(content, "exitCode") !== 0 || ownField(content, "timedOut") === true || ownField(content, "cancelled") === true) return false;
+      const said = [ownField(content, "stdout"), ownField(content, "stderr")].filter((text) => typeof text === "string").join("\n").replace(COLOURS, "");
+      return !NOTHING_RAN.test(said) && !SOME_FAILED.test(said);
+    }
+  };
+}
+
+const COLOURS = /\u001b\[[0-?]*[ -/]*[@-~]/gu;
+
+/** The files that say what `npm test` and `make test` start, as one string. */
+function scriptsOf(root: string): string {
+  return ["package.json", "GNUmakefile", "makefile", "Makefile"].map((name) => {
+    try {
+      const text = readFileSync(path.join(root, name), "utf8");
+      return name === "package.json" ? JSON.stringify(ownField(JSON.parse(text) as object, "scripts")) : text;
+    } catch {
+      return "";
+    }
+  }).join("\0");
 }
 
 /**

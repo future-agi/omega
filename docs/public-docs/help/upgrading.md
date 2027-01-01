@@ -69,7 +69,7 @@ pnpm build
 
 <details><summary>Source</summary>
 
-`packages/cli/src/update/update-command.ts:254-351`; an equivalent directory-selected rebuild is `pnpm --filter ./packages/cli build` (implementation: `packages/cli/src/update/git-update.ts:65-74`).
+`packages/cli/src/update/update-command.ts:268-365`; an equivalent directory-selected rebuild is `pnpm --filter ./packages/cli build` (implementation: `packages/cli/src/update/git-update.ts:78-87`).
 
 </details>
 
@@ -89,7 +89,7 @@ To update such a copy, update your checkout as above, then run `./install.sh` ag
 
 <details><summary>Source</summary>
 
-What `install.sh` installs: `install.sh:1-12`. The install kinds and the update route of each: `packages/cli/src/update/update-command.ts:101-121` and `packages/cli/src/update/update-command.ts:296-299`. The message with no server: `packages/cli/src/update/update-command.ts:368-370`, printed with exit 1 at `packages/cli/src/update/update-command.ts:435-444`. Where the replaced copy is kept: `packages/cli/src/update/bundle-rollback.ts:28-31`, and the swap keeps it at `packages/cli/scripts/apply-bundle-swap.sh:177-204`.
+What `install.sh` installs: `install.sh:1-12`. The install kinds and the update route of each: `packages/cli/src/update/update-command.ts:101-121` and `packages/cli/src/update/update-command.ts:310-313`. The message with no server: `packages/cli/src/update/update-command.ts:382-384`, printed with exit 1 at `packages/cli/src/update/update-command.ts:449-458`. Where the replaced copy is kept: `packages/cli/src/update/bundle-rollback.ts:28-31`, and the swap keeps it at `packages/cli/scripts/apply-bundle-swap.sh:177-204`.
 
 </details>
 
@@ -399,7 +399,7 @@ What changes for a bot you run:
 
 <details><summary>Source</summary>
 
-The session id of each conversation: `packages/cli/src/gateway/gateway-sessions.ts:29-39`, and the turns run one at a time, with the slash refusal first: `packages/cli/src/gateway/gateway-sessions.ts:203-247`. Each sender's session, stores and project: `packages/cli/src/gateway/gateway-command.ts:113-142`. The flags each user's runner gets: `packages/cli/src/gateway/gateway-turn-policy.ts:59-82`. The project id, the directory and the refusal text: `packages/cli/src/gateway/gateway-turn-policy.ts:91-107` and `packages/cli/src/gateway/gateway-turn-policy.ts:146-148`. `<project>`: `packages/cli/src/chat/agent-runtime.ts:1009-1024`. The refusals of `--allow-all` and `--session`: `packages/cli/src/gateway/gateway-command.ts:50-60`. Every allowed id is admitted: `packages/cli/src/gateway/gateway-config.ts:38`. The serve channel's thread key: `packages/agent-server/src/serve/mounts/channels-telegram.ts:655-658`.
+The session id of each conversation: `packages/cli/src/gateway/gateway-sessions.ts:29-39`, and the turns run one at a time, with the slash refusal first: `packages/cli/src/gateway/gateway-sessions.ts:203-247`. Each sender's session, stores and project: `packages/cli/src/gateway/gateway-command.ts:115-144`. The flags each user's runner gets: `packages/cli/src/gateway/gateway-turn-policy.ts:59-82`. The project id, the directory and the refusal text: `packages/cli/src/gateway/gateway-turn-policy.ts:91-107` and `packages/cli/src/gateway/gateway-turn-policy.ts:146-148`. `<project>`: `packages/cli/src/chat/agent-runtime.ts:1009-1024`. The refusals of `--allow-all` and `--session`: `packages/cli/src/gateway/gateway-command.ts:51-61`. Every allowed id is admitted: `packages/cli/src/gateway/gateway-config.ts:38`. The serve channel's thread key: `packages/agent-server/src/serve/mounts/channels-telegram.ts:655-658`.
 
 </details>
 
@@ -425,7 +425,7 @@ On macOS the old code's `mktemp` fails and it returns an empty string. Off macOS
 
 <details><summary>Source</summary>
 
-The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:243`, `packages/core/src/sandbox.ts:791-803`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:210-283`); the read-only restore (`packages/core/src/sandbox.ts:7548-7595`); the output cap (`packages/core/src/sandbox-output-capture.ts:167-171`).
+The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:243`, `packages/core/src/sandbox.ts:792-804`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:210-283`); the read-only restore (`packages/core/src/sandbox.ts:7549-7596`); the output cap (`packages/core/src/sandbox-output-capture.ts:167-171`).
 
 </details>
 
@@ -621,7 +621,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:173-259`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:306-338`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:67-113`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:10310-10331`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:5394-5397`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:173-259`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:306-338`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:67-113`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:10370-10391`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:5404-5407`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 
@@ -748,7 +748,7 @@ A tool defined in code or imported from OpenAPI takes the same branch, rated by 
 
 <details><summary>Source</summary>
 
-The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:3278-3302`, plan mode: `packages/cli/src/chat/approval-gate.ts:652-663`, `omega web`: `packages/cli/src/web-approval-gate.ts:328-344`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
+The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:3284-3308`, plan mode: `packages/cli/src/chat/approval-gate.ts:656-667`, `omega web`: `packages/cli/src/web-approval-gate.ts:328-344`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
 
 </details>
 
@@ -1058,7 +1058,7 @@ On the command line:
 
 <details><summary>Source</summary>
 
-The provider's headers in both modes, with no Claude Code user-agent or system block: `packages/core/src/models.ts:5246-5275`; `clientVersion` ignored: `packages/core/src/models.ts:3486-3491`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4783-4786`. `omega login anthropic --oauth`: `packages/cli/src/connect/providers.ts:131-157`; the beta `omega chat` adds for a stored subscription token: `packages/cli/src/connect/backend.ts:1956`, `packages/cli/src/connect/providers.ts:1067`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:75-176`. A stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/store.ts:626-629`, `packages/cli/src/connect/backend.ts:1934-1972`; counted as set up: `packages/cli/src/connect/store.ts:650-655`, `packages/cli/src/setup-command.ts:1314`; removed with the rest of the `anthropic` entry by `omega auth logout --anthropic`: `packages/cli/src/auth-command.ts:2559-2602`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:343-402`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:176-185`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:77-204`.
+The provider's headers in both modes, with no Claude Code user-agent or system block: `packages/core/src/models.ts:5246-5275`; `clientVersion` ignored: `packages/core/src/models.ts:3486-3491`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4783-4786`. `omega login anthropic --oauth`: `packages/cli/src/connect/providers.ts:131-157`; the beta `omega chat` adds for a stored subscription token: `packages/cli/src/connect/backend.ts:1956`, `packages/cli/src/connect/providers.ts:1067`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:75-176`. A stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/store.ts:626-629`, `packages/cli/src/connect/backend.ts:1934-1972`; counted as set up: `packages/cli/src/connect/store.ts:650-655`, `packages/cli/src/setup-command.ts:1314`; removed with the rest of the `anthropic` entry by `omega auth logout --anthropic`: `packages/cli/src/auth-command.ts:2570-2613`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:343-402`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:176-185`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:77-204`.
 
 </details>
 
@@ -1181,7 +1181,7 @@ A script that matched `coming-soon` or `unavailable-coming-soon` matches nothing
 
 <details><summary>Source</summary>
 
-The chat's answer: `packages/cli/src/chat/command-palette.ts:3483-3499`. The backend status: `packages/cli/src/chat/external-platform-surface.ts:1864-1872`. The two backend boundaries: `packages/cli/src/chat/component-release.ts:929-946`.
+The chat's answer: `packages/cli/src/chat/command-palette.ts:3483-3499`. The backend status: `packages/cli/src/chat/external-platform-surface.ts:1867-1875`. The two backend boundaries: `packages/cli/src/chat/component-release.ts:929-946`.
 
 </details>
 
@@ -1335,7 +1335,7 @@ The runtime attaches the sink when the configuration allows it: `packages/core/s
 
 <details><summary>Source</summary>
 
-The trace bound: `packages/core/src/default-trace-sink.ts:57` and `packages/core/src/default-trace-sink.ts:271-309`. The split: `packages/memory/src/lexical/tokenize.ts:24-42`. The gateway sessions: `packages/cli/src/gateway/gateway-turn-policy.ts:24-41` and `packages/cli/src/gateway/gateway-sessions.ts:29-39`. The failed-turn reply: `packages/cli/src/gateway/gateway-turn-policy.ts:156-163`. The coverage check: `packages/memory/src/temporal/envelope.ts:86-87`. Handoff targets are resolved only under `requireResolvedHandoffs`: `packages/core/src/runtime.ts:1864-1871`. Stored tools under a forge sandbox: `packages/core/src/agent-toolkit-forge.ts:165-180` and `packages/core/src/agent-toolkit-forge.ts:206-258`. The audio parts: `packages/core/src/speech-audio-parts.ts:74-157`, read with the default at `packages/core/src/runtime.ts:2416`.
+The trace bound: `packages/core/src/default-trace-sink.ts:57` and `packages/core/src/default-trace-sink.ts:271-309`. The split: `packages/memory/src/lexical/tokenize.ts:24-42`. The gateway sessions: `packages/cli/src/gateway/gateway-turn-policy.ts:24-41` and `packages/cli/src/gateway/gateway-sessions.ts:29-39`. The failed-turn reply: `packages/cli/src/gateway/gateway-turn-policy.ts:159-166`. The coverage check: `packages/memory/src/temporal/envelope.ts:86-87`. Handoff targets are resolved only under `requireResolvedHandoffs`: `packages/core/src/runtime.ts:1864-1871`. Stored tools under a forge sandbox: `packages/core/src/agent-toolkit-forge.ts:165-180` and `packages/core/src/agent-toolkit-forge.ts:206-258`. The audio parts: `packages/core/src/speech-audio-parts.ts:74-157`, read with the default at `packages/core/src/runtime.ts:2416`.
 
 </details>
 
@@ -1453,7 +1453,7 @@ omega gateway --platform telegram --allow 111 --allow 222 --session mine
 
 <details><summary>Source</summary>
 
-The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:50-85`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:137-139` and `packages/cli/src/chat/backend-resolution.ts:512-523`. The gate's exit code: `packages/cli/src/cli-main.ts:7165-7206`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:992-1004`.
+The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:51-86`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:137-139` and `packages/cli/src/chat/backend-resolution.ts:512-523`. The gate's exit code: `packages/cli/src/cli-main.ts:7165-7206`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:992-1004`.
 
 </details>
 
@@ -1489,7 +1489,7 @@ An older build's `omega schema migration-plan` reports `blocked` for a spec stam
 
 <details><summary>Source</summary>
 
-`omega update rollback` picks its route from the install: `packages/cli/src/update/update-command.ts:617-631`, and runs it at `packages/cli/src/update/update-command.ts:667-733`. A checkout update records the commit it pulled from: `packages/cli/src/update/update-command.ts:340-353`. The checkout rollback refuses, moves the branch and rebuilds: `packages/cli/src/update/checkout-rollback.ts:118-149`. It finds what the reset would write over, ignored files included, on disk: `packages/cli/src/update/checkout-in-the-way.ts:53-140`. Any git failure while listing those paths is reported, not read as an empty list: `packages/cli/src/update/checkout-in-the-way.ts:24-43`. The kept copy is checked and swapped back: `packages/cli/src/update/bundle-rollback.ts:95-178`. `packages/cli/src/update/update-rollback.test.ts` runs `omega update` and `omega update rollback` end to end on local git repositories and on install.sh's layout, with no network. The `blocked` verdict for a newer version: `packages/core/src/schema-versioning.ts:52-56`.
+`omega update rollback` picks its route from the install: `packages/cli/src/update/update-command.ts:634-648`, and runs it at `packages/cli/src/update/update-command.ts:684-750`. A checkout update records the commit it pulled from: `packages/cli/src/update/update-command.ts:354-367`. The checkout rollback refuses, moves the branch and rebuilds: `packages/cli/src/update/checkout-rollback.ts:118-149`. It finds what the reset would write over, ignored files included, on disk: `packages/cli/src/update/checkout-in-the-way.ts:53-140`. Any git failure while listing those paths is reported, not read as an empty list: `packages/cli/src/update/checkout-in-the-way.ts:24-43`. The kept copy is checked and swapped back: `packages/cli/src/update/bundle-rollback.ts:95-178`. `packages/cli/src/update/update-rollback.test.ts` runs `omega update` and `omega update rollback` end to end on local git repositories and on install.sh's layout, with no network. The `blocked` verdict for a newer version: `packages/core/src/schema-versioning.ts:52-56`.
 
 </details>
 

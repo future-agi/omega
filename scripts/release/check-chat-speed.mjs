@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Fails when the packed chat sends more to the terminal than it may, for a typed letter or a row of an answer, asks the model more than once
-// for a message, or has a part that does not load alone. These are counts: a slow or shared machine changes nothing about them.
+// for a message, holds the event loop at its start, or has a part that does not load alone. All but `stall` are counts: a slow or shared
+// machine changes nothing about them.
 // It also prints the work of a start and of Enter, the memory and the wake-ups at rest beside the number each should stay under. They move
 // with the machine and the version of Node, so they stop nothing. See measure-chat.py for how each one is taken.
 //
@@ -38,6 +39,16 @@ export const LIMITS = {
     says: "wake-ups in a second of a chat that nobody touches",
   },
   requests: { most: 1, says: "requests to the model for a message" },
+  stall: {
+    most: 50,
+    says: "ms at the longest in which a chat reads no key, from its launch to its first answer",
+  }, // a time, so of five starts the middle one counts, for less on a slower machine, and the better one of two runs
+  stallWithKey: {
+    most: 50,
+    says: "ms, the same in a shell that has a provider's key in it",
+  }, // a key in the environment once made a start load most of the program before its first screen
+  waited: { most: 1, says: "programs that a start waited for with the event loop held" }, // `stty`: the terminal has to stop writing what is typed at once
+  json: { most: 1000, says: "KB of the largest JSON text that a start read or wrote in one piece" },
 };
 
 /** One line for each number, and the names of those that stop a change. A number that is missing always does: then nothing was measured. */
@@ -59,7 +70,10 @@ export function judge(measured, limits = LIMITS) {
 /** The lower one of two runs: other work on the machine can only add. */
 export function lower(first, second) {
   return Object.fromEntries(
-    Object.keys(first).map((name) => [name, Math.min(first[name], second[name] ?? first[name])]),
+    Object.entries(first).map(([name, one]) => [
+      name,
+      typeof one === "number" ? Math.min(one, second[name] ?? one) : (second[name] ?? one),
+    ]),
   );
 }
 
@@ -93,6 +107,8 @@ async function main() {
     result = judge(measured);
   }
   console.log(result.lines.join("\n"));
+  if (result.over.includes("waited"))
+    console.log(`  it waited for: ${(measured.waitedFor ?? []).join("; ")}`);
   if (result.over.length > 0) process.exitCode = 1;
 }
 

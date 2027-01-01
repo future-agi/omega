@@ -17,13 +17,13 @@ test("vscode release asset: the GitHub release packages a .vsix and lists it in 
   assert.ok(workflow.includes('package --no-dependencies --out "$OUT/omega-vscode-${VERSION}.vsix"'));
   assert.equal(
     (workflow.match(/--extra-checksum "\$OUT\/omega-vscode-\$\{VERSION\}\.vsix"/g) ?? []).length,
-    2,
-    "both unsigned and signed provenance steps include the .vsix in SHA256SUMS.txt",
+    1,
+    "the one provenance step, which signs, includes the .vsix in SHA256SUMS.txt",
   );
   assert.equal(
     (workflow.match(/--extra-checksum "\$OUT\/omega\.rb"/g) ?? []).length,
-    2,
-    "both unsigned and signed provenance steps include omega.rb in SHA256SUMS.txt",
+    1,
+    "the one provenance step, which signs, includes omega.rb in SHA256SUMS.txt",
   );
   assert.ok(workflow.includes("sha256sum -c SHA256SUMS.txt"));
   assert.ok(!/omega-vscode-[^\s"]*\.tar\.gz/.test(workflow), "no omega-vscode tarball is built or listed");

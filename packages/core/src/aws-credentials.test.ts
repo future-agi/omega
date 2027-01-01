@@ -71,12 +71,16 @@ describe("resolveAwsCredentials", () => {
     expect(fs.reads.sort()).toEqual(["/etc/aws/config", `${HOME}/creds`]);
   });
 
-  it("refuses a profile that assumes a role or uses SSO, naming what to do instead", async () => {
-    const fs = files({ [CONFIG]: "[profile sso]\nsso_session = corp\nsso_account_id = 123\n[profile role]\nrole_arn = arn:aws:iam::1:role/x\nsource_profile = default\n" });
-    await expect(resolveAwsCredentials({ env: { HOME }, profile: "sso", readFile: fs.readFile }))
-      .rejects.toThrow(/IAM Identity Center \(sso_session\).*credential provider/);
-    await expect(resolveAwsCredentials({ env: { HOME }, profile: "role", readFile: fs.readFile }))
-      .rejects.toThrow(/assumed role \(role_arn\)/);
+  it("names what a profile lacks, and refuses the sources it does not read with what to do instead", async () => {
+    const fs = files({
+      [CONFIG]: "[profile sso]\nsso_session = corp\nsso_account_id = 123\n[profile role]\nrole_arn = arn:aws:iam::1:role/x\n" +
+        "[profile ec2]\nrole_arn = arn:aws:iam::1:role/x\ncredential_source = Ec2InstanceMetadata\n[profile login]\nlogin_session = me\n"
+    });
+    const ask = (profile: string) => resolveAwsCredentials({ env: { HOME }, profile, readFile: fs.readFile });
+    await expect(ask("sso")).rejects.toThrow(/\[sso-session corp\].*aws configure sso/);
+    await expect(ask("role")).rejects.toThrow(/a role \(role_arn\) without exactly one of source_profile.*credential provider/);
+    await expect(ask("ec2")).rejects.toThrow(/credential_source = Ec2InstanceMetadata.*credential provider/);
+    await expect(ask("login")).rejects.toThrow(/console sign-in \(login_session\).*credential provider/);
   });
 
   it("says where it looked when there are no credentials", async () => {

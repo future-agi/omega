@@ -50,7 +50,12 @@ const ONLY_READS =
 const ONLY_BUILDS =
   /^(?:regExpTester|regExpReplacer|ownField|hashCanonical|sha256Hex|pdfConnector|withBuiltInToolIdentity|vizVarDeclarations|resolveAgentReleasePolicy|lose|memoryAnswerContract|studioModuleSchemas|studioModuleOperations|runStartPrefer|locationHeader|runStart200|compileStudioRoutes|withStudioWriteReceipts|AsyncScope|createForbiddenNameTest|createGitGuard|shape|oneOf|listOf|builtText|workflowRunStoreUsageFragment)$/;
 
-export function directImportsPlugin({ repoRoot, ownThingsOnly = OWN_THINGS_ONLY }) {
+/** `then(name, text)`: what else is done with each file of ours; esbuild takes the text of one plugin only. */
+export function directImportsPlugin({
+  repoRoot,
+  ownThingsOnly = OWN_THINGS_ONLY,
+  then = (_name, text) => text,
+}) {
   const K = ts.SyntaxKind;
   const packages = path.join(realpathSync(repoRoot), "packages") + path.sep;
   const files = new Map();
@@ -433,8 +438,10 @@ export function directImportsPlugin({ repoRoot, ownThingsOnly = OWN_THINGS_ONLY 
         }));
         build.onLoad({ filter: DIST }, (args) => {
           if (!args.path.startsWith(packages) || args.namespace !== "file") return undefined;
-          const contents = direct(args.path);
-          return contents === undefined ? undefined : { contents, loader: "js" };
+          const name = path.relative(packages, args.path).split(path.sep).join("/");
+          const before = direct(args.path) ?? read(args.path).text;
+          const contents = then(name, before);
+          return contents === read(args.path).text ? undefined : { contents, loader: "js" };
         });
       },
     },

@@ -123,7 +123,7 @@ The model is offered every tool in the table under [The tools](#the-tools). It w
 
 <details><summary>Source</summary>
 
-`createFullAccessAgentToolkit` sets the approval overrides, merges the file tools with the shell tools, and adds `forge_tool`, `compose_tool`, `sync_tools` and `tool_search` (`packages/core/src/agent-toolkit.ts:215-285`). Without a policy or factory the run's sandbox is a `NoopSandbox`, which refuses every operation (`packages/core/src/sandbox.ts:648-680`, `packages/core/src/sandbox.ts:6772-6775`).
+`createFullAccessAgentToolkit` sets the approval overrides, merges the file tools with the shell tools, and adds `forge_tool`, `compose_tool`, `sync_tools` and `tool_search` (`packages/core/src/agent-toolkit.ts:215-285`). Without a policy or factory the run's sandbox is a `NoopSandbox`, which refuses every operation (`packages/core/src/sandbox.ts:649-681`, `packages/core/src/sandbox.ts:6773-6776`).
 
 </details>
 
@@ -317,6 +317,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 | `findFilesTimeoutMs` | `number` | No | — | Timeout for recursive file discovery. Defaults to defaultTimeoutMs; interactive callers can tighten it. |
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
+| `backgroundInput` | `boolean` | No | — | — |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
 | `loginShell` | `boolean` | No | — | Run bash (or the shell `OMEGA_SHELL` names) as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
 | `shellApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. |
@@ -334,6 +335,8 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 `backgroundJobs` (default `false`): Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
 `maxBackgroundJobs` (default `4`): With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
+
+`backgroundInput` (default `false`): With `backgroundJobs`, a background job may take input: `shell` accepts `stdin` for it, or `tty` for a program that needs a terminal, and `shell_input` joins the tools. A shell runs what it is sent, so turn it on only when your rules, hooks and approval read the `text` of `shell_input` as they read the `command` of `shell`. A `LocalSandbox` starts such a job only where the system confines its shell; everywhere else, and in a `DockerSandbox`, the start fails with `background_unsupported`.
 
 `salienceCompression` (default `false`): Enables salience-preserving structured compression on shell output streams—collapsing progress bars and repetitive template lines while keeping mid-log diagnostic hunks inline and saving the full raw stream for later inspection.
 
@@ -721,6 +724,7 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 | `findFilesTimeoutMs` | `number` | No | — | Timeout for recursive file discovery. Defaults to defaultTimeoutMs; interactive callers can tighten it. |
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
+| `backgroundInput` | `boolean` | No | — | — |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
 | `loginShell` | `boolean` | No | — | Run bash (or the shell `OMEGA_SHELL` names) as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
 | `shell` | `ResolvedShell` | No | — | Internal seam for callers that already resolved the shell; omitted callers get `OMEGA_SHELL`, else bash. |
@@ -741,6 +745,8 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 `backgroundJobs` (default `false`): Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
 `maxBackgroundJobs` (default `4`): With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
+
+`backgroundInput` (default `false`): With `backgroundJobs`, a background job may take input: `shell` accepts `stdin` for it, or `tty` for a program that needs a terminal, and `shell_input` joins the tools. A shell runs what it is sent, so turn it on only when your rules, hooks and approval read the `text` of `shell_input` as they read the `command` of `shell`. A `LocalSandbox` starts such a job only where the system confines its shell; everywhere else, and in a `DockerSandbox`, the start fails with `background_unsupported`.
 
 `salienceCompression` (default `false`): Enables salience-preserving structured compression on shell output streams—collapsing progress bars and repetitive template lines while keeping mid-log diagnostic hunks inline and saving the full raw stream for later inspection.
 
@@ -869,7 +875,7 @@ The `put` options are in [ArtifactPutOptions](built-in-toolkit-options.md#artifa
 
 <details><summary>Source</summary>
 
-In the default profile `forge_tool` has the approval mode `never` (`packages/core/src/agent-toolkit.ts:144-160`), and it compiles the model's code in the calling process, in a `node:vm` context where code generation from strings is off (`packages/core/src/forge-compile.ts:28-58`, `packages/core/src/forged-context.ts:190-208`). The permission guard wraps the file tools and `terminal_exec` (`packages/core/src/personal-tools.ts:1438-1445`), `edit_file`, `shell` and `fetch_url` (`packages/core/src/baseline-bash-permission-guard.ts:34-45`). A `LocalSandbox` root confines the file tools and a command's working directory, not the command (`packages/core/src/sandbox.ts:691-704`).
+In the default profile `forge_tool` has the approval mode `never` (`packages/core/src/agent-toolkit.ts:144-160`), and it compiles the model's code in the calling process, in a `node:vm` context where code generation from strings is off (`packages/core/src/forge-compile.ts:28-58`, `packages/core/src/forged-context.ts:190-208`). The permission guard wraps the file tools and `terminal_exec` (`packages/core/src/personal-tools.ts:1438-1445`), `edit_file`, `shell` and `fetch_url` (`packages/core/src/baseline-bash-permission-guard.ts:34-45`). A `LocalSandbox` root confines the file tools and a command's working directory, not the command (`packages/core/src/sandbox.ts:692-705`).
 
 </details>
 

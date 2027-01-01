@@ -9,7 +9,6 @@ export interface ChatWorkflowStatusInspectionControl {
   readonly intent: "status_inspection";
   readonly focus: "progress" | "failure_diagnosis";
   readonly suggestedTools: readonly string[];
-  readonly startNewWork: false;
 }
 
 export interface ChatWorkflowStatusInspectionControlMessage {
@@ -81,7 +80,7 @@ export function workflowStatusInspectionFocus(text: string): ChatWorkflowStatusI
 }
 
 export function chatWorkflowStatusInspectionControlMessage(text: string): ChatWorkflowStatusInspectionControlMessage | undefined {
-  if (!isWorkflowStatusOnlyRequest(text)) {
+  if (!isWorkflowStatusOnlyRequest(text) || asksAboutSomethingElse(text)) {
     return undefined;
   }
   const focus = workflowStatusInspectionFocus(text);
@@ -95,19 +94,18 @@ export function chatWorkflowStatusInspectionControlMessage(text: string): ChatWo
       "inspect_task_tree",
       "task_tree_receipts",
     ],
-    startNewWork: false,
   };
   return {
     role: "developer",
     content: [
       `${CHAT_WORKFLOW_STATUS_INSPECTION_PREFIX}${JSON.stringify(control)}`,
       "",
-      "Omega workflow status inspection: treat this as a read-only progress/status/pause turn, not a request to start new work.",
-      "Use workflow_status first when available; use inspect_background_tasks for active background lanes; use inspect_task_tree or task_tree_receipts for durable task-tree progress.",
+      // What there is to look at, and no order: what the turn may do is for the person to say.
+      "Note from Omega, not from the person: their message may be about work that runs in this chat. `workflow_status` shows all of it, " +
+        "`inspect_background_tasks` what runs in the background, `inspect_task_tree` and `task_tree_receipts` the steps of a plan.",
       focus === "failure_diagnosis"
-        ? "Failure diagnosis focus: determine from receipts whether the run is still active, failed, blocked, or waiting; explain the likely fix/wait decision from evidence before proposing next work."
-        : "Progress focus: summarize what is done, running, waiting, blocked, or missing from receipts before deciding whether more work is needed.",
-      "Answer from receipts and current state. Do not call run_task_tree, start_background_task, drive_task_tree, schedule_task, or re-plan unless the user explicitly asks to continue or start work after status is inspected.",
+        ? "These also show whether a run is still active, failed, blocked or waiting."
+        : "These also show what is done, running, waiting or blocked.",
     ].join("\n"),
   };
 }
@@ -123,7 +121,6 @@ export function parseChatWorkflowStatusInspectionControl(content: string): ChatW
       parsed.protocol !== CHAT_WORKFLOW_STATUS_INSPECTION_PROTOCOL ||
       parsed.intent !== "status_inspection" ||
       (parsed.focus !== "progress" && parsed.focus !== "failure_diagnosis") ||
-      parsed.startNewWork !== false ||
       !Array.isArray(parsed.suggestedTools)
     ) {
       return undefined;
@@ -133,7 +130,6 @@ export function parseChatWorkflowStatusInspectionControl(content: string): ChatW
       intent: "status_inspection",
       focus: parsed.focus,
       suggestedTools: parsed.suggestedTools.filter((tool): tool is string => typeof tool === "string"),
-      startNewWork: false,
     };
   } catch {
     return undefined;
@@ -145,4 +141,16 @@ export function hasChatWorkflowStatusInspectionControl(history: readonly Message
     message.role === "developer" &&
     parseChatWorkflowStatusInspectionControl(String(message.content)) !== undefined
   );
+}
+
+/** "the status of my order": what stands behind "status of", up to the end of the clause. */
+const STATUS_OF = /\b(?:status|progress|updates?|news)\s+(?:of|on|for|about|with)\s+([^.?!,;\n]{1,200})/iu;
+/** What Omega itself can be at work on. A work permit, a work visa and a work order are things of the person. */
+const WORK_IN_OMEGA =
+  /\b(?:tasks?|sub-?tasks?|runs?|jobs?|lanes?|agents?|sub-?agents?|teams?|swarms?|workflows?|background|queue|trees?|plans?|benchmarks?|bench|builds?|tests?|parser|roadmap|goal|work(?!\s+(?:permit|visa|order|contract|insurance)))\b|^\s*(?:it|this|that|these|those|things|everything)\b/iu;
+
+/** The person names what they want to know about, and it is nothing that runs in Omega. */
+export function asksAboutSomethingElse(text: string): boolean {
+  const named = STATUS_OF.exec(text)?.[1];
+  return named !== undefined && !hasAny(named, WORK_IN_OMEGA);
 }

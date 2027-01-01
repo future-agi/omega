@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/orchestration-script-run-checks.md": {
-      "packages/cli/src/chat/approval-gate.ts:342-348": [{ "text": "function orchestrationRunNotFound(runId: string, workspaceRoot: string | undefined, sessionId: string | undefined): string | undefined {", "sha": "14ec070b62a5" }],
+      "packages/cli/src/chat/approval-gate.ts:346-352": [{ "text": "function orchestrationRunNotFound(runId: string, workspaceRoot: string | undefined, sessionId: string | undefined): string | undefined {", "sha": "14ec070b62a5" }],
       "packages/cli/src/chat/background-runtime.ts:1366-1388": [{ "text": "// Both lane types label requests from shared tools; the worktree gate keeps its own grant policy.", "sha": "e9ec3ecb942d" }],
       "packages/cli/src/chat/background-runtime.ts:1379-1386": [{ "text": "if (requireReadOnly) {", "sha": "73a7bc2771cc" }],
       "packages/cli/src/chat/background-runtime.ts:1389-1395": [{ "text": "const admitLaneDispatch = (): void => { if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError(); dispatchAdmitted = true; askedTheModel.add(record.id); asks(\"sent\"); }; // charged once a model request is sent", "sha": "e30230beca02" }],

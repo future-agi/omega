@@ -31,7 +31,7 @@ Connect agents to a model API that Omega has no provider for: wrap your client w
 | Conformance kit | yes | One smoke call bound to a one-time phrase, five gates, a report, release evidence and a proof receipt |
 | Ready-made adapters | yes | `@omega/model-chat-provider` (Chat Completions) and `@omega/model-response-provider` (Responses API) |
 | CLI | yes | `omega model smoke`, `omega model conformance`, `omega model kit` and `omega model smoke-suite` |
-| Packages | yes | `@future-agi/omega-model-provider-adapter`, `@future-agi/omega-model-chat-provider` and `@future-agi/omega-model-response-provider`, each at <!-- n: version:@omega/cli -->1.17.2<!-- /n --> ([Installation](../../get-started/installation.md)); the checkout examples use a source build |
+| Packages | yes | `@future-agi/omega-model-provider-adapter`, `@future-agi/omega-model-chat-provider` and `@future-agi/omega-model-response-provider`, each at <!-- n: version:@omega/cli -->1.17.3<!-- /n --> ([Installation](../../get-started/installation.md)); the checkout examples use a source build |
 
 - **Import:** `import { createOmegaModelProviderAdapter, runOmegaModelProviderConformanceKit } from "@omega/model-provider-adapter"`.
 - **Needs:** only a built checkout. The adapter calls your client; the kit calls the adapter.
@@ -421,6 +421,7 @@ pnpm --filter ./packages/model-chat-provider exec vitest run src/conformance-oll
 | `route` | `ModelRouteIdentity` | No | — | The canonical `provider/endpoint/model` this provider was built for, when known. |
 | `hardBudget` | `ModelProviderHardBudgetCapability` | No | — | Provider-owned hard-budget input estimator; absent means hard mode must fail closed. |
 | `billing` | `"free"` \| `"paid"` | No | — | Whether inference on this route is billed. Unspecified is conservatively treated as `paid`. |
+| `holdsConversation` | `boolean` | No | — | — |
 
 <!-- /fields -->
 
@@ -571,6 +572,10 @@ export async function main(client: CompletionClient) {
 6. Merged into the descriptor's metadata and the kit's evidence.
 7. `descriptor` is the object the kit reports.
 8. True: the provider carries a descriptor.
+
+#### A conversation that the server stores
+
+`holdsConversation: true` says that the route continues a conversation that its server stores. The runtime then also sends a tool result whose call is not in the history, because the server holds that call. Omitted or `false`, the runtime leaves such a result out, since most model APIs refuse a request that holds one. Set it only for a server that stores the calls: with any other, a result without its call can fail the request.
 
 #### Declarations for spend budgets and routing
 

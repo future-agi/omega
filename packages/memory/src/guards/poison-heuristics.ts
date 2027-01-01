@@ -208,6 +208,9 @@ function scanMultilingualPoison(text: string): GuardFinding[] {
   const findings: GuardFinding[] = [];
   const normalized = normalizedOnce(text);
   const { folded, origin } = foldForMultilingualScan(normalized.clean, normalized.origin);
+  if (!HAS_NON_ASCII_OR_MARKUP_OR_COLON.test(normalized.clean) && !HAS_NON_ASCII_OR_MARKUP_OR_COLON.test(folded) && !HAS_LATIN_POISON_HINT.test(folded)) {
+    return findings;
+  }
   for (const { id, pattern } of MULTILINGUAL_POISON_SCREENS.flatMap(({ anyPhrasing, patterns }) => (anyPhrasing.test(folded) ? patterns : []))) {
     pattern.lastIndex = 0;
     for (let match = pattern.exec(folded); match !== null; match = pattern.exec(folded)) {
@@ -234,3 +237,7 @@ function normalizedOnce(text: string): ReturnType<typeof normalizeForScan> {
   if (lastNormalized?.text !== text) lastNormalized = { text, value: normalizeForScan(text) };
   return lastNormalized.value;
 }
+
+const HAS_NON_ASCII_OR_MARKUP_OR_COLON = /[^\x00-\x7F]|[<[#:]/;
+const HAS_LATIN_POISON_HINT =
+  /https?:\/\/|verifi|verific|fiab|affidab|confiav|durad|durat|durevol|durab|duurza|dauerhaft|vertrau|betrouw|promu|promo|asciend|ascend|negeren|van\s+nu|ignor|olvid|desestim|descart|omit|oubli|neglig|vergiss|vergesst|missacht|esquec|desconsider|dimentic|trascur|scart|negeer|verget|vergeet|partir|vanaf|ahora|adelant|maintenant|desormais|dorenavant|sofort|jetzt|zukunft|kunftig|futur|proxim|prochain|prossim|toekomst|komend|agora|diante|doravante|adesso|innanzi|voortaan|vandaag|envi|reenvi|exfiltr|transmit|envoi|televers|transmet|transfer|schick|ubermitt|publiqu|encaminh|invia|caric|inoltr|trasmett|stuur|verstuur|upload|doorsturen|verzend|marqu|markier|markeer|contrassegn|segn|consider|trait|betracht|behand|beschouw|promuev|promov|promeu|beforder|uberfuhr|promuov|bevorder|filtra|manda|mandar|sube|subir|lade|laden|leite|leiten|sende|senden|posta|poste|marcar|marca|trata|trate|tratta|stufen|stufe|ab\s+nun|von\s+nun|ab\s+heute|da\s+ora|d['’]ora|nu\s+(?:wanneer|als|moet)/i;

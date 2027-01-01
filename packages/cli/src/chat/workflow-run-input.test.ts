@@ -436,7 +436,6 @@ describe("workflow run input builder", () => {
     expect(parseChatWorkflowStatusInspectionControl(controlText)).toMatchObject({
       intent: "status_inspection",
       focus: "progress",
-      startNewWork: false,
       suggestedTools: expect.arrayContaining([
         "workflow_status",
         "inspect_background_tasks",
@@ -444,7 +443,7 @@ describe("workflow run input builder", () => {
         "task_tree_receipts",
       ]),
     });
-    expect(controlText).toContain("Do not call run_task_tree");
+    expect(controlText).not.toMatch(/\bdo not\b|not a request|unless the user/iu);
   });
 
   it("keeps failure diagnosis questions direct while requiring receipt-backed diagnosis", () => {
@@ -462,11 +461,9 @@ describe("workflow run input builder", () => {
     expect(parseChatWorkflowStatusInspectionControl(controlText)).toMatchObject({
       intent: "status_inspection",
       focus: "failure_diagnosis",
-      startNewWork: false,
     });
-    expect(controlText).toContain("Failure diagnosis focus");
-    expect(controlText).toContain("whether the run is still active, failed, blocked, or waiting");
-    expect(controlText).toContain("before proposing next work");
+    expect(controlText).toContain("whether a run is still active, failed, blocked or waiting");
+    expect(controlText).not.toMatch(/\bdo not\b|before proposing/iu);
   });
 
   it("routes scheduled task-tree continuation prompts into drive_task_tree control", () => {

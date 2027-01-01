@@ -201,9 +201,10 @@ const ENTRY_CALLERS: Record<string, Record<string, number>> = {
  * Per file, in every package: the calls of a registry's `execute` (a receiver named `...registry` or `...Registry`),
  * the shape of a tool that runs other tools, and the code evaluated with `new Function`, the shape of a loader that
  * turns stored code into a tool. A new one changes a count. Why none is a tool run unchecked:
- * - agent-server/src/acp-server.ts: the ACP read-only workspace agent's run of a model's call. It is a host's tool loop,
- *   as mcp-server.ts is, not a tool that runs other tools: only a name in ACP_READ_ONLY_WORKSPACE_TOOL_NAMES runs, each
- *   built-in tool checked `readOnly` and not `mutating` when its registry (`validateInput: true`) is built.
+ * - agent-server/src/acp-server.ts: the ACP workspace agent's run of a model's call. It is a host's tool loop, as
+ *   mcp-server.ts is, not a tool that runs other tools: only a name in ACP_READ_ONLY_WORKSPACE_TOOL_NAMES, each checked
+ *   `readOnly` and not `mutating`, or in the closed list of acp-workspace-actions.ts, whose gate (mode, host rules, the
+ *   person's yes) every call passes first.
  * - browser-tools-provider/src/index.ts: `evaluateWithUrlProjection` composes its own collector's source for a page.
  * - core/src/forged-context.ts: the forged context's own check, before any forged code, that turning a string into code
  *   throws there. Forged code itself is compiled there as a `vm.Script` and run in that context:

@@ -241,6 +241,14 @@ describe("Wave-11 7 Handcrafted TrueColor Designer TUI Themes (`/theme` & `omega
     expect(disk.customKey).toBe("keep-me");
     expect(disk.defaultModel).toBe("openai/gpt-5");
 
+    // Fresh config.json created by savePersistedThemeToConfig stamps _configVersion so fast-boot never falls back
+    const freshEnv = makeOmegaEnv();
+    const freshSaved = savePersistedThemeToConfig("tokyo-night", freshEnv);
+    expect(freshSaved.ok).toBe(true);
+    const freshDisk = JSON.parse(readFileSync(freshSaved.configPath, "utf8")) as Record<string, unknown>;
+    expect(freshDisk.theme).toBe("tokyo-night");
+    expect(freshDisk._configVersion).toBe(1);
+
     // CLI `omega theme catppuccin-mocha --json`
     let out = "";
     const io = {

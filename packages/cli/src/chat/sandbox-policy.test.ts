@@ -246,6 +246,15 @@ describe("chat shell named secrets", () => {
       .resolves.toMatchObject({ stdout: "[redacted]|[redacted]" });
   });
 
+  it("holds back only what can be the begin of a value, so a prompt is seen", async () => {
+    const { createSecretChunkMasker } = await import("./read-root-sandbox.js");
+    const seen: string[] = [];
+    const masker = createSecretChunkMasker(["abcabd", "zz-top"], (chunk) => void seen.push(chunk));
+    for (const chunk of ["Password: ", "abc", "abx ", "abcab", "d! z", "z", "-top", "abca"]) masker.push(chunk);
+    expect(seen).toEqual(["Password: ", "abcabx ", "[redacted]! ", "[redacted]"]);
+    masker.flush();
+    expect(seen.at(-1)).toBe("abca");
+  });
   it("masks the selected values in streamed chunks too, even split across two chunks", async () => {
     const root = await workspace();
     const { createReadRootSandbox, createSecretChunkMasker } = await import("./read-root-sandbox.js");

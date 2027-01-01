@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, type DOMElement, Text, Transform, useInput, useStdout } from "ink";
 import { prepareRows } from "../ink-rows.js";
 import { subscribeMotion } from "../motion.js";
@@ -45,11 +45,26 @@ const FRAME_MS = 80;
 const LONGEST_STEP_S = 0.1;
 
 /** The star of this start. The first screen and the chat are two trees: what one has drawn the other goes on with. */
-const shared: { key: string; star: Star | undefined; seconds: number; isStill: boolean } = {
+const shared: {
+  key: string;
+  star: Star | undefined;
+  seconds: number;
+  isStill: boolean;
+  lastKey: string;
+  lastAt: number;
+  lastRows: readonly string[] | undefined;
+  restKey: string;
+  restRows: readonly string[] | undefined;
+} = {
   key: "",
   star: undefined,
   seconds: STAR_WAITS_AT,
   isStill: false,
+  lastKey: "",
+  lastAt: NaN,
+  lastRows: undefined,
+  restKey: "",
+  restRows: undefined,
 };
 
 /** What Ink has written of it: the first screen loads the chat only when the star is out. */
@@ -86,7 +101,17 @@ export const starIsStill = (): boolean => shared.isStill;
 /** For tests: as if no star had been drawn in this process. */
 export function forgetStar(): void {
   onScreen.star = "none";
-  Object.assign(shared, { key: "", star: undefined, seconds: STAR_WAITS_AT, isStill: false });
+  Object.assign(shared, {
+    key: "",
+    star: undefined,
+    seconds: STAR_WAITS_AT,
+    isStill: false,
+    lastKey: "",
+    lastAt: NaN,
+    lastRows: undefined,
+    restKey: "",
+    restRows: undefined,
+  });
 }
 
 const keyOf = (look: StartLook, size: StarSize): string =>
@@ -96,10 +121,46 @@ function rowsAt(look: StartLook, size: StarSize, seconds: number): readonly stri
   if (look === "drawing")
     return STAR_DRAWING[size].map((row) => row.padEnd(STAR_CELLS[size].columns));
   const key = keyOf(look, size);
+  if (seconds >= STAR_RESTS_AT && shared.restKey === key && shared.restRows !== undefined)
+    return shared.restRows;
+  if (shared.lastKey === key && shared.lastAt === seconds && shared.lastRows !== undefined)
+    return shared.lastRows;
   if (shared.star === undefined || shared.key !== key)
     Object.assign(shared, { key, star: createStar({ ...look, size }) });
-  return shared.star!.at(seconds);
+  const rows = shared.star!.at(seconds);
+  shared.lastKey = key;
+  shared.lastAt = seconds;
+  shared.lastRows = rows;
+  if (seconds >= STAR_RESTS_AT) {
+    shared.restKey = key;
+    shared.restRows = rows;
+  }
+  return rows;
 }
+
+const StarGrid = memo(function StarGrid({
+  rows,
+  size,
+}: {
+  readonly rows: readonly string[];
+  readonly size: StarSize;
+}) {
+  return (
+    <>
+      {rows.map((row, index) => (
+        <Transform
+          key={index}
+          transform={() => {
+            onScreen.star = rows === DARK[size] ? "comes" : "stands";
+            return row;
+          }}
+        >
+          <Text wrap="truncate-end">{DARK[size][index]}</Text>
+        </Transform>
+      ))}
+    </>
+  );
+});
 
 /** What Ink measures. The rows of the star come in where Ink writes a row: only those that have changed cost anything. */
 const DARK = Object.fromEntries(
@@ -222,17 +283,7 @@ export function StartStar({
         marginRight={gap}
       >
         {/* A text for each row: of one that the window has cut at its top Ink counts the rows from the first that is seen. */}
-        {rows.map((row, index) => (
-          <Transform
-            key={index}
-            transform={() => {
-              onScreen.star = rows === DARK[size] ? "comes" : "stands";
-              return row;
-            }}
-          >
-            <Text wrap="truncate-end">{DARK[size][index]}</Text>
-          </Transform>
-        ))}
+        <StarGrid rows={rows} size={size} />
       </Box>
       <Box
         flexDirection="column"

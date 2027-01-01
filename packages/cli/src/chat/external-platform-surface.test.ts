@@ -247,7 +247,7 @@ describe("external platform slash commands", () => {
     expect(inventory.parityCoverage.nativeAliasProof).toEqual(expect.objectContaining({
       protocol: "omega-chat-external-platform-native-alias-proof/v0",
       status: "covered",
-      count: 4,
+      count: 7,
       excludedCompatibilityAliases: [],
       rows: expect.arrayContaining([
         expect.objectContaining({ externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", proofCommand: "/add-dir <path> --json" }),
@@ -628,7 +628,7 @@ describe("external platform slash commands", () => {
     expect(full.nativeAliasProof).toMatchObject({
       protocol: "omega-chat-external-platform-native-alias-proof/v0",
       status: "covered",
-      count: 4,
+      count: 7,
       safety: {
         commandOnly: true,
         noModelTurn: true,
@@ -669,12 +669,15 @@ describe("external platform slash commands", () => {
       visibleCounts: Record<string, number>;
     };
     expect(aliasOnly.filters).toEqual({ coverage: "native-alias" });
-    expect(aliasOnly.visible).toBe(4);
+    expect(aliasOnly.visible).toBe(7);
     expect(aliasOnly.visible).toBeLessThan(aliasOnly.total);
-    expect(aliasOnly.visibleCounts["native-alias"]).toBe(4);
+    expect(aliasOnly.visibleCounts["native-alias"]).toBe(7);
     expect(aliasOnly.rows).toEqual([
       expect.objectContaining({ externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", coverage: "native-alias" }),
       expect.objectContaining({ externalCommand: "/memories", omegaCommand: "/memory --json", coverage: "native-alias" }),
+      expect.objectContaining({ externalCommand: "/plugin", omegaCommand: "/plugins", coverage: "native-alias" }),
+      expect.objectContaining({ externalCommand: "/reload-plugins", omegaCommand: "/plugins reload", coverage: "native-alias" }),
+      expect.objectContaining({ externalCommand: "/reload-skills", omegaCommand: "/skills reload", coverage: "native-alias" }),
       expect.objectContaining({ externalCommand: "/rename", omegaCommand: "/title <title|clear>", coverage: "native-alias" }),
       expect.objectContaining({ externalCommand: "/stats", omegaCommand: "/usage --json", coverage: "native-alias" })
     ]);
@@ -687,7 +690,7 @@ describe("external platform slash commands", () => {
     expect(compatAliasOnly.filters).toEqual({ coverage: "native-alias", includeCompatibility: true });
     expect(compatAliasOnly.compatibilityOnlyHidden).toBe(0);
     // /install-slack-app is not available in this release, so it is no longer a native alias.
-    expect(compatAliasOnly.rows.map((row) => row.externalCommand)).toEqual(["/add-dir", "/memories", "/rename", "/stats"]);
+    expect(compatAliasOnly.rows.map((row) => row.externalCommand)).toEqual(["/add-dir", "/memories", "/plugin", "/reload-plugins", "/reload-skills", "/rename", "/stats"]);
 
     const workflowOnly = await oneExternalPlatformParity("/platforms --coverage workflow-equivalent --json") as {
       visible: number;
@@ -1307,7 +1310,6 @@ describe("external platform slash commands", () => {
 
     for (const line of [
       "/chrome --json",
-      "/plugin install local-tools --json",
       "/tui fullscreen --json",
       "/color cyan --json",
       "/focus --json",
@@ -1336,7 +1338,6 @@ describe("external platform slash commands", () => {
     }>;
     expect(receipts.map((entry) => entry.externalPlatform)).toEqual([
       expect.objectContaining({ command: "/chrome", category: "integration", requestedArgs: [] }),
-      expect.objectContaining({ command: "/plugin", category: "integration", requestedArgs: ["install", "local-tools"] }),
       expect.objectContaining({ command: "/tui", category: "terminal", requestedArgs: ["fullscreen"] }),
       expect.objectContaining({ command: "/color", category: "terminal", requestedArgs: ["cyan"] }),
       expect.objectContaining({ command: "/focus", category: "terminal", requestedArgs: [] }),
@@ -1480,15 +1481,13 @@ describe("external platform slash commands", () => {
     expect(surface.registry.resolve("/remote-env --json")).toBeUndefined();
   });
 
-  it("covers provider setup, reload posture, and legacy billing aliases", async () => {
+  it("covers provider setup and legacy billing aliases", async () => {
     const surface = createSurface();
 
     for (const line of [
       "/setup-bedrock --json",
       "/setup-vertex --json",
-      "/extra-usage --json",
-      "/reload-plugins --force --json",
-      "/reload-skills --json"
+      "/extra-usage --json"
     ]) {
       await expect(surface.registry.dispatch(line, undefined)).resolves.toBe(true);
     }
@@ -1499,9 +1498,7 @@ describe("external platform slash commands", () => {
     expect(receipts.map((entry) => entry.externalPlatform)).toEqual([
       expect.objectContaining({ command: "/setup-bedrock", requestedArgs: [], boundary: expect.objectContaining({ readsSecrets: false, network: false }) }),
       expect.objectContaining({ command: "/setup-vertex", requestedArgs: [], boundary: expect.objectContaining({ readsSecrets: false, network: false }) }),
-      expect.objectContaining({ command: "/usage-credits", invokedAs: "/extra-usage", requestedArgs: [], boundary: expect.objectContaining({ readsSecrets: false, network: false }) }),
-      expect.objectContaining({ command: "/reload-plugins", requestedArgs: ["--force"], boundary: expect.objectContaining({ readsSecrets: false, network: false }) }),
-      expect.objectContaining({ command: "/reload-skills", requestedArgs: [], boundary: expect.objectContaining({ readsSecrets: false, network: false }) })
+      expect.objectContaining({ command: "/usage-credits", invokedAs: "/extra-usage", requestedArgs: [], boundary: expect.objectContaining({ readsSecrets: false, network: false }) })
     ]);
   });
 

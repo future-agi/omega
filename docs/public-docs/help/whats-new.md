@@ -67,8 +67,8 @@ Source:
 - `packages/cli/src/gateway/gateway-turn-policy.ts:67-82`
 - `packages/cli/src/gateway/gateway-turn-policy.ts:91-107`
 - `packages/cli/src/gateway/gateway-turn-policy.ts:126-148`
-- `packages/cli/src/gateway/gateway-command.ts:61-83`
-- `packages/cli/src/gateway/gateway-command.ts:115-142`
+- `packages/cli/src/gateway/gateway-command.ts:62-84`
+- `packages/cli/src/gateway/gateway-command.ts:117-144`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:609-626`
-- `packages/core/src/sandbox.ts:784-797`
+- `packages/core/src/sandbox.ts:610-627`
+- `packages/core/src/sandbox.ts:785-798`
 - `packages/core/src/sandbox-temp-directory.ts:20-30`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7196-7270`
+- `packages/core/src/sandbox.ts:7197-7271`
 
 </details>
 

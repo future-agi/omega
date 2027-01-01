@@ -90,6 +90,22 @@ describe("auto-compaction monitor (one-shot, re-arming 70/90 crossings)", () => 
     expect(auto.evaluate(pressure(95), optedIn)).toEqual({ kind: "auto-run", pct: 95 });
   });
 
+  it("defers sustained high-pressure retries while canRetryFold is false, then fires as soon as it becomes true", () => {
+    let retryable = false;
+    const auto = createAutoCompactionMonitor(() => true, undefined, () => retryable);
+    expect(auto.evaluate(pressure(92), optedIn)).toEqual({ kind: "auto-run", pct: 92 });
+    expect(auto.evaluate(pressure(93), optedIn)).toBeUndefined(); // rests one turn
+    expect(auto.evaluate(pressure(94), optedIn)).toBeUndefined(); // retry deferred while span is below floor
+    expect(auto.evaluate(pressure(94), optedIn)).toBeUndefined(); // still deferred, no extra rest consumed
+    retryable = true;
+    expect(auto.evaluate(pressure(94), optedIn)).toEqual({ kind: "auto-run", pct: 94 });
+    expect(auto.evaluate(pressure(94), optedIn)).toBeUndefined(); // rests one turn after retry
+    // Dropping below 90% re-arms the first-crossing check (canFold).
+    retryable = false;
+    expect(auto.evaluate(pressure(40), optedIn)).toBeUndefined();
+    expect(auto.evaluate(pressure(95), optedIn)).toEqual({ kind: "auto-run", pct: 95 });
+  });
+
   it("consults the opt-in lazily — never below a 90% crossing", () => {
     const monitor = createAutoCompactionMonitor(() => true);
     let reads = 0;

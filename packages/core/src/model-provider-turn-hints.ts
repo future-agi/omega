@@ -1,4 +1,5 @@
 import type { ModelProvider, ModelRequest } from "./types.js";
+import { ownField } from "./own-fields.js";
 
 /**
  * A fan-in may retain transcript hints only when EVERY possible child opts in. Route policy,
@@ -6,13 +7,15 @@ import type { ModelProvider, ModelRequest } from "./types.js";
  * of them narrow this declaration. Empty, inherited and accessor declarations do not opt in.
  * Kept separate from route identity/limits so a facade never borrows those from one child.
  * Internal: single-child wrappers get this through modelProviderDeclaration.
+ * `holdsConversation` when ANY child says so: leaving out a tool result the server waits for fails its request.
  */
-export function modelProviderTurnHintsDeclaration(providers: readonly ModelProvider[]): Pick<ModelProvider, "keepsTurnHints"> {
+export function modelProviderTurnHintsDeclaration(providers: readonly ModelProvider[]): Pick<ModelProvider, "keepsTurnHints" | "holdsConversation"> {
   const keepsTurnHints = providers.length > 0 && providers.every((provider) => {
     const field = Object.getOwnPropertyDescriptor(provider, "keepsTurnHints");
     return field !== undefined && Object.hasOwn(field, "value") && field.value === true;
   });
-  return keepsTurnHints ? { keepsTurnHints: true } : {};
+  const holdsConversation = providers.some((provider) => ownField(provider, "holdsConversation") === true);
+  return { ...(keepsTurnHints ? { keepsTurnHints: true } : {}), ...(holdsConversation ? { holdsConversation: true } : {}) };
 }
 
 /**

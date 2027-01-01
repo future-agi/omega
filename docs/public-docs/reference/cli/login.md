@@ -12,6 +12,8 @@ omega login <vendor> --api-key [--key <value>] [--yes]
 omega login <vendor> --oauth [--device | --headless | --browser] [--enterprise-url <url>] [--client-id <id>] [--accept-subscription-terms]
 omega login claude [--key <value>] [--yes]
 omega login --reuse
+omega login bedrock [--profile <name>] [--region <region>] [--model <id>] [--default]
+omega login antigravity
 omega login --pair [--timeout <seconds>]
 omega login --api-key <key> [--gateway-url <url>]
 omega login --device [--gateway-url <url>]
@@ -46,7 +48,7 @@ Stores an API key for any supported cloud vendor (33 cloud vendors including `an
 
 ### Subscription and OAuth sign-in (`omega login <vendor> --oauth`)
 
-Claude subscriptions delegate to your unmodified local Claude Code CLI (`omega login claude --oauth` or `omega login --reuse`, then `omega chat --backend claude-code`; no Claude token is stored). Eight vendors run direct OAuth 2.0 flows through `CONNECT_OAUTH_PROVIDERS`:
+A Claude plan signs in directly with `omega login claude --oauth`, or works through your unmodified local Claude Code CLI with `omega login --reuse` (then `omega chat --backend claude-code`; no Claude token is stored). What works with each plan: [Subscriptions and OAuth](../../chat/setup-and-login.md#subscriptions-and-oauth). Eight vendors run direct OAuth 2.0 flows through `CONNECT_OAUTH_PROVIDERS`:
 
 | Vendor | Plan / program | Default desktop flow | Headless / SSH / CI flow | Stored credential |
 | --- | --- | --- | --- | --- |
@@ -74,9 +76,9 @@ No other vendor's terms notice is ever shown.
 
 ### Anthropic Console (`omega login claude`)
 
-With no method flag, `omega login claude` (or `omega login anthropic`) opens `https://platform.claude.com/settings/keys` in your browser and stores the metered API key you paste. Pass `--oauth` or `--reuse` to connect your Claude subscription through your local Claude Code CLI (`omega chat --backend claude-code`).
+With no method flag, `omega login claude` (or `omega login anthropic`) opens `https://platform.claude.com/settings/keys` in your browser and stores the metered API key you paste. Pass `--oauth` to sign in with your Claude plan, or `--reuse` to use it through your local Claude Code CLI (`omega chat --backend claude-code`).
 
-### Claude Code local CLI route (`omega login --reuse` / `omega login claude --oauth`)
+### Claude Code local CLI route (`omega login --reuse`)
 
 Checks `claude auth status --json` on your local `claude` binary, launches `claude auth login --claudeai` interactively when not yet signed in, and configures `omega chat --backend claude-code` (alongside `omega code-worker chat --provider claude-code`). Omega reads no Claude Code credentials and stores no Claude token.
 
@@ -93,7 +95,7 @@ Signs in to the Future AGI AI Gateway and stores the gateway session in `~/.omeg
 
 ### Multi-provider login (`omega login --provider <id>`)
 
-`--provider <id>` stores a credential in the multi-provider keyring `~/.omega/auth.json` (mode `0600`), which [`omega auth list|switch|remove|refresh`](auth.md#multi-provider-keyring-list-providers-switch-remove-refresh) manages. Provider IDs: `future-agi`, `openai`, `anthropic`, `google`, `github-copilot`, `openrouter`, `custom`.
+`--provider <id>` stores a credential in the multi-provider keyring `~/.omega/auth.json` (mode `0600`), which [`omega auth list|switch|remove|refresh`](auth.md#multi-provider-keyring-list-providers-switch-remove-refresh) manages. Provider IDs: `future-agi`, `openai`, `anthropic`, `google`, `github-copilot`, `openrouter`, `custom`. `--provider bedrock` and `--provider antigravity` do what `omega login bedrock` and `omega login antigravity` do, and put nothing into the keyring.
 
 | Flag | Value | Description |
 | --- | --- | --- |

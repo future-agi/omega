@@ -980,7 +980,7 @@ export class ContainerSandboxProvider
     const containerName = containerNameFor(workspace.id, (this.execSeq += 1));
     const launchNonce = createId("csbx-launch");
     const imageEnv = options.envArgs === undefined ? (this.imageBuildFolderEnv ??= await imageBuildFolderEnv(this.binaryPath, launchPolicy, timeoutMs, input.signal)) : undefined;
-    const launchIdFile = await createContainerLaunchIdFile();
+    await makeWorkspaceWorkFolder(rootDir, workdir, "container_start_failed"); const launchIdFile = await createContainerLaunchIdFile();
     try {
       const runArgs = buildRunArgs(launchPolicy, ownCopy<BuildRunArgsParams>({
       containerName,
@@ -3021,3 +3021,4 @@ export function createPooledContainerSandboxProvider(
 import { WorkspaceTurns, type WorkspaceTurnRequest } from "./workspace-turns.js";
 import { buildFolderEnvArgs } from "./build-folder.js";
 import { imageBuildFolderEnv } from "./container-exec.js";
+import { makeWorkspaceWorkFolder } from "./workspace-fs.js";

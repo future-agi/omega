@@ -1053,8 +1053,8 @@ export function placeholderOAuthClientIdRefusal(config: ConnectOAuthProviderConf
   const envHint = config.clientIdEnv !== undefined ? ` or set \`${config.clientIdEnv}\`` : "";
   if (vendor === "google") {
     return (
-      "Gemini works with an API key: create one at https://aistudio.google.com/apikey, then run `omega login google --api-key`. " +
-      `Signing in with a Google account needs your own registered public OAuth client ID: pass \`--client-id <id>\`${envHint}.\n`
+      "Gemini works with an API key: create one at https://aistudio.google.com/apikey, then run `omega login google --api-key`. It also works with your Google account through the Google Cloud CLI, and your Google Cloud project pays: run `gcloud auth application-default login`, then `omega login vertex --oauth`. " +
+      `To sign in with an OAuth client ID of your own: pass \`--client-id <id>\`${envHint}.\n`
     );
   }
   return (

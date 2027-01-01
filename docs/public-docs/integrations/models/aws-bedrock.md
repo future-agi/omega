@@ -37,7 +37,7 @@ Run agents on Amazon Bedrock models (Claude, Llama, Mistral, Amazon Nova) with `
 | Embeddings | yes | `createBedrockEmbedder` embeds with Titan or Cohere Embed; see [Embeddings](#embeddings) |
 
 - **Model id:** `bedrock:<model id>`, for example `bedrock:us.anthropic.claude-sonnet-4-5-20250929-v1:0`. Everything after the first colon is a Bedrock model id, an inference profile id or an ARN, and goes into the URL path.
-- **Credentials:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN` for temporary keys; else a profile in `~/.aws/credentials`; or `AWS_BEARER_TOKEN_BEDROCK`.
+- **Credentials:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN` for temporary keys; else an AWS profile; or `AWS_BEARER_TOKEN_BEDROCK`.
 - **Region:** `AWS_REGION`, else `AWS_DEFAULT_REGION`, else the profile's `region`.
 - **Endpoint:** `POST https://bedrock-runtime.<region>.amazonaws.com/model/<model id>/converse-stream`, or `/converse` for a call that does not stream.
 - **Provider:** `runAgent` calls `createProviderFromModel`, which builds a `BedrockConverseProvider` for the string. `createBedrockProvider` builds one with [options](#provider-options).
@@ -65,14 +65,17 @@ export AWS_SECRET_ACCESS_KEY="<your secret access key>"
 export AWS_REGION="us-east-1"
 ```
 
-The provider looks for credentials in this order, and uses the first it finds:
+The provider uses the first credentials it finds, in this order:
 
-1. The `credentials` option of `createBedrockProvider`, or its `apiKey` option.
-2. `AWS_BEARER_TOKEN_BEDROCK`, a Bedrock API key sent as `Authorization: Bearer`. It is skipped when the `profile` option is set.
-3. `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN` when set. They are skipped when the `profile` option is set.
-4. The static keys of the profile named by the `profile` option, else `AWS_PROFILE`, else `default`, in `~/.aws/credentials` and `~/.aws/config`. `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` move those files.
+1. The `credentials` or `apiKey` option of `createBedrockProvider`.
+2. `AWS_BEARER_TOKEN_BEDROCK`, a Bedrock API key sent as `Authorization: Bearer`.
+3. `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN` when set.
+4. The profile (`profile` option, `AWS_PROFILE` or `default`): an assumed role, static keys, a web identity token, a `credential_process` or IAM Identity Center. `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` move its files.
+5. `AWS_WEB_IDENTITY_TOKEN_FILE` with `AWS_ROLE_ARN`.
 
-Omega reads credentials and the region on the first call. A missing one fails that call with an error that names what to set, and nothing is sent.
+The `profile` option skips 2, 3 and 5. Temporary credentials are renewed five minutes before they end. When an Identity Center sign-in has ended, run `aws sso login --profile <name>`.
+
+A missing credential or region fails the first call, before anything is sent.
 
 ### Choose a model
 
@@ -191,7 +194,7 @@ AWS_REGION=us-east-1 AWS_BEARER_TOKEN_BEDROCK=<key> node --import tsx --test exa
 | `profile` | `string` | No | — | The shared-config profile to sign with. When set, the access-key and API-key variables are not used. |
 | `env` | `Readonly<Record<string, string \| undefined>>` | No | `process.env` | Where the `AWS_*` variables are read. |
 | `readFile` | `(path: string) => Promise<string \| undefined>` | No | — | Reads a shared config or credentials file, resolving `undefined` when it is missing. When absent, the file system. |
-| `endpoint` | `string` | No | `https://bedrock-runtime.${region}.amazonaws.com` | The runtime endpoint, for a VPC endpoint or a proxy; requests go to `<endpoint>/model/<id>/converse`. |
+| `endpoint` | `string` | No | `https://bedrock-runtime.${region}.amazonaws.com` | The runtime endpoint, for a VPC endpoint or a proxy; requests go to `<endpoint>/model/<id>/converse`. When absent, `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, `AWS_ENDPOINT_URL`, then the profile's `endpoint_url`, as the AWS CLI reads them. |
 | `maxTokens` | `number` | No | — | The `inferenceConfig.maxTokens` sent when the request sets no smaller cap. When absent, the model's default. |
 | `additionalModelRequestFields` | `JsonObject` | No | — | Model-specific fields sent as `additionalModelRequestFields`, such as Claude's `thinking` or `top_k`. |
 | `guardrail` | `BedrockGuardrailOptions` | No | — | An Amazon Bedrock Guardrail sent as Converse's `guardrailConfig`. A block declines the answer as `content_blocked`; an anonymized answer is returned masked when `trace` is `enabled`, and every intervention is a block when it is `disabled`. The trace stays out of events and errors. When absent, none is sent. |
@@ -229,7 +232,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <!-- annotations -->
 1. The model id, with no `bedrock:` prefix.
-2. Signs with this profile's keys from `~/.aws/credentials`, even when the access-key variables are set.
+2. Signs with this profile, even when the access-key variables are set.
 3. Wins over `AWS_REGION` and the profile's `region`.
 4. Sent as `inferenceConfig.maxTokens` when the request has no smaller cap.
 5. Sent as `additionalModelRequestFields`. Claude thinks with up to 2,048 tokens, and the temperature is left out.
@@ -245,7 +248,7 @@ Three options are for unusual setups:
 - **`readFile`** replaces the file system for the shared credentials and config files. Use it for a secret store or tests; a rejection fails the call.
 - **`now`** is the clock a signature's time comes from. AWS refuses a signature far from its own clock with a 403, so change it only in tests.
 
-`credentials` also takes a function, called before every request. Pass an AWS SDK credential provider, such as `fromNodeProviderChain()` from `@aws-sdk/credential-providers`, for assumed roles, IAM Identity Center or instance credentials, which Omega does not read itself.
+`credentials` also takes a function, called before every request, such as `fromNodeProviderChain()` from `@aws-sdk/credential-providers`. Omega does not read the role of an EC2 instance or ECS container, or one with an MFA code: use it for those.
 
 ### Prompt caching
 
@@ -330,7 +333,7 @@ The test runs the example against a stand-in that checks each signature: four si
 | `profile` | `string` | No | — | The shared-config profile to sign with. When set, the access-key and API-key variables are not used. |
 | `env` | `Readonly<Record<string, string \| undefined>>` | No | `process.env` | Where the `AWS_*` variables are read. |
 | `readFile` | `(path: string) => Promise<string \| undefined>` | No | — | Reads a shared config or credentials file, resolving `undefined` when it is missing. When absent, the file system. |
-| `endpoint` | `string` | No | — | The runtime endpoint, for a VPC endpoint or a proxy; requests go to `<endpoint>/model/<id>/invoke`. When absent, `https://bedrock-runtime.<region>.amazonaws.com`. |
+| `endpoint` | `string` | No | — | The runtime endpoint, for a VPC endpoint or a proxy; requests go to `<endpoint>/model/<id>/invoke`. When absent, the one the environment or the profile configures (`resolveAwsEndpoint`), else `https://bedrock-runtime.<region>.amazonaws.com`. |
 | `dimensions` | `number` | No | — | The length of each vector. When absent, the known length of `model`; another model needs it, and building the embedder throws without it. A returned vector of another length is treated as a failure. For a Titan V2 model, a length other than 1024 is also sent as the request's `dimensions` (V2 takes 256, 512 or 1024). For Cohere Embed v4 a length other than 1536 is sent as `output_dimension` (256, 512, 1024 or 1536). |
 | `maxBatch` | `number` | No | `8` | Titan: the most requests sent at once, one text each. Cohere Embed: the most texts in one call, capped at 96. |
 | `timeoutMs` | `number` | No | `30000` | How long one request may take, in milliseconds, before it is aborted and its texts fall back. A value of 0 or less sets no deadline. |
@@ -365,7 +368,7 @@ Because `error.status` is set, `isTransientModelError(error)` counts throttling 
 
 <details><summary>Source</summary>
 
-The region and credential errors: `packages/core/src/bedrock-provider.ts:370-374`, `packages/core/src/bedrock-provider.ts:407-409`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:333-341`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:345-357`, `packages/core/src/bedrock-provider.ts:441-452`. Images: `packages/core/src/bedrock-converse.ts:316-343`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:230`, `packages/core/src/model-call-deadline.ts:78-352`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
+The region and credential errors: `packages/core/src/bedrock-provider.ts:370-374`, `packages/core/src/bedrock-provider.ts:405-407`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:333-341`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:345-357`, `packages/core/src/bedrock-provider.ts:441-452`. Images: `packages/core/src/bedrock-converse.ts:316-343`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:230`, `packages/core/src/model-call-deadline.ts:78-352`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
 
 </details>
 

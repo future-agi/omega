@@ -24,8 +24,8 @@
  * ready (chat/update-watch.ts). Two kinds of update cannot go beside a running omega: into a package folder this account
  * may not write, and to a version that stores data older windows cannot read. For those it waits until every omega of the
  * install has ended, twelve hours at most, and takes npm's place. When it does not update, the last line of
- * `~/.omega/auto-update.log` says why, and it tries the same version again a day later; one that does not start here is
- * not tried again. `omega update` in the foreground takes the same locks and runs with no time limit. It puts the new
+ * `~/.omega/auto-update.log` says why, and it tries the same version again at the next hourly look, or a day later
+ * when npm left out an optional package; one that does not start here is not tried again. `omega update` in the foreground takes the same locks and runs with no time limit. It puts the new
  * version in npm's place when nothing else runs from the install, and beside it when something does.
  * A Homebrew install gets only the notice in the background: `brew upgrade` also upgrades the formula's outdated
  * dependencies (a newer `node` for every formula that uses it), and `brew update` refreshes every tap and holds
@@ -137,6 +137,8 @@ export const BACKGROUND_STEP_TIMEOUT_MS = 5 * 60 * 1000;
 /** The background update of an install.sh copy waits at most this long for the session that started it to exit. */
 const PARENT_WAIT_MS = 12 * 60 * 60 * 1000;
 const PARENT_POLL_MS = 5_000;
+/** npm often fails for a moment only (the network, the registry). An open chat looks every hour, and its next look tries again. */
+const FAILED_RETRY_MS = 45 * 60 * 1000;
 /** `omega update` waits this long for another update. The one in the background ends itself before that. */
 const LOCK_WAIT_MS = BACKGROUND_STEP_TIMEOUT_MS + 60_000;
 const LOCK_POLL_MS = 500;
@@ -323,16 +325,36 @@ export function defaultRunStep(
  * Wait for the process that spawned this one to exit: it is reparented, or its pid is gone. Behind a proxy the parent
  * can be this process's own launcher, which waits for it in turn; then the process that started the launcher counts.
  */
-export async function waitForLauncherExit(installDir?: string): Promise<boolean> {
+export async function waitForParentExit(
+  installDir?: string,
+  deadline = Date.now() + PARENT_WAIT_MS,
+): Promise<boolean> {
   const parent = process.ppid;
   const behind = installDir !== undefined ? waitingLauncherParent(installDir, parent) : undefined;
   const launcher = behind ?? parent;
-  const deadline = Date.now() + PARENT_WAIT_MS;
   while (Date.now() < deadline) {
     if ((behind === undefined && process.ppid !== parent) || !isPidAlive(launcher)) return true;
     await new Promise((resolve) => setTimeout(resolve, PARENT_POLL_MS));
   }
   return false;
+}
+
+/**
+ * The same wait before the background update of a standalone bundle, which takes the place of the files that every open
+ * window runs from: it ends when no omega runs from `installDir`, not when the window that started the update is closed.
+ * False when one still does after twelve hours, and when another update already waits for this install.
+ */
+export async function waitForLauncherExit(installDir?: string): Promise<boolean> {
+  if (installDir === undefined) return waitForParentExit();
+  const untilAlone = async (isMine: () => boolean): Promise<boolean> => {
+    const until = Date.now() + PARENT_WAIT_MS;
+    if (!(await waitForParentExit(installDir, until))) return false;
+    await waitUntilGone(() => otherBundleProcesses(installDir), until, isMine);
+    return isMine();
+  };
+  const waited = await withUpdateWait(process.env, installDir, untilAlone);
+  if (waited.acquired) return waited.value;
+  return waited.writeError !== undefined && (await untilAlone(() => true)); // a full disk
 }
 
 async function fetchLatestPublishedVersion(target: {
@@ -382,8 +404,16 @@ export async function waitForOthers(
   until: number,
   isMine: () => boolean,
 ): Promise<void> {
+  await waitUntilGone(() => otherInstallProcesses(method), until, isMine);
+}
+
+async function waitUntilGone(
+  list: () => readonly number[] | undefined,
+  until: number,
+  isMine: () => boolean,
+): Promise<void> {
   for (;;) {
-    const others = otherInstallProcesses(method) ?? [];
+    const others = list() ?? [];
     if (others.length === 0) return;
     // The list of all processes is read again only when the ones it named are gone.
     do {
@@ -1507,7 +1537,9 @@ async function runBackgroundRefresh(
   }
   if (checked.notReady?.why === "start") return 0;
   const { failedAt } = checked;
-  if (failedAt !== undefined && Math.abs(Date.now() - failedAt) < DEFAULT_INTERVAL_MS) return 0;
+  // A package that npm leaves out is mostly one this computer cannot have, and each try is a whole download.
+  const retryMs = checked.missingPackage === undefined ? FAILED_RETRY_MS : DEFAULT_INTERVAL_MS;
+  if (failedAt !== undefined && Math.abs(Date.now() - failedAt) < retryMs) return 0;
 
   // Not knowing whether another omega is open counts as busy.
   const othersRunning = (): string | undefined => {
@@ -1522,7 +1554,7 @@ async function runBackgroundRefresh(
     const dir = npmPackageDir(prefix, packageName);
     const untilAlone = async (isMine: () => boolean): Promise<boolean> => {
       const until = Date.now() + PARENT_WAIT_MS;
-      if (!(await (seams.waitForLauncherExit ?? waitForLauncherExit)(dir))) {
+      if (!(await (seams.waitForLauncherExit ?? waitForParentExit)(dir))) {
         log("the omega session that started this update is still open");
         return false;
       }

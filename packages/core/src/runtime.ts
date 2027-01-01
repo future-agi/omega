@@ -687,7 +687,7 @@ function modelToolResultMediaProjectionTelemetry(
 }
 
 const VERIFY_BEFORE_FINISH_MUTATIONS = new Set([
-  "file_write", "edit_file", "file_delete", "file_move", "shell", "terminal_exec", "python_session", "shell_output", "shell_kill"
+  "file_write", "edit_file", "file_delete", "file_move", "shell", "terminal_exec", "python_session", "shell_output", "shell_kill", "shell_input"
 ]);
 // Every public python-session.ts FIELDS op: exec runs cells, start launches commands, kill
 // stops commands, reset discards session state (all mutate). poll/wait only observe status
@@ -4749,7 +4749,7 @@ export class OmegaRuntime {
       let lastTurnOutputTokens = 0;
       let lastTurnReasoningTokens: number | undefined;
       let modelCallBudgetMidpointSent = false;
-      let modelCallBudgetLowSent = false;
+      let modelCallBudgetLowSent = false; let turnLimitNoticed = 0; // the share of the last notice
       const preFinishCheckEnabled = (ownField(options, "preFinishCheck") ?? this.preFinishCheck) !== false;
       let preFinishCheckTriggered = false;
       const forgetRemovedToolResults = (removed: readonly string[] | undefined): void => {
@@ -5112,7 +5112,7 @@ export class OmegaRuntime {
                 lowBudgetSent: modelCallBudgetLowSent
               })
             : undefined;
-        const modelCallBudgetContent = modelCallBudget?.message ?? "";
+        const modelCallBudgetContent = modelCallBudget?.message ?? ""; const turnLimitNotice = budgetWarningEnabled && budgetWarningContent.length === 0 && modelCallBudgetContent.length === 0 && resumedToolTurn === undefined && !this.unboundedTurns && !finalizationOnly && !thinkingOnlyReaskThisTurn && structuredTool === undefined && tools.length > 0 ? turnLimitGuidance({ turn, maxTurns: this.maxTurns, noticed: turnLimitNoticed }) : undefined;
         const toolGuidanceSignal =
           resumedToolTurn === undefined &&
           !finalizationOnly &&
@@ -5155,7 +5155,7 @@ export class OmegaRuntime {
           pressureNextTurnHint.length +
           toolGuidanceContent.length +
           clthSuffixChars +
-          modelCallBudgetContent.length +
+          modelCallBudgetContent.length + (turnLimitNotice?.message.length ?? 0) +
           budgetWarningContent.length + (resumedToolTurn === undefined ? behindInput.shown.missingChars(messages) : 0);
         // ONE overheadTokens semantics across all context.* trace events: STATIC overhead
         // (tool schemas ONLY — instructions are NOT counted here: they already live in the
@@ -5194,7 +5194,7 @@ export class OmegaRuntime {
         // addendum, forge/curiosity/foraging/pressure hints, budget warning). Measured
         // after the appends and added to reviewTurn's prompt overhead so the budget sees
         // the FULL request the model actually read.
-        let cmTurnBaseLen = turnMessages.length; if (resumedToolTurn === undefined) turnMessages = [...turnMessages, ...behindInput.shown.missing(turnMessages)]; if (cutOff !== undefined) turnMessages = [...turnMessages, cutOff];
+        if (inputHistory !== undefined || pendingToolTurn !== undefined) turnMessages = pairToolMessages(turnMessages, ownField(provider, "holdsConversation") === true); let cmTurnBaseLen = turnMessages.length; if (resumedToolTurn === undefined) turnMessages = [...turnMessages, ...behindInput.shown.missing(turnMessages)]; if (cutOff !== undefined) turnMessages = [...turnMessages, cutOff];
         // Behind a tool's result the chat shows none of it: what a cut or a change brings back stands behind the input again, in this request only.
         if (behindInput.isChat && turnMessages.length > cmTurnBaseLen && messageToAnswer(messages) === undefined) { turnMessages = withRowsBehindInput(turnMessages.slice(0, cmTurnBaseLen), turnMessages.slice(cmTurnBaseLen), isConversationTurn); cmTurnBaseLen = turnMessages.length; }
         // ── /Context-manager: assemble ──────────────────────────────────────
@@ -5400,7 +5400,7 @@ export class OmegaRuntime {
         // deliverable instead of exploring to silent exhaustion — the dominant long-horizon failure is the
         // loop exiting at maxTurns with no file written / no proof emitted. Unconditional + transient (does
         // not alter transcript shape); zero-cost when turn < maxTurns - 2; model-agnostic.
-        if (budgetWarningContent.length > 0) {
+        if (turnLimitNotice !== undefined) { turnLimitNoticed = turnLimitNotice.noticed; turnMessages = [...turnMessages, { role: "system" as const, content: turnLimitNotice.message }]; await inputTrace.record(traceEvent(traceId, runId, "runtime.budget_warning", { turn, phase: "turn_limit", turnsLeft: turnLimitNotice.turnsLeft, maxTurns: this.maxTurns })); } if (budgetWarningContent.length > 0) {
           turnMessages = [...turnMessages, {
             role: "system" as const,
             content: budgetWarningContent
@@ -14205,9 +14205,9 @@ function sanitizedRunInput(input: RunInput): RunInput {
   const descriptors = Object.getOwnPropertyDescriptors(input);
   const isAccessor = (key: string): boolean => descriptors[key] !== undefined && !("value" in descriptors[key]!);
   const content = sanitizeUserMessageContent(input.input);
-  const historyValue = input.history;
-  const history = historyValue === undefined ? undefined : sanitizeUserMessages(historyValue);
-  if (!content.changed && history?.changed !== true && !isAccessor("input") && !isAccessor("history")) return input;
+  const historyValue = input.history; const readable = historyValue === undefined ? undefined : sendableHistory(historyValue);
+  const history = readable === undefined ? undefined : sanitizeUserMessages(readable);
+  if (!content.changed && history?.changed !== true && readable === historyValue && !isAccessor("input") && !isAccessor("history")) return input;
   const plain = (key: string, value: unknown): PropertyDescriptor =>
     ({ value, enumerable: descriptors[key]?.enumerable ?? true, writable: true, configurable: true });
   return Object.defineProperties(Object.create(Object.getPrototypeOf(input)) as RunInput, {
@@ -15073,4 +15073,7 @@ function hostTextUnchecked(guard: GuardrailStageResult | undefined, agent: Agent
   if (resumed && agent.guardrails !== undefined && agent.guardrails.length > 0) return true;
   return guard?.outcomes.some((outcome) => outcome.stage === "input" && outcome.action === "redacted") === true;
 }
+import { sendableHistory } from "./prompt-cache.js";
+import { turnLimitGuidance } from "./runtime-tool-guidance.js";
+import { pairToolMessages } from "./tool-message-pairs.js";
 import { withToolCallJournalKey } from "./tool-call-journal-key.js";

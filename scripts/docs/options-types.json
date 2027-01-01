@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1741,
-    "fields": 14056
+    "fields": 14062
   },
   "types": [
     {
@@ -3283,6 +3283,7 @@
         "findFilesTimeoutMs",
         "backgroundJobs",
         "maxBackgroundJobs",
+        "backgroundInput",
         "cwd",
         "loginShell",
         "shell",
@@ -12591,6 +12592,11 @@
           "in": "packages/core/src/baseline-bash-tools.ts"
         },
         {
+          "name": "backgroundInput",
+          "from": "BaselineBashToolOptions",
+          "in": "packages/core/src/baseline-bash-tools.ts"
+        },
+        {
           "name": "cwd",
           "from": "BaselineBashToolOptions",
           "in": "packages/core/src/baseline-bash-tools.ts"
@@ -12731,6 +12737,11 @@
         },
         {
           "name": "keepsTurnHints",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         },
@@ -20484,6 +20495,7 @@
         "cacheWriteTtl",
         "billingSource",
         "keepsTurnHints",
+        "holdsConversation",
         "smokeContract",
         "generate",
         "stream",
@@ -26909,6 +26921,11 @@
         },
         {
           "name": "billing",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         }
@@ -37470,6 +37487,11 @@
         },
         {
           "name": "keepsTurnHints",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "holdsConversation",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         },

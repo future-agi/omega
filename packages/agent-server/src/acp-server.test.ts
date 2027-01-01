@@ -601,7 +601,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     }
   });
 
-  it("keeps a restored session's tools inside the folder it was stored with, read-only in every mode", async () => {
+  it("keeps a restored session's tools inside the folder it was stored with", async () => {
     const base = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-acp-restored-")));
     const root = path.join(base, "workspace");
     const sessionDir = path.join(base, "acp-sessions");
@@ -664,8 +664,12 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         method: "session/load",
         params: { sessionId, mcpServers: [] },
       });
+      // Full access was chosen for the process that ended; the picker of the editor gets its modes with the session.
       expect((await second.waitFor((msgs) => msgs.find((m) => m.id === 2))).result).toMatchObject({
-        modes: { currentModeId: "full-access" },
+        modes: {
+          currentModeId: "default",
+          availableModes: ["Ask", "Plan", "Agent", "Auto-edit", "Full access"].map((name) => ({ name })),
+        },
       });
       second.send({
         jsonrpc: "2.0",
@@ -678,7 +682,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       expect(results).toHaveLength(3);
       expect(results[0]).toContain("inside fixture text");
       expect(results.join("\n")).not.toContain("outside fixture text");
-      expect(offered[0]).toEqual(["file_list", "file_read", "find_files", "grep"]);
+      expect(offered[0]).toContain("edit_file");
     } finally {
       rmSync(base, { recursive: true, force: true });
     }

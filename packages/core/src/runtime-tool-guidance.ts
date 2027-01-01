@@ -510,3 +510,43 @@ export class RuntimeToolGuidanceTracker {
     }
   }
 }
+
+export interface TurnLimitGuidanceInput {
+  /** The number of this turn, from 0: how many the run has used. */
+  readonly turn: number;
+  /** The run's turn limit (`--max-turns` of a chat); undefined for a run without one. */
+  readonly maxTurns: number | undefined;
+  /** The share of the last notice this run got, 0 before the first. */
+  readonly noticed: number;
+}
+
+export interface TurnLimitGuidance {
+  readonly message: string;
+  /** The share that is used up, to hand in as `noticed` from now on. */
+  readonly noticed: number;
+  readonly turnsLeft: number;
+}
+
+/** From here on the runtime itself says that the run must end now. */
+const LAST_TURNS = 2;
+
+/**
+ * Tells the model once at 75% and once at 90% of the turn limit how many turns are left, so that it plans its tests and its
+ * last writes while there is room for them. It does not ask it to stop: that is what the runtime says in the last two turns, and
+ * there this says nothing. A limit too small to leave a turn in between gets that last word only.
+ */
+export function turnLimitGuidance({ turn, maxTurns, noticed }: TurnLimitGuidanceInput): TurnLimitGuidance | undefined {
+  if (maxTurns === undefined || !Number.isFinite(maxTurns) || turn <= 0) return undefined;
+  const turnsLeft = maxTurns - turn;
+  if (turnsLeft <= LAST_TURNS) return undefined;
+  const share = [0.9, 0.75].find((one) => turn >= Math.ceil(maxTurns * one));
+  if (share === undefined || share <= noticed) return undefined;
+  const used = `[BUDGET] ${turn} of ${maxTurns} turns are used, ${turnsLeft} are left.`;
+  return {
+    noticed: share,
+    turnsLeft,
+    message: share === 0.75
+      ? `${used} Keep going, and plan the rest: finish the changes that are needed first, and keep a turn for each check you still want to run.`
+      : `${used} Start nothing new. Finish what is open, run the most important check now, and keep the last turn for your answer.`
+  };
+}

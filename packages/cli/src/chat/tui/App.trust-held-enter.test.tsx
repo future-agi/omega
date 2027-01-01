@@ -155,7 +155,8 @@ describe("Enter held on the trust card while waiting messages come back to the c
   it("ends when the person edits the text that came back", async () => {
     const app = await openCard(["/mode full-access", "first question"]);
     await app.answerHoldingEnter("trust");
-    await vi.waitFor(() => expect(app.screen()).toMatch(/You (?:│ )?first question/u), {
+    // Its row stands there before that too, while it waits for the session.
+    await vi.waitFor(() => expect(app.screen()).toMatch(/You first question back in the box/u), {
       timeout: 30_000,
     });
     app.release();

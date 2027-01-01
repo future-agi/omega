@@ -1143,18 +1143,32 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ? fileTuiInputHistoryStore(tuiInputHistoryFilePath(env ?? process.env))
       : memoryTuiInputHistoryStore();
   }
-  const [history, setHistory] = useState<readonly string[]>(() => inputHistoryStoreRef.current!.load());
+  // Each of up to 1,000 lines is looked through for keys when it is read. In a terminal that has a turn of its own behind the first picture.
+  const [history, setHistory] = useState<readonly string[]>(() => (fromTerminal ? [] : inputHistoryStoreRef.current!.load()));
   // Keyboard handlers can run again before React commits the history state update (notably a fast
   // double-Esc immediately after submit). Keep the current value in a ref too so recall does not
   // depend on render timing under a busy event loop.
   const historyRef = useRef<readonly string[]>(history);
-  const [olderHistory] = useState(history.length); // the lines of earlier chats
+  const [olderHistory, setOlderHistory] = useState(history.length); // the lines of earlier chats
+  const [historyIsRead, setHistoryIsRead] = useState(!fromTerminal), historyIsReadRef = useRef(historyIsRead);
+  const readHistory = (): void => {
+    if (historyIsReadRef.current) return;
+    historyIsReadRef.current = true;
+    const lines = historyRef.current = inputHistoryStoreRef.current!.load();
+    setHistory(lines); setOlderHistory(lines.length); setHistoryIsRead(true);
+  };
+  useEffect(() => {
+    let isOpen = true;
+    if (!historyIsReadRef.current) void inputTurn().then(inputTurn).then(() => { if (isOpen) readHistory(); });
+    return () => { isOpen = false; };
+  }, []);
   // The payloads behind the paste tokens of `history[index]`, for lines THIS session remembered in token form (see
   // `rememberInputLine`). ↑/⌃R/double-Esc give back the short token, so the payload must come back with it or "sent in
   // full" would be a lie on the second send. By position, not by text: two lines can read the same and hold other pastes.
   const historyPastesRef = useRef(new Map<number, readonly CollapsedPaste[]>());
   const historyPastes = useCallback((index: number) => historyPastesRef.current.get(index) ?? [], []);
   const recordInputHistory = (entry: string, pastes: readonly CollapsedPaste[] = []): void => {
+    readHistory(); // a line that is sent at once goes behind those of earlier chats
     const current = historyRef.current;
     if (current[current.length - 1] === entry && samePastes(historyPastes(current.length - 1), pastes)) {
       return;
@@ -1414,7 +1428,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   } | undefined>(undefined);
   const [subscribeOverlay, setSubscribeOverlay] = useState<SubscribeViewData | undefined>(undefined);
   /** The code of these screens comes once the chat stands, one after the other. */
-  useEffect(() => { void signInCardScreen.load().then(accountsScreen.load).then(gatewayModels.load).then(ownServiceScreen.load); }, []);
+  useEffect(() => { let active = true; const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 25)); void (async () => { for (const loader of [signInCardScreen, accountsScreen, gatewayModels, ownServiceScreen]) { await pause(); if (!active) return; await loader.load(); } })(); return () => { active = false; }; }, []);
   /** From the Enter that saves a key, or the yes of a sign-in, until its model answers. */
   const [isConnecting, setIsConnecting] = useState(false), connectingRun = useRef(0);
   /** A message waits without a question while `work` runs, and not longer, however that ends. What it begins at its end goes on with it. */
@@ -2495,14 +2509,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           ]);
       return places;
     };
-    void inputTurn().then(allSlashCommandEntries).then((baseEntries) => { // after the app's first frame
+    // After the app's first frame. In a terminal the session and the lines of earlier chats come first, and each of the two lists has its turn.
+    const listed = (fromTerminal ? inputTurn().then(inputTurn).then(inputTurn) : inputTurn()).then(allSlashCommandEntries);
+    void listed.then((baseEntries) => {
       if (!live) return;
       commandsLook.start(() => refresh(tuiSwarmLiveOf(controller) === undefined || baseEntries.some(({ name }) => name === SWARM_COMMAND.name) ? baseEntries : [...baseEntries, SWARM_COMMAND]));
     }).catch(() => {
       if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command palette") }); }
     });
     // A remote session sends every name it drops from the lists above to the server; `/connect` is no half of `/connectors`.
-    void (remoteIdentity === undefined ? unlistedSlashTokens() : registeredSlashTokens()).then((tokens) => {
+    void (fromTerminal ? listed.then(inputTurn, inputTurn) : Promise.resolve()).then(remoteIdentity === undefined ? unlistedSlashTokens : registeredSlashTokens).then((tokens) => {
       if (live) { setUnlistedCommandTokens(tokens); }
     }).catch(() => {
       if (!live) return;
@@ -2661,6 +2677,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       });
   };
 
+  /** Begins the session at once, while its start waits behind the first picture; undefined before and after that. */
+  const beginNowRef = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
     // Stream deltas, reasoning frames and per-token status labels render once per frame, not once per
     // chunk; every other event flushes them first so ordering (a-seg / a-final / streamEnd / settle)
@@ -2917,9 +2935,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
     };
     if (launchTrustGate === undefined) {
-      startController();
-      returnKeptWords();
-      dispatchInitialSubmits();
+      const sendFirst = (): void => { if (unmounted || beginNowRef.current !== sendFirst) return; beginNowRef.current = undefined; returnKeptWords(); dispatchInitialSubmits(); };
+      const begin = (atOnce = true): void => {
+        if (unmounted || beginNowRef.current !== begin) return;
+        startController();
+        beginNowRef.current = sendFirst; // what waits goes before anything that is sent in between
+        if (atOnce) sendFirst(); else void loopTurn().then(sendFirst);
+      };
+      beginNowRef.current = begin;
+      // The first picture, the start of the session and what waits for it are up to 50 ms of work each. In a terminal, letters are read between them.
+      if (fromTerminal) void inputTurn().then(() => begin(false)); else begin();
     } else {
       void launchTrustGate.answered.then(() => {
         if (!unmounted) {
@@ -2952,7 +2977,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     questions?.onChange(showSlashQuestion);
     showSlashQuestion(questions?.pending());
     return () => {
-      unmounted = true;
+      unmounted = true; beginNowRef.current = undefined; drainsNextRef.current = false;
       elic?.onElicitation(undefined);
       questions?.onChange(undefined);
       streamBatcher.dispose();
@@ -3147,7 +3172,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // corrupted shared turn state. A failed turn still emits its settle frame, so later items stay
   // isolated from an earlier error. The echo keeps the item's SHORT display line (W1-13) — a queued
   // 300-line paste drains without flooding the scrollback; the model gets the full payload.
-  const drainedSettleRef = useRef(0); const startupWorkRef = useRef(true); const trustAfterStartRef = useRef(false); const startupWorkRunning = (): boolean => startupWorkRef.current && (turnQueue.waiting().length > 0 || controller.permissionModePending?.() === true || state.status.busy || controllerBusyRef.current);
+  const drainedSettleRef = useRef(0); const drainsNextRef = useRef(false); const startupWorkRef = useRef(true); const trustAfterStartRef = useRef(false); const startupWorkRunning = (): boolean => startupWorkRef.current && (turnQueue.waiting().length > 0 || controller.permissionModePending?.() === true || state.status.busy || controllerBusyRef.current);
   useEffect(() => {
     if (state.turnsSettled === drainedSettleRef.current) { return; } // mount / no new completion
     drainedSettleRef.current = state.turnsSettled;
@@ -3156,7 +3181,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       dispatch({ type: "updateLocalEcho", echoId: one.echoId, delivery: "delivered" });
     }
     if (state.status.busy || controllerBusyRef.current) { return; } // a newer turn already claimed this settle (e.g. slash→turn chain), painted or not
-    runNextTuiQueueItem(turnQueue, {
+    const drain = (): void => runNextTuiQueueItem(turnQueue, {
       isBusy: () => controllerBusyRef.current,
       onDrain: (next) => {
         const echoId = next.echoId;
@@ -3172,7 +3197,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       submit: (text) => { controller.submit(text); },
       slash: (line) => { controller.dispatchSlash?.(line); },
       shell: (command) => { controller.runShell?.(command); }
-    });
+    }); if (!fromTerminal || state.turnsSettled > 1 || turnQueue.waiting().length === 0) { drain(); return; } drainsNextRef.current = true; void loopTurn().then(() => { if (!drainsNextRef.current) return; drainsNextRef.current = false; if (stoppedRef.current !== controller && !controllerBusyRef.current) drain(); }); // the first picture of the session and its first message are a piece of work each
   }, [state.turnsSettled, state.status.busy, controller, turnQueue, dispatch, printRows, tally]); useEffect(() => { if (!startupWorkRunning() && startupWorkRef.current) { startupWorkRef.current = false; if (trustAfterStartRef.current) runTrustCommand(false); } }, [state.turnsSettled, state.status.busy]); // the first idle moment of the session: a `/trust` sent before it opens now
 
   // W2-04 — todo archive: when a turn GENUINELY settles (same settledTurn frames the drain keys on;
@@ -3247,14 +3272,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // W1-16 discovery copy; a first-run/onboarding launch has no history yet, so nothing shows. Fires once at mount.
   const welcomeTipShownRef = useRef(false);
   useEffect(() => {
-    if (welcomeTipShownRef.current) { return; }
+    if (welcomeTipShownRef.current || !historyIsRead) { return; }
     welcomeTipShownRef.current = true;
     if (onboarding || remoteIdentity !== undefined || !seeded.tips) { return; }
-    const lines = inputHistoryStoreRef.current?.load() ?? [];
+    const lines = historyRef.current.slice(0, olderHistory); // read already: looking through them again took as long as the first time
     if (lines.length === 0) { return; }
     const tip = rotatingWelcomeTip({ historyLines: lines, seed: lines.length });
     if (tip !== undefined) { dispatch({ type: "system", text: tip }); }
-  }, [onboarding, remoteIdentity]);
+  }, [onboarding, remoteIdentity, historyIsRead]);
 
   // Phase V — when a scheduled task fires, run its prompt as a real turn (or queue it if a turn is in flight),
   // reusing the same queue a typed task uses. Registered once; busyRef keeps the decision current.
@@ -3514,7 +3539,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   );
   const drawnMessages = useMemo(() => (fullscreen ? fromTheStart(isRaw ? committedMessages : drawnOnOwnScreen(committedMessages, remoteOrigin === undefined)) : committedMessages), [committedMessages, fullscreen, isRaw, remoteOrigin]); const focusedMessages = useMemo(() => focusMessages(drawnMessages), [drawnMessages]);
   // Where every step is drawn, a long run of them is drawn in pieces.
-  const isOpenRun = fullscreen && !focusMode && (verbose || !progressGrouping), ownScreenMessages = useMemo(() => (isOpenRun ? inPieces(drawnMessages) : fullscreen && focusMode ? focusedMessages : drawnMessages), [isOpenRun, drawnMessages, focusedMessages, fullscreen, focusMode]);
+  const isOpenRun = fullscreen && !focusMode && (verbose || !progressGrouping), rowsInChat = useMemo(() => (isOpenRun ? inPieces(drawnMessages) : fullscreen && focusMode ? focusedMessages : drawnMessages), [isOpenRun, drawnMessages, focusedMessages, fullscreen, focusMode]);
+  // The steps of a message open below its closing row, in the chat itself (open-steps.ts).
+  const [openSteps, setOpenSteps, liveOpenSteps] = useLiveState<OpenSteps | undefined>(undefined), [stepsInChat] = useState(createStepsInChat);
+  const hasStepsInChat = fullscreen && !isOpenRun && !focusMode && !plain && !isRaw;
+  const ownScreenMessages = useMemo(() => (hasStepsInChat ? stepsInChat(rowsInChat, { source: tally.steps, open: openSteps, width: insideMargins(cols), rows }) : rowsInChat), [hasStepsInChat, stepsInChat, rowsInChat, tally, openSteps, cols, rows]);
   const omegaRows = useMemo(() => (fullscreen ? omegaBegins(ownScreenMessages, (message) => isRaw || !hasNoRow(message)) : undefined), [ownScreenMessages, fullscreen, isRaw]);
   const waysDown = useRef<WaysDown>({ hasKeys: false, escStops: false, hasMouse: false }); // written below, where the keys are known
   const liveBlockRef = useRef<DOMElement | null>(null);
@@ -3539,7 +3568,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return own === undefined ? words : [...words.map((word) => `${word} · ${own}`), ...words]; // also where only the shorter word has room beside it
     },
     copySaid: (word) => { if (word.includes(" · ") && preferencesRef.current?.ownMarkingSaid !== true) persistPreference({ ownMarkingSaid: true }); },
-    open: (address) => address === "omega://steps" || address.startsWith("omega://steps/") ? (setStepsRequested({ kind: "all" }), true) : clicks.open(address), opensNow: () => !approvalShown, // while Omega asks, the mouse opens nothing
+    open: (address) => runAt(address) !== undefined ? (setOpenSteps(toggled(runAt(address)!, tally.steps, liveOpenSteps())), true) : address === "omega://steps" || address.startsWith("omega://steps/") ? (setStepsRequested({ kind: "all" }), true) : clicks.open(address), opensNow: () => !approvalShown, // while Omega asks, the mouse opens nothing
     rightSide: {
       current: () => { if (!agentRows.below.isThere()) return undefined; const page = team.openPage(); return { jobs: agentRows.below.current(), onTop: agentRows.below.onTop(), open: page === "everything" ? undefined : page, at: agentRows.below.at(), marked: agentRows.markedOpens }; },
       onOpen: (page) => openJob(page),
@@ -3644,6 +3673,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const did = button === undefined ? undefined : fsTranscript.selection.mouse(button);
       // The message box stands beside the chat, where nothing is marked: a press there puts its cursor to that place.
       if (did === "beside" && button?.kind === "press" && button.button === "left" && boxClickRef.current?.(button.row, button.col) === true) return true;
+      const clicked = hasStepsInChat && button !== undefined && did === "click" && button.button === "left" && !scrollSpeedOpen ? clickedSteps(textInRow(liveBudget.rootRef.current, button.row), ownScreenMessages, tally.steps, liveOpenSteps()) : undefined;
+      if (clicked === "list") { setStepsRequested({ kind: "all" }); return true; }
+      if (clicked !== undefined) { setOpenSteps(clicked.next); return true; }
       if (button !== undefined && did === "click" && button.button === "left" && !scrollSpeedOpen && !verboseRef.current && isClosingRow(textInRow(liveBudget.rootRef.current, button.row), state.messages)) {
         if (team.ownsKey && textInRow(liveBudget.rootRef.current, button.row)?.includes("Ctrl+O team") === true) team.openBoard(); else setStepsRequested({ kind: "all" });
       }
@@ -4406,6 +4438,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Ctrl-C ends a spoken reply too, whatever else it does. Esc comes here only while no voice is heard: then it drops one that is still being made.
   useInput((_input, key) => {
+    if (key.ctrl || key.meta || key.escape) beginNowRef.current?.(); // a chord can speak to the session
     if (key.escape || (key.ctrl && _input === "c")) speechOutput.stop();
   }, { isActive: speechOutput.configured });
 
@@ -4534,6 +4567,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // The team of the newest message, otherwise all steps. An action that /keymap put on this key keeps it.
     if (key.ctrl && _input === "o" && stepsKey) {
       if (team.ownsKey) team.openBoard();
+      else setStepsRequested({ kind: "all" });
+      return;
+    }
+    // The steps of the newest message that has some, in the chat itself; where the rows of the chat cannot change, the list of all steps.
+    if (key.ctrl && _input === "n" && ![...resolvedKeymap.values()].some((binding) => binding.ctrl && !binding.meta && binding.input === "n")) {
+      const newest = hasStepsInChat ? newestSteps(ownScreenMessages, tally.steps) : undefined;
+      if (liveOpenSteps() !== undefined) setOpenSteps(undefined);
+      else if (newest !== undefined) setOpenSteps(newest);
       else setStepsRequested({ kind: "all" });
       return;
     }
@@ -5265,7 +5306,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const name = command.trim().toLowerCase();
     const now = controller.thingsNow;
     if (now !== undefined && name === "/rules") return openMemory();
-    if (now === undefined || !/^\/(?:mcp|connect|connections|skills|hooks|plugins)$/u.test(name)) return false;
+    if (now === undefined || !/^\/(?:mcp|connect|connections|skills|hooks|plugins?)$/u.test(name)) return false;
     if (thingsAsTextRef.current) { thingsAsTextRef.current = false; return false; }
     const host: ThingsHost = {
       run: submitWizardCommand,
@@ -5276,7 +5317,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const listed = (): Things | undefined => {
       if (name === "/skills") return skillThings(now.skills(), host);
       if (name === "/hooks") return hookThings(now.hooks(), host);
-      if (name === "/plugins") return pluginThings(now.plugins(), host);
+      if (name === "/plugins" || name === "/plugin") return pluginThings(now.plugins(), host);
       if (name === "/mcp") { const servers = now.servers(); return servers === undefined ? undefined : serverThings(servers, host); }
       const catalog = controller.listConnectors?.() ?? [];
       return catalog.length === 0 ? undefined : connectorThings(catalog, host);
@@ -5297,6 +5338,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const isCommandName = (name: string): boolean => [...commandNames, ...(unlistedCommandTokens ?? [])].includes(name) || answersCommand(name); const submit = (text: string, given: ComposerSubmitOptions = {}): void => {
     // The channel listener updates synchronously; an old composer callback can outlive its paint.
     if (liveSlashAnswer() !== undefined) return;
+    beginNowRef.current?.(); // sent before the session began: it begins now, and nothing is lost
     // An answer to a question of `/provider add` goes to no model, and a key there may be any service's: it says so itself (model-registry-slash.ts).
     const answersQuestion = modelRegistrySlash.pending() && !text.trimStart().startsWith("/");
     if (!answersQuestion && (given.asMessage === true || isAskedAbout(text)) && keyQuestion.asks(text, () => submitRef.current(text, given))) return;
@@ -5457,7 +5499,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     /** The swarm that holds the answer hears it now, and Omega reads it with what the swarm found. */ const sayToSwarm = (echo: string, payload: string, isForAgents: boolean): void => { const echoId = nextEchoId(), intoTurn = isForAgents && steerController?.steer(payload, echo, echoId).registered === true; if (intoTurn) pendingSteerEchoIdsRef.current.push({ echoId, text: payload.trim() }); dispatch({ type: "localEcho", text: echo, ...(intoTurn ? { echoId, delivery: "steering" as const, steered: true as const } : {}) }); swarmLive?.hears(payload, intoTurn ? echoId : undefined); }; const sendAsMessage = (echo: string, payload: string): void => {
       // The ref knows about a busy period before it is painted: the start of the session, or a turn that
       // began just now.
-      if (state.status.busy || controllerBusyRef.current) { const goesTo = resolveEnterDisposition({ busy: true, whom: swarmLive?.whom(payload) }); if (goesTo === "agents" || goesTo === "swarm") sayToSwarm(echo, payload, goesTo === "agents"); else queueMessage(echo, payload); return; }
+      if (state.status.busy || controllerBusyRef.current || drainsNextRef.current) { const goesTo = resolveEnterDisposition({ busy: true, whom: swarmLive?.whom(payload) }); if (goesTo === "agents" || goesTo === "swarm") sayToSwarm(echo, payload, goesTo === "agents"); else queueMessage(echo, payload); return; }
       if (inPlaceOf === undefined || controller.takeLastOut === undefined) { sendNow(echo, payload); return; }
       pendingTurnSubmitRef.current = true; // until the old one is out no second message goes
       setPendingTurnSubmit(true);
@@ -5866,7 +5908,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         controller.clearInterruptedTurn?.();
         clearScreen();
         liveStreamStore.clearAll();
-        tally.clear(); restoredStepsRef.current = { after: 0, rows: [] };
+        tally.clear(); setOpenSteps(undefined); restoredStepsRef.current = { after: 0, rows: [] };
         dispatch({ type: "clear" });
         setTodoModel(undefined); // W2-04 — a fresh conversation has no inherited plan
         setTranscriptKey((k) => k + 1);
@@ -6133,7 +6175,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             motion: motionLevel,
             theme: themeName,
             skin: skinName,
-            indicator: savedPrefs?.indicator ?? "braille",
+            indicator: savedPrefs?.indicator ?? "star",
             hardwareCursor,
             atBottom,
             notifyEvents: savedNotify?.events !== undefined ? { ...savedNotify.events } : accessNotifyToggles(false),
@@ -7593,7 +7635,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     if (!looksForLastChat || isEmpty || controller.listSessions === undefined) return;
     let isWanted = true;
-    void withDeadline(controller.listSessions(), LAST_CHAT_WAIT_MS).then((chats) => {
+    void withDeadline(controller.listSessions(), LAST_CHAT_WAIT_MS).then(async (chats) => {
+      if (fromTerminal) await inputTurn(); // naming them is work for a moment, and the session gets ready right now
       if (!isWanted) return;
       const openNow = chatsOpenNow(env ?? process.env);
       lastChatSince.current = performance.now(); setLastChat(lastChatOf(chats, openNow)); setChatsLeft(chatsForCard(chats, openNow) ?? "none");
@@ -7940,7 +7983,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           indicator, so the line steps aside while it's up. M10K-012 — also after the final answer settles (`finalizing`). */}
       <Box ref={liveBlockRef} flexDirection="column" flexShrink={0}>
       {!verbose && (!otherOverlayActive || findIsOpen || listLeavesRoom) ? (
-        <RunStatus theme={theme} tally={tally} columns={cols} rows={rows} calm={isRead} motion={motionLevel} frames={spinnerFrames} stepsKey={stepsKey} escIsTaken={findIsOpen || bottomPage !== undefined || (fullscreen && !fsTranscript.atEnd())} beginsOmega={beginsOmegaHere} />
+        <RunStatus theme={theme} tally={tally} columns={cols} rows={rows} calm={isRead} motion={motionLevel} frames={spinnerFrames === SPINNER_STYLES.braille ? TUI_SPINNER_FRAMES : spinnerFrames /* the star was drawn for it too */} stepsKey={stepsKey} escIsTaken={findIsOpen || bottomPage !== undefined || (fullscreen && !fsTranscript.atEnd())} beginsOmega={beginsOmegaHere} />
       ) : null}
       <LiveWorkingIndicator
         liveStreamStore={liveStreamStore}
@@ -8568,6 +8611,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // W2-05 — the selected row and no other (no interrupt fall-through).
               cancelProcessRow(id);
             }}
+            onLetGo={(id) => { setProcessPanelOpen(false); controller.letGoProcess?.(id); void refreshProcessesAsync(); }}
             onKey={handleProcessPanelKey}
             onText={(text, isPaste) => { setProcessPanelOpen(false); takeForMessage(text, isPaste); }}
           />
@@ -8652,7 +8696,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             const givenAddress = method === "own-address" ? givenAddressRef.current : undefined;
             givenAddressRef.current = undefined;
             const free = method.startsWith("free:") ? wayWithoutKey(method.slice("free:".length)) : keyPageInstead(method, env ?? process.env);
-            setAuthOverlayOpen(false); setAuthPicked(undefined);
+            setAuthOverlayOpen(false); setAuthPicked(undefined); if (method.startsWith("own-cli:")) { dispatch({ type: "system", text: ownCliInTerminal(method.slice("own-cli:".length)) }); return; } // the other program needs the terminal
             // Enforce managed auth policy (forceLoginMethod, allowedLoginMethods, allowedProviders, forceOrgId).
             {
               const loadedManaged = loadManagedSettings(env);
@@ -9204,6 +9248,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onHistorySearchActive={stableHistorySearchActive}
           onEndOfInput={stableEndOfInput}
           onMenuActiveChange={stableMenuActive}
+          motion={motionLevel}
           onEscapeConsumed={stableEscapeConsumed} {...(remoteIdentity === undefined ? { onBelow: accessQuestion?.inBox !== undefined && !accessTried ? () => setWaysShown(true) : openBelowBox } : {})} {...(lastChats.marked === undefined && agentRows.marked === undefined ? {} : { isAside: true })} isForRows={agentRows.ownsKey} {...(stopWords === undefined ? {} : { isAsked: true })}
           onSuspend={suspendToShell}
           settleDueEscape={stableSettleDueEscape} sendWaitingEnter={sendWaitingEnterRef} {...(slashQuestion === undefined ? { takeWaiting } : {})}
@@ -9531,7 +9576,7 @@ import { KeyQuestion } from "./components/KeyQuestion.js";
 import { useKeyQuestion } from "./use-key-question.js";
 // Where a page without a field puts a paste, last for the same reason.
 import { KeepsPaste } from "./picker-input.js"; import { ownLevelStays } from "../folder-level.js";
-import { inputTurn } from "./load-app.js";
+import { inputTurn } from "./load-app.js"; import { loopTurn } from "../../loop-turn.js"; import { clickedSteps, createStepsInChat, newestSteps, runAt, toggled, type OpenSteps } from "./open-steps.js";
 import { API_KEY_OVERLAY_VENDORS } from "./components/ApiKeyOverlay.js";
 import { modelsOfOwnServer } from "../own-server-model.js";
 import { asksOwnServer } from "../config.js";
@@ -9544,3 +9589,4 @@ import { GO_ON } from "../trouble.js";
 import { omegaDebugEnabled } from "../debug-receipt-lines.js"; import { whereRowGoes } from "./run-rows.js";
 import { neededAtStart } from "./plain-screen.js";
 import { SWARM_COMMAND, tuiSwarmLiveOf } from "../swarm-live-screen.js";
+import { ownCliInTerminal } from "../../connect/own-cli.js";

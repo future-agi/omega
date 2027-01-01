@@ -9,7 +9,7 @@ import {
   snapshotEgressHostEntries,
   type EgressHostSource
 } from "./chat/status-formatters.js";
-import { canFoldDefaultHistory } from "./chat/compact-surface.js"; import { debugReceiptLinesEnabled, onlyATestFailed, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js"; import { failedTestOfTurn } from "./chat/tui/turn-progress-guard.js";
+import { canFoldDefaultHistory, canRetryAutoCompactHistory } from "./chat/compact-surface.js"; import { debugReceiptLinesEnabled, onlyATestFailed, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js"; import { failedTestOfTurn } from "./chat/tui/turn-progress-guard.js";
 import { ensureChatPlanContext, saveChatPlanProposal } from "./chat/plan-file.js";
 import {
   autoCompactOptInFilePath, autoCompactSavedOptIn, autoCompactionThresholdsFor, chatAutoCompactEnabled, compactionKeepRecentTurnsFor, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
@@ -120,7 +120,7 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatArgsWithResume, chatFullscreenIgnoredNotice, chatLaunchError, chatScreenOpens, launchRefusalSentence, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js"; import { limitsNotInForce } from "./chat-command/protecting-flag-values.js";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, withoutScriptTitle, asksForPipe, EMPTY_PROMPT, NO_MESSAGE, noMessage, withAskWord } from "./chat-command/launch-args.js"; import type { PipedMessage } from "./chat-command/piped-message.js"; import { PASSED_OVER_TOKEN, passedOverLines } from "./chat-command/joined-flags.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, withoutScriptTitle, asksForPipe, EMPTY_PROMPT, NO_MESSAGE, noMessage, withAskWord, withContinueFlag } from "./chat-command/launch-args.js"; import type { PipedMessage } from "./chat-command/piped-message.js"; import { PASSED_OVER_TOKEN, passedOverLines } from "./chat-command/joined-flags.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js"; import { filesForModel } from "./chat/mentioned-files.js";
 import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
@@ -200,7 +200,6 @@ import { addUnsettledTurn, chatPreviewPrice, countTurnRequest, createChatSession
 import { previewInputCost as estimateInputPreview } from "./chat/input-cost-preview.js";
 import { createAtifTrajectoryRecorder, resolveAtifPath, resolveLaunchReasoningEffort, resolvePositiveIntLaunchOption, type AtifTrajectoryRecorder } from "./chat/atif-trajectory.js"; import { createChatOutputLimit, fitOutputLimit } from "./chat/left-out-output-limit.js";
 import { createRequire } from "node:module";
-import { createChatOmegaRuntime } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js"; import { asksForALook } from "./chat/look-verdict.js"; import { keptLine } from "./chat/kept-files.js";
 import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
 import { writtenFilesFromToolResults } from "./chat/written-files.js";
@@ -512,14 +511,15 @@ const CHAT_LANE_SETTLE_ON_INPUT_END_MS = 60_000;
 
 export async function chatCommand(
   args: readonly string[],
-  io: ChatCommandIo = {}
+  io: ChatCommandIo = {
+}
 ): Promise<number> {
   if (args[0] === "send") {
     const { chatSendCommand } = await import("./chat/operator-send.js");
     return chatSendCommand(args.slice(1), io);
   }
   makeRoomForExitListeners(); if (process.stdin.isTTY && process.stdout.isTTY) keepProgramWarnings(); // a script reads them on stderr
-  args = withAskWord(args); const typedFlags = splitAtPromptText(args).flags; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
+  args = withAskWord(withContinueFlag(args)); const typedFlags = splitAtPromptText(args).flags; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
   const names = withPlainNames(args, io.env ?? process.env); args = names.args; rememberLaunch(args, names.env);
   if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env }; chatBegins(io.env); if (process.platform === "win32" && !await (await import("./chat/far-folder.js")).chatMayOpen(args, promptText, io)) return 1; // before anything of the folder is read
   if ((io.stdinIsTty ?? process.stdin.isTTY === true) && (io.isTty ?? process.stdout.isTTY === true) && chatScreenOpens([...args, ...promptText], io)) keepBeforeChat();
@@ -1720,6 +1720,7 @@ async function runChatCommand(
   if (withheldLine !== undefined && !oneHeldLine) process.stderr.write(`omega chat: ${withheldLine}\n`); const heldLine = !oneHeldLine || isTrusted() ? undefined : heldFromFolderLine({ instructionFiles: directoryTrustWithheldFiles(projectInstructionStatus), memory: isMemoryHeld, skills: learnedSkills.withheldFiles?.length ?? 0, storedSkills: isOneSkillLine && learnedSkills.stored && (learnedSkills.withheld ?? learnedSkills.projectWithheld) !== undefined }, plainStart ? "/trust" : "omega", !plainStart); if (heldLine !== undefined && !plainStart) process.stderr.write(`${heldLine}\n`);
   let lineRunInput: RunInput | undefined; let onPageLook: OnPageLook | undefined; const unseenPages = new Set<string>();
   const refusedAnswers = person && !oneShot ? createRefusedAnswers((refused) => renderRefusedAnswer(io, refused, chatRichEnabled(rich, operatorState), refusedAnswers?.isPrinted(refused.answer))) : undefined;
+  const { createChatOmegaRuntime } = await import("./chat/omega-runtime.js");
   const {
     app,
     preActionAuthorizer,
@@ -2261,6 +2262,7 @@ async function runChatCommand(
     mcpToolNames,
     mcpNotes, platformNotes: toolRuntime.platformNotes,
     mcpDiagnostics,
+    sandboxPolicyOptions: launchSandboxPolicyOptions,
     getMcpServers: () => {
       const configured = config.mcpServers ?? [];
       const pluginServers = toolRuntime.pluginMcpServers ?? [];
@@ -2678,7 +2680,7 @@ async function runChatCommand(
       writeOut(io, `\n  ${budgetErr.message}\n`);
     }
   };
-  const overlayVendor = (): string | undefined => overlaySessionVendor(vendorInUse() ?? chatProviderBackendId(valueAfter(cfgArgs, "--backend"))); const compactionMonitor = createAutoCompactionMonitor(() => canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor())), () => autoCompactionThresholdsFor(model, overlayVendor())); // thresholds and kept turns: the model registry overlay for this session's provider (line mode never changes it), else 70/90
+  const overlayVendor = (): string | undefined => overlaySessionVendor(vendorInUse() ?? chatProviderBackendId(valueAfter(cfgArgs, "--backend"))); const compactionMonitor = createAutoCompactionMonitor(() => canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor())), () => autoCompactionThresholdsFor(model, overlayVendor()), () => canRetryAutoCompactHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor()))); // thresholds and kept turns: the model registry overlay for this session's provider (line mode never changes it), else 70/90
   let pendingLaunchAttachments: readonly ChatAttachmentRef[] = launchAttachments;
   for await (const { rawLine, origin } of chatTurnLines) {
     // Buffered stdin may still yield lines while the interrupted terminal write is draining.
@@ -3261,13 +3263,13 @@ async function runChatCommand(
       const goOn = oneShot && (io.stderr ?? process.stderr as { readonly isTTY?: boolean }).isTTY === true ? oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) : undefined, waitHint = goOn?.resume === undefined ? undefined : ` Ctrl+C ends Omega. To go on with this chat: ${goOn.resume}${onNextLine(goOn.resumeNote)}`; unfinishedTurn.asked(() => persistTranscript(sessionStore, sessionRecord.id, asked), BEFORE_REQUEST_MS);
       turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
-          let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
+          let currentRunInput = runInput, folded = false; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           const keepFirst = (first: RunOutput, later: readonly RunOutput[]): RunOutput => { hooks.keepFirst(); held?.settle(); return withEarlierAttemptUsage(first, later); };
           const namedRetries = resolveExplicitMaxRetries(cfgArgs, io.env ?? process.env); let retriesLeft: number | undefined; // a number the person gave counts the second try too
           for (;;) {
-            lineRunInput = currentRunInput; const rejected = earlierAttempts[0]; let output: RunOutput; try { output = await withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
+            lineRunInput = currentRunInput; const rejected = earlierAttempts[0], beforeCheck = createAnswerBeforeCheck(); let output: RunOutput; try { output = await withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event);
-              hooks.onTraceEvent(event);
+              hooks.onTraceEvent(event); beforeCheck.trace(event);
             }, () => app.runtime.run(turnAgentSpec, currentRunInput, {
           // One stable run id per turn: when the turn is re-run after a transient model failure, the
           // journal replays every tool that already succeeded instead of firing it a second time.
@@ -3285,14 +3287,14 @@ async function runChatCommand(
           runContext: json || io.oneShot === true || !isInteractiveChatIo(io) ? {} : { explorationBudget: createChatExplorationBudget(turnInquiryText) }, // a script reads as often as it asks to, as in 1.9.0
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
-            lastCallContextTokens = contextTokensAfter(response);
+            lastCallContextTokens = contextTokensAfter(response); beforeCheck.heard(response);
           },
           onModelStreamEvent: hooks.onModelStreamEvent, ...(refusedAnswers !== undefined && !json && eventsOutput === undefined ? { ...SHOWN_BEFORE_CHECK, ...refusedAnswers.goOnAfterCut } : {}),
           onToolExecutionStarted: async (call) => { if (agent.tools.some((tool) => tool.name === call.name && countsAsReadOnlyTool(tool))) return; await turnDiffBaseline.before(); if (workOfTurn !== undefined) await unfinishedTurn?.begins(workOfTurn); }, // it stands on the disk before it runs
           onToolExecutionSettled: (result, { call }) => instructionFileEvents.record(liveSessionId, result, call),
-          onTurnCommitted: ({ messages }) => { turnWorkTrace.update(messages, turnWorkResults); },
+          onTurnCommitted: ({ messages }) => { turnWorkTrace.update(messages, turnWorkResults); beforeCheck.committed(messages); },
           onToolResult: (result, { call }) => {
-            hooks.onToolResult(result); turnWorkResults.push(result); if (result.name === "forget" && result.ok !== false) dropTurnWork(history);
+            hooks.onToolResult(result); turnWorkResults.push(result); beforeCheck.saw(result); if (result.name === "forget" && result.ok !== false) dropTurnWork(history);
             const noCommand = result.ok === false ? noCommandRunsNoticeOnce(io, result.error) : undefined;
             if (noCommand !== undefined && isInteractiveChatIo(io)) writeOut(io, `\n  ${noCommand.replaceAll("\n", "\n  ")}\n`);
             else if (noCommand !== undefined) (io.stderr ?? process.stderr).write(`omega chat: ${noCommand}\n`);
@@ -3307,7 +3309,15 @@ async function runChatCommand(
             });
           },
             })))); } catch (error) {
-              if (rejected === undefined) throw error;
+              if (rejected === undefined) {
+                // The answer was finished, and only the extra check after it could not run: the turn has its answer.
+                const isStop = controller.signal.aborted || reducedRunStop.stopped !== undefined || error instanceof HostRejectedAnswerError || findChatHardBudgetExceededError(error) !== undefined;
+                const kept = isStop ? undefined : beforeCheck.output({ agentId: turnAgentSpec.id, sessionId: liveSessionId });
+                if (kept === undefined) { const refusal = error instanceof Error ? error.message : String(error); const mayFold = namedRetries !== 0 && !isOneKeyFailoverForbidden(error) && mayFoldAndAskAgain({ message: refusal, folded, begun: turnWorkResults.length > 0, stopped: controller.signal.aborted }); const shorter = mayFold ? foldedHistory(currentRunInput.history ?? [], refusal) : undefined; if (shorter === undefined) throw error; folded = true; activity.stop(); writeBesideAnswer(io, `  ${FOLDED_CHAT_NOTICE}\n`); currentRunInput = { ...currentRunInput, history: shorter }; continue; }
+                const cause = turnFailureHeadline(decorateTurnError(error instanceof Error ? error.message : String(error)));
+                (io.stderr ?? process.stderr).write(`omega chat: the answer is finished; the extra check after it could not run${cause.length > 0 ? `: ${cause}` : "."}\n`);
+                return kept;
+              }
               const first = keepFirst(rejected, []); // the second request failed or was stopped: the first answer is the turn's
               if (controller.signal.aborted) throw error;
               const cause = turnFailureHeadline(decorateTurnError(error instanceof Error ? error.message : String(error)));
@@ -3461,7 +3471,7 @@ async function runChatCommand(
     // the chat loop owns the controller, so a barge-in is unambiguous regardless of which core
     // abort message surfaced. A non-aborted error is a genuine turn failure.
     if (controller.signal.aborted) {
-      atifRecorder?.endTurn({ status: "interrupted", assistantText: streamed });
+      const stoppedTurn = stoppedTurnSummary(toolCalls, toolResults, [...turnWorkTrace.messages.filter((message) => message.role === "assistant").map((message) => contentToText(message.content)), streamed]); atifRecorder?.endTurn({ status: "interrupted", assistantText: streamed });
       // Partial content streamed before the abort is preserved (transcript not corrupted); the
       // session returns to the prompt resumable. Carry the partial assistant text into history so
       // the next turn sees a faithful (if truncated) transcript.
@@ -3479,8 +3489,8 @@ async function runChatCommand(
           sessionId: liveSessionId, runId: output?.id ?? "",
           traceId: output?.traceId ?? "",
           toolCalls,
-          toolResults: output ? output.toolResults.map(toToolResultRecord) : [],
-          interrupted: true, stopReason: "interrupted", ...takeReducedRunRefusals(reducedRunStop) // a refusal before the interrupt is in this turn's record
+          toolResults: (output?.toolResults ?? toolResults).map(toToolResultRecord),
+          interrupted: true, stopReason: "interrupted", stoppedTurn: { by: timedOut ? "timeout" : finishLegacySignalTurn !== undefined ? "signal" : "user", ...stoppedTurn }, ...takeReducedRunRefusals(reducedRunStop) // a refusal before the interrupt is in this turn's record
         };
         const recordLine = `${JSON.stringify(record)}\n`;
         if (finishLegacySignalTurn !== undefined && (io.stdout ?? process.stdout) === process.stdout) {
@@ -3490,7 +3500,7 @@ async function runChatCommand(
         }
         legacyTurnAwaitingRecord = undefined;
       } else {
-        writeOut(io, `\n${steerableInterruptNotice()}\n`); const keptAfterStop = keptLine(); if (keptAfterStop !== undefined) writeOut(io, `  ${keptAfterStop}\n`); reportReducedRunRefusals({ io, json, turn, line, latch: reducedRunStop });
+        writeOut(io, `\n${steerableInterruptNotice()}\n`); if (timedOut || finishLegacySignalTurn !== undefined) renderStoppedTurn(io, stoppedTurn); const keptAfterStop = keptLine(); if (keptAfterStop !== undefined) writeOut(io, `  ${keptAfterStop}\n`); reportReducedRunRefusals({ io, json, turn, line, latch: reducedRunStop });
       }
       // Two-lane steering (arm): mark that the NEXT turn's input is a deliberate barge-in
       // course-correction. The partial work below is preserved in history (lane 1); the user's
@@ -4338,7 +4348,7 @@ import { openEditHistory } from "./chat/saved-edit-history.js"; import { VERIFIC
 
 // Appended so no line above moves.
 import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";
-import { failedPipedTurnsLine, pipedTurnsFailTheCommand } from "./chat-command/piped-turn-status.js"; import { chatPromptCacheOptions } from "./chat/prompt-cache-options.js";
+import { failedPipedTurnsLine, pipedTurnsFailTheCommand } from "./chat-command/piped-turn-status.js"; import { chatPromptCacheOptions, FOLDED_CHAT_NOTICE, foldedHistory, mayFoldAndAskAgain } from "./chat/prompt-cache-options.js";
 import { countsAsReadOnlyTool } from "./chat/approval-tool-source.js";
 import { CHAT_CONTRACT_VERIFIER_ENV, chatHeadlessContractVerifierOption, isChatContractVerifierExplicitlyOff, parseContractVerifierLaunchArgs, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
 import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
@@ -4481,7 +4491,7 @@ import { GO_ON, notFinished } from "./chat/last-answer.js"; import { HostRejecte
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { isInsideSociety, societyCallProvider } from "./society/society-model-retry.js"; import { resolveSocietyDepth, DEFAULT_MAX_DEPTH } from "./society/run-society.js"; import { withChatProviderPace } from "./society/provider-pace.js"; import { sayLongPause } from "./chat/inner-waits.js"; import { teamIsClosed } from "./chat/why-nobody-starts.js"; import { companyToolRules } from "./chat/tool-rules-in-force.js"; import { isPatientLocalProvider } from "./connect/local-server-patience.js";
 import { createTurnResends, sendOnceAfterText, withLineModelRetry, withResendLimit } from "./chat/chat-model-retry.js";
-import { isAnswerCutError } from "./chat/cut-answer.js";
+import { isAnswerCutError } from "./chat/cut-answer.js"; import { createAnswerBeforeCheck } from "./chat/answer-before-check.js";
 
 /** Between turns and at the end of a line chat. Standard output carries only answers for scripts, so there it goes to stderr. */
 async function tellClearedBrowserProfile(
@@ -4579,7 +4589,7 @@ readGivenPricesWith(loadModelRegistry);
 import { SAVED_UNASKED } from "./chat/rule-tool.js"; // last, so that the cited lines above keep their numbers
 import { lastExchangeOn } from "./chat/compaction-fork.js";
 import { hasNoRecord, notSavedExitLine, notSavedLine, takeChatSaveNews } from "./chat/session-saves.js";
-import { noAnswerFrom, ownServerName } from "./chat/own-server.js"; import { plainTroubleText } from "./chat/turn-output.js";
+import { noAnswerFrom, ownServerName } from "./chat/own-server.js"; import { plainTroubleText, renderStoppedTurn, stoppedTurnSummary } from "./chat/turn-output.js"; import { isOneKeyFailoverForbidden } from "@omega/core";
 import { ownEndpointInUse } from "./chat/own-endpoint-failure.js"; import { failedTurnProgressRecord, type FailedTurnProgress } from "./chat/failed-turn-progress.js";
 import { waitsForReply } from "./chat/child-status.js";
 import { heldFromFolderLine, isMemoryHeldNotice } from "./chat/project-instructions.js"; // last, so no line above moves

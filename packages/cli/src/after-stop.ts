@@ -1,10 +1,14 @@
 import type { Interface } from "node:readline";
 import type { Readable } from "node:stream";
+import { stopForegroundJob } from "@omega/agent-harness/foreground-stop";
 
 /** What a question in the terminal needs of its readline interface, also the one of `node:readline/promises`. */
 interface LineReader {
-  on(event: "SIGCONT" | "close", listener: () => void): unknown;
+  on(event: "SIGCONT" | "SIGTSTP" | "close", listener: () => void): unknown;
+  emit(event: "SIGCONT"): unknown;
+  pause(): unknown;
   resume(): unknown;
+  prompt(preserveCursor?: boolean): void;
 }
 
 interface WaitingReads {
@@ -79,6 +83,14 @@ interface TerminalMode {
   setRawMode?(mode: boolean): unknown;
 }
 
+/** Single keys once more, for a terminal that sent them before a stop. */
+function keysAgain(input: TerminalMode | undefined): void {
+  if (input?.isRaw !== true) return;
+  // Node skips a mode it believes is set already, so switch it off first.
+  input.setRawMode?.(false);
+  input.setRawMode?.(true);
+}
+
 /** Readline has them, its types do not name them. */
 const streams = (readline: LineReader) =>
   readline as {
@@ -102,11 +114,7 @@ export function onceMoreAfterStop(
   let isDue = false;
   const onContinue = (): void => {
     forget();
-    if (input?.isRaw === true) {
-      // Node skips a mode it believes is set already, so switch it off first.
-      input.setRawMode?.(false);
-      input.setRawMode?.(true);
-    }
+    keysAgain(input);
     if (isDue) return;
     isDue = true;
     setImmediate(() =>
@@ -120,6 +128,43 @@ export function onceMoreAfterStop(
   return () => {
     process.off("SIGCONT", onContinue);
   };
+}
+
+/**
+ * Ctrl-Z stops the whole job. Readline's own Ctrl-Z stops this process alone: under `npx`, or a script that waits for
+ * Omega, the shell does not come back then, and the terminal takes nothing until a second Ctrl-Z. Readline leaves the
+ * rest of its work to whoever listens, so that is done here too, and the terminal sends single keys again also where the
+ * system drops the stop: in line mode it would show what is typed at a hidden question.
+ */
+function stopWholeJob(readline: LineReader): void {
+  const { input } = streams(readline);
+  const waiting = new Set<() => void>();
+  let isClosed = false;
+  readline.on("SIGTSTP", () => {
+    let turn: NodeJS.Immediate | undefined;
+    const goesOn = (): void => {
+      clearImmediate(turn);
+      process.off("SIGCONT", goesOn);
+      waiting.delete(goesOn);
+      if (isClosed) return;
+      readline.pause();
+      readline.emit("SIGCONT");
+      readline.prompt(true); // writes the line again
+    };
+    waiting.add(goesOn);
+    process.once("SIGCONT", goesOn);
+    input?.setRawMode?.(false);
+    stopForegroundJob();
+    input?.setRawMode?.(true);
+    // The signal that the process runs again is told in the next turn. Without one the stop was dropped.
+    turn = setImmediate(() => {
+      turn = setImmediate(goesOn);
+    });
+  });
+  readline.on("close", () => {
+    isClosed = true;
+    for (const goesOn of waiting) goesOn();
+  });
 }
 
 /** {@link goOnAfterStop}, and the reads that wait. `onKeyBehindStop`: a key in one piece with Ctrl-Z, the stop comes after it. */
@@ -143,10 +188,15 @@ function goOn(
           isBehindStop = false;
         })
       : undefined;
+  stopWholeJob(readline);
   readline.on("SIGCONT", () => {
     readline.resume();
   });
+  // After a stop that was not Ctrl-Z the shell left the terminal in line mode, where it shows what is typed at a hidden question.
+  const onContinue = (): void => keysAgain(input);
+  process.on("SIGCONT", onContinue);
   readline.on("close", () => {
+    process.off("SIGCONT", onContinue);
     input?.off("keypress", onKey);
     reads?.end();
   });
@@ -230,5 +280,40 @@ export function noAnswerAfterStop<
   };
   process.on("SIGCONT", onContinue);
   readline.on("close", () => process.off("SIGCONT", onContinue));
+  return readline;
+}
+
+/**
+ * {@link goOnAfterStop} for a reader that asks one question after the other, some of them for a yes. The open one is asked
+ * anew after a stop: nothing that was typed before it, or meanwhile for the shell, is a part of the answer. `question`
+ * gives what writes the open question where its prompt does not say it, undefined while none is open.
+ */
+export function askAnewAfterStop<Reader extends Interface>(
+  readline: Reader,
+  question: () => (() => void) | undefined,
+): Reader {
+  const forgetLine = (): void => {
+    Object.assign(readline, { line: "", cursor: 0 });
+  };
+  const reads = goOn(readline, question, forgetLine);
+  const forget = (): void => {
+    if (question() === undefined) return;
+    reads?.drop();
+    forgetLine();
+  };
+  let isClosed = false;
+  const end = onceMoreAfterStop(streams(readline).input, forget, () => {
+    const write = isClosed ? undefined : question();
+    if (write === undefined) return;
+    forget();
+    process.stdout.write("\n  Stopped. Please answer again:\n");
+    write();
+    Object.assign(readline, { prevRows: 0 }); // else readline goes up into what was written before
+    readline.prompt(true);
+  });
+  readline.once("close", () => {
+    isClosed = true;
+    end();
+  });
   return readline;
 }

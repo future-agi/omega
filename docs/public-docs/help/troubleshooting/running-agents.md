@@ -376,7 +376,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-How often: `packages/cli/src/update/start-notice.ts:52-56`. The opt-outs: `packages/cli/src/update/update-command.ts:756-758`, `packages/cli/src/connect/models-dev.ts:183`.
+How often: `packages/cli/src/update/start-notice.ts:52-56`. The opt-outs: `packages/cli/src/update/update-command.ts:773-775`, `packages/cli/src/connect/models-dev.ts:183`.
 
 </details>
 

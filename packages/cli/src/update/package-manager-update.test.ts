@@ -31,6 +31,7 @@ import {
   otherBundleProcesses,
   processesOf,
   waitForLauncherExit,
+  waitForParentExit,
   otherInstallProcesses,
   othersInGroup,
   othersMayReach,
@@ -1152,7 +1153,7 @@ describe("the launch refresh on a global npm install", () => {
 
       const soon = (): Promise<string> =>
         Promise.race([
-          waitForLauncherExit(installDir).then(() => "done"),
+          waitForParentExit(installDir).then(() => "done"),
           new Promise<string>((resolve) => setTimeout(() => resolve("waiting"), 300)),
         ]);
       expect(await soon()).toBe("waiting");

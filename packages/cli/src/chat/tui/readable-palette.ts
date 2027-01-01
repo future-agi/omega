@@ -109,105 +109,138 @@ export const UNKNOWN_GROUNDS: readonly string[] = ["#000000", "#ffffff"];
 const HEX = /^#[0-9a-f]{6}$/iu;
 const FIXED_COLOUR = /^ansi256\((\d+)\)$/u;
 
-const channelsOf = (hex: string): [number, number, number] =>
-  [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255) as [
-    number,
-    number,
-    number,
-  ];
+const hexNibble = (code: number): number =>
+  code <= 57 ? code - 48 : code <= 70 ? code - 55 : code - 87;
+
+const byteAt = (hex: string, offset: number): number =>
+  hex.length === 7 && hex.charCodeAt(0) === 35
+    ? (hexNibble(hex.charCodeAt(offset)) << 4) | hexNibble(hex.charCodeAt(offset + 1))
+    : Number.parseInt(hex.slice(offset, offset + 2), 16);
+
+const clampByte = (channel: number): number =>
+  Math.round(Math.min(1, Math.max(0, channel)) * 255);
+
+const byteHex = (byte: number): string => byte.toString(16).padStart(2, "0");
+
+const hexOfBytes = (r: number, g: number, b: number): string =>
+  `#${byteHex(r)}${byteHex(g)}${byteHex(b)}`;
+
+const channelsOf = (hex: string): [number, number, number] => [
+  byteAt(hex, 1) / 255,
+  byteAt(hex, 3) / 255,
+  byteAt(hex, 5) / 255,
+];
+
 const hexOf = (channels: readonly number[]): string =>
-  `#${channels
-    .map((channel) =>
-      Math.round(Math.min(1, Math.max(0, channel)) * 255)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-const linear = (channel: number): number =>
-  channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  hexOfBytes(clampByte(channels[0]!), clampByte(channels[1]!), clampByte(channels[2]!));
+
+const LINEAR_LUT = Float64Array.from({ length: 256 }, (_, i) => {
+  const channel = i / 255;
+  return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+});
+
+const luminanceOfBytes = (r: number, g: number, b: number): number =>
+  0.2126 * LINEAR_LUT[r]! + 0.7152 * LINEAR_LUT[g]! + 0.0722 * LINEAR_LUT[b]!;
+
+const contrastOfLuminance = (a: number, b: number): number =>
+  a > b ? (a + 0.05) / (b + 0.05) : (b + 0.05) / (a + 0.05);
+
+const lowestLuminanceContrast = (luminance: number, groundLums: readonly number[]): number => {
+  let lowest = Infinity;
+  for (let i = 0; i < groundLums.length; i += 1) {
+    const ratio = contrastOfLuminance(luminance, groundLums[i]!);
+    if (Number.isNaN(ratio) || ratio < lowest) lowest = ratio;
+  }
+  return lowest;
+};
 
 export function relativeLuminance(hex: string): number {
-  const [r, g, b] = channelsOf(hex);
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return luminanceOfBytes(byteAt(hex, 1), byteAt(hex, 3), byteAt(hex, 5));
 }
 
 /** The WCAG contrast ratio of two `#rrggbb` colours, 1 to 21. */
 export function contrastRatio(one: string, other: string): number {
-  const [hi, lo] = [relativeLuminance(one), relativeLuminance(other)].sort((a, b) => b - a) as [
-    number,
-    number,
-  ];
-  return (hi + 0.05) / (lo + 0.05);
+  return contrastOfLuminance(relativeLuminance(one), relativeLuminance(other));
 }
 
 /** The contrast on the ground where it is lowest. */
 const lowestContrast = (hex: string, grounds: readonly string[]): number =>
-  Math.min(...grounds.map((ground) => contrastRatio(hex, ground)));
-
-/** The same colour at another lightness (HSL), its hue and saturation kept. */
-function atLightness(hex: string, move: number): string | undefined {
-  const [r, g, b] = channelsOf(hex);
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const lightness = (max + min) / 2;
-  const next = lightness + move;
-  if (next < 0 || next > 1) return undefined;
-  const spread = max - min;
-  if (spread === 0) return hexOf([next, next, next]);
-  const saturation = spread / (1 - Math.abs(2 * lightness - 1));
-  const sector =
-    max === r
-      ? ((g - b) / spread + 6) % 6
-      : max === g
-        ? (b - r) / spread + 2
-        : (r - g) / spread + 4;
-  const chroma = saturation * (1 - Math.abs(2 * next - 1));
-  const channel = (offset: number): number => {
-    const k = (offset + sector) % 6;
-    return next - chroma / 2 + chroma * Math.max(0, Math.min(k, 4 - k, 1));
-  };
-  // Red leads at sector 0, green at 2, blue at 4: each channel is the same ramp read from its own start.
-  return hexOf([channel(2), channel(0), channel(4)]);
-}
+  lowestLuminanceContrast(
+    relativeLuminance(hex),
+    grounds.map((ground) => relativeLuminance(ground)),
+  );
 
 /**
  * The nearest lightness of `hex` that has at least `minimum` contrast on every ground. Where no lightness reaches it
  * (black and white at once leave one narrow band), 4.5 is asked instead, and failing that the best there is.
  */
 export function readableColour(hex: string, grounds: readonly string[], minimum: number): string {
-  if (lowestContrast(hex, grounds) >= minimum) return hex;
+  const groundLums = grounds.map(relativeLuminance);
+  const initialLum = relativeLuminance(hex);
+  const initialContrast = lowestLuminanceContrast(initialLum, groundLums);
+  if (initialContrast >= minimum) return hex;
+
+  const [r, g, b] = channelsOf(hex);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+  const spread = max - min;
+  const saturation = spread === 0 ? 0 : spread / (1 - Math.abs(2 * lightness - 1));
+  const sector =
+    spread === 0
+      ? 0
+      : max === r
+        ? ((g - b) / spread + 6) % 6
+        : max === g
+          ? (b - r) / spread + 2
+          : (r - g) / spread + 4;
+
   let best = hex;
-  let bestContrast = lowestContrast(hex, grounds);
+  let bestContrast = initialContrast;
+  let first45: string | undefined = minimum > 4.5 && initialContrast >= 4.5 ? hex : undefined;
+
   for (let step = 1; step <= 255; step += 1) {
-    for (const move of [step / 255, -step / 255]) {
-      const next = atLightness(hex, move);
-      if (next === undefined) continue;
-      const contrast = lowestContrast(next, grounds);
-      if (contrast >= minimum) return next;
-      if (contrast > bestContrast) [best, bestContrast] = [next, contrast];
+    const delta = step / 255;
+    for (let dir = 0; dir < 2; dir += 1) {
+      const next = lightness + (dir === 0 ? delta : -delta);
+      if (next < 0 || next > 1) continue;
+      let r8: number;
+      let g8: number;
+      let b8: number;
+      if (spread === 0) {
+        r8 = g8 = b8 = clampByte(next);
+      } else {
+        const chroma = saturation * (1 - Math.abs(2 * next - 1));
+        const halfChroma = chroma / 2;
+        const k2 = (2 + sector) % 6;
+        const k0 = sector % 6;
+        const k4 = (4 + sector) % 6;
+        // Red leads at sector 0, green at 2, blue at 4: each channel is the same ramp read from its own start.
+        r8 = clampByte(next - halfChroma + chroma * Math.max(0, Math.min(k2, 4 - k2, 1)));
+        g8 = clampByte(next - halfChroma + chroma * Math.max(0, Math.min(k0, 4 - k0, 1)));
+        b8 = clampByte(next - halfChroma + chroma * Math.max(0, Math.min(k4, 4 - k4, 1)));
+      }
+      const contrast = lowestLuminanceContrast(luminanceOfBytes(r8, g8, b8), groundLums);
+      if (contrast >= minimum) return hexOfBytes(r8, g8, b8);
+      if (first45 === undefined && minimum > 4.5 && contrast >= 4.5) first45 = hexOfBytes(r8, g8, b8);
+      if (contrast > bestContrast) {
+        bestContrast = contrast;
+        best = hexOfBytes(r8, g8, b8);
+      }
     }
   }
-  return minimum > 4.5 ? readableColour(hex, grounds, 4.5) : best;
-}
-
-/** The colour of a hue and strength (HSL) at a lightness from 0 to 1. */
-function hueAt(hue: number, strength: number, lightness: number): string {
-  const chroma = strength * Math.min(lightness, 1 - lightness);
-  const channel = (offset: number): number => {
-    const k = (offset + hue / 30) % 12;
-    return lightness - chroma * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-  };
-  return hexOf([channel(0), channel(8), channel(4)]);
+  return first45 ?? best;
 }
 
 /** The hue of a window and how strong it is, never stronger than a quiet surface may be; a plain grey one gets a breath of the look's own. */
 function hueOf(page: string, half: Half): readonly [number, number] {
-  const channels = channelsOf(page);
-  const [max, min] = [Math.max(...channels), Math.min(...channels)];
-  const [lightness, spread] = [(max + min) / 2, max - min];
+  const [r, g, b] = channelsOf(page);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+  const spread = max - min;
   const strength = spread === 0 ? 0 : spread / (1 - Math.abs(2 * lightness - 1));
   if (strength <= 0.06 || lightness <= 0.02 || lightness >= 0.98) return [OWN_HUE.hue, OWN_HUE.strength[half]];
-  const [r, g, b] = channels as [number, number, number];
   const sector = max === r ? ((g - b) / spread + 6) % 6 : max === g ? (b - r) / spread + 2 : (r - g) / spread + 4;
   return [sector * 60, Math.min(strength, 0.3)];
 }
@@ -220,10 +253,13 @@ function isPaper(page: string, half: Half): boolean {
 
 /** The same paper a little darker: all three colours by the same factor. */
 function darkerPaper(page: string, off: number): string {
-  const channels = channelsOf(page);
+  const [r, g, b] = channelsOf(page);
+  const pageLum = relativeLuminance(page);
   for (let factor = 999; factor > 0; factor -= 1) {
-    const shade = hexOf(channels.map((channel) => (channel * factor) / 1000));
-    if (contrastRatio(shade, page) >= off) return shade;
+    const r8 = clampByte((r * factor) / 1000);
+    const g8 = clampByte((g * factor) / 1000);
+    const b8 = clampByte((b * factor) / 1000);
+    if (contrastOfLuminance(luminanceOfBytes(r8, g8, b8), pageLum) >= off) return hexOfBytes(r8, g8, b8);
   }
   return page;
 }
@@ -233,10 +269,22 @@ export function shadeOn(page: string, { off, hue, strength }: Shade, half: Half)
   if (hue === undefined && isPaper(page, half)) return darkerPaper(page, off[half]);
   const [own, much] = hue === undefined || strength === undefined ? hueOf(page, half) : [hue, strength[half]];
   const isLighter = half === "dark";
+  const pageLum = relativeLuminance(page);
+  const target = off[half];
+  const baseHue = own / 30;
   for (let step = 0; step < 1000; step += 1) {
-    const shade = hueAt(own, much, isLighter ? step / 1000 : 1 - step / 1000);
-    if (relativeLuminance(shade) > relativeLuminance(page) === isLighter && contrastRatio(shade, page) >= off[half])
-      return shade;
+    const lightness = isLighter ? step / 1000 : 1 - step / 1000;
+    const chroma = much * Math.min(lightness, 1 - lightness);
+    const k0 = baseHue % 12;
+    const k8 = (8 + baseHue) % 12;
+    const k4 = (4 + baseHue) % 12;
+    const r8 = clampByte(lightness - chroma * Math.max(-1, Math.min(k0 - 3, 9 - k0, 1)));
+    const g8 = clampByte(lightness - chroma * Math.max(-1, Math.min(k8 - 3, 9 - k8, 1)));
+    const b8 = clampByte(lightness - chroma * Math.max(-1, Math.min(k4 - 3, 9 - k4, 1)));
+    const lum = luminanceOfBytes(r8, g8, b8);
+    if (lum > pageLum === isLighter && contrastOfLuminance(lum, pageLum) >= target) {
+      return hexOfBytes(r8, g8, b8);
+    }
   }
   return page;
 }
@@ -304,7 +352,9 @@ export function fixedColourHex(index: number): string {
 
 /** A colour's place in OKLab, where equal distances look about equally different. */
 function perceived(hex: string): readonly [number, number, number] {
-  const [r, g, b] = channelsOf(hex).map(linear) as [number, number, number];
+  const r = LINEAR_LUT[byteAt(hex, 1)]!;
+  const g = LINEAR_LUT[byteAt(hex, 3)]!;
+  const b = LINEAR_LUT[byteAt(hex, 5)]!;
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -319,6 +369,7 @@ let fixedColours:
   | readonly {
       readonly index: number;
       readonly hex: string;
+      readonly luminance: number;
       readonly place: readonly [number, number, number];
     }[]
   | undefined;
@@ -333,20 +384,54 @@ export function nearestFixedColour(hex: string, grounds: readonly string[], mini
     return chosen;
   fixedColours ??= Array.from({ length: 240 }, (_, at) => {
     const shown = fixedColourHex(at + 16);
-    return { index: at + 16, hex: shown, place: perceived(shown) };
+    return { index: at + 16, hex: shown, luminance: relativeLuminance(shown), place: perceived(shown) };
   });
   const wanted = perceived(hex);
-  const away = (place: readonly [number, number, number]): number =>
-    Math.hypot(place[0] - wanted[0], 2 * (place[1] - wanted[1]), 2 * (place[2] - wanted[2]));
-  const readable =
-    grounds.length === 0
-      ? fixedColours
-      : fixedColours.filter((colour) => lowestContrast(colour.hex, grounds) >= minimum);
-  if (readable.length === 0) return minimum > 4.5 ? nearestFixedColour(hex, grounds, 4.5) : hex;
-  const nearest = readable.reduce((one, other) =>
-    away(other.place) < away(one.place) ? other : one,
-  );
-  return `ansi256(${nearest.index})`;
+  const w0 = wanted[0];
+  const w1 = wanted[1];
+  const w2 = wanted[2];
+  const groundLums = grounds.map(relativeLuminance);
+  const groundCount = groundLums.length;
+  let bestIndex = -1;
+  let bestDist = Infinity;
+  let best45Index = -1;
+  let best45Dist = Infinity;
+  const check45 = minimum > 4.5;
+
+  for (let i = 0; i < fixedColours.length; i += 1) {
+    const colour = fixedColours[i]!;
+    const lc = colour.luminance;
+    let passesMin = true;
+    let passes45 = check45;
+    for (let j = 0; j < groundCount; j += 1) {
+      const lg = groundLums[j]!;
+      const ratio = contrastOfLuminance(lc, lg);
+      if (!(ratio >= minimum)) {
+        passesMin = false;
+        if (!passes45 || !(ratio >= 4.5)) {
+          passes45 = false;
+          break;
+        }
+      }
+    }
+    if (!passesMin && !passes45) continue;
+    const dist = Math.hypot(
+      colour.place[0] - w0,
+      2 * (colour.place[1] - w1),
+      2 * (colour.place[2] - w2),
+    );
+    if (passesMin && dist < bestDist) {
+      bestDist = dist;
+      bestIndex = colour.index;
+    }
+    if (passes45 && dist < best45Dist) {
+      best45Dist = dist;
+      best45Index = colour.index;
+    }
+  }
+  if (bestIndex !== -1) return `ansi256(${bestIndex})`;
+  if (best45Index !== -1) return `ansi256(${best45Index})`;
+  return hex;
 }
 
 /**

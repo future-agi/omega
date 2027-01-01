@@ -1,7 +1,7 @@
 # Install the VS Code and Cursor extension
 <!-- page: type=meta status=ready -->
 
-The Omega extension adds an Omega chat to the VS Code and Cursor sidebar. It can attach the active file to a message, preview and apply proposed edits as a diff, and ask before a tool runs. It talks to a bundled Omega Agent Client Protocol (ACP) server, so it works in any folder you open.
+The Omega extension adds an Omega chat to the VS Code and Cursor sidebar. Its agent reads and edits the files of the folder and runs commands there, and asks before each change with the diff or the whole command. You can attach the active file to a message. It talks to a bundled Omega Agent Client Protocol (ACP) server, so it works in any folder you open.
 
 The extension is not on the VS Code Marketplace or Open VSX yet. Install it from the `.vsix` file attached to each [Omega release](https://github.com/future-agi/omega/releases), or build it from source.
 
@@ -60,7 +60,7 @@ JetBrains AI Assistant reads custom ACP agents from `~/.jetbrains/acp.json`. Ins
 }
 ```
 
-Open **AI Chat**, choose **Add Custom Agent**, and save the file when JetBrains opens it. Select **Omega** in the agent picker to start an ACP session. The same configuration is available in [`integrations/acp/jetbrains-acp.json`](https://github.com/future-agi/omega/blob/main/integrations/acp/jetbrains-acp.json).
+Open **AI Chat**, choose **Add Custom Agent**, and save the file when JetBrains opens it. Select **Omega** in the agent picker to start an ACP session. Omega asks in the chat before it changes a file or runs a command. The same configuration is available in [`integrations/acp/jetbrains-acp.json`](https://github.com/future-agi/omega/blob/main/integrations/acp/jetbrains-acp.json).
 
 Inside a source checkout (`integrations/acp`), see `omega ide acp [--echo-test]`.
 
@@ -76,7 +76,7 @@ Inside a source checkout (`integrations/acp`), see `omega ide acp [--echo-test]`
 
 A project can make new sessions stricter, not looser: `read-only` in its `.vscode/settings.json` wins over your user setting, and any other value there is ignored. The extension sends the mode to the server it starts:
 
-- **The bundled server** only reads and searches the workspace. `auto-edit` allows nothing more there than `default` does.
+- **The bundled server** (and `omega acp`) enforces the mode. `read-only` (Ask) and `plan` change nothing. `default` (Agent) asks before each edit, deletion and command. `auto-edit` writes files without asking, except files that start something by themselves such as `.vscode/tasks.json`, and asks before deletions and commands. `full-access` asks only about a command that deletes with `rm`, and ends with the server. On a computer with [managed settings](../chat/managed-settings.md) the bundled server only reads; `omega acp` applies those rules.
 - **A server you set in `omega.acp.command`** decides what each mode allows. `auto-edit` asks it to apply file edits in the workspace without asking you first.
 
 The extension's source and tests are in [`integrations/vscode`](../../../integrations/vscode/README.md).

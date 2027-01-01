@@ -5,6 +5,7 @@
 ```ts
 
 import { ContentPart } from '@omega/core';
+import { JsonObject } from '@omega/core';
 import { ModelProvider } from '@omega/core';
 import { Readable } from 'node:stream';
 import { Writable } from 'node:stream';
@@ -73,7 +74,11 @@ export type AcpPermissionOutcome = {
 // @public (undocumented)
 export interface AcpPermissionRequest {
     // (undocumented)
+    readonly content?: readonly AcpToolCallContent[];
+    // (undocumented)
     readonly kind?: "edit" | "delete" | "execute" | "other";
+    // (undocumented)
+    readonly locations?: readonly AcpToolLocation[];
     // (undocumented)
     readonly options?: readonly AcpPermissionOption[];
     // (undocumented)
@@ -283,6 +288,29 @@ export interface AcpToolLocation {
 }
 
 // @public
+type AcpToolPolicy = (call: AcpToolPolicyCall) => AcpToolRuling | Promise<AcpToolRuling>;
+
+// @public
+interface AcpToolPolicyCall {
+    // (undocumented)
+    readonly arguments: JsonObject;
+    // (undocumented)
+    readonly cwd: string;
+    // (undocumented)
+    readonly mode: AcpSessionMode;
+    // (undocumented)
+    readonly toolName: string;
+}
+
+// @public
+interface AcpToolRuling {
+    // (undocumented)
+    readonly decision: "allow" | "ask" | "deny";
+    // (undocumented)
+    readonly reason?: string;
+}
+
+// @public
 export function createDefaultAcpBackend(): AcpAgentBackend;
 
 // @public
@@ -346,6 +374,8 @@ export interface OmegaAcpBackendOptions {
     readonly provider?: ModelProvider;
     // (undocumented)
     readonly systemPrompt?: string;
+    // (undocumented)
+    readonly toolPolicy?: AcpToolPolicy;
 }
 
 // @public

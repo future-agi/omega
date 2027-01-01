@@ -47,7 +47,7 @@ export interface OmegaModelProviderStreamContext {
  */
 export interface OmegaModelProviderAdapterConfig extends Pick<
   ModelProvider,
-  "honorsMaxOutputTokens" | "hardBudget" | "billing" | "capabilities" | "limits" | "route"
+  "honorsMaxOutputTokens" | "hardBudget" | "billing" | "capabilities" | "limits" | "route" | "holdsConversation"
 > {
   readonly id: string;
   readonly supports?: readonly Modality[];
@@ -113,7 +113,7 @@ export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapte
     ...(config.capabilities !== undefined ? { capabilities: config.capabilities } : {}),
     ...(config.limits !== undefined ? { limits: config.limits } : {}),
     ...(config.route !== undefined ? { route: config.route } : {}),
-    ...(config.billing !== undefined ? { billing: config.billing } : {}),
+    ...(config.billing !== undefined ? { billing: config.billing } : {}), ...(config.holdsConversation !== undefined ? { holdsConversation: config.holdsConversation } : {}),
     descriptor,
     async generate(request) {
       return await config.generate({

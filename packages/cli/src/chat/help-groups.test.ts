@@ -48,5 +48,7 @@ describe("the short /help", () => {
     });
     expect(renderTuiHelp([own])).toContain("[project] deploy the shop");
     expect(tuiHelpSections().at(-1)).toBe(MORE_HELP);
+    const moreNames = MORE_HELP.commands.map((command) => command.name);
+    expect(moreNames).toEqual(expect.arrayContaining(["/accounts", "/usage", "/limits"]));
   });
 });

@@ -19,6 +19,7 @@ export const FIRST_SCREEN = [
   "user-data-migration-probe",
   "chat/tui/react-production-load",
   "chat/tui/fast-boot-start",
+  "chat-command/env-key-settled",
   "chat/tui/background-question",
   "chat/tui/themes",
   "chat-command/update-notice",
@@ -47,7 +48,7 @@ export const BEHIND_IT = [
 
 /**
  * They have it read, too, and lie beside it: a start without that first screen comes through the one, and with a key in the
- * environment a start loads the other before its first screen. Each needs a hundred of the parts.
+ * environment that nobody was asked about a start loads the other before its first screen. Each needs a hundred of the parts.
  */
 const NEED_IT_EARLIER = ["cli-main", "chat-command/env-key-question"];
 

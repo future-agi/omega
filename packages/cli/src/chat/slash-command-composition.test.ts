@@ -425,7 +425,7 @@ describe("true status: chat surfaces state their true status", () => {
       { externalCommand: "/background", servedBy: "/background [researcher|coder] <task>" },
       { externalCommand: "/deep-research", servedBy: "/deep-research <question>" }
     ]);
-    expect([receipt.covered, receipt.total, receipt.missing]).toEqual([67, 108, 39]); // /cd is native now
+    expect([receipt.covered, receipt.total, receipt.missing]).toEqual([70, 108, 36]); // /cd is native now
     expect(receipt.coverageRule).toBe(
       "covered counts native and native-alias rows whose command runs in this chat; a workflow-equivalent row is counted apart, as an equivalent, never as covered; guidance-only and not-available rows are missing"
     );
@@ -433,8 +433,8 @@ describe("true status: chat surfaces state their true status", () => {
     await runtime.registry.dispatch("/platforms --parity", runtime.context);
     await runtime.registry.dispatch("/platforms", runtime.context);
     const text = out.text();
-    expect(text).toContain(`    coverage    : 67/108 covered · ${equivalent} · missing=39 (26 guidance-only, 13 not available in this release) · visible=`);
-    expect(text).toContain(`    parity      : Claude Code Commands 67/108 covered · ${equivalent} · missing=39 (26 guidance-only, 13 not available in this release)\n`);
+    expect(text).toContain(`    coverage    : 70/108 covered · ${equivalent} · missing=36 (23 guidance-only, 13 not available in this release) · visible=`);
+    expect(text).toContain(`    parity      : Claude Code Commands 70/108 covered · ${equivalent} · missing=36 (23 guidance-only, 13 not available in this release)\n`);
     expect(text).not.toContain("workflow-equivalent=");
     expect(text).not.toContain("68/108 covered"); // the workflow-equivalent row is never counted as covered
   });
@@ -1151,7 +1151,7 @@ describe("chat slash-command composition", () => {
       "/bug",
 	      "/report-bug"
 	    ]));
-    for (const retired of ["/unarchive", "/setup-bedrock", "/setup-vertex", "/extra-usage", "/reload-plugins", "/reload-skills", "/claude-api", "/experimental", "/enable", "/disable", "/profile", "/image", "/fewer-permission-prompts", "/yolo", "/heapdump", "/powerup", "/passes", "/stickers", "/chrome", "/plugin", "/tui", "/color", "/scroll-speed"]) {
+    for (const retired of ["/unarchive", "/setup-bedrock", "/setup-vertex", "/extra-usage", "/claude-api", "/experimental", "/enable", "/disable", "/profile", "/image", "/fewer-permission-prompts", "/yolo", "/heapdump", "/powerup", "/passes", "/stickers", "/chrome", "/tui", "/color", "/scroll-speed"]) {
       expect(runtime.completionNames, `${retired} completes`).not.toContain(retired);
     }
     // TUI-B09 (X19): a maintainer command, and each alias of one, completes only for OMEGA_MAINTAINER=1; typed, it runs.
@@ -1217,11 +1217,11 @@ describe("chat slash-command composition", () => {
     expect(runtime.registry.resolve("/extra-usage --json")?.command.name).toBe("/usage-credits");
     expect(runtime.registry.resolve("/routines 5m check release --json")).toBeUndefined();
     expect(runtime.registry.resolve("/setup-bedrock --json")?.command.name).toBe("/setup-bedrock");
-    expect(runtime.registry.resolve("/reload-plugins --force --json")?.command.name).toBe("/reload-plugins");
+    expect(runtime.registry.resolve("/reload-plugins --force --json")?.command.name).toBe("/plugins");
     expect(runtime.registry.resolve("/add-dir ../shared --json")?.command.name).toBe("/sandbox-add-read-dir");
     expect(runtime.registry.resolve("/cd ../next-workspace --json")?.command.name).toBe("/cd");
     expect(runtime.registry.resolve("/chrome --json")?.command.name).toBe("/chrome");
-    expect(runtime.registry.resolve("/plugin install local-tools --json")?.command.name).toBe("/plugin");
+    expect(runtime.registry.resolve("/plugin verify acme.tools --json")?.command.name).toBe("/plugins");
     expect(runtime.registry.resolve("/tui fullscreen --json")?.command.name).toBe("/tui");
     expect(runtime.registry.resolve("/sandbox status --json")?.command.name).toBe("/sandbox");
     expect(runtime.registry.resolve("/color cyan --json")?.command.name).toBe("/color");

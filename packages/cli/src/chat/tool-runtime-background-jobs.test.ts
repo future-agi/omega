@@ -27,12 +27,12 @@ describe("16: omega chat and background shell jobs", () => {
       expect(names).toEqual(expect.arrayContaining(["shell", "shell_output", "shell_kill"]));
       const shell = runtime.tools.find((tool) => tool.name === "shell")!;
       expect(Object.keys(shell.inputSchema.properties as object)).toEqual(expect.arrayContaining(["background", "wallClockMs"]));
-      // The lean core surface stays as it is: the two tools load on demand and stay callable by name.
+      // The two tools load with the first background command and stay callable by name.
       expect(runtime.tools.find((tool) => tool.name === "shell_output")!.description).toContain("background:true");
       const surface = resolveChatToolSurface({ env: {}, tools: runtime.tools });
       expect(surface.deferred.has("shell")).toBe(false);
-      expect(surface.deferred.has("shell_output")).toBe(false);
-      expect(surface.deferred.has("shell_kill")).toBe(false);
+      expect(surface.deferred.has("shell_output")).toBe(true);
+      expect(surface.deferred.has("shell_kill")).toBe(true);
     } finally {
       await runtime.dispose?.();
     }

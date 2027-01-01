@@ -5,11 +5,11 @@
 
 Production Omega agent server (omega serve) for a Studio project, and the project bundle, local Docker and control-plane deploy behind omega deploy.
 
-Publication receipt: `@future-agi/omega-agent-server@1.17.2` at `https://registry.npmjs.org/` (2026-12-30T16:06:17.082Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-agent-server@1.17.3` at `https://registry.npmjs.org/` (2026-12-31T07:31:36.109Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-agent-server@1.17.2
+npm install @future-agi/omega-agent-server@1.17.3
 ```
 
 ## Entry points
@@ -284,7 +284,7 @@ npm install @future-agi/omega-agent-server@1.17.2
 | `ACP_ERROR_CODES` | const | — | `packages/agent-server/src/acp-server.ts` |
 | `ACP_MAX_FRAME_BYTES` | const | — | `packages/agent-server/src/acp-server.ts` |
 | `ACP_PROTOCOL_VERSION` | const | — | `packages/agent-server/src/acp-server.ts` |
-| `ACP_READ_ONLY_WORKSPACE_TOOL_NAMES` | const | The first ACP workspace slice is deliberately read-only. | `packages/agent-server/src/acp-server.ts` |
+| `ACP_READ_ONLY_WORKSPACE_TOOL_NAMES` | const | The tools that only read, offered in every mode. | `packages/agent-server/src/acp-server.ts` |
 | `AcpServer` | class | Full JSON-RPC 2.0 ACP Server over arbitrary Readable/Writable streams (typically stdio). | `packages/agent-server/src/acp-server.ts` |
 | `createDefaultAcpBackend` | function | Default deterministic echo ACP backend used for offline unit tests or when `--echo-test` is requested. | `packages/agent-server/src/acp-server.ts` |
 | `createOmegaAcpBackend` | function | Real Omega agent ACP backend backed by a configured `ModelProvider`. | `packages/agent-server/src/acp-server.ts` |

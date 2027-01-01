@@ -664,6 +664,7 @@ export async function prepareChatTuiLaunch(
   // project when a user passed `--workspace <dir>` (QA-confirmed 2026-07-02).
   const workspaceRoot = resolveTuiWorkspaceRoot(args, io.workspace);
   const demo = args.includes("--demo");
+  if (!demo) void inputTurn().then(() => prepareSandboxProbes()); // the answers are there when the session makes its sandbox
   // Load user and enabled-plugin themes before any launch seed or slash catalog is built.
   await configureInstalledThemes(io.env ?? process.env);
   // An `.omega/` left without its self-ignoring `.gitignore` (older Omega, or a non-chat writer) gets
@@ -823,6 +824,7 @@ export async function prepareChatTuiLaunch(
       }
     : io;
 
+  await inputTurn();
   const controller: ChatTuiController = demo
     ? createDemoTuiController()
     : ofWorkspace !== undefined && remoteWorkspace !== undefined
@@ -856,6 +858,7 @@ export async function prepareChatTuiLaunch(
   // and its measured result is persisted per TERM_PROGRAM profile. Nothing detected registers no
   // background: `auto` opens on the neutral palette, and an explicitly chosen (saved) theme is drawn
   // in full, fill included. Demo stays offline+instant.
+  await inputTurn();
   inkCountsWideSigns();
   let savedThemeName: string | undefined;
   if (!demo) {
@@ -1004,6 +1007,7 @@ export async function prepareChatTuiLaunch(
   };
 
   await historyRead;
+  await patternsAhead();
   return {
     ChatAppComponent: ChatApp,
     CrashBoundaryComponent: TuiCrashBoundary,
@@ -1205,6 +1209,8 @@ function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { read
 }
 
 // Imported last (imports are hoisted) so the cited line numbers above keep their place.
+import { prepareSandboxProbes } from "@omega/core";
+import { patternsAhead } from "./patterns-ahead.js";
 import { shouldAutoOpenLoginMenu } from "./first-run-login.js";
 import { isSetUp } from "../set-up.js";
 import { bringOverLine } from "../bring-over-line.js";

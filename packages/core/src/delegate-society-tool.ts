@@ -298,11 +298,11 @@ export interface DelegateSocietyOptions {
    */
   readonly fanOutAdmission?: boolean;
   /**
-   * Optional host-supplied one-delegation gate. Managed callers bind this to the persisted task tree
-   * so rebuilding the tool on resume cannot reset admission. The stable delegation id is derived
-   * from the runtime tool-call id; true also permits an idempotent replay of that same invocation.
+   * Optional host-supplied one-delegation gate, bound to the persisted task tree so that a tool rebuilt on resume cannot reset
+   * admission. The delegation id is derived from the runtime tool-call id. `true` starts the helpers: after a restart, answer
+   * with a {@link DelegateSocietyAdmission} that holds the records of the earlier process, and none is started a second time.
    */
-  readonly fanOutAdmissionGate?: (delegationId: string) => Promise<boolean>;
+  readonly fanOutAdmissionGate?: (delegationId: string) => Promise<boolean | DelegateSocietyAdmission>;
   /**
    * How the HOST confines an admitted member's workspace access. This is a claim about the executor,
    * so only the surface that builds `workerExecutor` may set it; admission cannot discover it.
@@ -717,9 +717,9 @@ export function createDelegateSocietyTool(
           // Reserve this tool instance before awaiting the host gate so concurrent calls cannot both pass
           // while the first society root is still being persisted by its beforeNode lifecycle hook.
           admittedDelegationId = delegationId;
-          let admitted: boolean;
+          let admitted: boolean, earlier: readonly DelegateSocietyEarlierRecord[];
           try {
-            admitted = await fanOutAdmissionGate(delegationId);
+            ({ admitted, earlier } = admissionOf(await fanOutAdmissionGate(delegationId)));
           } catch {
             return fanOutControlToRoot({
               decision: "rejected",
@@ -727,7 +727,7 @@ export function createDelegateSocietyTool(
               proposedChildren,
               detail: "The durable managed fan-out admission check failed closed.",
             });
-          }
+          } if (isLeftOver(admitted, earlier)) return settleEarlierHelpers({ delegationId, proposedChildren, records: earlier, afterNode, afterMemberTask });
           if (!admitted) {
             return fanOutControlToRoot({
               decision: "rejected",
@@ -2378,3 +2378,106 @@ function oneHelperNotStarted(id: string): string {
   return `Helper ${id} was NOT started: this tool starts two or more helpers together, and only one was named. ` +
     "It did no work, so nothing may be credited to it. Name it together with another part, or do this part yourself.";
 }
+
+// A hand-off that an earlier process of the host began.
+
+/** What a host answers for a delegation that it holds records of. */
+export interface DelegateSocietyAdmission {
+  /** Whether this delegation may run: `false` when the task already has a different one. */
+  readonly admitted: boolean;
+  /**
+   * The records an earlier process left of the delegation this task has, every node and member task of it. Give them only when no
+   * live process works on it any more. One record is enough: then no helper is started. Each open record is ended through
+   * `afterMemberTask` or `afterNode` as failed, members before their node and nodes before their parent, and the calling agent is
+   * told what every helper left. Without records the delegation runs as with `true`.
+   */
+  readonly earlier?: readonly DelegateSocietyEarlierRecord[];
+}
+
+/** One record of an earlier process, by the ids the lifecycle hooks gave the host. */
+export type DelegateSocietyEarlierRecord = {
+  /** How it ended. Absent while it is open, also when it was only made and never started. */
+  readonly outcome?: "succeeded" | "completed" | "failed" | "canceled";
+  readonly evidenceSummary?: string;
+} & (
+  | ({ readonly kind: "node" } & Pick<SocietyNodeLifecycleInput, "nodeId" | "parentId" | "goal">)
+  | ({ readonly kind: "member" } & Pick<SocietyMemberTaskLifecycleInput, "nodeId" | "taskId" | "subtaskId" | "objective" | "assignee" | "dependencies">)
+);
+
+function admissionOf(answer: boolean | DelegateSocietyAdmission): { readonly admitted: boolean; readonly earlier: readonly DelegateSocietyEarlierRecord[] } {
+  if (typeof answer === "boolean") return { admitted: answer, earlier: [] };
+  const admitted: unknown = ownField(answer, "admitted"), earlier: unknown = ownField(answer, "earlier");
+  if (typeof admitted !== "boolean" || (earlier !== undefined && !Array.isArray(earlier))) throw new TypeError("The admission gate gave no usable answer.");
+  return { admitted, earlier: (earlier as readonly DelegateSocietyEarlierRecord[] | undefined) ?? [] };
+}
+
+/** Whether the records are of this very call, or some are open: a different delegation that ended in order only uses up the limit. */
+function isLeftOver(admitted: boolean, earlier: readonly DelegateSocietyEarlierRecord[]): boolean {
+  return earlier.some(({ outcome }) => admitted || outcome === undefined);
+}
+
+const INTERRUPTED = "The process that ran this helper ended before the helper did. It was not started again.";
+/** What the calling agent is shown of one helper's evidence: a host's summary is bounded to less. */
+const MAX_EVIDENCE_CHARS = 1_200;
+
+interface EarlierHelpers {
+  readonly delegationId: string;
+  readonly proposedChildren: number;
+  readonly records: readonly DelegateSocietyEarlierRecord[];
+  readonly afterNode: DelegateSocietyOptions["afterNode"];
+  readonly afterMemberTask: DelegateSocietyOptions["afterMemberTask"];
+}
+
+/**
+ * Ends the records an earlier process left open and hands the work back to the calling agent. A helper can have changed something
+ * before its process ended, so it is never started again: what is left to do is the calling agent's to decide.
+ */
+async function settleEarlierHelpers(input: EarlierHelpers): Promise<JsonObject> {
+  const { records, delegationId: runId } = input;
+  const nodes = records.filter((record) => record.kind === "node"), members = records.filter((record) => record.kind === "member");
+  const parents = new Map(nodes.map(({ nodeId, parentId }) => [nodeId, parentId]));
+  const depthOf = (nodeId: string): number => {
+    let depth = 0;
+    // A parent that is no record of this hand-off is the host's own task above it.
+    for (let above = parents.get(nodeId); above !== undefined && parents.has(above) && depth < nodes.length; above = parents.get(above)) depth += 1;
+    return depth;
+  };
+  const failed: string[] = [];
+  const end = async (id: string, settle: () => unknown): Promise<void> => {
+    try { await settle(); } catch { failed.push(id); }
+  };
+  const evidenceSummary = INTERRUPTED;
+  for (const member of members) {
+    if (member.outcome !== undefined) continue;
+    const { kind: _kind, outcome: _outcome, evidenceSummary: _evidence, ...identity } = member;
+    await end(member.taskId, () => input.afterMemberTask?.({ ...identity, runId, depth: depthOf(member.nodeId), outcome: "failed", evidenceSummary }));
+  }
+  for (const node of [...nodes].sort((a, b) => depthOf(b.nodeId) - depthOf(a.nodeId))) {
+    if (node.outcome !== undefined) continue;
+    const { kind: _kind, outcome: _outcome, evidenceSummary: _evidence, ...identity } = node;
+    await end(node.nodeId, () => input.afterNode?.({ ...identity, runId, depth: depthOf(node.nodeId), outcome: "failed", evidenceSummary }));
+  }
+  const isDone = (member: typeof members[number]): boolean => member.outcome === "completed" || member.outcome === "succeeded";
+  const finished = members.filter(isDone).length, unfinished = members.length - finished;
+  const control = fanOutControlToRoot({
+    decision: "rejected", reason: "interrupted-delegation", proposedChildren: input.proposedChildren,
+    detail: `This hand-off began before a restart, so its helpers were NOT started again: ${finished} had finished and ${unfinished} had not.` +
+      (failed.length > 0 ? ` The host could not end ${failed.length} of their open records.` : "")
+  });
+  return {
+    ...control,
+    message: `${String(control["message"])} Use what the finished helpers left. A helper that did not finish may have done a part of its work: look before you do it yourself.`,
+    earlierHelpers: members.map((member): JsonObject => ({
+      id: member.subtaskId,
+      status: member.outcome === undefined ? "interrupted" : isDone(member) ? "completed" : member.outcome,
+      evidence: member.outcome === undefined ? INTERRUPTED : boundedEvidence(member.evidenceSummary ?? "")
+    })),
+    ...(failed.length > 0 ? { unsettledRecords: failed } : {})
+  };
+}
+
+function boundedEvidence(text: string): string {
+  return text.length <= MAX_EVIDENCE_CHARS ? text : `${text.substring(0, MAX_EVIDENCE_CHARS)}…`;
+}
+
+import type { SocietyMemberTaskLifecycleInput, SocietyNodeLifecycleInput } from "./society-tree.js";

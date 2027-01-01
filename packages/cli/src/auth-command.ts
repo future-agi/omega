@@ -1,4 +1,4 @@
-import { goOnAfterStop } from "./after-stop.js";
+import { askAnewAfterStop } from "./after-stop.js";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { resolveOneKeyGateway, type SandboxNetworkNoneHostInput } from "@omega/core";
 import {
@@ -192,7 +192,7 @@ export interface AuthCommandIo {
   /** Optional stdin reader for `--key-stdin` in tests; defaults to reading piped stdin to EOF. */
   readonly readStdin?: () => Promise<string>;
   /** Called with what a person can chat with now, when the command asked for it itself (after-sign-in.ts). */
-  readonly onConnected?: ((backend: string | undefined) => void) | undefined;
+  readonly onConnected?: ((backend: string | undefined) => void) | undefined; /** Starts the CLI of another company for its own sign-in: `aws`, `agy` or `gcloud` (tests inject a fixed answer). */ readonly runOwnCli?: RunOwnCli; readonly checkAwsProfile?: AwsSignInOptions["check"];
 }
 
 const VENDORS: readonly ConnectVendor[] = [...CONNECT_VENDORS, "vertex"];
@@ -254,17 +254,18 @@ function unknownVendorToken(
 // interface per prompt leaves stdin paused after the first close, so the next prompt's callback
 // never fires (the `omega setup` hang). We reuse a single interface and close it once, in a finally.
 let sharedRl: ReturnType<typeof createInterface> | undefined;
-let sharedMuted = false;
+let sharedMuted = false; /** Writes the open question where its prompt is hidden, for after a stop. */ let openQuestion: (() => void) | undefined;
 
 function sharedInterface(): ReturnType<typeof createInterface> {
   if (sharedRl === undefined) {
-    const rl = goOnAfterStop(
+    const rl = askAnewAfterStop(
       createInterface({
         input: process.stdin,
         output: process.stdout,
         terminal: true,
         historySize: 0,
       }),
+      () => openQuestion,
     ); // Up must not show what was typed hidden
     // Mask typed characters when sharedMuted is set; the callback writes the final newline on Enter.
     (rl as unknown as { _writeToOutput(value: string): void })._writeToOutput = (value: string) => {
@@ -403,7 +404,7 @@ async function readOneLine(
         answered = extraLines.shift() ?? "";
         more = extraLines.length > 0;
         if (answered === "" && !closed && process.stdin.isTTY === true && rl.line.trim() !== "") {
-          answered = undefined;
+          answered = undefined; openQuestion = again;
           rl.off("line", onExtraLine);
           process.stdin.off("data", onData);
           return ask("");
@@ -459,10 +460,14 @@ async function readOneLine(
     };
     rl.once("SIGINT", onSigint);
     rl.once("close", onClose);
+    const again = (): void => {
+      if (sharedMuted) process.stdout.write(question);
+    };
     const ask = (text: string): void =>
       rl.question(text, (answer) => {
         if (settled) return;
         answered = answer;
+        openQuestion = undefined;
         // Piped input has no paste to wait for: its next line answers the next question.
         if (process.stdin.isTTY !== true) return finish();
         unseen = open?.held() === true;
@@ -475,6 +480,7 @@ async function readOneLine(
         waitForQuiet();
       });
     ask(question);
+    openQuestion = again;
     if (masked) {
       sharedMuted = true;
     }
@@ -625,6 +631,8 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   const sub = args[0];
   const env = io.env ?? process.env;
   const rest = sub === "login" ? withVendorIds(args.slice(1), env) : args.slice(1);
+  const own = await ownCliCommand(sub, rest, io);
+  if (own !== undefined) return own;
   const store =
     io.store ??
     (sub === "logout"
@@ -659,6 +667,8 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
     }
     if (sub === "logout") {
       const code = await authLogout(io, store, env, rest);
+      if (code === 0 && hasFlag(rest, "--all") && (await forgetAwsProfile(env)) && !hasFlag(rest, "--json"))
+        writeErr(io, "Omega also forgot the AWS profile for Amazon Bedrock.\n");
       if (
         code === 0 &&
         (hasFlag(rest, "--all") || resolveVendorArgument(rest, undefined, env).kind !== "unknown")
@@ -902,7 +912,8 @@ export async function loginCommand(typed: readonly string[], io: AuthCommandIo):
   }
 
   if (args[0] !== undefined && isServiceAddress(args[0])) return await loginAtAddress(args[0], args.slice(1), io); if (hasFlag(args, "--from-claude") || hasFlag(args, "--from-codex")) return await loginFromTool(args, io); // both have flags of their own
-
+  const own = await ownCliCommand("login", args, io);
+  if (own !== undefined) return own;
   const badLoginFlag = unknownLoginFlag(args, io.env ?? process.env);
   if (badLoginFlag !== undefined) {
     writeErr(
@@ -1306,7 +1317,7 @@ function loginHelp(): string {
     `                            OAuth / subscription sign-in for: ${CONNECT_OAUTH_VENDORS.join(", ")} (vertex uses --adc)`,
     "                            (auto-defaults to device-code / code-paste over SSH, CI, and containers;",
     "                            GitHub Copilot supports --enterprise-url <url> or GH_HOST; Snowflake Cortex accepts --account <account> or SNOWFLAKE_ACCOUNT)",
-    "  omega login <vendor> --api-key [--key <value>]   store an API key (else a hidden paste prompt)",
+    "  omega login bedrock [--profile <name>] [--region <region>] [--model <id>] [--default]\n                            Amazon Bedrock with a profile of your AWS files; signs in to its SSO when needed; no key is stored\n  omega login antigravity   Google Antigravity through its own CLI (`agy`); no token is read or stored\n  omega login <vendor> --api-key [--key <value>]   store an API key (else a hidden paste prompt)",
     "  omega login <address>     a proxy or model server of your own, such as http://127.0.0.1:8317 (asks for its key)",
     "  omega login --pair        pair a headless box (SSH/CI): approve from another Omega install that shares this $OMEGA_HOME",
     "",
@@ -1450,7 +1461,7 @@ async function authStatus(
       );
     }
   }
-  const claudeStatus =
+  const awsProfile = savedAwsProfile(env), awsRegion = awsProfile && ownField(awsProfile, "region"); if (awsProfile !== undefined) writeOut(io, `  bedrock: AWS profile "${maskEchoedSpan(awsProfile.profile)}"${awsRegion !== undefined ? ` · ${awsRegion}` : ""} (its keys stay with AWS)\n`); const claudeStatus =
     io.probeClaudeCodeAuth !== undefined
       ? await io.probeClaudeCodeAuth()
       : await probeClaudeCodeAuthStatus({
@@ -3284,10 +3295,10 @@ async function oauthLogin(
         provider: vendor,
         ...(attemptOrg !== undefined && attemptOrg.length > 0 ? { orgId: attemptOrg } : {}),
       }).allowed;
-    if (canPrompt && apiKeyPolicyAllowed) {
+    const hasGcloud = canPrompt && (await isOnPath("gcloud", env)); if (hasGcloud && isGoogleAccountAnswer(await askGoogleWay(io, prompt))) return await googleAccountLogin(io, store, env, options); if (canPrompt && apiKeyPolicyAllowed) {
       writeOut(
         io,
-        "Google browser sign-in requires OMEGA_OAUTH_GOOGLE_CLIENT_ID; continuing with Google API key setup instead (https://aistudio.google.com/apikey).\n",
+        hasGcloud ? "Continuing with Google API key setup (https://aistudio.google.com/apikey).\n" : "Gemini with a Google account needs the Google Cloud CLI (https://cloud.google.com/sdk), which is not here; continuing with Google API key setup instead (https://aistudio.google.com/apikey).\n",
       );
       const key = await askForKey(prompt, "Paste your google API key (input hidden): ");
       return await storeApiKey(io, store, env, vendor, key, options.yesPassed === true, false);
@@ -3910,11 +3921,18 @@ async function runInteractiveLoginPicker(
         `  ${i + 1}) ${cfg?.label ?? configuredOAuthProviderLabel(v, io.env ?? process.env) ?? v} (${v})\n`,
       );
     }
+    for (const [index, { name, label }] of OWN_CLI_SIGN_INS.entries())
+      writeOut(io, `  ${oauthVendors.length + index + 1}) ${label} (${name})\n`);
     const pick = await promptChoiceWithoutKeyEcho(
       io,
       prompt,
-      `Choose provider [1-${oauthVendors.length}] or name: `,
+      `Choose provider [1-${oauthVendors.length + OWN_CLI_SIGN_INS.length}] or name: `,
     );
+    const ownPick = /^\d+$/u.test(pick)
+      ? OWN_CLI_SIGN_INS[Number(pick) - oauthVendors.length - 1]?.name
+      : undefined;
+    const own = await ownCliCommand("login", [ownPick ?? pick], { ...io, prompt });
+    if (own !== undefined) return own;
     if (pick.length === 0) {
       writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
       return 0;
@@ -4007,7 +4025,7 @@ async function runInteractiveLoginPicker(
       },
     );
   }
-  if (choice.length > 0) {
+  const own = await ownCliCommand("login", [choice], { ...io, prompt }); if (own !== undefined) return own; if (choice.length > 0) {
     const directVendor = vendorForBackend(choice) ?? vendorForEverydayName(choice);
     if (directVendor !== undefined) {
       const useOAuth = hasUsableOAuthClient(directVendor, { env: io.env ?? process.env });
@@ -4393,4 +4411,156 @@ async function loginFromTool(args: readonly string[], io: AuthCommandIo): Promis
   const [name, vendor] = tool === "codex" ? ["Codex", "openai"] : ["Claude Code", "anthropic"];
   writeErr(io, `${name} goes through no proxy here. To take over its sign-in: omega login ${vendor} --reuse. Nothing was saved.\n`);
   return 1;
+}
+
+import { signInToAntigravity } from "./connect/antigravity-sign-in.js";
+import { forgetAwsProfile, signInWithAwsProfile, type AwsSignInOptions } from "./connect/aws-profile.js";
+import { savedAwsProfile } from "./connect/saved-aws-profile.js";
+import { wordToCopy } from "./copy-line.js";
+import { GOOGLE_WAY_QUESTION, GOOGLE_WAYS, isGoogleAccountAnswer, signInToGcloud } from "./connect/google-account.js";
+import { isHeadlessEnvironment } from "./connect/oauth-flow.js";
+import { OWN_CLI_SIGN_INS, ownCliNamed, ownCliOfArgs, providersNamed, runOwnCli, type OwnCliContext, type RunOwnCli } from "./connect/own-cli.js";
+
+type Prompt = NonNullable<AuthCommandIo["prompt"]>;
+
+const OWN_CLI_LOGIN_FLAGS = new Set(["--oauth", "--reuse", "--browser", "--device", "--headless", "--yes", "--default", "--set-default", "--accept-subscription-terms"]);
+const BEDROCK_VALUE_FLAGS = new Set(["--profile", "--region", "--model"]);
+
+async function isOnPath(command: string, env: NodeJS.ProcessEnv): Promise<boolean> {
+  return (await import("./doctor/doctor-command.js")).commandOnPath(command, env);
+}
+
+function ownCliContext(io: AuthCommandIo, env: NodeJS.ProcessEnv, args: readonly string[] = []): OwnCliContext {
+  return {
+    out: (text) => writeOut(io, text),
+    err: (text) => writeErr(io, text),
+    env,
+    isTty: io.isTty ?? Boolean(process.stdin.isTTY),
+    isHeadless: !hasFlag(args, "--browser") && (hasFlag(args, "--device") || hasFlag(args, "--headless") || isHeadlessEnvironment(env)),
+    run: async (command, words, options) => {
+      if (options.isShown && (io.prompt === undefined || io.prompt === readLine)) closeInteractivePrompt(); // the terminal is the other program's now
+      return await (io.runOwnCli ?? runOwnCli)(command, words, options);
+    }
+  };
+}
+
+/**
+ * `omega login` and `omega auth logout` for a sign-in that belongs to another company's program (connect/own-cli.ts).
+ * Undefined when the words name none, or name a provider that providers.json declares under that name.
+ */
+async function ownCliCommand(sub: string | undefined, args: readonly string[], io: AuthCommandIo): Promise<number | undefined> {
+  const env = io.env ?? process.env;
+  if (sub === "logout" && hasFlag(args, "--all")) return undefined; // it forgets the profile as well, once the rest is gone
+  if (sub !== "login" && sub !== "logout") return undefined;
+  const declared: readonly string[] = configuredOAuthProviderIds(env);
+  const isTwo = twoSignInsRefusal(args, declared);
+  if (isTwo !== undefined) {
+    writeErr(io, isTwo);
+    return UNKNOWN_VENDOR_EXIT_CODE;
+  }
+  const named = ownCliOfArgs(args);
+  if (named === undefined || declared.includes(named)) return undefined;
+  if (sub === "logout") return await ownCliLogout(named, args, io, env);
+  const badFlag = args.find((arg, index) => {
+    const isValue = [...BEDROCK_VALUE_FLAGS, "--org", "--vendor", "--provider"].includes(args[index - 1] ?? "");
+    const isKnown = OWN_CLI_LOGIN_FLAGS.has(arg) || /^--(?:org|vendor|provider)(?:=|$)/u.test(arg) || (named === "bedrock" && /^--(?:profile|region|model)=/u.test(arg)) || ownCliOfArgs([arg]) !== undefined || (named === "bedrock" && BEDROCK_VALUE_FLAGS.has(arg));
+    return !isValue && arg.startsWith("-") && !isKnown;
+  });
+  if (badFlag !== undefined) {
+    const key = /^--(?:api-key|key|key-stdin|token)(?:=|$)/u.test(badFlag);
+    writeErr(io, key && named === "bedrock"
+      ? "Omega stores no Bedrock API key: set AWS_BEARER_TOKEN_BEDROCK and AWS_REGION, then run `omega chat --backend bedrock --model <id>`. With an AWS profile: `omega login bedrock --profile <name>`.\n"
+      : key ? "Google Antigravity takes no API key. For a Gemini API key: `omega login google --api-key`.\n"
+        : `Unknown option for ${named}: ${formatUnknownFlagForError(badFlag)}. Run \`omega login --help\`.\n`);
+    return 2;
+  }
+  const refusal = managedLoginRefusal(env, "oauth-browser", [named], valueAfter(args, "--org"));
+  if (refusal !== undefined) {
+    writeErr(io, `${refusal}\n`);
+    return 2;
+  }
+  const context = ownCliContext(io, env, args);
+  const prompt = io.prompt ?? (context.isTty ? readLine : undefined);
+  try {
+    if (named === "bedrock") return await bedrockLogin(context, args, io, prompt);
+    const result = await signInToAntigravity(context);
+    if (result !== "missing" || prompt === undefined) return result === "signed-in" ? 0 : 1;
+    const way = await askGoogleWay(io, prompt);
+    if (isGoogleAccountAnswer(way)) return await googleAccountLogin(io, io.store ?? savedKeyStore(env), env, {});
+    if (way === "2") return await authCommand(["login", "--google", "--api-key"], { ...io, prompt });
+    writeOut(io, "Nothing changed.\n");
+    return 1;
+  } catch (error) {
+    return promptInterruptedExit(io, error);
+  } finally {
+    if (io.prompt === undefined) closeInteractivePrompt();
+  }
+}
+
+/** The refusal when the words name one of these sign-ins and another provider beside it. A word that is no provider's name is not repeated: it can be a key. */
+function twoSignInsRefusal(args: readonly string[], declared: readonly string[]): string | undefined {
+  const known = providersNamed(args).map((name) => ownCliNamed(name) ?? vendorForBackend(name) ?? normalizeProviderId(name) ?? "another provider");
+  const [first, second] = new Set(known);
+  if (second === undefined || !known.some((name) => ownCliNamed(name) !== undefined && !declared.includes(name))) return undefined;
+  return `Two providers are named, ${first} and ${second}. Name one. Nothing was changed.\n`;
+}
+
+async function bedrockLogin(context: OwnCliContext, args: readonly string[], io: AuthCommandIo, prompt: Prompt | undefined): Promise<number> {
+  const { env } = context;
+  const model = valueAfter(args, "--model")?.trim();
+  const isDefault = hasFlag(args, "--default") || hasFlag(args, "--set-default");
+  if (isDefault && !model) {
+    writeErr(io, "To make Amazon Bedrock the default, name its model too: `omega login bedrock --model <id> --default`. Nothing was stored.\n");
+    return 2;
+  }
+  const code = await signInWithAwsProfile({
+    ...context,
+    profile: valueAfter(args, "--profile")?.trim(),
+    region: valueAfter(args, "--region")?.trim(),
+    ...(prompt !== undefined ? { ask: async (question: string) => await prompt(question) } : {}),
+    ...(io.checkAwsProfile !== undefined ? { check: io.checkAwsProfile } : {})
+  });
+  if (code !== 0) return code;
+  if (model && persistDefaultUserChatBackend(chatConfigHome(connectHomeDir(env), env), "bedrock", model, { onlyIfUnset: !isDefault, isChosen: true })) {
+    writeOut(io, `\`omega chat\` now starts with Bedrock's ${maskEchoedSpan(model)}.\n`);
+    io.onConnected?.("bedrock");
+  } else writeOut(io, `Chat with it: \`omega chat --backend bedrock --model ${wordToCopy(model || "amazon.nova-lite-v1:0", "MODEL")}\`${model ? "" : ", or another model of the account"}.\n`);
+  return 0;
+}
+
+async function ownCliLogout(named: "bedrock" | "antigravity", args: readonly string[], io: AuthCommandIo, env: NodeJS.ProcessEnv): Promise<number> {
+  const say = (loggedOut: boolean, text: string): void =>
+    writeOut(io, hasFlag(args, "--json") ? `${JSON.stringify({ ok: true, loggedOut, message: text })}\n` : `${text}\n`);
+  if (named === "antigravity") {
+    say(false, "Omega holds nothing of Google Antigravity. To sign its CLI out, run `agy logout`.");
+    return 0;
+  }
+  if (!(await forgetAwsProfile(env))) {
+    say(false, "No AWS profile is saved for Amazon Bedrock; nothing changed.");
+    return 0;
+  }
+  repairDefaultUserChatBackendOnLogout(chatConfigHome(connectHomeDir(env), env), "bedrock");
+  say(true, "Omega forgot the AWS profile for Amazon Bedrock. The profile itself is as it was; `aws sso logout` ends its SSO session.");
+  return 0;
+}
+
+/** Which of the two ways to Gemini. A key pasted here is not shown and is no answer. */
+async function askGoogleWay(io: AuthCommandIo, prompt: Prompt): Promise<string> {
+  writeOut(io, GOOGLE_WAYS);
+  return (await promptChoiceWithoutKeyEcho(io, prompt, GOOGLE_WAY_QUESTION)).trim();
+}
+
+/** Gemini with a Google account that signs in through the Google Cloud CLI: what `omega login vertex --oauth` stores. */
+async function googleAccountLogin(io: AuthCommandIo, store: OmegaConnectStore, env: NodeJS.ProcessEnv, options: OAuthLoginInvocationOptions): Promise<number> {
+  const refusal = managedLoginRefusal(env, "oauth-browser", ["vertex"], ownField(options, "orgId"));
+  if (refusal !== undefined) {
+    writeErr(io, `${refusal}\n`);
+    return 2;
+  }
+  if (!(await isOnPath("gcloud", env))) {
+    writeErr(io, "The Google Cloud CLI (`gcloud`) is not installed here. Install it from https://cloud.google.com/sdk, then run `omega login vertex --oauth`. Nothing was stored.\n");
+    return 1;
+  }
+  if (!(await signInToGcloud(ownCliContext(io, env)))) return 1;
+  return await afterAccountSignIn(io, store, env, "vertex", [], await oauthLogin(io, store, "vertex", { ...options, env, forceAdc: true }));
 }

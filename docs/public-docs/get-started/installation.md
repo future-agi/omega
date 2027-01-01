@@ -1,9 +1,9 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.17.2` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
+Install Omega `v1.17.3` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
 
-## Quick install (GA `v1.17.2`)
+## Quick install (GA `v1.17.3`)
 
 <!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```bash
@@ -23,7 +23,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.17.2   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.17.3   # ghcr.io/future-agi/omega-*
 
 # Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
@@ -154,7 +154,7 @@ Continue to the [Quickstart](quickstart.md).
 <!-- verified-by: scripts/pack-cli.test.mjs -->
 ```text title="pnpm pack:cli --out /tmp/packs (your paths differ)"
 
-> @future-agi/omega-workspace@1.17.2 pack:cli /home/me/omega
+> @future-agi/omega-workspace@1.17.3 pack:cli /home/me/omega
 > node scripts/pack-cli.mjs --out /tmp/packs
 
 pack-cli: step 1/4 (.) pnpm install --frozen-lockfile
@@ -162,8 +162,8 @@ pack-cli: step 2/4 (.) pnpm -r --sort build
 pack-cli: step 3/4 (.) node packages/cli/scripts/bundle.mjs
 pack-cli: step 4/4 (packages/cli/dist-bundle) npm pack --silent --pack-destination /tmp/packs
 pack-cli: the steps' output is in /tmp/packs/pack-cli.log
-CLI tarball: /tmp/packs/omega-cli-1.17.2.tgz
-npm install -g /tmp/packs/omega-cli-1.17.2.tgz
+CLI tarball: /tmp/packs/omega-cli-1.17.3.tgz
+npm install -g /tmp/packs/omega-cli-1.17.3.tgz
 ```
 
 ### One-command install
@@ -220,6 +220,7 @@ State writes, paid-cloud triggers and automatic contacts; the [environment varia
 | `<workspace>/.omega/` | `omega chat`, `omega run --durable`, `omega worker`, `omega workflow`, `omega release`, `omega setup`, `omega doctor --fix`, `omega dev` and others | Chat memory and sessions, run stores, workflow runs, project chat config, releases. `omega dev` keeps the project's Studio key in `studio.key`, creating or replacing it when needed or with `--new-key`; when writing the key, it also creates `.gitignore` if absent. These two files remain after shutdown. To open Studio in a browser, it writes the temporary forwarding page `studio-open.html`; `--no-open` skips the initial opening, and `BROWSER=none` disables opening. The page is removed when `omega dev` closes, on Ctrl+C, SIGTERM or SIGHUP, and on normal process exit; SIGKILL or another unhandled fatal signal leaves it behind. `<workspace>` is the command's directory, except `omega dev` uses the selected project's directory (`--project`); `--workflow` uses the command's directory |
 | Your project, and any path you name | `omega init`, the agent's file and shell tools, and commands given an output path such as `--out` | `omega init`'s files ([Project structure](project-structure.md)), the agent's edits, and the outputs you asked for |
 | `~/.omega/connect.json`, `~/.omega/connect.lock` | `omega login`, `omega setup`, `omega auth` | Stored model credentials, readable only by you. Treat it as a secret. The lock file is there while a write runs |
+| `~/.omega/aws-profile.json` | `omega login bedrock` | The name of the AWS profile that Omega uses for Amazon Bedrock, and its region when you gave one. No key: Omega reads the credentials from your AWS files |
 | `~/.omega/providers.json`, `~/.omega/providers.lock` | `omega providers add`, `remove` and `default`; a model call through a stored account records when it was last used | v2 provider accounts and keys (0600); also the default custom-providers path when `OMEGA_PROVIDERS_FILE` is unset (use `OMEGA_PROVIDERS_FILE` to avoid overwriting custom endpoints). Treat it as a secret. The lock file exists during writes |
 | `~/.omega/kept/` | `omega chat` and `omega web`, when an answer names a file in Omega's temporary folder or a command throws work away | Copies of those files, by day, readable only by you, and `chats.jsonl`, which says in which chat. Omega never deletes them |
 | `~/.omega/account.json` | `omega account login` | The session of your account on a managed Omega server, readable only by you |
@@ -232,6 +233,8 @@ State writes, paid-cloud triggers and automatic contacts; the [environment varia
 | `~/.omega/mcp-secrets.json` | full-screen `omega chat`, when you enter an MCP server's secret | MCP servers' secrets by environment variable name, readable only by you |
 | `~/.omega/plugins.json` | `omega plugins` | Installed plugins and their integrity records, with `plugins.json.lock` while a change runs |
 | `~/.omega/plugin-approvals.json` | `omega plugins add`, and chat when it first starts a plugin that an earlier version approved | Which plugins were approved under the sandbox rules, and which ones chat has told you run without the sandbox |
+| `~/.omega/plugin-hook-approvals.json` | `omega plugins add`, when you say yes to the hooks of a plugin made for another tool | For each such plugin, a digest of the hooks you approved. Other hooks do not run |
+| `~/.omega/plugin-sources/<plugin>-<random>/` | `omega plugins add <owner/repo>:<plugin>` | The copy of a marketplace's plugin that was fetched from GitHub, readable only by you |
 | `~/.omega/plugin-secrets.json` | `omega plugins add` and `enable`, when you type a plugin's secret setting | Plugins' secret settings in plain text, readable only by you. Treat it as a secret |
 | `~/.omega-mcp-state/<plugin>/` (beside the Omega home), `~/.omega/mcp-receipts/<plugin>/` | a plugin's local MCP server, and chat when it starts one | For each folder the plugin was added from: the one folder its server may write in the sandbox, another for a run without limits, and a record of the limits it last ran with. `omega plugins remove` deletes them |
 | `~/.omega/mcp-servers.json` | your first chat, the first change you make with `omega mcp`, and `omega mcp trust` | The names of the MCP servers that were in your config before this version of Omega, and of those you added again or accepted since, whose changed tools are held back |
@@ -284,6 +287,7 @@ State writes, paid-cloud triggers and automatic contacts; the [environment varia
 | `$XDG_CONFIG_HOME/omega/hub.json` (by default `~/.config/omega/hub.json`) | `omega hub login` | The Hub registry you logged in to and your token, readable only by you. Treat it as a secret |
 | `$XDG_CACHE_HOME/omega/hub/` (by default `~/.cache/omega/hub/`) | `omega hub add` and `omega hub run` with a `hub:` entry, and the `omega hub` commands that refresh the blocklist | Verified copies of Hub entries, one directory per digest; `refs.json`, which records the digest each registry reference resolved to, so `omega hub run` can find a verified copy without asking the registry; and `blocklist.json` |
 | `$XDG_CACHE_HOME/omega/builds/<project>-<digest>/` (by default below `~/.cache/omega/builds/`) | a command in `omega chat`, on macOS and Linux while commands are confined | What build tools download for that project, and links to what you have already. Omega does not delete it; `omega doctor` names its size. You can delete it at any time: see [Build caches](../chat/sandbox-and-safety.md#build-caches) |
+| `$XDG_CONFIG_HOME/omega-gateway/start.sh` (by default `~/.config/omega-gateway/start.sh`), and `~/.config/systemd/user/omega-gateway.service` (Linux) or `~/Library/LaunchAgents/com.omega.gateway.plist` (macOS) | `omega gateway service install` | The Telegram bot as a background service. The start script holds the bot token, the variables you saved and what limited Omega in your shell (such as your company's rules or `OMEGA_LOCAL_ONLY`), in plain text, readable only by you: treat it as a secret. `omega gateway service uninstall` removes these files. On macOS what the bot prints goes to `~/Library/Logs/omega-gateway.log`, which stays |
 | `~/Library/LaunchAgents/com.omega.omega-personal.plist` (macOS), `~/.config/systemd/user/omega-personal.service` (Linux), `%APPDATA%\Omega\omega-personal.task.ps1` (Windows) | Hosted personal service | A service definition may remain after hosted personal-service use. The public CLI removes it with `omega personal service uninstall [--activate]`; generated log files are not removed |
 | `~/.local/share/omega/`, or `OMEGA_INSTALL_DIR` | `install.sh`; in that install, `omega update --yes` and `omega update rollback` | The installed copy. `omega update --yes` keeps the copy it replaced inside it, for `omega update rollback` |
 | `omega-update-rollback.json` in a source checkout's git directory | `omega update` in that checkout | The commit it updated from, for `omega update rollback`. `omega update` also pulls and rebuilds the checkout |
@@ -332,7 +336,7 @@ Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2383`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:829-943`, and the Homebrew and npm check and update: `packages/cli/src/update/package-manager-update.ts`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:25-31`, `packages/cli/src/connect/models-dev.ts:183`; the 6-hour model-list refresh: `packages/cli/src/connect/model-list-refresh.ts:81`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2383`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:846-960`, and the Homebrew and npm check and update: `packages/cli/src/update/package-manager-update.ts`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:25-31`, `packages/cli/src/connect/models-dev.ts:183`; the 6-hour model-list refresh: `packages/cli/src/connect/model-list-refresh.ts:81`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
 
 </details>
 

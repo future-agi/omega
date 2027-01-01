@@ -1,7 +1,7 @@
 import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderIds, configuredOAuthProviderLabel, oauthProviderVendors } from "../../connect/providers.js";
 import type { ConnectVendor } from "../../connect/store.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
-import type { ReusableLoginVendor } from "../reusable-login.js";
+import type { ReusableLoginVendor } from "../reusable-login.js"; import type { OwnCliName } from "../../connect/own-cli.js";
 
 /** OAuth / subscription provider selection actions emitted by the `/login` overlay. */
 export type OAuthProviderMethod =
@@ -36,6 +36,7 @@ export type AuthMethod =
   | `local:${string}`
   | "free"
   | `free:${string}`
+  | `own-cli:${OwnCliName}`
   | "reuse"
   | "reuse-codex"
   | "reuse-claude-code"
@@ -252,7 +253,7 @@ export function oauthProviderMenuEntries(env: NodeJS.ProcessEnv = process.env): 
             ? "direct OAuth → user-owned API key"
             : cfg?.vendor === "vertex"
               ? "gcloud ADC import"
-              : "direct OAuth",
+              : cfg?.bestEffort === true ? "direct OAuth, best effort" : "direct OAuth",
           works: `${vendor === "openrouter" ? "routed" : label} chat · tools · models`,
           limits: vendor === "openai"
             ? "ChatGPT plan limits and availability apply"

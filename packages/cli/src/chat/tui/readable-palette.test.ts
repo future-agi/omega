@@ -495,3 +495,41 @@ describe("First Light x Cutlight signature palette and 16-color completeness", (
     }
   });
 });
+
+describe("non-default theme resolution stays fast across ansi256 and truecolor", () => {
+  it("resolves persisted designer and built-in themes under unknown and measured grounds without stalling", () => {
+    const nonDefault = [
+      "tokyo-night",
+      "catppuccin-mocha",
+      "nord-frost",
+      "midnight-obsidian",
+      "solarized-light",
+      "paper-light",
+      "future-agi",
+      "nebula",
+      "matrix",
+      "ice",
+      "forge",
+    ] as const;
+    const t0 = performance.now();
+    for (const depth of ["ansi256", "truecolor"] as const) {
+      setTuiColourDepth(depth);
+      for (const name of nonDefault) {
+        setAutoThemeBackground(undefined);
+        const beforeOsc = resolveTuiTheme(name);
+        const rolesBefore = rolesOf(beforeOsc);
+        expect(rolesBefore.text).toBeTruthy();
+
+        setAutoThemeBackground(name.includes("light") ? "light" : "dark", name.includes("light") ? "#ffffff" : "#1e1e1e", false);
+        const afterOsc = resolveTuiTheme(name);
+        const rolesAfter = rolesOf(afterOsc);
+        expect(rolesAfter.accent).toBeTruthy();
+        if (depth === "ansi256") {
+          expect(afterOsc.panel).toMatch(/^ansi256\(\d+\)$/u);
+        }
+      }
+    }
+    const elapsedMs = performance.now() - t0;
+    expect(elapsedMs).toBeLessThan(150);
+  });
+});

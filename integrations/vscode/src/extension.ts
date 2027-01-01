@@ -134,7 +134,10 @@ export function activateWithApi(
 
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(OMEGA_DIFF_SCHEME, diffProvider),
-    vscode.window.registerWebviewViewProvider(OmegaChatViewProvider.viewType, chatProvider),
+    // Kept while another view covers it: the agent may be waiting for an answer on one of its cards.
+    vscode.window.registerWebviewViewProvider(OmegaChatViewProvider.viewType, chatProvider, {
+      webviewOptions: { retainContextWhenHidden: true }
+    }),
     vscode.commands.registerCommand("omega.openChat", async () => {
       telemetry.captureCommand("omega.openChat", "ok");
       await vscode.commands.executeCommand("workbench.view.extension.omega-sidebar");
@@ -158,7 +161,7 @@ export function activateWithApi(
     vscode.commands.registerCommand("omega.newSession", async () => {
       try {
         if (!acp.isConnected) await acp.connect();
-        const id = await acp.newSession(workspaceRoot, defaultMode);
+        const id = await acp.newSession(workspaceRoot, configuredAcpMode(vscode));
         await chatProvider.rememberSession(id);
         await chatProvider.refreshSessions();
         telemetry.captureCommand("omega.newSession", "ok");
@@ -180,7 +183,7 @@ export function activateWithApi(
       if (typeof diffId === "string") {
         return diffProvider.previewDiff(diffId);
       }
-      const latest = diffProvider.listPendingDiffs().at(-1);
+      const latest = diffProvider.latestDiff();
       return latest ? diffProvider.previewDiff(latest.id) : false;
     }),
     vscode.commands.registerCommand("omega.applyDiff", async (diffId?: unknown) => {

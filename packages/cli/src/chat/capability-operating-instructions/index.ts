@@ -106,6 +106,7 @@ const DEFERRED_FAMILY_LABELS: readonly (readonly [label: string, test: (name: st
   ["read-only status and diagnostic organs (`workflow_status`, `safety_status`, `tooling_status`, ...)", (name) => name.endsWith("_status")],
   ["PDF and spreadsheet extraction", (name) => name === "extract_pdf" || name === "extract_spreadsheet"],
   ["video/audio transcripts (`video_transcript`)", (name) => name === "video_transcript"],
+  ["background commands (`shell_output`, `shell_kill`)", (name) => name === "shell_output" || name === "shell_kill"],
   ["scheduling (`schedule_task`)", (name) => name === "schedule_task"],
   ["batch fetch (`web_fetch_many`)", (name) => name === "web_fetch_many"],
   ["many answers from memory, nothing looked up (`wide_research`)", (name) => name === "wide_research"],

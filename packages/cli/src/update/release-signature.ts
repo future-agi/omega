@@ -10,8 +10,11 @@
  *   - the `.sig` file is the 64 signature bytes, or those in base64 (what scripts/release/cli-archive-provenance.mjs writes).
  *
  * No message here repeats the setting's value: a private key pasted by mistake must not reach a terminal or a log.
+ *
+ * Without that setting, Omega's own GitHub releases are checked with the key below, which ships with this file. Any other
+ * release server may be somebody's own: it is checked with a signature only when its key is set.
  */
-import { createPublicKey, verify, type KeyObject } from "node:crypto";
+import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 
 const WANTED =
@@ -19,9 +22,23 @@ const WANTED =
 /** Far more than any PEM file holds; a larger file is not one. */
 const MAX_KEY_FILE_BYTES = 64 * 1024;
 
+/** The public half of the key that signs Omega's GitHub releases: scripts/release/release-signing-public.pem, byte for byte. */
+export const RELEASE_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAtBxFyy5m9M1w3S20ZROYRoEr/PWGhD2Do+42aTkk8HA=
+-----END PUBLIC KEY-----
+`;
+
+/** Which key signed a release that was checked. */
+export interface ReleaseSigner {
+  /** The SHA-256 of the key's PEM file, as `sha256sum` prints it and docs/maintainers/release-verification.md names it. */
+  readonly fingerprint: string;
+  /** True for the key that ships with Omega, false for the one in `OMEGA_RELEASE_PUBLIC_KEY`. */
+  readonly shipped: boolean;
+}
+
 export type PinnedReleaseKey =
   | { readonly kind: "unset" }
-  | { readonly kind: "key"; readonly key: KeyObject }
+  | { readonly kind: "key"; readonly key: KeyObject; readonly signer: ReleaseSigner }
   | { readonly kind: "unusable"; readonly reason: string };
 
 /** The key `OMEGA_RELEASE_PUBLIC_KEY` pins, or why the value cannot be used. */
@@ -30,9 +47,12 @@ export function pinnedReleaseKey(env: NodeJS.ProcessEnv): PinnedReleaseKey {
   if (value === undefined) {
     return { kind: "unset" };
   }
-  // A blank value is a key that got lost on the way here, not a wish to go without one.
   if (value.length === 0) {
-    return unusable("is set but blank. Set it to your Ed25519 public key in PEM form, or unset it");
+    return {
+      kind: "unusable",
+      reason:
+        "OMEGA_RELEASE_PUBLIC_KEY is set but blank. Set it to your Ed25519 public key in PEM form, or unset it",
+    };
   }
   const text = value.includes("-----BEGIN") ? value : readKeyFile(value);
   if (text === undefined) {
@@ -53,8 +73,40 @@ export function pinnedReleaseKey(env: NodeJS.ProcessEnv): PinnedReleaseKey {
     return unusable(`holds a damaged key; ${WANTED}`);
   }
   return key.asymmetricKeyType === "ed25519"
-    ? { kind: "key", key }
+    ? { kind: "key", key, signer: { fingerprint: fingerprintOf(key), shipped: false } }
     : unusable(`holds a key of another type (${key.asymmetricKeyType ?? "unknown"}); ${WANTED}`);
+}
+
+/** The key that must have signed what `baseUrl` serves: the user's own, else the shipped one for Omega's GitHub releases. */
+export function releaseKeyFor(env: NodeJS.ProcessEnv, baseUrl: string): PinnedReleaseKey {
+  const pinned = pinnedReleaseKey(env);
+  if (pinned.kind !== "unset" || !isOmegaReleases(baseUrl)) return pinned;
+  const key = createPublicKey(RELEASE_PUBLIC_KEY_PEM);
+  return { kind: "key", key, signer: { fingerprint: fingerprintOf(key), shipped: true } };
+}
+
+/** What `omega update` says about a release whose signature was checked. */
+export function signedLine(signer: ReleaseSigner): string {
+  return `verified: signed by ${signer.shipped ? "Future AGI release key" : "the key in OMEGA_RELEASE_PUBLIC_KEY,"} ${signer.fingerprint}`;
+}
+
+/** Omega's own releases on github.com. A fork, a mirror and a server of one's own are not signed with Omega's key. */
+function isOmegaReleases(baseUrl: string): boolean {
+  try {
+    const { hostname, pathname } = new URL(baseUrl);
+    return (
+      /^(?:www\.)?github\.com$/u.test(hostname) &&
+      /^\/future-agi\/omega\/releases\/*$/iu.test(pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function fingerprintOf(key: KeyObject): string {
+  return createHash("sha256")
+    .update(key.export({ type: "spki", format: "pem" }))
+    .digest("hex");
 }
 
 /** Whether `signature` (the bytes of a `.sig` file) is the key's signature of `signed`. A malformed one is not. */

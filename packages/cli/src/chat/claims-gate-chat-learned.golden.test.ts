@@ -570,8 +570,8 @@ const DOCS_CELLS = [
  {
   "unit": "chat-claims-002",
   "command": "/skills",
-  "denied": "| `/skills` |  | skills Omega has learned and can reuse | instant |",
-  "replacement": "| `/skills` |  | inspect skills, tools, sources, and load status | instant |"
+  "denied": "| `/skills` | `/reload-skills` | skills Omega has learned and can reuse | instant |",
+  "replacement": "| `/skills` | `/reload-skills` | inspect skills, tools, sources, and load status | instant |"
  },
  {
   "unit": "chat-claims-068",

@@ -9,6 +9,11 @@ import { isNewerRelease } from "../../cli-version.js";
  * lines of the next release: no comments inside.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
+  "1.17.4": [
+    "Faster launch under 50 ms across every theme",
+    "Signed Ed25519 verification on omega update",
+    "Auto-compact overflow retry & truthful plugins",
+  ],
   "1.17.3": [
     "/forget and delete erase past turns and files",
     "/undo and /compact history stay with the chat",

@@ -1219,6 +1219,7 @@ A provider you write is an object with these fields. Only `id`, `supports` and `
 | `cacheWriteTtl` | `"5m"` \| `"1h"` | No | — | The lifetime of the prompt-cache entries this provider writes, when it sets one (the Anthropic Messages provider's `promptCacheTtl`). A hard spend budget reserves input tokens at the one-hour write rate when this is `"1h"`. |
 | `billingSource` | `"managed"` \| `"caller"` \| `"unknown"` | No | — | Funding source, independent of free/paid posture. Omission is unknown; wrappers must preserve a known declaration. |
 | `keepsTurnHints` | `boolean` | No | — | True when a route needs transient turn hints kept in the conversation prefix (Anthropic Messages with caching on). The runtime records them in the transcript, marking system/developer hints with `metadata.omegaTurnHint`. Every provider projection forwards this declaration via `modelProviderDeclaration`. |
+| `holdsConversation` | `boolean` | No | — | — |
 | `smokeContract` | `ModelProviderSmokeContract` | No | — | The exact text this provider promises to return for a smoke-test prompt, for a provider whose output is deterministic by design. When it is absent (every real model route), the smoke test requires an exact match. |
 | `generate` | `(request: ModelRequest) => Promise<ModelResponse>` | Yes | — | Makes one model call and resolves with the whole response: text, tool calls, usage. |
 | `stream` | `(request: ModelRequest) => AsyncIterable<ModelStreamEvent>` | No | — | Makes one model call as a stream of events. Optional; the runtime's `streaming` option decides whether it is used. |
@@ -1253,6 +1254,8 @@ Token counting: `packages/core/src/model-token-count.ts:40-48`.
 Funding declaration and preservation: `packages/core/src/types.ts:929-930`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:10341-10364`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:42-77`.
 
 </details>
+
+`ModelProvider.holdsConversation: true` says that the route continues a conversation that its server stores. The runtime then also sends a tool result whose call is not in the history, because the server holds that call. Omitted or `false`, the runtime leaves such a result out, since most model APIs refuse a request that holds one. The Responses provider sets it when you give it a `conversation`. Set it only for a server that stores the calls: with any other, a result without its call can fail the request.
 
 `ModelProvider.keepsTurnHints` tells the runtime to retain transient hints in the transcript, marking system/developer hints with `metadata.omegaTurnHint`, so later requests preserve the cached prefix. Omitted or anything other than `true`, it retains none through this mechanism; Anthropic and Bedrock Claude set it unless the provider disables prompt caching, the `openai:` route and `responsesTransportFlags` / `codexResponsesTransportFlags` always set it, and an agent's `promptCaching: false` bypasses it. Declare it for a caching adapter that needs stable history and preserve it through wrappers with `modelProviderDeclaration`; losing it can invalidate cache prefixes and subsequent retained thinking.
 

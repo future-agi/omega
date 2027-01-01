@@ -13,6 +13,7 @@ import {
   tryRunFastChatTui,
 } from "./fast-boot.js";
 import { formatTuiStartupException } from "./turn-error-copy.js";
+import { type resolveTuiTheme, rolesOf, setAutoThemeBackground, setTuiColourDepth } from "./theme.js";
 
 const tempDirs: string[] = [];
 
@@ -372,5 +373,53 @@ describe("startupFailureText", () => {
       `Startup failed: omega could not load its own files${name === undefined ? "" : `: ${name} is missing`}.`,
     );
     expect(text).not.toMatch(/Jane|Doe/u);
+  });
+});
+
+describe("fast-boot persisted non-default theme startup", () => {
+  it("resolves persisted tokyo-night theme in ansi256 PTY environment without stalling", async () => {
+    const home = makeTempDir("omega-fb-theme-home-");
+    const workspace = makeTempDir("omega-fb-theme-ws-");
+    const omegaDir = path.join(home, ".omega");
+    mkdirSync(omegaDir, { recursive: true });
+    writeFileSync(
+      path.join(omegaDir, "tui-preferences.json"),
+      JSON.stringify({ tips: true, autoCompact: true, theme: "tokyo-night" }),
+    );
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: home,
+      OMEGA_HOME: omegaDir,
+      TERM: "xterm-256color",
+      OPENAI_API_KEY: "sk-test-dummy",
+      OMEGA_NO_UPDATE_CHECK: "1",
+    };
+    delete env["COLORTERM"];
+    delete env["OMEGA_MANAGED_SETTINGS_PATH"];
+    delete env["OMEGA_MANAGED_POLICY_CACHE_PATH"];
+
+    try {
+      let seenSeed: { themeName: string; theme: ReturnType<typeof resolveTuiTheme> } | undefined;
+      const t0 = performance.now();
+      const handled = await tryRunFastChatTui(["--backend", "gateway", "--workspace", workspace], {
+        env,
+        stdinIsTty: true,
+        markOwnsProcess: () => {},
+        startUpdateNotice: () => {},
+        renderBoot: async (_args, seed) => {
+          seenSeed = { themeName: seed.themeName, theme: seed.theme };
+          expect(rolesOf(seed.theme).accent).toBeTruthy();
+          return 0;
+        },
+      });
+      const elapsedMs = performance.now() - t0;
+      expect(handled).toBe(true);
+      expect(seenSeed?.themeName).toBe("tokyo-night");
+      expect(seenSeed?.theme.panel).toBeTruthy();
+      expect(elapsedMs).toBeLessThan(200);
+    } finally {
+      setAutoThemeBackground(undefined);
+      setTuiColourDepth("truecolor");
+    }
   });
 });

@@ -7,7 +7,7 @@ import { carriesFinishedCalls, onlyReads } from "./context-dropped-digest.js";
 import { contextOverflowRejection } from "./context-overflow-rejection.js";
 import { ModelProviderHttpError } from "./model-provider-http-error.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
-import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY } from "./prompt-cache.js";
+import { OMEGA_STABLE_CACHE_BREAKPOINT_KEY, sendableMessage } from "./prompt-cache.js";
 import type { Message, ToolCall } from "./types.js";
 import { estimateRequestBodyBytes, messageBodyBytes, ModelRequestTooLargeError, requestLimitRefusal, type RequestLimitCause } from "./request-size-limit.js";
 
@@ -118,8 +118,8 @@ export class ContextOverflowGuard {
   fit(request: ContextOverflowRequest): ContextOverflowFit {
     try {
       return this.cut(request);
-    } catch {
-      // A request the estimator cannot measure (a content part that does not serialize) is sent as built.
+    } catch { try { this.register(request.run); return this.cut({ ...request, messages: request.messages.flatMap((message) => { const sent = sendableMessage(message); if (sent !== undefined) this.carry(message, sent); return sent ?? []; }) }); } catch { /* A tool that does not serialize: see below. */ }
+      // A content part that does not serialize: what can be read of it was measured, cut and sent. Still not to be measured: sent as built.
       this.lastEstimate = undefined;
       this.lastBytes = undefined;
       return { messages: request.messages };

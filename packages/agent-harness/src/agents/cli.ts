@@ -105,7 +105,7 @@ async function promptWrite(request: Parameters<OmegaAgentApprovalHandler>[0], co
     process.stderr.write(`omega-agents: Denied ${JSON.stringify(request.toolName)}.\nRun in an interactive terminal to answer the prompt.\n`);
     return false;
   }
-  const terminal = createInterface({ input: process.stdin, output: process.stderr });
+  const terminal = createInterface({ input: process.stdin, output: process.stderr }); goOnAfterStop(terminal, process.stdin, { onContinue: () => { Object.assign(terminal, { line: "", cursor: 0 }); terminal.prompt(true); } }); // a yes from before a stop is none
   try {
     // JSON escapes control characters before showing untrusted model-supplied arguments; terminalJson escapes what JSON leaves raw.
     const answer = await terminal.question(`Approve ${terminalJson(request.toolName).slice(1, -1)} ${terminalJson(request.arguments)}? [y/N] `, { signal: context.signal });
@@ -292,3 +292,4 @@ function terminalJson(value: unknown): string {
 function lineJson(value: unknown): string {
   return JSON.stringify(value).replace(/[\u2028\u2029]/gu, (character) => (character === "\u2028" ? "\\u2028" : "\\u2029"));
 }
+import { goOnAfterStop } from "../foreground-stop.js";

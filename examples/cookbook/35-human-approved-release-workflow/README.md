@@ -242,7 +242,7 @@ The recipe points `HOME` at the working directory, so the CLI never touches your
 
 <details><summary>Source</summary>
 
-`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:972`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:6284`, builds the decision at `packages/cli/src/cli-main.ts:6369-6404`, and resumes and saves at `packages/cli/src/cli-main.ts:6363-6407`. The update-check switch is read at `packages/cli/src/update/update-command.ts:756`.
+`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:972`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:6284`, builds the decision at `packages/cli/src/cli-main.ts:6369-6404`, and resumes and saves at `packages/cli/src/cli-main.ts:6363-6407`. The update-check switch is read at `packages/cli/src/update/update-command.ts:773`.
 
 </details>
 

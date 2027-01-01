@@ -153,7 +153,7 @@ export async function readJob(storePath: string, runId: string) {
 
 <details><summary>Source</summary>
 
-Submit, claim and dispatch: `packages/core/src/runs.ts:793-917`, `packages/core/src/runs.ts:927-1228`. A thrown run is recorded as failed: `packages/core/src/runs.ts:1093-1145`, `packages/core/src/runs.ts:1301-1323`. The worker loop and its stop conditions: `packages/core/src/runs.ts:1542-1627`. The SQLite claim: `packages/core/src/sqlite.ts:1632-1643`. A claim clears `error`: `packages/core/src/runs.ts:1193-1202`. The statuses: `packages/core/src/runs.ts:47-54`. The file store: `packages/core/src/runs.ts:583-746`; the CLI defaults to it at `.omega/runs.json`: `packages/cli/src/cli-main.ts:2152`, `packages/cli/src/cli-main.ts:7544`.
+Submit, claim and dispatch: `packages/core/src/runs.ts:793-917`, `packages/core/src/runs.ts:927-1228`. A thrown run is recorded as failed: `packages/core/src/runs.ts:1093-1145`, `packages/core/src/runs.ts:1301-1323`. The worker loop and its stop conditions: `packages/core/src/runs.ts:1542-1627`. The SQLite claim: `packages/core/src/sqlite.ts:1632-1643`. A claim clears `error`: `packages/core/src/runs.ts:1193-1202`. The statuses: `packages/core/src/runs.ts:47-54`. The file store: `packages/core/src/runs.ts:596-743`; the CLI defaults to it at `.omega/runs.json`: `packages/cli/src/cli-main.ts:2152`, `packages/cli/src/cli-main.ts:7544`.
 
 </details>
 

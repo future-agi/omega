@@ -26,10 +26,13 @@ export const CHAT_START = [
   {
     stage: "the chat",
     entries: ["cli/dist/chat-command.js", "cli/dist/chat/tui/App.js", "cli/dist/chat/tui/entry.js"],
+    // Core was 13.06 in 1.16.2. In 1.17.4 it is spread over modules that the chat uses from the start: 0.04 reads the paths and
+    // loops of a command line, also one for Windows, before it runs; 0.02 is in the background jobs, 0.02 in the sign-in to AWS.
+    // The late support modules of the runtime count here too; the 2.2 MB per-file guard below keeps them out of one startup file.
     limits: {
-      core: 13.1, // 0.04 of it read the paths and loops of a command line, also one for Windows, before it runs
-      cli: 14.6, // 14.16 measured after lazy-loading; keeps headroom for chat QA fixes and company-rule command checks
-      memory: 3.2,
+      core: 13.1,
+      cli: 14.7, // 0.01 of it reads the rules of a company for commands that another command starts
+      memory: 3.3,
       "agent-harness": 0.6,
       bench: 0.35,
       others: 1,

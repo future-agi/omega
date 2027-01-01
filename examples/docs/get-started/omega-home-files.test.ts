@@ -65,6 +65,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("doctor/home-drive.ts")]: { writes: [] },
   // Keeps these places closed for a tool that a team wrote, and writes nothing there.
   [cli("chat/team-tool-sandbox.ts")]: { writes: [] },
+  // `omega login bedrock` (connect/aws-profile.ts) writes it, and `omega logout` removes it.
+  [cli("connect/saved-aws-profile.ts")]: { writes: ["aws-profile.json"] },
   [cli("connect/local-model-file.ts")]: { writes: [], other: ["config.json"] },
   [cli("connect/hook-word.ts")]: { writes: ["hook.key"] },
   // Reads which home the Omega above a command was started with, and writes nothing.
@@ -152,6 +154,16 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/mcp-surface.ts")]: { writes: ["mcp-surface.json", "mcp-surface.key"] },
   [cli("plugin-secrets.ts")]: { writes: ["plugin-secrets.json"] },
   [cli("plugin-earlier-approval.ts")]: { writes: ["plugin-approvals.json"] },
+  [cli("plugin-hooks.ts")]: { writes: ["plugin-hook-approvals.json"] },
+  // The copy of a marketplace's plugin; plugin-import.ts fetches it there.
+  [cli("plugin-command.ts")]: { writes: ["plugin-sources"], other: ["omega.hub.json", "omega.plugin.json"] },
+  // The bot as a service: the start script, and the file that starts it at each login.
+  [cli("gateway/service.ts")]: { writes: ["start.sh"] },
+  [cli("gateway/service-manager.ts")]: {
+    writes: ["omega-gateway.log"],
+    derived: ["com.omega.gateway.plist"],
+    spelledIn: { file: cli("gateway/service-files.ts"), names: ["omega-gateway.service"] }
+  },
   // The folder beside the home is where a plugin's confined server keeps its data.
   [cli("chat/plugin-mcp-servers.ts")]: { writes: ["mcp-receipts"], derived: [".omega-mcp-state", "<plugin>"] },
   [cli("chat/plugin-confinement.ts")]: { writes: [] },
@@ -178,6 +190,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   // Reads saved credentials and default provider config; writes nothing in the home.
   [cli("chat/account-usage-limits.ts")]: { writes: [] },
   [cli("chat-command/env-key-question.ts")]: { writes: [] },
+  // Reads the saved backend and the answers about the keys to tell that nothing has to be asked, and writes nothing.
+  [cli("chat-command/env-key-settled.ts")]: { writes: [], other: ["config.json"] },
   // Reads whether the person added a provider under the name of a closed one, and writes nothing.
   [cli("gone-provider-names.ts")]: { writes: [], other: ["models.json"] },
   [cli("chat/tui/keymap.ts")]: { writes: ["tui-keymap.json"] },

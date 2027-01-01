@@ -141,7 +141,7 @@
       "packages/core/src/runtime.ts:4761-4766": [{ "text": "", "sha": "251c8e8fc28b" }],
       "packages/core/src/runtime.ts:5570-5586": [{ "text": "editedBy: readonly string[] | undefined,", "sha": "e3bedc9f38e3" }],
       "packages/core/src/runtime.ts:6607-6663": [{ "text": "if (!this.unboundedTurns && !finalizationAttempted && turn + 1 >= this.maxTurns) finalizeAtTurnLimit(turn);", "sha": "61a55be0ccdb" }],
-      "packages/core/src/runtime.ts:675-694": [{ "text": "): { readonly projectedToolMessages: number; readonly schemasWithheld: number } {", "sha": "7a04c543dd39" }],
+      "packages/core/src/runtime.ts:675-694": [{ "text": "): { readonly projectedToolMessages: number; readonly schemasWithheld: number } {", "sha": "478916db99c8" }],
       "packages/core/src/runtime.ts:9816-9818": [{ "text": "reason: review.decision.reason,", "sha": "e238c1d4bd6b" }],
       "packages/core/src/society-runtime.ts:4558-4576": [{ "text": "// Peer review inside the lane (maxPeerRounds, society-peer-review.ts): the draft goes to a peer with the", "sha": "c8b635d7a605" }],
       "packages/core/src/spend-budget.ts:1069-1071": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "26ae53ee3857" }],

@@ -260,7 +260,7 @@ function contributedServerNames(plugin: InstalledOmegaPlugin): string[] {
 
 /** Prompt command names are declarative; they never execute plugin code. */
 function contributedCommandNames(plugin: InstalledOmegaPlugin): string[] {
-  return plugin.manifest.contributes.commands.map((command) => `/plugin:${plugin.id}:${command.name}`);
+  return allContributedCommands(plugin.id, plugin.root, plugin.manifest).map((command) => `/plugin:${plugin.id}:${command.name}`);
 }
 
 
@@ -285,6 +285,7 @@ function usage(): string {
     "  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes] [--confine|--unconfined] [--json]  install a local (native, Claude Code, Codex or Gemini) or reviewed plugin;",
     "                                            --yes in a script (no terminal, or CI is set) lets its servers run",
     "                                            without limits unless you add --confine",
+    "  omega plugins add <owner/repo[#ref]:plugin>  install a plugin of a marketplace on GitHub; ./folder:plugin for one on this computer",
     "  omega plugins new <publisher.name> [dir]  scaffold a manifest, example MCP server and skill",
     "  omega plugins validate <dir> [--json]     parse and lint a plugin without installing it",
     "  omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims",
@@ -296,10 +297,10 @@ function usage(): string {
     "                                            takes that back, and the next chat asks again",
     "  omega plugins remove <id>                 uninstall",
     "",
-    "A plugin can contribute tools through an MCP server, or safe prompt commands.",
+    "A plugin can contribute tools through an MCP server, prompt commands, skills, agents, or imported lifecycle hooks.",
     "MCP servers run as SEPARATE processes behind Omega's existing supervisor and approval gates.",
-    "Prompt commands only queue a normal model turn; plugin code is never loaded into Omega.",
-    "Contribution points other than mcpServers and commands are not implemented; `inspect` reports them.",
+    "Prompt commands only queue a normal model turn; approved hooks run with full access in trusted folders.",
+    "Other unimplemented contribution points are NOT loaded; `list` and `inspect` report them.",
     "",
     "Installing records a sha256 fingerprint of the plugin tree, its installed dependencies included.",
     "Every chat startup re-digests it: a",
@@ -352,8 +353,7 @@ async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t
     availability: sharedRows.find((row) => row.id === plugin.id)?.availability ?? availabilityOf(plugin, io),
     servers: contributedServerNames(plugin),
     commands: contributedCommandNames(plugin),
-    unsupportedContributions: plugin.manifest.unsupportedContributions,
-    ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
+    ...listedPluginCompatibilityAndHooks(plugin, env),
     ...(await withoutLimitsNote(plugin, env).then((line) => (line === undefined ? {} : { withoutSandbox: line })))
   })));
   if (args.includes("--json")) {
@@ -380,6 +380,7 @@ async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t
     if (row.compatibility !== undefined) {
       out(`    imported from ${row.compatibility.source}; compatibility: ${row.compatibility.grade}\n`);
     }
+    printListedPluginHooks(row, out);
     if (row.unsupportedContributions.length > 0) {
       out(`    declared, NOT loaded: ${consentText(row.unsupportedContributions.join(", "))}\n`);
     }
@@ -519,6 +520,8 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     return 2;
   }
   if (isHubPluginReference(target, io.cwd ?? process.cwd())) return addHubPlugin(target, args, io, out);
+  const market = existsSync(path.resolve(io.cwd ?? process.cwd(), target)) ? undefined : parseMarketplaceReference(target, io.cwd ?? process.cwd());
+  if (market !== undefined) return addMarketplacePlugin(market, target, args, io, out);
   if (target.startsWith("http://") || target.startsWith("https://")) {
     out("Nothing was installed: URL installs must name an approved Hub entry (hub:publisher/name); arbitrary URLs are not trusted plugin sources.\n");
     return 1;
@@ -609,17 +612,25 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
     if (manifest.compatibility !== undefined) {
       say(`\n  Imported from ${manifest.compatibility.source}; compatibility grade: ${manifest.compatibility.grade}\n`);
       if (manifest.compatibility.imported.length > 0) say(`  Loaded through Omega adapters: ${consentText(manifest.compatibility.imported.join(", "))}\n`);
-      for (const item of manifest.compatibility.notLoaded) say(`  Not loaded: ${consentText(item.path)} — ${consentText(item.reason)}\n`);
+      const hasHooks = readImportedPluginHooks(root).count > 0; // the record says of hooks that they are not loaded, and is part of the fingerprint
+      for (const item of manifest.compatibility.notLoaded) if (item.contribution !== "hooks" || !hasHooks) say(`  Not loaded: ${consentText(item.path)} — ${consentText(item.reason)}\n`);
     }
-    if (manifest.unsupportedContributions.length > 0) {
-      say(`\n  Declared, NOT loaded by ${"omega-plugin/v1"}: ${consentText(manifest.unsupportedContributions.join(", "))}\n`);
+    const notLoaded = withoutLoadedImportedContributions(manifest.unsupportedContributions, root, manifest.compatibility !== undefined);
+    if (notLoaded.length > 0) {
+      say(`\n  Declared, NOT loaded by ${"omega-plugin/v1"}: ${consentText(notLoaded.join(", "))}\n`);
     }
-    if (manifest.contributes.commands.length > 0) {
+    if (allContributedCommands(manifest.id, root, manifest).length > 0) {
       say("\n  Prompt commands queue a normal model turn (plugin code is never loaded):\n");
-      for (const command of manifest.contributes.commands) {
+      for (const command of allContributedCommands(manifest.id, root, manifest)) {
         say(`    ${consentText(`/plugin:${manifest.id}:${command.name}`, CONSENT_NAME_MAX)}:  ${consentText(command.summary)}\n`);
       }
     }
+    const hooks = readImportedPluginHooks(root);
+    if (hooks.count > 0) {
+      say("\n  Hooks: commands that run by themselves, with your full access, in each folder that you trust:\n");
+      for (const line of pluginHookLines(hooks)) say(`    ${consentText(line, 4_000)}\n`);
+    }
+    for (const item of hooks.count > 0 ? hooks.notLoaded : []) say(`  Hook ${consentText(item.path)}: ${consentText(item.reason)}\n`);
     say(manifest.contributes.mcpServers.length > 0 ? "\n  Will run OUT OF PROCESS, behind Omega's MCP supervisor and approval gates:\n" : "\n  Runs no program of its own.\n");
     for (const server of manifest.contributes.mcpServers) {
       for (const line of pluginServerLines(manifest.id, server)) say(`${line}\n`);
@@ -667,11 +678,13 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
 
   // Only for a home that an older version writes to later; the record itself says the same, so the plugin is installed without this too.
   await listSandboxApproval([record], env).catch(() => undefined);
+  const hookNote = asJson ? undefined : savedHookApproval(stored, env, omegaToolCallContext(env, (io.ancestry ?? processAncestry)())); // `--json` shows no command, so it approves none
   repinMcpSurfaceAfterApproval(contributedServerNames(record), env, io.ancestry ?? processAncestry);
   const availability = availabilityOf(record, io);
   const local = manifest.contributes.mcpServers.some((server) => server.command !== undefined);
   const waiting = stored.enabled ? notStartedHereLine(await pluginServersNow(stored, env), stored) : undefined;
   const notes = [
+    hookNote,
     unconfined ? undefined : scriptAddedLine(stored, env),
     waiting ?? (script && !unconfined && local && keepsLimits(stored) !== undefined ? `${stored.id} keeps its limits, because ${keepsLimits(stored)}.` : undefined)
   ].filter((line) => line !== undefined);
@@ -691,7 +704,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       servers: contributedServerNames(record),
       commands: contributedCommandNames(record),
       config: manifest.config.map((c) => ({ name: c.name, required: c.required, secret: c.secret })),
-      unsupportedContributions: manifest.unsupportedContributions,
+      unsupportedContributions: withoutLoadedImportedContributions(manifest.unsupportedContributions, root, manifest.compatibility !== undefined),
       ...(manifest.compatibility !== undefined ? { compatibility: manifest.compatibility } : {})
     })}\n`);
     return 0;
@@ -884,8 +897,8 @@ async function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: 
       declaredCommands: contributedCommandNames(plugin),
       resolvedServers: servers,
       skipped: resolution.skipped,
-      unsupportedContributions: plugin.manifest.unsupportedContributions,
-      ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
+      // Truthful hooks/compatibility summary shared with listPlugins.
+      ...listedPluginCompatibilityAndHooks(plugin, env),
       integrity: { algorithm: plugin.integrity.algorithm, fingerprint: plugin.integrity.fingerprint, files: plugin.integrity.files.length }
     })}\n`);
     return 0;
@@ -918,18 +931,25 @@ async function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: 
     }
   }
   for (const skip of resolution.skipped) out(`    (not starting) ${consentText(skip.note, 1000)}\n`);
-  if (plugin.manifest.contributes.commands.length > 0) {
+  if (allContributedCommands(plugin.id, plugin.root, plugin.manifest).length > 0) {
     out("\n  Prompt commands available in chat:\n");
-    for (const command of plugin.manifest.contributes.commands) {
+    for (const command of allContributedCommands(plugin.id, plugin.root, plugin.manifest)) {
       out(`    ${printableName(`/plugin:${plugin.id}:${command.name}`)}:  ${consentText(command.summary)}\n`);
     }
   }
   if (plugin.manifest.compatibility !== undefined) {
     out(`\n  Imported from ${plugin.manifest.compatibility.source}; compatibility grade: ${plugin.manifest.compatibility.grade}\n`);
-    for (const item of plugin.manifest.compatibility.notLoaded) out(`    not loaded: ${item.path} — ${item.reason}\n`);
+    const hooks = readImportedPluginHooks(plugin.root);
+    for (const item of plugin.manifest.compatibility.notLoaded) if (item.contribution !== "hooks" || hooks.count === 0) out(`    not loaded: ${item.path} — ${item.reason}\n`);
+    if (hooks.count > 0) {
+      out(pluginHooksAreApproved(plugin, env) ? "    hooks that run in the folders you trust:\n" : `    hooks that do not run, because you have not said yes to them. To see and approve them: omega plugins add ${quotedToCopy(plugin.root) ?? "FOLDER"}\n`);
+      for (const line of pluginHookLines(hooks)) out(`      ${consentText(line, 4_000)}\n`);
+      for (const item of hooks.notLoaded) out(`      ${consentText(item.path)}: ${consentText(item.reason)}\n`);
+    }
   }
-  if (plugin.manifest.unsupportedContributions.length > 0) {
-    out(`\n  Declared, NOT loaded: ${consentText(plugin.manifest.unsupportedContributions.join(", "))}\n`);
+  const notLoaded = withoutLoadedImportedContributions(plugin.manifest.unsupportedContributions, plugin.root, plugin.manifest.compatibility !== undefined);
+  if (notLoaded.length > 0) {
+    out(`\n  Declared, NOT loaded: ${consentText(notLoaded.join(", "))}\n`);
   }
   out("\n");
   return 0;
@@ -1173,3 +1193,89 @@ import { shownServer } from "./import/settings-secrets.js";
 import { CONSENT_ANSWERS, CONSENT_NAME_MAX, consentCommandLine, consentText, markedRows, printableName, terminalColumns, wrapOutside } from "./consent-text.js";
 import { askOnTerminal } from "./consent-question.js";
 import { quotedToCopy, wordToCopy } from "./copy-line.js";
+
+import { parseMarketplaceReference, fetchMarketplacePlugin, readImportedPluginCommands, readImportedPluginHooks, truthfulPluginCompatibility, withoutLoadedImportedContributions, type MarketplaceReference } from "./plugin-import.js";
+import { approvePluginHooks, pluginHookLines, pluginHooksAreApproved } from "./plugin-hooks.js";
+import { connectHomeDir } from "./connect/store.js";
+import { rmSync } from "node:fs";
+
+/** A plugin of a marketplace is fetched, and then it is a folder like any other: shown, asked about, and kept with its fingerprint. */
+async function addMarketplacePlugin(market: MarketplaceReference, target: string, args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {
+  const env = io.env ?? process.env;
+  const found = await fetchMarketplacePlugin(market, { into: path.join(connectHomeDir(env), "plugin-sources") });
+  if (!found.ok) {
+    out(args.includes("--json")
+      ? `${JSON.stringify({ protocol: OMEGA_PLUGINS_ADD_PROTOCOL, installed: false, errors: [found.reason] })}\n`
+      : `Nothing was installed: ${consentText(maskEchoedSpan(found.reason), 1000)}\n`);
+    return 1;
+  }
+  if (!args.includes("--json") && found.commit !== undefined) out(`Fetched ${printableName(maskEchoedSpan(target))} at ${cutShaped(found.commit, 12, HEX_SHAPE)}.\n`);
+  const code = await addPlugin(args.map((arg) => (arg === target ? found.root : arg)), io, out);
+  if (code !== 0 && found.made !== undefined) rmSync(found.made, { recursive: true, force: true });
+  return code;
+}
+
+/** The person saw the commands above the question. When their yes cannot be saved, the plugin works without its hooks, and says so. */
+function savedHookApproval(plugin: InstalledOmegaPlugin, env: NodeJS.ProcessEnv, toolCall: string | undefined): string | undefined {
+  if (readImportedPluginHooks(plugin.root).count === 0) return undefined;
+  // Hooks run with the person's full access and without a question, so a model cannot say yes to them.
+  if (toolCall !== undefined) return `the hooks of ${plugin.id} do not run, because ${toolCall}. To approve them yourself: omega plugins add ${quotedToCopy(plugin.root) ?? "FOLDER"}`;
+  try {
+    approvePluginHooks(plugin, env);
+    return undefined;
+  } catch (error) {
+    return `the hooks of ${plugin.id} do not run, because your yes could not be saved: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}`;
+  }
+}
+
+
+
+type ListedPluginHooks = {
+  readonly count: number;
+  readonly approved: boolean;
+  readonly notLoaded?: readonly { readonly contribution: string; readonly path: string; readonly reason: string }[];
+};
+
+function listedPluginCompatibilityAndHooks(plugin: InstalledOmegaPlugin, env: NodeJS.ProcessEnv): {
+  readonly unsupportedContributions: readonly string[];
+  readonly compatibility?: InstalledOmegaPlugin["manifest"]["compatibility"];
+  readonly hooks?: ListedPluginHooks;
+} {
+  const compatibility = truthfulPluginCompatibility(plugin.manifest.compatibility, plugin.root);
+  const hooks = compatibility !== undefined ? readImportedPluginHooks(plugin.root) : undefined;
+  return {
+    unsupportedContributions: withoutLoadedImportedContributions(plugin.manifest.unsupportedContributions, plugin.root, plugin.manifest.compatibility !== undefined),
+    ...(compatibility !== undefined ? { compatibility } : {}),
+    ...(hooks !== undefined && hooks.count > 0 ? {
+      hooks: {
+        count: hooks.count,
+        approved: pluginHooksAreApproved(plugin, env),
+        ...(hooks.notLoaded.length > 0 ? { notLoaded: hooks.notLoaded } : {}),
+      },
+    } : {}),
+  };
+}
+
+function printListedPluginHooks(row: { readonly id: string; readonly hooks?: ListedPluginHooks }, out: (t: string) => void): void {
+  if (row.hooks === undefined) return;
+  out(row.hooks.approved
+    ? `    hooks: ${row.hooks.count} (run with your full access in trusted folders)\n`
+    : `    hooks: ${row.hooks.count} (waiting for approval — review with: omega plugins inspect ${wordToCopy(row.id, "ID")})\n`);
+  if (row.hooks.notLoaded !== undefined && row.hooks.notLoaded.length > 0) {
+    out(`    hooks not loaded: ${consentText(row.hooks.notLoaded.map((item) => `${item.path} (${item.reason})`).join(", "))}\n`);
+  }
+}
+
+function allContributedCommands(
+  id: string,
+  root: string,
+  manifest: InstalledOmegaPlugin["manifest"],
+): readonly { readonly name: string; readonly summary: string }[] {
+  const native = manifest.contributes.commands;
+  if (manifest.compatibility === undefined) return native;
+  const seen = new Set(native.map((command) => command.name));
+  const imported = readImportedPluginCommands(root)
+    .filter((command) => !seen.has(command.name))
+    .map((command) => ({ name: command.name, summary: `Imported ${id} command: ${command.name}` }));
+  return [...native, ...imported];
+}

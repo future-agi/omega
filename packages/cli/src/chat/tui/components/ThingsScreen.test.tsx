@@ -184,6 +184,21 @@ describe("the other lists", () => {
     expect(does.run).toHaveBeenCalledWith("/trust");
   });
 
+  it("turns a plugin off, and leads to what changed in one that is not started", async () => {
+    const does = host();
+    const plugin = { id: "acme.count", name: "Count", version: "1.0.0", description: "Counts words.", isOn: true };
+    const on = open(pluginThings([plugin], does));
+    await on.press(ENTER);
+    expect(on.text()).toContain("Turn it off");
+    await on.press(ENTER);
+    expect(does.run).toHaveBeenCalledWith("/plugins disable acme.count");
+    const changed = open(pluginThings([{ ...plugin, isChanged: true }], does));
+    expect(changed.text()).toContain("changed, not started");
+    await changed.press(ENTER);
+    await changed.press(ENTER);
+    expect(does.run).toHaveBeenLastCalledWith("/plugins update acme.count");
+  });
+
   it("leads on from an empty list of plugins", async () => {
     const does = host();
     const { text, press } = open(pluginThings([], does));

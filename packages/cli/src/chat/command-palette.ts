@@ -2211,11 +2211,11 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
         "Use /reload-plugins only when an explicit plugin reload is intended."
       ],
       safety: [
-        "Receipt-only posture inspection; it does not install, reload, fetch, or execute plugins.",
+        "It installs nothing: enable, disable, update and reload change what was installed in a terminal.",
         "No model turn, shell command, network call, workspace write, or secret read is started."
       ],
       notes: [
-        "Use /plugin for singular plugin-management posture."
+        "/plugins enable|disable|inspect|verify|update <id>, and /plugins reload."
       ]
     },
     "/hooks": {

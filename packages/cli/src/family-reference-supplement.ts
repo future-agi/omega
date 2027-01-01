@@ -253,6 +253,9 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
     family: "gateway",
     lines: [
       "omega gateway --platform telegram --allow <userId> [--allow <userId>…]",
+      "omega gateway service install [--activate] [--env <NAME>] --allow <userId>",
+      "omega gateway service status",
+      "omega gateway service uninstall",
       "omega gateway <connect|approve|status|disconnect|unpair>   owner setup and pairing management",
       "omega gateway connect <platform> --bot-token <token> [--webhook-secret <secret>] [--verify-token <t>] [--phone-number-id <id>]",
       "omega gateway disconnect <platform>",
@@ -292,7 +295,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
     ]
   },
   {
-    // `omega account` parses no `--json` anywhere (account-command.ts), so these lines carry the
+    // `omega account` parses `--json` only for `org sso` (account-command.ts), so these lines carry the
     // flags the family's own help carries and nothing more. A reference that invents a flag is
     // worse than one that omits a command.
     family: "account",
@@ -305,6 +308,8 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       'omega account run "..."',
       "omega account watch <conversationId>",
       "omega account usage",
+      "omega account org",
+      "omega account org sso [--json]",
       "omega account org members [list]",
       "omega account org members invite EMAIL [--role owner|admin|member]",
       "omega account org members role ACCOUNT_ID ROLE --yes",

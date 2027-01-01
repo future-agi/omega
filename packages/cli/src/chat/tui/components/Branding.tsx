@@ -374,8 +374,18 @@ function WokenText({ theme, word, index, seconds, isLight, room, from = 0 }: Wit
 }) {
   const quiet = readInEveryWindow(theme.muted);
   const own = ownLook(theme, word.kind);
-  const letters = [...word.text];
   const reached = Math.floor((seconds - WAKES_AT - index * LINE_S) / LETTER_S) - from;
+  if (reached <= 0) return <Rows text={word.text} room={room} look={{ color: quiet }} isName={word.kind === "name"} />;
+  if (reached >= word.text.length + CREST) {
+    if (word.lead === undefined) return <Rows text={word.text} room={room} look={own} isName={word.kind === "name"} />;
+    return (
+      <Text color={quiet} wrap="truncate-end">
+        <Text color={rolesOf(theme).accent} bold>{word.text.slice(0, word.lead)}</Text>
+        {word.text.slice(word.lead)}
+      </Text>
+    );
+  }
+  const letters = [...word.text];
   if (reached >= letters.length + CREST || (letters.length > room && reached >= room)) {
     if (word.lead === undefined) return <Rows text={word.text} room={room} look={own} isName={word.kind === "name"} />;
     return (

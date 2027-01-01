@@ -79,8 +79,9 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
   return undefined;
 }
 
-/** Whether `omega login <args>` explicitly passed `--provider <id>`. */
+/** Whether `omega login <args>` explicitly passed `--provider <id>`, for a provider of the keyring: Bedrock and Antigravity sign in with a program of their own. */
 export function hasExplicitLoginProviderFlag(args: readonly string[]): boolean {
+  if (ownCliNamed(parseProviderFlag(args) ?? "") !== undefined) return false;
   return valueAfter(args, "--provider") !== undefined || args.some((a) => a.startsWith("--provider="));
 }
 
@@ -684,6 +685,7 @@ function isApiKeyOnlyProvider(raw: string | undefined): boolean {
 
 // Imported last (imports are hoisted) so cited line numbers above stay put.
 import { checkManagedProviderSwitchPolicy } from "./switch-policy.js";
+import { ownCliNamed } from "../connect/own-cli.js";
 export { checkManagedProviderSwitchPolicy };
 
 /** `--vendor` beside `--provider` names somebody else, or nobody: says so, before a key is read, sent or stored. */

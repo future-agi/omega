@@ -191,9 +191,15 @@ export function chatToolSurfaceLoad(request: ModelRequest, surface: ChatToolSurf
         const callArgs = ownField(call, "arguments");
         if (call.name === "shell" && callArgs !== null && typeof callArgs === "object" && !Array.isArray(callArgs) && ownField(callArgs, "background") === true) {
           wanted.add("shell_output");
-          wanted.add("shell_kill");
+          wanted.add("shell_kill"); if (ownField(callArgs, "tty") === true || typeof ownField(callArgs, "stdin") === "string") wanted.add("shell_input");
         }
       }
+    }
+    // A command that went on in the background by itself, and Omega's own note about commands that still run, name them.
+    if ((message.role === "tool" && message.name === "shell" && STARTED_A_JOB.test(textOf(message.content))) ||
+      ((message.role === "developer" || message.role === "user") && JOB_TOOLS.test(textOf(message.content)))) {
+      wanted.add("shell_output");
+      wanted.add("shell_kill");
     }
     for (const name of used) {
       wanted.add(name);
@@ -232,6 +238,9 @@ export function chatToolSurfaceLoad(request: ModelRequest, surface: ChatToolSurf
   for (const name of present) if (mentionsToolName(userText, name)) wanted.add(name);
   return { loaded: new Set([...present].filter((name) => wanted.has(name))), organismRoute };
 }
+
+const JOB_TOOLS = /\bshell_(?:output|kill)\b/u;
+const STARTED_A_JOB = /"jobId"\s*:\s*"job_/u;
 
 /** The operator named the tool itself (`run safety_status`), not a file sharing its name. */
 function mentionsToolName(text: string, name: string): boolean {

@@ -79,6 +79,9 @@ describe("root CLI help", () => {
     expect(out).toContain("omega setup");
     expect(out).toContain("omega chat");
     expect(out).toContain("omega doctor");
+    expect(out).toContain("accounts");
+    expect(out).toContain("usage");
+    expect(out).toContain("limits");
     expect(out).toContain("omega help --all"); // the pointer to every public command
     // Curated: the paragraph-long flag lists do NOT appear here.
     expect(out).not.toContain("--prototype-readiness-out");

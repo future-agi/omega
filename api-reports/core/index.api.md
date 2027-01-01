@@ -12724,10 +12724,22 @@ export function autonomyToApprovalPolicy(_tier: WorkAutonomyTier): ManagedApprov
 export type AwsCredentialProvider = () => AwsCredentials | Promise<AwsCredentials>;
 
 // @public
+export type AwsEndpointService = "bedrock" | "bedrock_runtime" | "sso" | "sso_oidc" | "sts";
+
+// @public
 export interface AwsEnvironmentOptions {
     readonly env?: Readonly<Record<string, string | undefined>>;
     readonly profile?: string;
     readonly readFile?: (path: string) => Promise<string | undefined>;
+}
+
+// @public (undocumented)
+export interface AwsEnvironmentOptions {
+    readonly fetch?: typeof fetch;
+    readonly now?: () => Date;
+    readonly region?: string;
+    readonly runProcess?: (command: string) => Promise<string>;
+    readonly writeFile?: (path: string, text: string) => Promise<void>;
 }
 
 // @public
@@ -12988,6 +13000,8 @@ export interface BargeInScore {
 // @public (undocumented)
 export interface BaselineBashToolOptions {
     readonly allowNetwork?: boolean;
+    // (undocumented)
+    readonly backgroundInput?: boolean;
     readonly backgroundJobs?: boolean;
     readonly cwd?: string;
     readonly defaultTimeoutMs?: number;
@@ -13267,6 +13281,28 @@ export interface BedrockGuardrailOptions {
 
 // @public
 type BedrockModelFamily = "anthropic" | "meta" | "mistral" | "amazon-nova" | "other";
+
+// @public
+export interface BedrockModelList {
+    // (undocumented)
+    readonly incomplete?: string;
+    // (undocumented)
+    readonly models: readonly BedrockModelListing[];
+    // (undocumented)
+    readonly region: string;
+}
+
+// @public
+export interface BedrockModelListing {
+    readonly id: string;
+    readonly input?: readonly string[];
+    // (undocumented)
+    readonly kind: "model" | "inference-profile";
+    readonly legacy?: true;
+    // (undocumented)
+    readonly name: string;
+    readonly vendor?: string;
+}
 
 // @public
 interface BedrockModelTraits {
@@ -22118,6 +22154,9 @@ export function createAuctionSwarm(app: AuctionSwarmApp, options: AuctionSwarmOp
 export function createAutoMergingRetriever(options: AutoMergingRetrieverOptions): AutoMergingRetriever;
 
 // @public
+export function createAwsCredentialProvider(options?: AwsEnvironmentOptions): () => Promise<ResolvedAwsCredentials>;
+
+// @public
 export function createAzureOpenAIEmbedder(options: AzureOpenAIEmbedderOptions): BatchMemoryEmbedder;
 
 // @public
@@ -28761,6 +28800,22 @@ export interface DelegatedWorkSession {
 export type DelegatedWorkSessionStatus = "planned" | "running" | "succeeded" | "failed" | "timed_out" | "cancelled" | "blocked";
 
 // @public
+export interface DelegateSocietyAdmission {
+    readonly admitted: boolean;
+    readonly earlier?: readonly DelegateSocietyEarlierRecord[];
+}
+
+// @public
+export type DelegateSocietyEarlierRecord = {
+    readonly outcome?: "succeeded" | "completed" | "failed" | "canceled";
+    readonly evidenceSummary?: string;
+} & (({
+    readonly kind: "node";
+} & Pick<SocietyNodeLifecycleInput, "nodeId" | "parentId" | "goal">) | ({
+    readonly kind: "member";
+} & Pick<SocietyMemberTaskLifecycleInput, "nodeId" | "taskId" | "subtaskId" | "objective" | "assignee" | "dependencies">));
+
+// @public
 export type DelegateSocietyFanOutChildInput = {
     readonly id: string;
     readonly goal: string;
@@ -28789,7 +28844,7 @@ export interface DelegateSocietyOptions {
     readonly defaultRoles?: readonly string[];
     readonly emergenceProvider?: ModelProvider;
     readonly fanOutAdmission?: boolean;
-    readonly fanOutAdmissionGate?: (delegationId: string) => Promise<boolean>;
+    readonly fanOutAdmissionGate?: (delegationId: string) => Promise<boolean | DelegateSocietyAdmission>;
     readonly idGen?: () => string;
     readonly includeReplayEvents?: boolean;
     readonly maxConcurrentSubtasks?: number;
@@ -31044,6 +31099,11 @@ export interface DurableRunCreate {
 // @public
 export interface DurableRunCreateIfAbsentStore extends DurableRunStore {
     createIfAbsent(run: DurableRunCreate, isDuplicate: DurableRunDuplicateCheck): Promise<DurableRunRecord | undefined>;
+}
+
+// @public
+export interface DurableRunDeleteStore extends DurableRunStore {
+    deleteMany(ids: readonly string[]): Promise<string[]>;
 }
 
 // @public
@@ -34155,6 +34215,12 @@ export interface ExpireDueWorkflowRunsResult {
 // @public
 export function expireWorkflowRunWaits(store: WorkflowRunStore, now?: Date): Promise<readonly string[]>;
 
+// @public
+interface ExpiringAwsCredentials extends AwsCredentials {
+    // (undocumented)
+    readonly expiration?: Date;
+}
+
 // @public (undocumented)
 export class ExplorationController {
     constructor(options?: ExplorationControllerOptions);
@@ -35045,7 +35111,7 @@ export class FileContextVersionRepairPolicyApplicationStore implements ContextVe
 }
 
 // @public (undocumented)
-export class FileDurableRunStore implements DurableRunStore {
+export class FileDurableRunStore implements DurableRunDeleteStore {
     constructor(filePath: string);
     // (undocumented)
     checkpoint(id: string, checkpoint: Omit<DurableRunCheckpoint, "id" | "createdAt">): Promise<DurableRunRecord>;
@@ -35055,6 +35121,7 @@ export class FileDurableRunStore implements DurableRunStore {
     create(run: DurableRunCreate): Promise<DurableRunRecord>;
     // (undocumented)
     createIfAbsent(run: DurableRunCreate, isDuplicate: DurableRunDuplicateCheck): Promise<DurableRunRecord | undefined>;
+    deleteMany(ids: readonly string[]): Promise<string[]>;
     // (undocumented)
     get(id: string): Promise<DurableRunRecord | undefined>;
     // (undocumented)
@@ -41316,7 +41383,7 @@ export class InMemoryDurableRunLeaseStore implements DurableRunLeaseStore {
 }
 
 // @public (undocumented)
-export class InMemoryDurableRunStore implements DurableRunStore {
+export class InMemoryDurableRunStore implements DurableRunDeleteStore {
     // (undocumented)
     checkpoint(id: string, checkpoint: Omit<DurableRunCheckpoint, "id" | "createdAt">): Promise<DurableRunRecord>;
     // (undocumented)
@@ -41325,6 +41392,8 @@ export class InMemoryDurableRunStore implements DurableRunStore {
     create(run: DurableRunCreate): Promise<DurableRunRecord>;
     // (undocumented)
     createIfAbsent(run: DurableRunCreate, isDuplicate: DurableRunDuplicateCheck): Promise<DurableRunRecord | undefined>;
+    // (undocumented)
+    deleteMany(ids: readonly string[]): Promise<string[]>;
     // (undocumented)
     get(id: string): Promise<DurableRunRecord | undefined>;
     // (undocumented)
@@ -45733,6 +45802,18 @@ export function listAgentProcessRoots(kernel: AgentProcessKernel): readonly Agen
 
 // @public
 export function listAlwaysKindRecords(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], kinds: readonly MemoryKind[], identity: MemoryIdentity, queryText: string): Promise<MemoryRecord[]>;
+
+// @public
+export function listBedrockModels(options?: ListBedrockModelsOptions): Promise<BedrockModelList>;
+
+// @public
+export interface ListBedrockModelsOptions extends AwsEnvironmentOptions {
+    readonly apiKey?: string;
+    readonly credentials?: AwsCredentials | AwsCredentialProvider;
+    readonly endpoint?: string;
+    readonly signal?: AbortSignal;
+    readonly timeoutMs?: number;
+}
 
 // @public (undocumented)
 export function listBuiltInPersonalTools(filter?: BuiltInPersonalToolFilter): BuiltInPersonalToolDefinition[];
@@ -52020,6 +52101,8 @@ export interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    // (undocumented)
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;
@@ -52162,7 +52245,7 @@ export function modelProviderConformanceReportToProofReceipt(report: ModelProvid
 export function modelProviderConformanceReportToReleaseEvidence(report: ModelProviderConformanceReport, options?: ModelProviderConformanceReleaseEvidenceOptions): AgentReleaseEvidence;
 
 // @public
-export interface ModelProviderDeclaration extends ToolWireAliasRouteDeclaration {
+export interface ModelProviderDeclaration extends ToolWireAliasRouteDeclaration, Pick<ModelProvider, "holdsConversation"> {
     readonly [OMEGA_MODEL_PROVIDER_SERVER_TOOL_ROUTE]?: true;
     readonly billingSource?: NonNullable<ModelProvider["billingSource"]>;
     readonly cacheWriteTtl?: NonNullable<ModelProvider["cacheWriteTtl"]>;
@@ -75178,6 +75261,9 @@ export function preemptProcess(kernel: AgentProcessKernel, id: string, reason: s
 
 export { PREFERENCE_CONTRACT_LINE }
 
+// @public
+export function prepareSandboxProbes(workspace?: string): Promise<void>;
+
 // @public (undocumented)
 const presets: {
     readonly markdown: readonly ["\n## ", "\n### ", "\n#### ", "\n##### ", "\n###### ", "```\n\n", "\n\n***\n\n", "\n\n---\n\n", "\n\n___\n\n", "\n\n", "\n", " ", ""];
@@ -82122,6 +82208,9 @@ export function resolveAudioPathAnnotation(provider: ModelProvider, request: Mod
 export function resolveAwsCredentials(options?: AwsEnvironmentOptions): Promise<ResolvedAwsCredentials>;
 
 // @public
+export function resolveAwsEndpoint(service: AwsEndpointService, options?: AwsEnvironmentOptions): Promise<string | undefined>;
+
+// @public
 export function resolveAwsRegion(options?: AwsEnvironmentOptions): Promise<string | undefined>;
 
 // @public
@@ -82149,6 +82238,10 @@ export function resolveContextRepairPolicy(input: ContextRepairPolicyResolveInpu
 export interface ResolvedAwsCredentials extends AwsCredentials {
     // (undocumented)
     readonly source: string;
+}
+
+// @public
+export interface ResolvedAwsCredentials extends ExpiringAwsCredentials {
 }
 
 // @public
@@ -85093,7 +85186,9 @@ export function runSessionIds(events: readonly TraceEvent[]): Map<string, string
 
 // @public
 export interface RunShellJobs {
+    foreground(): ShellJobSummary[];
     list(): ShellJobSummary[];
+    moveToBackground(jobId?: string): ShellJobSummary;
     readonly persistent: boolean;
     poll(jobId: string, cursor?: {
         readonly stdout: number;
@@ -85103,6 +85198,9 @@ export interface RunShellJobs {
         readonly timeoutMs?: number;
     }): Promise<ShellJobReapReport>;
     stop(jobId: string): Promise<ShellJobSummary>;
+    write(jobId: string, text: string, options?: {
+        readonly end?: boolean;
+    }): Promise<ShellJobSummary>;
 }
 
 // @public
@@ -86202,6 +86300,9 @@ export const SANDBOX_DOCKER_ROOTLESS_REASON = "Omega does not use a rootless Doc
 
 // @public
 export const SANDBOX_DOCKER_USERNS_REMAP_REASON = "this Docker daemon remaps user namespaces, so the container cannot write its owner-only root";
+
+// @public
+export const SANDBOX_INTERACTIVE_SPAWN: unique symbol;
 
 // @public
 export const SANDBOX_MAX_OUTPUT_BYTES_LIMIT: number;
@@ -89648,7 +89749,7 @@ export class ShellJobError extends Error {
 }
 
 // @public
-export type ShellJobErrorCode = "not_found" | "background_unavailable" | "background_unsupported" | "too_many_jobs";
+export type ShellJobErrorCode = "not_found" | "background_unavailable" | "background_unsupported" | "too_many_jobs" | "no_input" | "terminal_unavailable";
 
 // @public
 export interface ShellJobPoll {
@@ -89686,6 +89787,7 @@ export type ShellJobState = "running" | "exited" | "killed" | "timed_out" | "fai
 
 // @public
 export interface ShellJobSummary {
+    readonly acceptsInput?: true;
     readonly command: string;
     readonly commandLine?: string;
     // (undocumented)
@@ -89697,11 +89799,14 @@ export interface ShellJobSummary {
     readonly startedAt: string;
     // (undocumented)
     readonly state: ShellJobState;
+    readonly tty?: true;
 }
 
 // @public
 export interface ShellJobToolOptions {
+    readonly inputApproval?: ToolApprovalPolicy;
     readonly maxOutputChars: number;
+    readonly mayTakeInput?: boolean;
 }
 
 // @public (undocumented)

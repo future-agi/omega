@@ -320,7 +320,7 @@ it("waits until every Omega of the install has ended, and for no other program",
   expect(isOver).toBe(true);
 });
 
-it("tries a version that could not be installed again a day later, and a newer one at once", async () => {
+it("tries a version that could not be installed again at the next hourly look, and a newer one at once", async () => {
   const { env, npm, look, log } = install();
   npm.status = 1;
   await look();
@@ -334,9 +334,26 @@ it("tries a version that could not be installed again a day later, and a newer o
   npm.status = 0;
   const state = readUpdateCheckState(env)!;
   expect(state.failedAt).toBeGreaterThan(0);
-  persistUpdateCheckState({ ...state, failedAt: state.failedAt! - 24 * HOUR }, env);
+  // Every start looks too: windows opened one after the other must not run npm each time.
+  persistUpdateCheckState({ ...state, failedAt: state.failedAt! - HOUR / 2 }, env);
+  await look();
+  expect(npm.runs).toBe(2);
+  persistUpdateCheckState({ ...state, failedAt: state.failedAt! - HOUR }, env);
   expect(await look()).toMatchObject({ autoUpdatedTo: "1.4.1" });
   expect(readUpdateCheckState(env)?.failedAt).toBeUndefined();
+});
+
+it("tries a version that npm fills without an optional package again a day later", async () => {
+  const { env, npm, look } = install();
+  npm.status = 1;
+  await look();
+  const state = { ...readUpdateCheckState(env)!, missingPackage: "playwright" };
+  npm.status = 0;
+  persistUpdateCheckState({ ...state, failedAt: state.failedAt! - 23 * HOUR }, env);
+  await look();
+  expect(npm.runs).toBe(1);
+  persistUpdateCheckState({ ...state, failedAt: state.failedAt! - 24 * HOUR }, env);
+  expect(await look()).toMatchObject({ autoUpdatedTo: "1.4.0" });
 });
 
 it("does not fetch the installed version again at every start when npm's own registry has no newer one", async () => {

@@ -134,8 +134,10 @@ describe("which starts have the first screen with the checks behind it", () => {
 
   it.each([
     [["--continue"], { opening: "Opening your last chat" }],
+    [["-c"], { opening: "Opening your last chat" }],
     [["--resume"], {}], // it begins with the list of chats
     [["--continue=the login"], { opening: "Opening your chat" }],
+    [["-c=the login"], { opening: "Opening your chat" }],
     [["--resume", "the login"], { opening: "Opening your chat" }],
     [["--session", "chat-1"], { opening: "Getting your chat ready" }],
     [["--tui", "fix the login"], { prompt: "fix the login" }],
@@ -169,6 +171,8 @@ describe("which starts have the first screen with the checks behind it", () => {
   it.each([
     [["fix the login"]],
     [["--continue", "the login"]],
+    [["-c", "the login"]],
+    [["-p", "--", "-c"]],
     [["--continue", "--worktree", "x"]],
     [["--continue", "--moodel", "x"]],
     [["--continue", "--json"]],
@@ -208,6 +212,24 @@ describe("the first screen while the checks run", () => {
     const app = seen.app as AppProps;
     expect(app.initialSubmits?.map(({ text }) => text)).toEqual(["first", "second"]);
     expect(app.initialDraft).toBe("not sent yet");
+    unmount();
+  });
+
+  it("carries the empty-session notice for chat -c when nothing is saved", async () => {
+    const { lastFrame, unmount } = await start(["-c"], async () => {
+      const screen = firstScreen()!;
+      screen.opens(undefined);
+      writeOut({}, "no saved sessions in this project yet — starting a new session.\n");
+      await settle();
+      expect(lastFrame()).not.toContain("Opening");
+      return await screen.show(chat());
+    });
+    expect(lastFrame()).toContain("Opening your last chat");
+    go();
+    await vi.waitFor(() => expect(seen.app).toBeDefined());
+    expect(seen.aboveScreen).toEqual([
+      "no saved sessions in this project yet — starting a new session.\n",
+    ]);
     unmount();
   });
 

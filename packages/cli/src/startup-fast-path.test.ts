@@ -530,6 +530,7 @@ describe("the chat help page, the first chat screen and the stores they read sta
     ["omega chat --help", "chat/help-text.ts"],
     ["the check before the first screen", "user-data-migration-probe.ts"],
     ["the first chat screen", "chat/tui/fast-boot.tsx"],
+    ["what is told about a key in the environment", "chat-command/env-key-settled.ts"],
     ["the dispatcher that starts them", "cli-fast-dispatch.ts"],
     ["the connect store", "connect/store.ts"],
     ["the provider store", "providers/provider-store.ts"]

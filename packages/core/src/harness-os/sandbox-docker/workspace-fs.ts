@@ -2599,3 +2599,14 @@ async function makeReadOnlyFoldersWritable(folder: string): Promise<void> {
     if (entry.isDirectory()) await makeReadOnlyFoldersWritable(path.join(folder, entry.name));
   }
 }
+
+/** Makes the folder of the container that a command or service starts in, where it is missing (`work-folder.ts`). `code`: what the caller is told when it cannot be made. */
+export async function makeWorkspaceWorkFolder(rootDir: string, workdir: string, code: "container_start_failed" | "service_start_failed"): Promise<void> {
+  const folder = await missingWorkFolder(rootDir, workdir, CONTAINER_WORKSPACE_MOUNT);
+  if (folder === undefined) return;
+  await makeWorkFolder(rootDir, folder).catch((error: unknown) => {
+    const why = ownField(error, "code");
+    throw new ContainerSandboxError(code, `The folder to start in could not be made in the workspace: ${workdir}${typeof why === "string" ? ` (${why})` : ""}`);
+  });
+}
+import { makeWorkFolder, missingWorkFolder } from "./work-folder.js";

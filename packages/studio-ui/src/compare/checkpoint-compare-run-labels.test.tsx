@@ -78,7 +78,7 @@ describe("the drawer", () => {
     const time = label.querySelector("time")!;
     expect(time.getAttribute("datetime")).toBe(runs[1]!.createdAt);
     expect(time.title).not.toBe("");
-    expect(time.title).toContain("2026");
+    expect(time.title).toContain(String(today.getFullYear()));
     expect(control("compare-right-run-label")?.textContent).toMatch(/^Turn 2 · bravo two · 11:05\sAM/);
     const option = Array.from(control<HTMLSelectElement>("compare-left-run")!.options).find((item) => item.value === "run-a")!;
     expect(option.text).toMatch(/^Turn 1 · alpha one · 11:04\sAM$/);

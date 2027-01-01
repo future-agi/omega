@@ -4,13 +4,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider } from "@omega/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { currentGitBranch } from "../git-branch.js";
+import { currentGitBranch, currentGitBranchAsync } from "../git-branch.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers } from "./types.js";
 
 vi.mock("../git-branch.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../git-branch.js")>()),
-  currentGitBranch: vi.fn(() => "read-again"),
+  currentGitBranch: vi.fn(() => "read-sync"),
+  currentGitBranchAsync: vi.fn(async () => "read-again"),
 }));
 
 let folder: string;
@@ -18,6 +19,7 @@ let controller: ChatTuiController | undefined;
 beforeEach(async () => {
   folder = await mkdtemp(path.join(tmpdir(), "omega-branch-at-start-"));
   vi.mocked(currentGitBranch).mockClear();
+  vi.mocked(currentGitBranchAsync).mockClear();
 });
 afterEach(async () => {
   await (controller?.shutdown?.() ?? Promise.resolve(controller?.stop()));
@@ -54,6 +56,9 @@ async function firstBranch(given: {
     onExit: nothing,
   };
   await controller.start(events);
+  if (branches.length === 0) {
+    await vi.waitFor(() => expect(branches.length).toBeGreaterThan(0));
+  }
   return branches[0];
 }
 
@@ -62,7 +67,8 @@ it("shows the branch of the launch and does not wait for git", async () => {
   expect(currentGitBranch).not.toHaveBeenCalled();
 }, 45_000);
 
-it("reads it when the launch had none", async () => {
+it("reads it behind the launch when the launch had none", async () => {
   expect(await firstBranch({})).toBe("read-again");
-  expect(currentGitBranch).toHaveBeenCalledTimes(1);
+  expect(currentGitBranch).not.toHaveBeenCalled();
+  expect(currentGitBranchAsync).toHaveBeenCalled();
 }, 45_000);

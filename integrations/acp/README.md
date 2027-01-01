@@ -8,15 +8,26 @@ Omega ships a full JSON-RPC 2.0 over stdio **Agent Client Protocol (ACP)** serve
 | --- | --- | --- |
 | `initialize` | Client -> Agent | Negotiates `protocolVersion` and advertises Omega capabilities |
 | `session/new` | Client -> Agent | Creates a workspace-scoped session (`cwd`, `mode`, `mcpServers`) |
-| `session/load` | Client -> Agent | Resumes an existing session and replays assistant history |
-| `session/set_mode` | Client -> Agent | Switches between `default`, `auto-edit`, `plan`, `read-only`, and `full-access` |
+| `session/list` | Client -> Agent | Lists the stored sessions, of one folder when `cwd` is given |
+| `session/load` | Client -> Agent | Resumes a stored session, also after a restart, and replays its messages |
+| `session/set_mode` | Client -> Agent | Switches between Ask (`read-only`), Plan (`plan`), Agent (`default`), Auto-edit (`auto-edit`) and Full access (`full-access`), also during a turn |
 | `session/prompt` | Client -> Agent | Sends text, file context (`resource`), links, and images |
-| `session/update` | Agent -> Client | Streams `agent_message_chunk`, `agent_thought_chunk`, `plan`, `tool_call`, and diff `tool_call_update` |
-| `session/request_permission` | Agent -> Client | Prompts the editor before applying risky edits or commands |
+| `session/update` | Agent -> Client | Streams `agent_message_chunk`, `agent_thought_chunk`, `plan`, `tool_call`, and `tool_call_update` with a diff for each edit |
+| `session/request_permission` | Agent -> Client | Asks in the editor before a file is written or deleted and before a command runs |
 | `session/cancel` | Client -> Agent | Cooperatively aborts the active turn immediately |
 | `shutdown` | Client -> Agent | Cleanly shuts down the ACP server |
 
 Both newline-delimited JSON-RPC (NDJSON) and LSP `Content-Length` framing are accepted automatically.
+
+## What the Agent Can Do
+
+The agent lists, reads and searches the files of the session's folder, writes and edits them, deletes them, runs shell commands in the folder, and keeps a plan. It cannot leave the folder with its file tools, and `.git`, `.env*`, `.ssh`, `.omega`, `secrets` and credential files stay closed to them. It does not connect the MCP servers an editor passes in `mcpServers`, and it has no memory, skills, web or subagent tools: those are in `omega chat`.
+
+The mode decides what is asked, and the server enforces it. Ask and Plan change nothing. Agent asks before each edit, deletion and command. Auto-edit writes files without asking, except files that start something by themselves (`.vscode/`, `.husky/`, a shell profile), and asks before deletions and commands. Full access asks only about a command that deletes with `rm`; it ends with the server process, and a session loaded later comes back as Agent.
+
+Where the mode asks, the editor gets a `session/request_permission` with the diff or the whole command. Nothing asked about runs without a yes, and no answer within 30 minutes counts as a no. A file that changed while the question was open is not written over. A yes "in this session" ends with the server process.
+
+On a computer with [managed settings](../../docs/public-docs/chat/managed-settings.md) the agent only reads, unless the program that starts the server hands it those rules (`toolPolicy` of `createOmegaAcpBackend`).
 
 ## Editor Setup
 
@@ -60,5 +71,5 @@ The ACP launcher (`integrations/acp/omega-acp.mjs`) resolves its model provider 
 
 ```bash
 pnpm --filter @omega/agent-server build
-pnpm --filter @omega/agent-server exec vitest run src/acp-server.test.ts
+pnpm --filter @omega/agent-server exec vitest run src/acp-server.test.ts src/acp-workspace-actions.test.ts
 ```

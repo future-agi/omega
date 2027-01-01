@@ -3,7 +3,7 @@ import type { CreateOmegaAgentOptions, OmegaAgentApprovalHandler } from "./types
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), run: vi.fn(), stream: vi.fn(), close: vi.fn(), question: vi.fn(), terminalClose: vi.fn() }));
 vi.mock("./create.js", () => ({ createOmegaAgent: mocks.create }));
-vi.mock("node:readline/promises", () => ({ createInterface: () => ({ question: mocks.question, close: mocks.terminalClose }) }));
+vi.mock("node:readline/promises", () => ({ createInterface: () => ({ question: mocks.question, close: mocks.terminalClose, on: () => undefined, once: () => undefined }) }));
 import { runOmegaAgentsCli } from "./cli.js";
 
 const result = { status: "completed", output: "Fixture answer", persistence: "local", session: {

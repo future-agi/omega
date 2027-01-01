@@ -10,7 +10,7 @@
       "packages/core/src/runtime.ts:8735-8742": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
       "packages/core/src/testing/scripted-model.ts:88-102": [{ "text": "export function scriptedModel(options: ScriptedModelOptions): ScriptedModel {", "sha": "6b146f047ca8" }],
       "packages/core/src/tools.ts:943-973": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }],
-      "packages/core/src/types.ts:881-967": [{ "text": "export interface ModelProvider {", "sha": "6a478cdd150b" }]
+      "packages/core/src/types.ts:881-967": [{ "text": "export interface ModelProvider {", "sha": "48f77249eeee" }]
     }
   }
 }

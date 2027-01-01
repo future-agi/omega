@@ -24,6 +24,9 @@
       "@future-agi/omega-agent-harness/agents": [
         "../../packages/agent-harness/dist/agents/index.d.ts"
       ],
+      "@future-agi/omega-agent-harness/foreground-stop": [
+        "../../packages/agent-harness/dist/foreground-stop.d.ts"
+      ],
       "@future-agi/omega-agent-server": [
         "../../packages/agent-server/dist/index.d.ts"
       ],

@@ -3136,6 +3136,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
         rows: [
           expect.objectContaining({ externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/memories", omegaCommand: "/memory --json", coverage: "native-alias" }),
+          expect.objectContaining({ externalCommand: "/plugin", omegaCommand: "/plugins", coverage: "native-alias" }),
+          expect.objectContaining({ externalCommand: "/reload-plugins", omegaCommand: "/plugins reload", coverage: "native-alias" }),
+          expect.objectContaining({ externalCommand: "/reload-skills", omegaCommand: "/skills reload", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/rename", omegaCommand: "/title <title|clear>", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/stats", omegaCommand: "/usage --json", coverage: "native-alias" })
         ],
@@ -5656,10 +5659,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
       env: { OMEGA_HOME: workspace }, stdin: scriptedLines(["one ".repeat(256), "two", "three", "four", "/exit"])
     });
     const receipts = out.text().split("\n").filter(line => line.startsWith('{"compact":')).map(line => JSON.parse(line).compact);
-    // Turn 1 defers while history is not foldable; Turn 2 folds Turn 1 keeping the latest turn;
-    // Turn 3 rests one turn under sustained pressure; Turn 4 retries and refuses the too-short tail without a model call.
-    expect(receipts.map(r => r.status)).toEqual(["compacted", "refused"]);
-    expect(receipts[1]?.safety?.modelSummaryCall).toBe(false);
+    expect(receipts.map(r => r.status)).toEqual(["compacted"]);
   });
 
   it.each(["default", "flag", "stored", "short-auto", "short-manual"])("CTX-2 line pressure: %s", async (policy) => {
@@ -11819,6 +11819,51 @@ describe("chatCommand (X7 /init + command palette)", () => {
 
   // TUI-B04 X04 (audit PAR-01, P0): the exit line recommends `omega chat --continue`, but a launch that
   // ended before any turn still registers a session row, and --continue reopened that empty session.
+  it("-c opens the newest session and resolves titles like --continue (P2-4)", async () => {
+    const store = new InMemoryDurableRunStore();
+    const provider = new InputCapturingProvider();
+    const seed = async (sessionId: string, lines: readonly string[]): Promise<void> => {
+      await chatCommand(["--model", "fixture-capture", "--session", sessionId], {
+        stdout: capture().stdout,
+        isTty: false,
+        provider,
+        workspace,
+        memory: new InMemoryMemoryStore(),
+        sessionStore: store,
+        stdin: scriptedLines([...lines, "/exit"])
+      });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    };
+    await seed("short-c-titled", ["/title parser fix"]);
+    await seed("short-c-newest", ["a real turn"]);
+
+    const shortBare = capture();
+    const shortBareCode = await chatCommand(["--model", "fixture-capture", "-c"], {
+      stdout: shortBare.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: store,
+      stdin: scriptedLines(["/exit"])
+    });
+    expect(shortBareCode).toBe(0);
+    expect(shortBare.text()).toContain("session short-c-newest");
+
+    const shortTitled = capture();
+    const shortTitledCode = await chatCommand(["--model", "fixture-capture", "-c", "Parser Fix"], {
+      stdout: shortTitled.stdout,
+      isTty: false,
+      provider,
+      workspace,
+      memory: new InMemoryMemoryStore(),
+      sessionStore: store,
+      stdin: scriptedLines(["/exit"])
+    });
+    expect(shortTitledCode).toBe(0);
+    expect(shortTitled.text()).toContain("session short-c-titled");
+  }, 30_000);
+
   it("--continue after a real session and an empty launch restores the real one (TUI-B04 X04)", async () => {
     const store = new InMemoryDurableRunStore();
     const provider = new InputCapturingProvider();

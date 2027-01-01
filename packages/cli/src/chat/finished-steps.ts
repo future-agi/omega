@@ -38,7 +38,7 @@ export interface FinishedSteps {
  * memory, and what was forgotten is not told again.
  */
 const SEEN_ELSEWHERE = new Set([
-  ...["bash", "shell", "shell_kill", "terminal_exec"],
+  ...["bash", "shell", "shell_kill", "shell_input", "terminal_exec"],
   ...["write", "edit", "file_write", "edit_file", "file_edit", "multi_edit", "apply_patch"],
   ...["file_move", "file_delete", "todo_write", "update_plan", "remember", "forget"],
   ...["web_fetch", "web_fetch_many", "browser_navigate", "browser_activate_tab"],
@@ -378,7 +378,7 @@ const OWN = new Set([
   ...WRITES,
   ...["file_read", "read_file", "file_list", "file_move", "view_image", "extract_pdf"],
   ...["extract_spreadsheet", "file_search", "find_files", "grep", "workspace_search"],
-  ...["workspace_snapshot", "shell_output", "shell_kill", "code_interpreter"],
+  ...["workspace_snapshot", "shell_output", "shell_kill", "shell_input", "code_interpreter"],
   ...["create_visualization"],
   ...["web_search", "wide_research", "recall", "remember", "forget", "session_search"],
   ...["schedule_task", "search_connectors", "forge_tool", "improve_tool"],

@@ -223,7 +223,7 @@ export function createConfigSafetySlashCommands<Ctx>(
           ...configSafetyWorkflowCockpit(input)
         };
         if (parsed.action === "status") {
-          writeOut(input.io, formatPermissionsStatus(permissionsStatus));
+          writeOut(input.io, withPostureInForce(formatPermissionsStatus(permissionsStatus), permissionsStatus, postureInForce(input, permissionsStatus.workspaceRoot)));
           return;
         }
         writeOut(input.io, await formatPermissionsReadOnlyBridge(permissionsStatus, parsed.action, line.trim()));
@@ -244,7 +244,7 @@ export function createConfigSafetySlashCommands<Ctx>(
           ...input.buildPermissionsStatus(),
           json: parsed.json,
           ...configSafetyWorkflowCockpit(input)
-        }, parsed));
+        }, parsed, postureInForce(input, input.buildPermissionsStatus().workspaceRoot)));
       }
     }
   ];
@@ -998,7 +998,7 @@ function permissionsExamples(command: string): string[] {
   return [`${token} --json`, `${token} status --json`, `${token} queue --json`, `${token} grants --json`];
 }
 
-function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSandboxArgs): string {
+function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSandboxArgs, posture: PostureInForce): string {
   const readOnlyTools = input.tools
     .filter((tool) => tool.annotations?.readOnly === true)
     .map((tool) => tool.name)
@@ -1014,8 +1014,8 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
   const { enforcement: confinement, tempDirectory, networkNone } = chatSandboxReceipt(
     input.workspaceRoot,
     input.operator.extraReadDirs,
-    input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
-  );
+    { ...posture.sandbox, ...(input.networkHost !== undefined ? { networkHost: input.networkHost } : {}) }
+  ); const rules = postureReport(posture, ownField(confinement, "network"));
   const caches = buildCachesOfChat(input.workspaceRoot), written = confinement.shell.writableRoots;
   // The project's folder for build caches is in that list once a command ran.
   const writable = caches === undefined || written.some((root) => root.endsWith(path.basename(caches))) ? written : [...written, `${caches} (what build tools download)`];
@@ -1042,7 +1042,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
           }
         }
       : {}),
-    forbiddenPaths: [...input.forbiddenPaths],
+    forbiddenPaths: [...input.forbiddenPaths], ...rules,
     approvalGate: {
       enabled: true,
       threshold: "high",
@@ -1128,7 +1128,7 @@ function formatSandboxStatus(input: ChatPermissionsStatusInput, parsed: ParsedSa
             "    text guard       : still applies — it refuses a command line that names a protected path; a program that starts another program (git, make, npm scripts, python -c) can reach them",
             "    protected paths  : text guard only — it checks the command line, not what a started program opens"
           ]),
-    ...(ownField(confinement, "network") !== undefined ? [`    network          : ${ownField(confinement, "network")!.summary.replace(/^network: /u, "")}`] : []),
+    ...(ownField(confinement, "network") !== undefined ? [`    network          : ${ownField(confinement, "network")!.summary.replace(/^network: /u, "")}`] : []), ...postureLines(rules).map(([label, text]) => `    ${label.padEnd(17)}: ${text}`),
     ...(networkNone.enforceable ? [] : [`    network "none"   : ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    extra read dirs  : ${input.operator.extraReadDirs.length > 0 ? input.operator.extraReadDirs.join(", ") : "none"}`,
     `    forbidden paths  : ${input.forbiddenPaths.join(", ")}`,
@@ -1383,3 +1383,147 @@ function shellArg(value: string): string {
 // The report's own `network`, never one `Object.prototype` holds. Imports are hoisted; this one sits here so the change
 // leaves every earlier line where it was.
 import { ownField } from "../own-fields.js"; import { beginningWithoutSecrets, cutBeforeKey } from "./shown-secrets.js";
+import type { SandboxNetworkReport } from "@omega/core";
+import { evaluateChatManagedLaunchPolicy } from "./managed-launch-policy.js";
+import { loadManagedSettings } from "./managed-settings.js";
+import { resolvePermissionProfile, type PermissionProfile } from "./permission-profiles.js";
+import type { ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { printableLine } from "./terminal-text-sanitizer.js";
+
+/** It stands here so that the lines above, which the docs cite, keep their numbers. */
+export interface ConfigSafetySlashCommandInput {
+  /** What this chat's sandbox was built with. Absent, the start's own rules are read again from the launch arguments. */
+  readonly sandboxPolicyOptions?: ChatSandboxPolicyOptions;
+}
+
+/** The rules a chat runs under that do not stand in its status input: how its sandbox was built, its profile, the company's tool rules. */
+interface PostureInForce {
+  readonly sandbox: ChatSandboxPolicyOptions;
+  /** The name of the profile in use, and the profile while its file still has it. */
+  readonly profileName?: string;
+  readonly profile?: PermissionProfile;
+  readonly companyTools?: PermissionProfile["tools"];
+}
+
+function postureInForce(input: ConfigSafetySlashCommandInput, workspaceRoot: string): PostureInForce {
+  const env = input.io.env ?? process.env;
+  const held = input.io.getPermissionProfile?.();
+  const profileName = input.operatorState?.permissionProfile ?? held?.name;
+  const found = profileName === undefined || held?.name === profileName ? undefined : resolvePermissionProfile(profileName, workspaceRoot, env);
+  const profile = held !== undefined && held.name === profileName ? held : found?.ok === true ? found.profile : undefined;
+  const companyTools = loadManagedSettings(env).settings.tools;
+  return {
+    sandbox: input.sandboxPolicyOptions ?? launchSandbox(input.launchArgs ?? [], workspaceRoot, env),
+    ...(profileName !== undefined ? { profileName } : {}),
+    ...(profile !== undefined ? { profile } : {}),
+    ...(companyTools !== undefined ? { companyTools } : {})
+  };
+}
+
+/** The sandbox rules that a start with these arguments asks for: the same reading of them as the start itself. */
+function launchSandbox(args: readonly string[], workspaceRoot: string, env: NodeJS.ProcessEnv): ChatSandboxPolicyOptions {
+  const launch = evaluateChatManagedLaunchPolicy({ args, workspaceRoot, env, preflightOnly: true });
+  return launch.ok ? launch.sandboxPolicyOptions : { env };
+}
+
+type RuleOwner = "profile" | "company";
+interface PostureReport {
+  readonly permissionProfile?: {
+    readonly name: string;
+    readonly source?: PermissionProfile["source"];
+    readonly mode?: PermissionProfile["mode"];
+    /** The network rule that the profile itself has. The one in force stands in `enforcement.network`. */
+    readonly network?: { readonly requested: string; readonly allowedHosts: readonly string[]; readonly inForce: boolean };
+    /** The file no longer has a profile of this name. */
+    readonly missing?: true;
+  };
+  readonly network?: { readonly requested: string; readonly enforcement: string; readonly allowedHosts: readonly string[]; readonly commandsRefused: boolean };
+  readonly toolRules: Readonly<Record<"deny" | "ask", readonly { readonly rule: string; readonly from: RuleOwner }[]>>;
+}
+
+/** `network`: what the sandbox does with the rule on this host. */
+function postureReport({ profileName, profile, companyTools }: PostureInForce, network: SandboxNetworkReport | undefined): PostureReport {
+  const toolRules = (kind: "deny" | "ask") => [
+    ...(profile?.tools?.[kind] ?? []).map((rule) => ({ rule, from: "profile" as const })),
+    ...(companyTools?.[kind] ?? []).map((rule) => ({ rule, from: "company" as const }))
+  ];
+  const allowedHosts = network === undefined ? [] : [...(ownField(network, "egressAllowlist") ?? [])];
+  const own = profile?.sandboxNetwork ?? (profile?.egressAllowlist?.length ? "egress" : undefined);
+  const hosts = [...(profile?.egressAllowlist ?? [])];
+  return {
+    ...(profileName === undefined ? {} : {
+      permissionProfile: {
+        name: profileName,
+        ...(profile === undefined ? { missing: true as const } : { source: profile.source, mode: profile.mode }),
+        ...(own === undefined ? {} : { network: { requested: own, allowedHosts: hosts, inForce: own === network?.requested && isSameList(hosts, allowedHosts) } })
+      }
+    }),
+    ...(network === undefined ? {} : {
+      network: { requested: network.requested, enforcement: network.enforcement, allowedHosts, commandsRefused: network.enforcement === "refused" }
+    }),
+    toolRules: { deny: toolRules("deny"), ask: toolRules("ask") }
+  };
+}
+
+const isSameList = (one: readonly string[], other: readonly string[]): boolean =>
+  one.length === other.length && one.every((entry) => other.includes(entry));
+
+const PROFILE_FROM: Readonly<Record<PermissionProfile["source"], string>> = {
+  builtin: "comes with Omega",
+  user: "your own",
+  project: "from this project",
+  managed: "from your company"
+};
+
+/** The same as rows. Names, hosts and rules come from files, so no control character of theirs reaches the terminal. */
+function postureLines({ permissionProfile: used, toolRules }: PostureReport): readonly (readonly [label: string, text: string])[] {
+  const listed = (kind: "deny" | "ask"): string =>
+    toolRules[kind].map(({ rule, from }) => `${printableLine(rule)} (${from === "profile" ? "your profile" : "your company"})`).join(", ");
+  const own = used === undefined ? undefined : ownField(used, "network");
+  return [
+    ...(used === undefined ? [] : [["profile", used.missing === true || used.source === undefined
+      ? `${printableLine(used.name)} (its file no longer has it)`
+      : `${printableLine(used.name)} (${PROFILE_FROM[used.source]}; mode ${used.mode})`] as const]),
+    ...(own === undefined || own.inForce ? [] : [["  its network", `${own.requested}${own.allowedHosts.length === 0 ? "" : ` to ${printableLine(own.allowedHosts.join(", "))}`} — not in force: a chat keeps the network rule it started with, and other rules can come before the profile's`] as const]),
+    ...(toolRules.deny.length === 0 ? [] : [["denied tools", listed("deny")] as const]),
+    ...(toolRules.ask.length === 0 ? [] : [["asks first", listed("ask")] as const])
+  ];
+}
+
+/** What `/permissions` says of its shell where the sandbox starts no command. */
+const COMMANDS_REFUSED = "every command is refused: this host cannot keep the confinement or the network rule of this session (/sandbox says which)";
+
+/**
+ * `/permissions` with the profile, the network rule and the tool rules that this chat runs under. `text` is written from the
+ * status input alone, which has none of the three, so its network and its shell line can be another chat's.
+ */
+function withPostureInForce(text: string, input: ChatPermissionsStatusInput, posture: PostureInForce): string {
+  const { enforcement, networkNone } = chatSandboxReceipt(input.workspaceRoot, input.operator.extraReadDirs, {
+    ...posture.sandbox,
+    ...(input.networkHost !== undefined ? { networkHost: input.networkHost } : {})
+  });
+  const network = ownField(enforcement, "network");
+  const report = postureReport(posture, network);
+  const isRefused = ownField(report, "network")?.commandsRefused === true;
+  if (input.json) {
+    const { permissions } = JSON.parse(text) as { readonly permissions: { readonly sandbox: object; readonly approval: object } };
+    return `${JSON.stringify({
+      permissions: {
+        ...permissions,
+        ...report,
+        sandbox: { ...permissions.sandbox, enforcement, networkNone },
+        approval: { ...permissions.approval, ...(isRefused ? { shell: COMMANDS_REFUSED } : {}) }
+      }
+    })}\n`;
+  }
+  const rows = [
+    ...(isRefused ? [["Shell commands", COMMANDS_REFUSED] as const] : []),
+    ...(network === undefined || network.enforcement === "unrestricted" || text.includes("\n    Network: ") ? [] : [["Network", network.summary.replace(/^network: /u, "")] as const]),
+    ...postureLines(report).map(([label, said]) => [`${label.trim().charAt(0).toUpperCase()}${label.trim().slice(1)}`, said] as const)
+  ].map(([label, said]) => `    ${label}: ${said}`);
+  if (rows.length === 0) return text;
+  // A gate for the shell that says "asks first" is not true where every command is refused.
+  const lines = text.split("\n").filter((line) => !(isRefused && line.startsWith("    Shell commands: ")));
+  const at = lines.findIndex((line) => line.startsWith("    Workspace: "));
+  return [...lines.slice(0, at + 1), ...rows, ...lines.slice(at + 1)].join("\n");
+}

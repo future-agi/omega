@@ -1,11 +1,12 @@
 /** A question in the terminal goes on after Ctrl-Z and `fg`; chat/line-chat-after-fg.pty.test.ts shows it in a real terminal. */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { createInterface as createLines } from "node:readline";
 import { createInterface } from "node:readline/promises";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
-import { goOnAfterStop, noAnswerAfterStop, onceMoreAfterStop } from "./after-stop.js";
+import { askAnewAfterStop, goOnAfterStop, noAnswerAfterStop, onceMoreAfterStop } from "./after-stop.js";
 
 const terminal = () => Object.assign(new PassThrough(), { isTTY: true });
 
@@ -215,6 +216,71 @@ it.each([
   }
 });
 
+it.each([
+  ["what was typed before the stop", "ye", "s\r", "s"],
+  ["a yes that was typed behind `fg`", "", "", "no"],
+])("a reader of many questions asks the open one anew, without %s", async (_, before, after, expected) => {
+  const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+  const said = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+  const input = terminal();
+  let write: (() => void) | undefined = vi.fn();
+  const written = write;
+  const readline = askAnewAfterStop(createLines({ input, output: new PassThrough(), terminal: true }), () => write);
+  try {
+    const answer = new Promise<string>((resolve) => {
+      readline.question("Accept? ", (line) => {
+        write = undefined;
+        resolve(line);
+      });
+    });
+    input.write(before);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    if (after === "") input.write("yes\r"); // read before Node tells of the stop
+    process.nextTick(() => process.emit("SIGCONT"));
+    await vi.waitFor(() => expect(written).toHaveBeenCalledOnce());
+    input.write(after === "" ? "no\r" : after);
+    await expect(answer).resolves.toBe(expected);
+    process.emit("SIGCONT"); // no question is open any more
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(written).toHaveBeenCalledOnce();
+  } finally {
+    readline.close();
+    said.mockRestore();
+    kill.mockRestore();
+  }
+  expect(process.listenerCount("SIGCONT")).toBe(0);
+});
+
+it("sends single keys again after every stop, also after one that the system dropped", async () => {
+  if (!STOPS) return;
+  const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+  const modes: string[] = [];
+  const input = Object.assign(terminal(), {
+    isRaw: false,
+    setRawMode(mode: boolean) {
+      modes.push(`${mode}`);
+      input.isRaw = mode;
+    },
+  });
+  const readline = goOnAfterStop(createInterface({ input, output: new PassThrough(), terminal: true }));
+  try {
+    const answer = readline.question("Token: ");
+    modes.length = 0;
+    input.write("\u001a"); // nothing stops, and no signal comes
+    await vi.waitFor(() => expect(modes).toEqual(["false", "true"]));
+    modes.length = 0;
+    process.emit("SIGCONT"); // a stop from outside
+    expect(modes).toEqual(["false", "true"]);
+    input.write("t\r");
+    await expect(answer).resolves.toBe("t");
+  } finally {
+    readline.close();
+    kill.mockRestore();
+  }
+  expect(input.isRaw).toBe(false);
+  expect(process.listenerCount("SIGCONT")).toBe(0);
+});
+
 it("in the background it waits for `fg`, and then asks once", async () => {
   const seen: string[] = [];
   const input = {
@@ -242,7 +308,6 @@ const OTHERS: Readonly<Record<string, string>> = {
 
 /** Files that only read on after a stop, and why keys that were typed meanwhile do no harm there. Every other question is not answered. */
 const ONLY_READS_ON: Readonly<Record<string, string>> = {
-  "auth-command.ts": "reads a key, there is no yes",
   "chat/pasted-input.ts": "the line chat asks again itself",
   "code-worker-answer-reader.ts": "the card asks anew itself",
   "hub/hub-registry-command.ts": "reads a token, there is no yes",
@@ -260,8 +325,9 @@ function filesWith(pattern: RegExp): string[] {
 }
 
 it("every place that asks in the terminal has it, or stands on the list", () => {
-  expect(filesWith(/(?<!(?:goOn|noAnswer)AfterStop\(\s*)createInterface\(/u)).toEqual(
+  expect(filesWith(/(?<!(?:goOn|noAnswer|askAnew)AfterStop\(\s*)createInterface\(/u)).toEqual(
     Object.keys(OTHERS).sort(),
   );
   expect(filesWith(/\bgoOnAfterStop\(/u)).toEqual(Object.keys(ONLY_READS_ON).sort());
+  expect(filesWith(/\baskAnewAfterStop\(/u)).toEqual(["auth-command.ts"]); // keys, and the yes to the terms of a subscription
 });

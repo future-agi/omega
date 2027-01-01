@@ -4042,10 +4042,9 @@ describe("live TUI controller (real runtime turn)", () => {
         String(message.content).includes(CHAT_WORKFLOW_STATUS_INSPECTION_PREFIX),
     );
     expect(statusControl?.content).toEqual(
-      expect.stringContaining("read-only progress/status/pause turn"),
+      expect.stringContaining("`workflow_status` shows all of it"),
     );
-    expect(statusControl?.content).toEqual(expect.stringContaining("workflow_status first"));
-    expect(statusControl?.content).toEqual(expect.stringContaining("Do not call run_task_tree"));
+    expect(statusControl?.content).not.toMatch(/\bdo not\b|not a request to start/iu);
     expect(
       c.status.some((s) => s.workflow?.mode === "direct" && s.workflow.signalCount === 0),
     ).toBe(true);
@@ -4094,8 +4093,7 @@ describe("live TUI controller (real runtime turn)", () => {
         String(message.content).includes(CHAT_WORKFLOW_STATUS_INSPECTION_PREFIX),
     );
     expect(statusControl?.content).toEqual(expect.stringContaining('"focus":"failure_diagnosis"'));
-    expect(statusControl?.content).toEqual(expect.stringContaining("Failure diagnosis focus"));
-    expect(statusControl?.content).toEqual(expect.stringContaining("failed, blocked, or waiting"));
+    expect(statusControl?.content).toEqual(expect.stringContaining("failed, blocked or waiting"));
     expect(c.status.some((s) => s.workflow?.mode === "direct")).toBe(true);
     expect(approvals).toHaveLength(0);
     expect(c.tools.some((tool) => tool.name === "run_task_tree")).toBe(false);

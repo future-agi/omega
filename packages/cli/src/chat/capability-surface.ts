@@ -399,11 +399,11 @@ export function createCapabilitySlashCommands<Ctx>(
       mcpReviewCommand("/prompts", "prompts", "reviewable MCP prompt-template posture without probing servers")
     ],
     skills: {
-      name: "/skills",
+      name: "/skills", ...(input.ownsPluginAliases === true ? { aliases: ["/reload-skills"] } : {}),
       summary: "learning, skills, and capability-growth surfaces",
       acceptsArgs: true,
       source: "builtin",
-      run: (line) => {
+      run: async (typed) => { const line = asSubcommand(typed, "/reload-skills", "/skills reload"); if (await reloadedSkills(input, line)) return;
         // `/skills sign|add|activate|deactivate|remove|rollback|verify` is the signed-pack lifecycle;
         // bare `/skills` (and `--json`) stays the learning / capability-growth status.
         if (SKILLS_LIFECYCLE_SUBCOMMANDS.has(parseSkillsCommand(line).sub)) {
@@ -463,25 +463,26 @@ export function createCapabilitySlashCommands<Ctx>(
         }
       },
       {
-        name: "/plugins",
+        name: "/plugins", ...(input.ownsPluginAliases === true ? { aliases: ["/plugin", "/reload-plugins"] } : {}),
         summary: "show plugin/tool extension surfaces",
         acceptsArgs: true,
         source: "builtin",
-        run: (line) => { // `list`, the word `omega plugins` takes, is accepted: the bare command already lists them
-          const parsed = parseJsonOnlyCapabilityArgs(line.replace(/^\s*(\S+)\s+list(?=\s|$)/iu, "$1"), input.json, "/plugins");
+        run: async (typed) => { // `list`, the word `omega plugins` takes, is accepted: the bare command already lists them
+          const line = pluginLineOf(typed).replace(/^\s*(\S+)\s+list(?=\s|$)/iu, "$1"), asked = parsePluginLine(line, input.json); if (asked !== undefined) { await runPluginLine(input, asked); return; }
+          const parsed = parseJsonOnlyCapabilityArgs(line, input.json, "/plugins");
           if (!parsed.ok) {
             writeOut(input.io, formatCapabilityArgumentError(parsed.token, parsed.args, parsed.json));
             return;
           }
-          writeOut(input.io, formatIntegrationStatus("plugins", {
-            json: parsed.json, installed: installedPluginStatus(input.io.env ?? process.env),
+          const installed = await installedPlugins(input); if (!parsed.json) writeOut(input.io, formatInstalledPlugins(installed, input)); writeOut(input.io, withInstalledPlugins(parsed.json, installed, formatIntegrationStatus("plugins", {
+            json: parsed.json,
             workspaceRoot: input.workspaceRoot,
             mcpServerCount: configuredMcpServers(input).length,
             mcpToolCount: input.mcpToolNames.size,
             // REVIEW-20 — this note renders on both surfaces; the live re-bridge exists only in the TUI.
             notes: ["built-in governed tools", "project slash-command manifests", "MCP tools load live via /mcp reconnect <name> (interactive TUI) or at the next start"],
             ...themeOpts(input.io)
-          }));
+          })));
         }
       },
       {
@@ -1952,5 +1953,310 @@ function formatMcpArgumentError(args: string, json: boolean): string {
 }
 import { quotedToCopy, wordToCopy } from "../copy-line.js";
 
-// Imported last (imports are hoisted) so the lines above keep their numbers.
-import { installedPluginStatus } from "../installed-plugin-rows.js";
+// `/plugins` and its verbs --------------------------------------------------------------------------------------------
+// The registry, the approval and the checks stay those of `omega plugins`: every verb here goes through that command. It is loaded
+// when one of them runs: `/tools` and the other commands of this file answer without it.
+
+/** More of what a chat gives this surface; it stands here so that the lines above, which the docs cite, keep their numbers. */
+export interface ChatCapabilitySlashCommandInput {
+  /**
+   * Starts the servers of the installed plugins anew in this running chat, and takes away the tools of those that are off or gone.
+   * Absent where a chat cannot do that: then `/plugins` says that a change counts from the next start.
+   */
+  readonly reloadPlugins?: () => Promise<ChatReloadResult>;
+  /** Reads the skill folders again for the next message. Absent where a chat cannot do that. */
+  readonly reloadSkills?: () => Promise<ChatReloadResult>;
+  /** `/plugin`, `/reload-plugins` and `/reload-skills` belong to `/plugins` and `/skills`, and no other surface registers them. */
+  readonly ownsPluginAliases?: boolean;
+}
+
+/** What a reload in the running chat did, in one line. */
+export interface ChatReloadResult {
+  readonly ok: boolean;
+  readonly note: string;
+}
+
+const PLUGIN_VERBS = ["inspect", "verify", "enable", "disable", "update", "reload"] as const;
+type PluginVerb = (typeof PLUGIN_VERBS)[number];
+interface PluginLine {
+  readonly verb: PluginVerb;
+  readonly id?: string;
+  /** What `/plugins update <id> <code>` was typed with: the files that the person saw. */
+  readonly code?: string;
+  readonly json: boolean;
+}
+
+/** `/plugin …` and the like, as the command that does it. Any other line stays as it is. */
+function asSubcommand(line: string, name: string, stands: string): string {
+  return slashToken(line) === name ? `${stands}${line.trim().slice(name.length)}` : line;
+}
+
+/** `--force` was a word of `/reload-plugins` when that only told about a reload; every reload starts the servers anew. */
+function pluginLineOf(typed: string): string {
+  const reload = asSubcommand(typed, "/reload-plugins", "/plugins reload");
+  return asSubcommand(reload === typed ? typed : reload.replace(/\s--force(?=\s|$)/gu, ""), "/plugin", "/plugins");
+}
+
+/** Whether `line` was `/skills reload`; it is answered then. */
+async function reloadedSkills(input: ChatCapabilitySlashCommandInput, line: string): Promise<boolean> {
+  if (!isReloadLine(line)) return false;
+  writeOut(input.io, formatReload("skills", await input.reloadSkills?.(), input.json || line.includes("--json")));
+  return true;
+}
+
+const isReloadLine = (line: string): boolean => /^\/\S+\s+reload(?:\s+--json)?$/iu.test(line.trim());
+
+/** Undefined for `/plugins` alone and for a line that names no verb with the words it takes; the caller answers those. */
+function parsePluginLine(line: string, globalJson: boolean): PluginLine | undefined {
+  const words = line.trim().split(/\s+/u).slice(1);
+  const json = globalJson || words.includes("--json");
+  const [verbTyped, id, code, ...more] = words.filter((word) => word !== "--json");
+  const verb = PLUGIN_VERBS.find((one) => one === verbTyped?.toLowerCase());
+  if (verb === undefined || more.length > 0 || [id, code].some((word) => word?.startsWith("-"))) return undefined;
+  const takesId = verb !== "reload";
+  if ((id !== undefined && !takesId) || (id === undefined && takesId && verb !== "verify") || (code !== undefined && verb !== "update")) return undefined;
+  return { verb, json, ...(id !== undefined ? { id } : {}), ...(code !== undefined ? { code } : {}) };
+}
+
+/** `omega plugins …` as a chat may run it: it asks nothing on the terminal, which is the chat's own, and adds nothing that nobody saw. */
+async function runPluginCommand(
+  input: ChatCapabilitySlashCommandInput,
+  args: readonly string[],
+  confirm: () => Promise<boolean> = async () => false
+): Promise<{ readonly code: number; readonly text: string }> {
+  let text = "";
+  const write = (said: string): void => void (text += said);
+  const { pluginCommand } = await import("../plugin-command.js");
+  const code = await pluginCommand(args, {
+    env: input.io.env ?? process.env,
+    cwd: input.workspaceRoot,
+    stdout: write,
+    stderr: write,
+    isTty: true, // a person typed this; as a script, `add` could let the servers run without limits
+    ancestry: () => [], // the command runs in the chat itself, so the chat above it is no sign of a tool call of the model
+    confirm,
+    prompt: async () => "" // a value that is missing stays missing: a secret is not typed into a chat
+  });
+  return { code, text };
+}
+
+interface InstalledPluginRow {
+  readonly id: string;
+  readonly version: string;
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly availability: { readonly status: string };
+  readonly servers: readonly string[];
+  readonly commands: readonly string[];
+  readonly unsupportedContributions: readonly string[];
+  readonly compatibility?: { readonly source: string; readonly grade: string; readonly imported: readonly string[]; readonly notLoaded: readonly { readonly contribution: string; readonly reason: string }[] };
+  /** Its hooks that Omega can run: whether the person said yes to them. Absent for a plugin without any. */
+  readonly hooks?: "approved" | "waiting";
+  /** How many tools of it this chat has now, and about how much of the context their descriptions take. */
+  readonly loaded: { readonly tools: number; readonly contextTokens: number };
+}
+interface InstalledPlugins {
+  readonly plugins: readonly InstalledPluginRow[];
+  /** Why the list, or a part of it, could not be read. */
+  readonly problem?: string;
+}
+
+async function installedPlugins(input: ChatCapabilitySlashCommandInput): Promise<InstalledPlugins> {
+  const { text } = await runPluginCommand(input, ["list", "--json"]);
+  const listed = JSON.parse(text) as { readonly plugins: readonly (Omit<InstalledPluginRow, "loaded"> & { readonly root: string })[]; readonly registryProblem?: string };
+  const env = input.io.env ?? process.env;
+  const [{ readPluginRegistry }, { readImportedPluginHooks }, { pluginHooksAreApproved }] = await Promise.all([import("../plugin-store.js"), import("../plugin-import.js"), import("../plugin-hooks.js")]);
+  const records = new Map(readPluginRegistry(env).plugins.map((plugin) => [plugin.id, plugin]));
+  const plugins = listed.plugins.map(({ root: _root, ...row }) => {
+    const record = records.get(row.id);
+    const hasHooks = record !== undefined && row.compatibility !== undefined && readImportedPluginHooks(record.root).count > 0;
+    const own = input.tools.filter(({ name }) => input.mcpToolNames.has(name) && row.servers.some((server) => name.startsWith(mcpServerToolPrefix(server))));
+    const characters = own.reduce((sum, { name, description, inputSchema }) => sum + JSON.stringify([name, description, inputSchema]).length, 0);
+    return { ...row, ...(hasHooks ? { hooks: pluginHooksAreApproved(record, env) ? ("approved" as const) : ("waiting" as const) } : {}), loaded: { tools: own.length, contextTokens: Math.ceil(characters / 4) } };
+  });
+  return { plugins, ...(listed.registryProblem !== undefined ? { problem: listed.registryProblem } : {}) };
+}
+
+const PLUGIN_STATUS: Readonly<Record<string, string>> = {
+  available: "on",
+  disabled: "off",
+  "needs-config": "needs settings",
+  drifted: "changed since you approved it, so it is not started",
+  unreadable: "cannot be read, so it is not started",
+  "engine-mismatch": "needs another version of Omega"
+};
+
+/** What `/plugins` shows before the counts: one block for each plugin, with what to type next. */
+function formatInstalledPlugins({ plugins, problem }: InstalledPlugins, input: ChatCapabilitySlashCommandInput): string {
+  const { style: s } = capabilityRenderContext(input.io);
+  const rows = plugins.flatMap((plugin) => {
+    const { status } = plugin.availability;
+    const brings = [
+      ...plugin.servers.map((server) => `server ${server}`),
+      ...(plugin.compatibility?.imported ?? []).filter((one) => one !== "mcpServers" && !(one === "commands" && plugin.commands.length > 0)),
+      ...plugin.commands
+    ];
+    // The skills, commands and agents of a plugin for another tool stand as "unsupported" in its record too, though Omega loads them.
+    const imported = plugin.compatibility?.imported ?? [];
+    const isMissing = (one: string): boolean => !imported.includes(one) && (one !== "hooks" || plugin.hooks === undefined);
+    const missing = [...(plugin.compatibility?.notLoaded ?? []).map(({ contribution }) => contribution), ...plugin.unsupportedContributions].filter(isMissing);
+    const next = status === "disabled" ? `/plugins enable ${plugin.id}` : status === "drifted" ? `/plugins verify ${plugin.id}`
+      : status === "needs-config" ? `omega plugins enable ${wordToCopy(plugin.id, "ID")}, in a terminal` : `/plugins inspect ${plugin.id}`;
+    return [
+      `    ${printableName(plugin.name)} ${s.muted(`${printableName(plugin.id)}@${printableName(plugin.version)}`)} · ${Object.hasOwn(PLUGIN_STATUS, status) ? PLUGIN_STATUS[status] : status}`,
+      ...(brings.length === 0 ? [] : [`      brings: ${brings.map(printableName).join(", ")}`]),
+      ...(plugin.hooks === undefined ? [] : [`      hooks: ${plugin.hooks === "approved" ? "run in the folders you trust" : `wait for your yes — /plugins inspect ${plugin.id}`}`]),
+      ...(plugin.loaded.tools === 0 ? [] : [`      in this chat: ${plugin.loaded.tools} tool${plugin.loaded.tools === 1 ? "" : "s"}, about ${plugin.loaded.contextTokens} tokens of context`]),
+      ...(missing.length === 0 ? [] : [`      not loaded: ${[...new Set(missing)].map(printableName).join(", ")}`]),
+      `      ${s.muted(next)}`
+    ];
+  });
+  return [
+    "",
+    `  installed plugins (${plugins.length}):`,
+    ...(problem === undefined ? [] : [`    The list of plugins has a problem: ${printableName(problem)}`]),
+    ...(rows.length === 0 ? ["    none yet — in a terminal, omega plugins search finds one and omega plugins add takes it in"] : rows),
+    ""
+  ].join("\n");
+}
+
+/** The JSON receipt keeps every field it had; the plugins themselves come beside them. */
+function withInstalledPlugins(json: boolean, { plugins, problem }: InstalledPlugins, text: string): string {
+  if (!json) return text;
+  const receipt = JSON.parse(text) as { readonly plugins: object };
+  return `${JSON.stringify({ ...receipt, plugins: { ...receipt.plugins, installed: plugins, ...(problem !== undefined ? { registryProblem: problem } : {}) } })}\n`;
+}
+
+const NO_RELOAD: Readonly<Record<"plugins" | "skills", string>> = {
+  plugins: "This chat keeps the plugins it started with. Start omega chat again to use the change.",
+  skills: "This chat keeps the skills it started with. Start omega chat again to read them anew."
+};
+
+function formatReload(what: "plugins" | "skills", result: ChatReloadResult | undefined, json: boolean): string {
+  const { ok, note } = result ?? { ok: false, note: NO_RELOAD[what] };
+  return json
+    ? `${JSON.stringify({ [`${what}Reload`]: { protocol: `omega-chat-${what}-reload/v1`, ok, live: result !== undefined, note } })}\n`
+    : `  ${note}\n`;
+}
+
+interface PluginFileChanges {
+  readonly added: readonly string[];
+  readonly changed: readonly string[];
+  readonly removed: readonly string[];
+  /** Also where only an installed dependency or the manifest's meaning is another one. */
+  readonly isSame: boolean;
+  /** Stands for exactly the files that are on disk now. */
+  readonly code: string;
+}
+
+/** What is on disk now, held against what the person approved. A string says why it cannot be read. */
+function changesSinceApproval(plugin: InstalledOmegaPlugin, { recomputePluginIntegrity, pluginIntegrityCheck }: PluginStore): PluginFileChanges | string {
+  const now = recomputePluginIntegrity(plugin.root);
+  if (!now.ok) return now.errors.join("; ");
+  // An approval of this plugin is none for whatever else its folder holds now.
+  if (now.manifest.id !== plugin.id) return `its folder holds another plugin now, ${now.manifest.id}`;
+  const before = new Map(plugin.integrity.files.map((file) => [file.path, file.sha256]));
+  const after = new Map(now.integrity.files.map((file) => [file.path, file.sha256]));
+  return {
+    added: [...after.keys()].filter((file) => !before.has(file)),
+    changed: [...after].filter(([file, digest]) => before.has(file) && before.get(file) !== digest).map(([file]) => file),
+    removed: [...before.keys()].filter((file) => !after.has(file)),
+    isSame: pluginIntegrityCheck(plugin).status === "ok",
+    code: now.integrity.fingerprint.substring(0, 12)
+  };
+}
+
+function changeLines({ added, changed, removed }: PluginFileChanges): string[] {
+  const named = (sign: string, files: readonly string[]): string[] => files.map((file) => `    ${sign} ${printableName(file)}`);
+  const lines = [...named("+", added), ...named("~", changed), ...named("-", removed)];
+  return lines.length > 0 ? lines : ["    an installed package of it, or how Omega reads it, is another one; its own files are the same"];
+}
+
+async function runPluginLine(input: ChatCapabilitySlashCommandInput, { verb, id, code, json }: PluginLine): Promise<void> {
+  const say = (text: string): void => writeOut(input.io, text);
+  const receipt = (fields: object): string => `${JSON.stringify({ pluginAction: { protocol: "omega-chat-plugin-action/v1", action: verb, ...(id !== undefined ? { id } : {}), ...fields } })}\n`;
+  if (verb === "reload") {
+    say(formatReload("plugins", await input.reloadPlugins?.(), json));
+    return;
+  }
+  if (verb === "inspect") {
+    say((await runPluginCommand(input, [verb, ...(id === undefined ? [] : [id]), ...(json ? ["--json"] : [])])).text);
+    return;
+  }
+  const store = await import("../plugin-store.js");
+  const registered = store.readPluginRegistry(input.io.env ?? process.env).plugins;
+  const plugin = registered.find((one) => one.id === id);
+  if (id !== undefined && plugin === undefined) {
+    const error = `No plugin named ${printableName(id)} is installed. /plugins lists them.`;
+    say(json ? receipt({ ok: false, error }) : `  ${error}\n`);
+    return;
+  }
+  if (verb === "verify") {
+    const checked = (plugin === undefined ? registered : [plugin]).map((one) => ({ id: one.id, found: changesSinceApproval(one, store) }));
+    if (json) {
+      say(receipt({ results: checked.map(({ id: of, found }) => (typeof found === "string" ? { id: of, status: "unreadable", detail: found } : { id: of, status: found.isSame ? "ok" : "drifted", ...found })) }));
+      return;
+    }
+    if (checked.length === 0) say("  No plugins installed.\n");
+    for (const { id: of, found } of checked) {
+      if (typeof found === "string") say(`  ${of}: cannot be read (${printableName(found)}). It is not started.\n`);
+      else if (found.isSame) say(`  ${of}: the same files as you approved.\n`);
+      else say([`  ${of}: changed since you approved it, so it is not started:`, ...changeLines(found), `  To approve what is there now: /plugins update ${of}`, ""].join("\n"));
+    }
+    return;
+  }
+  if (plugin === undefined) return; // the verbs from here on name one
+  if (verb === "update") {
+    const found = changesSinceApproval(plugin, store);
+    if (typeof found === "string") {
+      say(json ? receipt({ ok: false, error: found }) : `  ${plugin.id} cannot be read (${printableName(found)}). Nothing changed.\n`);
+      return;
+    }
+    if (found.isSame) {
+      say(json ? receipt({ ok: true, changed: false }) : `  ${plugin.id} has the same files as you approved. For a newer version, put its files in ${printableName(plugin.root)} first, or add it again in a terminal: omega plugins add.\n`);
+      return;
+    }
+    if (code !== found.code) {
+      const { text } = await runPluginCommand(input, ["add", plugin.root]); // answers its own question with no: it only shows what would run
+      say(json ? receipt({ ok: false, needsApproval: true, ...found }) : [
+        `  ${code === undefined ? `${plugin.id} changed since you approved it:` : `The files of ${plugin.id} are not the ones that this code stands for. They are now:`}`,
+        ...changeLines(found),
+        text.replace(/Nothing was installed\.\n$/u, "").trimEnd(),
+        "",
+        `  To approve exactly these files: /plugins update ${plugin.id} ${found.code}`,
+        ""
+      ].join("\n"));
+      return;
+    }
+    const isStill = async (): Promise<boolean> => {
+      const now = changesSinceApproval(plugin, store);
+      return typeof now !== "string" && now.code === code;
+    };
+    const added = await runPluginCommand(input, ["add", plugin.root, ...(plugin.enabled ? [] : ["--disabled"])], isStill);
+    await sayAfterChange(input, added, { say, receipt, json, done: `Approved the files of ${plugin.id} as they are now.`, id: plugin.id });
+    return;
+  }
+  const changed = await runPluginCommand(input, [verb, plugin.id]);
+  await sayAfterChange(input, changed, { say, receipt, json, done: `${verb === "enable" ? "Turned on" : "Turned off"} ${plugin.id}.`, id: plugin.id });
+}
+
+/** The change is saved, or not; and then whether this chat has it already. */
+async function sayAfterChange(
+  input: ChatCapabilitySlashCommandInput,
+  { code, text }: { readonly code: number; readonly text: string },
+  { say, receipt, json, done, id }: { readonly say: (text: string) => void; readonly receipt: (fields: object) => string; readonly json: boolean; readonly done: string; readonly id: string }
+): Promise<void> {
+  if (code !== 0) {
+    const why = text.trim();
+    const inTerminal = /is required\.$/u.test(why) ? `Its settings are typed in a terminal, not in the chat: omega plugins enable ${wordToCopy(id, "ID")}` : undefined;
+    say(json ? receipt({ ok: false, error: why, ...(inTerminal !== undefined ? { next: inTerminal } : {}) }) : `${why.replace(/^/gmu, "  ")}\n${inTerminal === undefined ? "" : `  ${inTerminal}\n`}`);
+    return;
+  }
+  const reload = await input.reloadPlugins?.();
+  const { ok, note } = reload ?? { ok: true, note: NO_RELOAD.plugins };
+  say(json ? receipt({ ok: true, live: reload?.ok === true, reload: { ok, note } }) : `  ${done}\n  ${note}\n`);
+}
+
+import type { InstalledOmegaPlugin } from "@omega/core";
+type PluginStore = typeof import("../plugin-store.js");
+import { printableName } from "../consent-text.js";

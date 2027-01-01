@@ -7,7 +7,7 @@
  *
  * - Filesystem write confinement (ABI >= 1): denies all filesystem writes/deletes/renames/creates
  *   outside the explicit `writableRoots` (workspace + extraWritablePaths + sandbox private temp dir)
- *   and safe character device nodes (`/dev/null`, `/dev/zero`, `/dev/full`, `/dev/tty`, `/dev/pts`).
+ *   and safe character device nodes (`/dev/null`, `/dev/zero`, `/dev/full`, `/dev/tty`, `/dev/pts`, `/dev/ptmx`).
  * - TCP rules (ABI >= 4), applied only when a caller asks for them: `none` denies TCP connect/bind,
  *   `egress` allows only `CONNECT_TCP` to the proxy port. Landlock filters TCP by port alone (any
  *   host, and UDP stays open), so a sandbox network policy never relies on it: without a network
@@ -26,7 +26,7 @@
  * `PYTHON*` variable on the import path, so a `json.py`, `struct.py` or `ctypes.py` planted in the
  * workspace (the command's working directory) cannot run before `landlock_restrict_self`.
  */
-import { spawnSync } from "./own-programs.js";
+import { execFile, spawnSync } from "./own-programs.js";
 import { accessSync, constants as fsConstants } from "node:fs";
 
 const PYTHON3_CANDIDATES = ["/usr/bin/python3", "/bin/python3", "/usr/local/bin/python3"] as const;
@@ -189,7 +189,7 @@ export const LINUX_LANDLOCK_EXEC_SCRIPT = [
   "    sys.stderr.write(f'omega-landlock: create_ruleset failed errno={ctypes.get_errno()}\\n')",
   "    sys.exit(126)",
   "if roots is not None:",
-  "    allow_paths = list(roots) + ['/dev/null', '/dev/zero', '/dev/full', '/dev/tty', '/dev/pts']",
+  "    allow_paths = list(roots) + ['/dev/null', '/dev/zero', '/dev/full', '/dev/tty', '/dev/pts', '/dev/ptmx']",
   "    for p in allow_paths:",
   // One file that a person has opened, with its device and number: the rule belongs to that file, whatever has its name by now.
   "        one = p if isinstance(p, list) else None",
@@ -270,23 +270,51 @@ export function probeLinuxLandlock(
   if (process.platform !== "linux") {
     return { ok: false, reason: `Linux Landlock is unavailable on platform "${process.platform}"` };
   }
-  // Isolated and from `/`: a ctypes.py in the directory omega runs from must not load in the CLI's context.
-  const run = spawnSync(pythonPath, [...LINUX_LANDLOCK_PYTHON_FLAGS, "-c", PROBE_SCRIPT], {
-    encoding: "utf8",
-    timeout: 5_000,
-    cwd: "/",
-    env: { PATH: "/usr/bin:/bin" },
-  });
-  const parsed = run.status === 0 ? Number.parseInt((run.stdout ?? "").trim(), 10) : NaN;
-  const result: LinuxLandlockProbe =
-    Number.isInteger(parsed) && parsed >= 1
-      ? { ok: true, abi: parsed, pythonPath }
-      : {
-          ok: false,
-          reason: `Linux Landlock LSM probe failed (${(run.stderr ?? "").trim() || (run.error?.message ?? `exit ${String(run.status)}`)})`,
-        };
+  const run = spawnSync(pythonPath, PROBE_ARGS, PROBE_OPTIONS);
+  const result = landlockAnswer(pythonPath, run);
   if (hasExecutable === undefined) cachedLandlockProbe = result;
   return result;
+}
+
+const PROBE_ARGS = [...LINUX_LANDLOCK_PYTHON_FLAGS, "-c", PROBE_SCRIPT];
+/** Isolated and from `/`: a ctypes.py in the directory omega runs from must not load in the CLI's context. */
+const PROBE_OPTIONS = { encoding: "utf8", timeout: 5_000, cwd: "/", env: { PATH: "/usr/bin:/bin" } } as const;
+
+interface ProbeRun {
+  readonly status: number | null;
+  readonly stdout?: string | null;
+  readonly stderr?: string | null;
+  readonly error?: Error | undefined;
+}
+
+function landlockAnswer(pythonPath: string, run: ProbeRun): LinuxLandlockProbe {
+  const parsed = run.status === 0 ? Number.parseInt((run.stdout ?? "").trim(), 10) : NaN;
+  return Number.isInteger(parsed) && parsed >= 1
+    ? { ok: true, abi: parsed, pythonPath }
+    : {
+        ok: false,
+        reason: `Linux Landlock LSM probe failed (${(run.stderr ?? "").trim() || (run.error?.message ?? `exit ${String(run.status)}`)})`,
+      };
+}
+
+/**
+ * Asks what {@link probeLinuxLandlock} asks without holding the event loop, which has the answer at once afterwards. Only a yes
+ * is kept: after anything else that function asks for itself, as if nobody had asked before. Never rejects.
+ */
+export async function askLinuxLandlock(): Promise<void> {
+  if (cachedLandlockProbe !== undefined || process.platform !== "linux") return;
+  const pythonPath = firstExecutable(PYTHON3_CANDIDATES);
+  if (pythonPath === undefined) return;
+  const answer = await new Promise<LinuxLandlockProbe | undefined>((resolve) => {
+    try {
+      execFile(pythonPath, PROBE_ARGS, PROBE_OPTIONS, (error, stdout) =>
+        resolve(error === null ? landlockAnswer(pythonPath, { status: 0, stdout: String(stdout) }) : undefined),
+      );
+    } catch {
+      resolve(undefined);
+    }
+  });
+  if (answer?.ok === true) cachedLandlockProbe ??= answer;
 }
 
 /** The first `python3` found at the usual absolute paths, or `undefined`. */
