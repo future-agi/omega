@@ -2839,6 +2839,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // Ordered apply may be waiting on a sibling, but an interrupt must not repaint completed work
         // as failed or include it in the discarded count.
         call.draw?.();
+        toolArgs.delete(id);
         toolStart.delete(id);
         toolSettledAt.delete(id);
         inFlightShellCommands.delete(id);
@@ -2863,6 +2864,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         ...(printed !== undefined ? { printed } : {}),
         ...(elapsedMs !== undefined ? { elapsedMs } : {}),
       }, output));
+      toolArgs.delete(id);
       toolStart.delete(id);
       toolSettledAt.delete(id);
       inFlightShellCommands.delete(id);
@@ -4171,13 +4173,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     return sessionShellJobs.foreground().find((job) => pid !== undefined ? job.pid === Number(pid) : step !== undefined && job.commandLine === redactSecretsInText(step));
   };
   /** When each of them was first seen ended: while one runs, somebody looks every second. */
+  const MAX_TRACKED_SHELL_JOBS = 128;
   const shellJobEnds = new Map<string, number>();
   const sessionShellCursors = new Map<string, { stdout: number; stderr: number }>();
   const sessionShellOutput = new Map<string, string>();
+  const pruneTrackedShellJobs = (): void => {
+    for (const map of [sessionShellOutput, sessionShellCursors, shellJobEnds] as const) {
+      while (map.size > MAX_TRACKED_SHELL_JOBS) {
+        const oldest = map.keys().next().value;
+        if (oldest === undefined) break;
+        map.delete(oldest);
+      }
+    }
+  };
   const rememberSessionShellOutput = (jobId: string, chunk: string): string => {
     if (chunk.length > 0) {
       const next = `${sessionShellOutput.get(jobId) ?? ""}${chunk}`;
-      sessionShellOutput.set(jobId, next.slice(-4_000));
+      const tail = next.length > 4_000 ? Buffer.from(next.slice(-4_000), "utf16le").toString("utf16le") : next;
+      sessionShellOutput.delete(jobId);
+      sessionShellOutput.set(jobId, tail);
+      pruneTrackedShellJobs();
     }
     return sessionShellOutput.get(jobId) ?? "";
   };
@@ -9022,6 +9037,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ))
                 : undefined;
               turnToolTimeMs += elapsedMs ?? 0;
+              toolArgs.delete(id);
               toolStart.delete(id);
               toolSettledAt.delete(id);
               if (toolStart.size === 0 && approvalWaits.length > 64) { approvalWaits.splice(0, approvalWaits.length - 64); }
@@ -13834,6 +13850,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // A fold slot the frame announced ("compacting context") but that never started must
             // not hold the busy period forever: give it back and end the period.
             if (foldTicket !== undefined && postTurnFold.end(foldTicket) !== undefined) { emitOwnerFinished(h); }
+          } finally {
+            // Release per-turn transient traces and bound session caches immediately after settle.
+            turnToolTraceMessages.length = 0; turnToolTraceResults.length = 0; turnCommittedToolTrace.clear(); turnWorkTrace.clear(); turnBaselines.clear(); toolArgs.clear(); pruneTrackedShellJobs();
+            if (savedWithUnsentFiles.size > 64) { const oldest = savedWithUnsentFiles.keys().next().value; if (oldest !== undefined) savedWithUnsentFiles.delete(oldest); }
+            if (staleTaskTreeReceiptRegistries.size > 16) { const oldest = staleTaskTreeReceiptRegistries.keys().next().value; if (oldest !== undefined) staleTaskTreeReceiptRegistries.delete(oldest); }
           }
         }
       }));
@@ -14408,7 +14429,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       settleOutstandingForegroundToolCalls(
         "Tool was interrupted before it produced a result.",
       );
-      toolStart.clear(); forgetPrinted();
+      toolArgs.clear(); toolStart.clear(); forgetPrinted();
       toolSettledAt.clear();
       const killSweep = shellKillHints.length > 0
         ? killGovernedShellTree({ rootPid: process.pid, commandHints: shellKillHints, io: { listProcessTable: readProcessTable, graceMs: COMMAND_STOP_GRACE_MS, abortable: new Set([...activeGovernedCommandLifecycles.values()].flatMap((one) => one.group !== undefined && !one.ended && one.signal?.aborted === false ? [one.group] : [])) } })

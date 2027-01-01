@@ -87,7 +87,10 @@ export interface StepMemory extends StepSource {
 
 export const KEPT_STEPS = 2_000;
 export const KEPT_FAILED_STEPS = 500;
-export const KEPT_OUTPUT_CHARS = 16 * 1024 * 1024;
+/** In-memory budget for step outputs that do not already have a sibling file on disk. */
+export const KEPT_OUTPUT_CHARS = 2 * 1024 * 1024;
+/** Step outputs larger than this are read on demand from `outputPath` rather than duplicated in RAM. */
+const SPILLED_STEP_INLINE_THRESHOLD = 2_048;
 /** Rows looked at before a search lets the screen breathe. */
 const SEARCH_SLICE = 200;
 
@@ -242,6 +245,17 @@ export function createStepMemory(
       output(row),
     put: (row) => {
       if (row.state !== "running") live.delete(row.seq);
+      // When the full output is already persisted at `outputPath` on disk, `output(row)` and `find()` read from disk;
+      // avoid keeping a duplicate 64 KB string copy in RAM for every settled tool call.
+      if (
+        row.state !== "running" &&
+        row.outputPath !== undefined &&
+        row.output !== undefined &&
+        row.output.length > SPILLED_STEP_INLINE_THRESHOLD &&
+        toolOutputBytes(row.outputPath) !== undefined
+      ) {
+        delete row.output;
+      }
       let at = rows.length - 1; // a step that ends is nearly always one of the newest
       while (at >= 0 && rows[at]!.seq !== row.seq) at -= 1;
       if (at >= 0) {

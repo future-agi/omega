@@ -11,8 +11,24 @@ const BEGINNING = 16;
 /** A line of its own: as a piece of a text it would keep the whole text in memory. */
 const alone = (line: string): string => Buffer.from(line).toString();
 
+const MAX_CHAT_LINES = 4_096;
+const MAX_OMEGA_LINES = 8_192;
+const MAX_EARLIER_WORK = 512;
+
 class Lines {
   readonly #byBeginning = new Map<string, Set<string>>();
+  readonly #order: string[] = [];
+  readonly #maxLines: number;
+  #pinnedCount = 0;
+
+  constructor(maxLines = MAX_CHAT_LINES) {
+    this.#maxLines = maxLines;
+  }
+
+  /** Keep all currently recorded lines permanently (used for static startup boilerplate). */
+  pinCurrent(): void {
+    this.#pinnedCount = this.#order.length;
+  }
 
   add(text: string): void {
     for (const one of text.split("\n")) {
@@ -23,6 +39,23 @@ class Lines {
       const same = this.#byBeginning.get(beginning);
       if (same === undefined) this.#byBeginning.set(beginning, new Set([line]));
       else same.add(line);
+      this.#order.push(line);
+      this.#evictIfNeeded();
+    }
+  }
+
+  #evictIfNeeded(): void {
+    const dynamicLimit = Math.max(this.#maxLines, this.#pinnedCount + 256);
+    if (this.#order.length <= dynamicLimit) return;
+    const dropCount = this.#order.length - Math.floor(dynamicLimit * 0.9);
+    const removed = this.#order.splice(this.#pinnedCount, dropCount);
+    for (const old of removed) {
+      const key = old.slice(0, BEGINNING);
+      const bucket = this.#byBeginning.get(key);
+      if (bucket !== undefined) {
+        bucket.delete(old);
+        if (bucket.size === 0) this.#byBeginning.delete(key);
+      }
     }
   }
 
@@ -31,8 +64,12 @@ class Lines {
   }
 
   into(other: Lines): void {
+    other.#byBeginning.clear();
+    other.#order.length = 0;
+    other.#pinnedCount = this.#pinnedCount;
     for (const [beginning, lines] of this.#byBeginning)
       other.#byBeginning.set(beginning, new Set(lines));
+    other.#order.push(...this.#order);
   }
 
   /** The lines that may stand at the beginning of this one, or this one at the beginning of them. */
@@ -42,7 +79,7 @@ class Lines {
   }
 }
 
-const OMEGAS = new Lines();
+const OMEGAS = new Lines(MAX_OMEGA_LINES);
 
 /** Marks text that Omega wrote itself, and gives it back. Never for a text with words of the person, a file or a page in it. */
 export function omegaWrote(text: string): string {
@@ -86,7 +123,14 @@ const EARLIER_WORK = new Map<string, EarlierWork>();
  * a file can look the same, so nobody can tell from its words alone that it is one of these.
  */
 export function listsEarlierWork(line: string, work: EarlierWork): string {
-  EARLIER_WORK.set(alone(line.trim()), work);
+  const key = alone(line.trim());
+  EARLIER_WORK.delete(key);
+  EARLIER_WORK.set(key, work);
+  while (EARLIER_WORK.size > MAX_EARLIER_WORK) {
+    const oldest = EARLIER_WORK.keys().next().value;
+    if (oldest === undefined) break;
+    EARLIER_WORK.delete(oldest);
+  }
   return line;
 }
 
@@ -131,6 +175,7 @@ omegaWrote(`Prior completed subtask artifacts:
 PRIOR SUBTASK HANDOFF:
 Read-only lane: do not invoke mutating tools or change workspace state.
 ---`);
+OMEGAS.pinCurrent();
 /** Lines that @omega/core and @omega/memory write, some with a number, a name or a time in them, and the frame of the memory behind a message. */
 const WITH_A_NUMBER =
   /^(?:<\/?recalled-memory>|Memory context(?: \(ctxv_[\w-]+, estimated \d+ tokens\))?:|Relevant memory: facts you already know about this user and their organization, each tagged with its source record\..*|(?:Society|Member) id: [\w.:-]+|executor-error:[\w.-]+:[\w.-]+:.*|Dependency [\w.:-]+ (?:artifact:|state=[\w-]+; (?:no artifact was produced\.|recoverable [\w-]+ handoff:)))$/u;

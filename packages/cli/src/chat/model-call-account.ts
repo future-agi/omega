@@ -37,9 +37,9 @@ const openAccount = new AsyncLocalStorage<ModelCallAccount>();
  */
 export class ModelCallAccount {
   readonly #calls: ModelCallRecord[] = [];
-  readonly #parent = openAccount.getStore();
-  readonly #onCall: ((call: ModelCallRecord) => void) | undefined;
-  readonly #onNestedCall: ((call: ModelCallRecord) => void) | undefined;
+  #parent = openAccount.getStore();
+  #onCall: ((call: ModelCallRecord) => void) | undefined;
+  #onNestedCall: ((call: ModelCallRecord) => void) | undefined;
   #closed = false;
 
   /**
@@ -93,6 +93,11 @@ export class ModelCallAccount {
   /** Stops counting: the total was settled, and a call that finishes later must not be lost in it. */
   close(): void {
     this.#closed = true;
+    // Release turn-scoped callbacks and outer account links so any Promise/Timer still referencing
+    // this account via AsyncLocalStorage cannot retain settled turn closures in memory.
+    this.#onCall = undefined;
+    this.#onNestedCall = undefined;
+    this.#parent = undefined;
   }
 }
 

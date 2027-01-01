@@ -45,6 +45,10 @@ const STORE_AGAIN_AFTER_MS = 24 * 60 * 60 * 1000;
 const MAX_MANIFEST_FILES = 5_000;
 const MAX_MANIFEST_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_MANIFEST_TOTAL_BYTES = 64 * 1024 * 1024;
+/** Aggregate in-memory manifest buffer ceiling across all retained non-git turn checkpoints. */
+const MAX_STORE_MANIFEST_BYTES = 16 * 1024 * 1024;
+const detachCheckpointString = (value: string): string =>
+  value.length === 0 ? "" : Buffer.from(value, "utf16le").toString("utf16le");
 /** A home folder can hold a million files that have nothing to do with the chat. A project on a slow disk needs its time. */
 const WAIT_BEFORE_COMMAND_IN_HOME_MS = 600;
 const WAIT_BEFORE_COMMAND_MS = 5_000;
@@ -1111,12 +1115,41 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   let baselineInitialized = false;
   let nextTurnIndex = 0;
 
+  const manifestSlotBytes = (slot: TurnSlot): number => {
+    const snap = slot.snapshot;
+    if (snap === undefined || snap.kind !== "manifest") return 0;
+    let total = 0;
+    for (const entry of snap.entries.values()) total += entry.content.byteLength;
+    return total;
+  };
+
   const pruneOldSlots = (): void => {
+    let pruned = false;
     if (turnSlots.length > maxCheckpoints) {
       turnSlots.splice(0, turnSlots.length - maxCheckpoints);
-      // No checkpoint is left that these calls came after.
+      pruned = true;
+    }
+    // Bound aggregate in-memory manifest buffers across non-git turn checkpoints while keeping the newest slot.
+    let manifestBytes = 0;
+    for (const slot of turnSlots) manifestBytes += manifestSlotBytes(slot);
+    while (turnSlots.length > 1 && manifestBytes > MAX_STORE_MANIFEST_BYTES) {
+      const removed = turnSlots.shift()!;
+      manifestBytes -= manifestSlotBytes(removed);
+      pruned = true;
+    }
+    if (pruned) {
+      // No checkpoint is left that these calls, moves, or pre-edit text snapshots came after.
       const oldest = turnSlots[0]?.turnIndex ?? 0;
       unrevertedCalls.splice(0, unrevertedCalls.length, ...unrevertedCalls.filter((call) => call.turnIndex >= oldest));
+      if (fileMoves.length > 0) {
+        const keptMoves = fileMoves.filter((move) => move.turnIndex >= oldest);
+        fileMoves.splice(0, fileMoves.length, ...keptMoves);
+      }
+      for (const [rel, entries] of firstNamed) {
+        const kept = entries.filter((entry) => entry.turnIndex >= oldest);
+        if (kept.length === 0) firstNamed.delete(rel);
+        else if (kept.length !== entries.length) firstNamed.set(rel, kept);
+      }
     }
   };
 
@@ -1926,7 +1959,13 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       if (active.snapshot === undefined) {
         const label = ensureOptions?.label;
         active.capturing ??= captureSnapshotInternal(active.turnIndex, label !== undefined ? { label } : undefined, [], true);
-        active.snapshot = await active.capturing;
+        try {
+          active.snapshot = await active.capturing;
+        } finally {
+          // Clear the settled Promise so its AsyncLocalStorage context cannot retain settled turn closures.
+          delete active.capturing;
+        }
+        pruneOldSlots();
       }
       await holdNamedFiles(active.snapshot, ensureOptions?.named ?? []);
       return toPublicRecord(active.snapshot);
@@ -1948,13 +1987,14 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       const canonicalRoot = canonicalWorkspaceRoot(workspaceRoot);
       const rel = normalizeManagedCandidateToRelative(canonicalRoot, candidatePath);
       if (rel !== undefined && !initialBaselineUntracked.has(rel)) {
-        sessionManagedPaths.add(rel);
-        explicitlyTrackedPaths.add(rel);
+        const ownedRel = detachCheckpointString(rel);
+        sessionManagedPaths.add(ownedRel);
+        explicitlyTrackedPaths.add(ownedRel);
         const turnIndex = turnSlots[turnSlots.length - 1]?.turnIndex ?? nextTurnIndex;
-        const earlier = firstNamed.get(rel) ?? [];
+        const earlier = firstNamed.get(ownedRel) ?? [];
         if (earlier.at(-1)?.turnIndex !== turnIndex) {
-          const file = path.join(canonicalRoot, rel);
-          firstNamed.set(rel, [...earlier, { turnIndex, wasOnDisk: fileIdentity(file) !== undefined, text: textIfReadable(file) }]);
+          const file = path.join(canonicalRoot, ownedRel);
+          firstNamed.set(ownedRel, [...earlier, { turnIndex, wasOnDisk: fileIdentity(file) !== undefined, text: textIfReadable(file) }]);
         }
       } else {
         unheldWriteSeen = true;

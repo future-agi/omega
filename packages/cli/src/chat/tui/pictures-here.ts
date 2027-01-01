@@ -460,7 +460,8 @@ export interface Pictures {
 }
 
 /** So many that no place shows are kept, for somebody who scrolls back. */
-const KEPT_UNSEEN = 12;
+const KEPT_UNSEEN = 4;
+const MAX_FAILED_PICTURES = 256;
 /** One whose disk did not answer is tried again after this (ms). */
 const SLOW_COUNTS_MS = 30_000;
 
@@ -527,7 +528,13 @@ export function createPictures(options: {
       one.state = { kind: "not", why: small };
       const until =
         small === "slow" ? performance.now() + SLOW_COUNTS_MS : Number.POSITIVE_INFINITY;
+      failed.delete(one.file);
       failed.set(one.file, { stamp: one.stamp, why: small, until });
+      while (failed.size > MAX_FAILED_PICTURES) {
+        const oldest = failed.keys().next().value;
+        if (oldest === undefined) break;
+        failed.delete(oldest);
+      }
       shown.delete(one); // nobody is shown it again; the places that have it keep its state
     } else if (protocol === "kitty") {
       const { id, there } = hand.give(small.png, one.cells);
@@ -650,6 +657,7 @@ export function createPictures(options: {
     end() {
       isEnded = true;
       shown.clear();
+      failed.clear();
       hand.end();
     },
   };
