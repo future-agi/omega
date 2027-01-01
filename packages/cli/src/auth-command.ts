@@ -6,6 +6,7 @@ import {
   loadGatewayAuth,
   loadGatewayAuthStrict,
   resolveGatewayAuthPath,
+  resolveGatewayAuthUrl,
   type StoredGatewayAuth,
 } from "./gateway-auth-store.js";
 import { logoutGatewaySession } from "./gateway-client.js";
@@ -1824,7 +1825,11 @@ async function authLogout(
     if (authKeyring !== undefined && storedGateway !== undefined) {
       gatewayRemoteRevoked = await logoutGatewaySession({
         gatewayUrl: storedGateway.gatewayUrl,
+        authUrl: resolveGatewayAuthUrl(storedGateway),
         accessToken: storedGateway.accessToken,
+        ...(storedGateway.refreshToken !== undefined ? { refreshToken: storedGateway.refreshToken } : {}),
+        ...(storedGateway.deviceId !== undefined ? { deviceId: storedGateway.deviceId } : {}),
+        ...(storedGateway.expiresAt !== undefined ? { expiresAt: storedGateway.expiresAt } : {}),
         ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {}),
       });
       try {
@@ -2076,7 +2081,11 @@ async function authLogout(
       }
       const revokedRemote = await logoutGatewaySession({
         gatewayUrl: storedGateway.gatewayUrl,
+        authUrl: resolveGatewayAuthUrl(storedGateway),
         accessToken: storedGateway.accessToken,
+        ...(storedGateway.refreshToken !== undefined ? { refreshToken: storedGateway.refreshToken } : {}),
+        ...(storedGateway.deviceId !== undefined ? { deviceId: storedGateway.deviceId } : {}),
+        ...(storedGateway.expiresAt !== undefined ? { expiresAt: storedGateway.expiresAt } : {}),
         ...(io.fetch !== undefined ? { fetchImpl: io.fetch } : {}),
       });
       let removedGateway = false;

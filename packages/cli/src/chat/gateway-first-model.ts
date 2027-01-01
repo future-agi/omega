@@ -71,6 +71,7 @@ export function gatewayBeginsWith(
 
 export interface AskedGateway {
   readonly gatewayUrl: string;
+  readonly authUrl?: string | undefined;
   readonly accessToken: string;
   readonly env: NodeJS.ProcessEnv;
   readonly fetchImpl?: typeof fetch | undefined;
@@ -82,12 +83,34 @@ export async function askGatewayForFirst(
   place = placeOf(asked.gatewayUrl),
 ): Promise<GatewayCatalogModel | undefined> {
   const { fetchImpl, ...login } = asked;
-  const { fetchGatewayModels } = await import("../gateway-client.js");
+  const { ensureFreshGatewayAuth, fetchGatewayModels } = await import("../gateway-client.js");
+  const { loadGatewayAuth, resolveGatewayAuthUrl } = await import("../gateway-auth-store.js");
+  let activeAccessToken = login.accessToken;
+  let activeAuthUrl = login.authUrl;
+  const stored = loadGatewayAuth(asked.env);
+  if (
+    stored !== undefined &&
+    stored.authMode === "device" &&
+    normalizeGatewayUrl(stored.gatewayUrl) === normalizeGatewayUrl(login.gatewayUrl)
+  ) {
+    const fresh = await ensureFreshGatewayAuth(stored, {
+      env: asked.env,
+      ...(fetchImpl === undefined ? {} : { fetchImpl }),
+    }).catch(() => undefined);
+    if (fresh !== undefined) {
+      activeAccessToken = fresh.accessToken;
+      activeAuthUrl = resolveGatewayAuthUrl(fresh);
+    }
+  }
   let timer: NodeJS.Timeout | undefined;
   const listed = await Promise.race([
-    fetchGatewayModels({ ...login, ...(fetchImpl === undefined ? {} : { fetchImpl }) }).catch(
-      () => undefined,
-    ),
+    fetchGatewayModels({
+      gatewayUrl: login.gatewayUrl,
+      ...(activeAuthUrl !== undefined ? { authUrl: activeAuthUrl } : {}),
+      accessToken: activeAccessToken,
+      env: login.env,
+      ...(fetchImpl === undefined ? {} : { fetchImpl }),
+    }).catch(() => undefined),
     new Promise<undefined>((resolve) => {
       timer = setTimeout(() => resolve(undefined), ANSWER_WITHIN_MS);
     }),

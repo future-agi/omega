@@ -235,15 +235,31 @@ export function loadAuthKeyringStrict(env: NodeJS.ProcessEnv = process.env): Mul
 
   // Back-compat: lift v1 top-level Gateway credentials into `providers["future-agi"]` if absent.
   let legacyGateway: StoredGatewayAuth | undefined;
-  if (parsed["version"] === 1 && typeof parsed["accessToken"] === "string" && parsed["accessToken"].trim().length > 0) {
-    const userObj = isRecord(parsed["user"]) ? parsed["user"] : {};
-    const orgObj = isRecord(parsed["org"]) ? parsed["org"] : {};
-    const gwUrl = typeof parsed["gatewayUrl"] === "string" ? parsed["gatewayUrl"] : DEFAULT_GATEWAY_URL;
+  const ownParsed = (key: string): unknown => (Object.hasOwn(parsed, key) ? parsed[key] : undefined);
+  const rawToken = ownParsed("accessToken");
+  if (ownParsed("version") === 1 && typeof rawToken === "string" && rawToken.trim().length > 0) {
+    const rawUser = ownParsed("user");
+    const rawOrg = ownParsed("org");
+    const userObj = isRecord(rawUser) ? rawUser : {};
+    const orgObj = isRecord(rawOrg) ? rawOrg : {};
+    const rawGwUrl = ownParsed("gatewayUrl");
+    const gwUrl = typeof rawGwUrl === "string" ? rawGwUrl : DEFAULT_GATEWAY_URL;
+    const rawAuthUrl = ownParsed("authUrl");
+    const rawRefreshToken = ownParsed("refreshToken");
+    const rawDeviceId = ownParsed("deviceId");
+    const rawFamilyId = ownParsed("familyId");
+    const rawRefreshExpiresAt = ownParsed("refreshExpiresAt");
     legacyGateway = {
       version: 1,
       gatewayUrl: gwUrl,
-      authMode: parsed["authMode"] === "api_key" ? "api_key" : "device",
-      accessToken: parsed["accessToken"].trim(),
+      ...(typeof rawAuthUrl === "string" && rawAuthUrl.trim().length > 0 ? { authUrl: rawAuthUrl.trim() } : {}),
+      authMode: ownParsed("authMode") === "api_key" ? "api_key" : "device",
+      accessToken: rawToken.trim(),
+      ...(typeof rawRefreshToken === "string" && rawRefreshToken.trim().length > 0
+        ? { refreshToken: rawRefreshToken.trim() }
+        : {}),
+      ...(typeof rawDeviceId === "string" && rawDeviceId.trim().length > 0 ? { deviceId: rawDeviceId.trim() } : {}),
+      ...(typeof rawFamilyId === "string" && rawFamilyId.trim().length > 0 ? { familyId: rawFamilyId.trim() } : {}),
       user: {
         id: typeof userObj["id"] === "string" ? userObj["id"] : "usr_default",
         email: typeof userObj["email"] === "string" ? userObj["email"] : "user@example.com",
@@ -254,12 +270,15 @@ export function loadAuthKeyringStrict(env: NodeJS.ProcessEnv = process.env): Mul
         name: typeof orgObj["name"] === "string" ? orgObj["name"] : "Future AGI",
         plan: typeof orgObj["plan"] === "string" ? orgObj["plan"] : "developer"
       },
-      ...(typeof parsed["defaultModel"] === "string" ? { defaultModel: parsed["defaultModel"] } : {}),
-      ...(typeof parsed["cachedBalanceUsd"] === "number" ? { cachedBalanceUsd: parsed["cachedBalanceUsd"] } : {}),
-      ...(typeof parsed["cachedMonthlySpendUsd"] === "number" ? { cachedMonthlySpendUsd: parsed["cachedMonthlySpendUsd"] } : {}),
-      ...(typeof parsed["topUpUrl"] === "string" ? { topUpUrl: parsed["topUpUrl"] } : {}),
-      savedAt: typeof parsed["savedAt"] === "string" ? parsed["savedAt"] : new Date().toISOString(),
-      ...(typeof parsed["expiresAt"] === "string" ? { expiresAt: parsed["expiresAt"] } : {})
+      ...(typeof ownParsed("defaultModel") === "string" ? { defaultModel: ownParsed("defaultModel") as string } : {}),
+      ...(typeof ownParsed("cachedBalanceUsd") === "number" ? { cachedBalanceUsd: ownParsed("cachedBalanceUsd") as number } : {}),
+      ...(typeof ownParsed("cachedMonthlySpendUsd") === "number" ? { cachedMonthlySpendUsd: ownParsed("cachedMonthlySpendUsd") as number } : {}),
+      ...(typeof ownParsed("topUpUrl") === "string" ? { topUpUrl: ownParsed("topUpUrl") as string } : {}),
+      savedAt: typeof ownParsed("savedAt") === "string" ? (ownParsed("savedAt") as string) : new Date().toISOString(),
+      ...(typeof ownParsed("expiresAt") === "string" ? { expiresAt: ownParsed("expiresAt") as string } : {}),
+      ...(typeof rawRefreshExpiresAt === "string" && rawRefreshExpiresAt.trim().length > 0
+        ? { refreshExpiresAt: rawRefreshExpiresAt.trim() }
+        : {})
     };
     if (!providers["future-agi"]) {
       providers["future-agi"] = {
@@ -267,6 +286,8 @@ export function loadAuthKeyringStrict(env: NodeJS.ProcessEnv = process.env): Mul
         label: PROVIDER_DISPLAY_LABELS["future-agi"],
         authMethod: legacyGateway.authMode === "api_key" ? "api_key" : "oauth_device",
         accessToken: legacyGateway.accessToken,
+        ...(legacyGateway.refreshToken !== undefined ? { refreshToken: legacyGateway.refreshToken } : {}),
+        ...(legacyGateway.authUrl !== undefined ? { tokenEndpoint: `${legacyGateway.authUrl}/v1/auth/token/refresh` } : {}),
         baseUrl: legacyGateway.gatewayUrl,
         accountLabel: legacyGateway.user.email,
         orgName: legacyGateway.org.name,
@@ -324,8 +345,13 @@ function writeKeyringAtomic(keyring: MultiProviderKeyring, env: NodeJS.ProcessEn
     const legacy = keyring.legacyGateway;
     payload["version"] = 1;
     payload["gatewayUrl"] = fg.baseUrl ?? legacy?.gatewayUrl ?? DEFAULT_GATEWAY_URL;
+    if (legacy?.authUrl !== undefined) payload["authUrl"] = legacy.authUrl;
     payload["authMode"] = fg.authMethod === "api_key" ? "api_key" : "device";
     payload["accessToken"] = fg.accessToken;
+    const refreshToken = fg.refreshToken ?? legacy?.refreshToken;
+    if (refreshToken !== undefined) payload["refreshToken"] = refreshToken;
+    if (legacy?.deviceId !== undefined) payload["deviceId"] = legacy.deviceId;
+    if (legacy?.familyId !== undefined) payload["familyId"] = legacy.familyId;
     payload["user"] = legacy?.user ?? {
       id: "usr_gateway",
       email: fg.accountLabel ?? "user@example.com",
@@ -338,6 +364,7 @@ function writeKeyringAtomic(keyring: MultiProviderKeyring, env: NodeJS.ProcessEn
     };
     payload["savedAt"] = fg.updatedAt;
     if (fg.expiresAt !== undefined) payload["expiresAt"] = fg.expiresAt;
+    if (legacy?.refreshExpiresAt !== undefined) payload["refreshExpiresAt"] = legacy.refreshExpiresAt;
     if (legacy?.defaultModel !== undefined) payload["defaultModel"] = legacy.defaultModel;
     if (legacy?.cachedBalanceUsd !== undefined) payload["cachedBalanceUsd"] = legacy.cachedBalanceUsd;
     if (legacy?.cachedMonthlySpendUsd !== undefined) payload["cachedMonthlySpendUsd"] = legacy.cachedMonthlySpendUsd;
@@ -490,8 +517,12 @@ export function authKeyringFileMode(env: NodeJS.ProcessEnv = process.env): numbe
 const LEGACY_GATEWAY_BACKUP_KEYS = [
   "version",
   "gatewayUrl",
+  "authUrl",
   "authMode",
   "accessToken",
+  "refreshToken",
+  "deviceId",
+  "familyId",
   "user",
   "org",
   "defaultModel",
@@ -499,7 +530,8 @@ const LEGACY_GATEWAY_BACKUP_KEYS = [
   "cachedMonthlySpendUsd",
   "topUpUrl",
   "savedAt",
-  "expiresAt"
+  "expiresAt",
+  "refreshExpiresAt"
 ] as const;
 
 /**

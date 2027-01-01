@@ -289,7 +289,14 @@ export async function resolveTuiProviderRebind(
   // SC-004 — in-session `/model` switching on `--backend gateway` (OMEGA_MODEL_BASE_URL, stored gateway auth, or AGENTCC_API_KEY one-key gateway).
   if (options.vendor === "gateway") {
     const gatewayEnv = options.env ?? process.env;
-    const storedGateway = !gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() ? loadGatewayAuth(gatewayEnv) : undefined;
+    const rawStoredGateway = !gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() ? loadGatewayAuth(gatewayEnv) : undefined;
+    const storedGateway =
+      rawStoredGateway !== undefined
+        ? await (await import("../../gateway-client.js")).ensureFreshGatewayAuth(rawStoredGateway, {
+            env: gatewayEnv,
+            ...(options.fetch !== undefined ? { fetchImpl: options.fetch } : {})
+          })
+        : undefined;
     const oneKeyEnv = withOneKeyGatewayUrl(gatewayEnv);
     const oneKey =
       !gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() && storedGateway === undefined
@@ -327,6 +334,7 @@ export async function resolveTuiProviderRebind(
     const provider = withProviderCredential(createGatewayChatProvider(effectiveEnv, resolvedModel, {
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}),
+      ...(storedGateway !== undefined ? { storedAuth: storedGateway } : {}),
     }), gatewayCredential(storedGateway, gatewayEnv));
     return { ok: true, rebind: { vendor: "gateway", model: resolvedModel, providerId: provider.id, provider, source: "builtin", loginMethod: "gateway" } };
   }

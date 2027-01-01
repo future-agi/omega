@@ -31,9 +31,22 @@ export interface GatewayMonthlyQuota {
 export interface StoredGatewayAuth {
   readonly version: 1;
   readonly gatewayUrl: string;
+  /**
+   * Omega auth server origin hosting `/v1/auth/device/*`, `/v1/auth/token/refresh`, and `/v1/auth/logout`.
+   * Stored separately from `gatewayUrl` (the inference gateway) so subsequent `omega login` and token
+   * refreshes always target the auth server. Optional for backwards compatibility with older auth files
+   * (falls back to `gatewayUrl`).
+   */
+  readonly authUrl?: string;
   readonly authMode: "device" | "api_key";
   /** Stored strictly on disk with `0600` permissions; never echoed or printed to stdout/stderr/logs. */
   readonly accessToken: string;
+  /** Single-use rotating refresh token bound to `deviceId`; stored `0600` on disk, never echoed or printed. */
+  readonly refreshToken?: string;
+  /** Stable device identifier bound to `refreshToken`. */
+  readonly deviceId?: string;
+  /** Optional server-tracked refresh token family identifier. */
+  readonly familyId?: string;
   readonly user: GatewayAuthUserProfile;
   readonly org: GatewayAuthOrgProfile;
   readonly defaultModel?: string;
@@ -43,13 +56,16 @@ export interface StoredGatewayAuth {
   readonly topUpUrl?: string;
   readonly savedAt: string;
   readonly expiresAt?: string;
+  readonly refreshExpiresAt?: string;
 }
 
-/** Display-safe projection of {@link StoredGatewayAuth} that NEVER contains `accessToken`. */
+/** Display-safe projection of {@link StoredGatewayAuth} that NEVER contains `accessToken` or `refreshToken`. */
 export interface PublicGatewayAuthSummary {
   readonly authenticated: true;
   readonly gatewayUrl: string;
+  readonly authUrl?: string;
   readonly authMode: "device" | "api_key";
+  readonly deviceId?: string;
   readonly user: GatewayAuthUserProfile;
   readonly org: GatewayAuthOrgProfile;
   readonly defaultModel?: string;
@@ -59,6 +75,7 @@ export interface PublicGatewayAuthSummary {
   readonly topUpUrl?: string;
   readonly savedAt: string;
   readonly expiresAt?: string;
+  readonly refreshExpiresAt?: string;
 }
 
 export function resolveGatewayAuthDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -83,12 +100,25 @@ export function gatewayCompletionsBaseUrl(gatewayUrl: string): string {
   return `${normalizeGatewayUrl(gatewayUrl)}/v1`;
 }
 
-/** Strip secrets completely so no CLI output, JSON receipt, or TUI frame can ever leak `accessToken`. */
+/**
+ * Resolve the Omega auth server origin for a stored login (falling back to `gatewayUrl` for older
+ * `~/.omega/auth.json` files that predate separate `authUrl` persistence).
+ */
+export function resolveGatewayAuthUrl(
+  auth: Pick<StoredGatewayAuth, "authUrl" | "gatewayUrl"> | undefined
+): string {
+  if (auth === undefined) return DEFAULT_GATEWAY_URL;
+  return normalizeGatewayUrl(auth.authUrl ?? auth.gatewayUrl);
+}
+
+/** Strip secrets completely so no CLI output, JSON receipt, or TUI frame can ever leak `accessToken` or `refreshToken`. */
 export function redactGatewayAuth(auth: StoredGatewayAuth): PublicGatewayAuthSummary {
   return {
     authenticated: true,
     gatewayUrl: auth.gatewayUrl,
+    ...(auth.authUrl !== undefined ? { authUrl: auth.authUrl } : {}),
     authMode: auth.authMode,
+    ...(auth.deviceId !== undefined ? { deviceId: auth.deviceId } : {}),
     user: auth.user,
     org: auth.org,
     ...(auth.defaultModel !== undefined ? { defaultModel: auth.defaultModel } : {}),
@@ -97,12 +127,23 @@ export function redactGatewayAuth(auth: StoredGatewayAuth): PublicGatewayAuthSum
     ...(auth.monthlyQuota !== undefined ? { monthlyQuota: auth.monthlyQuota } : {}),
     ...(auth.topUpUrl !== undefined ? { topUpUrl: auth.topUpUrl } : {}),
     savedAt: auth.savedAt,
-    ...(auth.expiresAt !== undefined ? { expiresAt: auth.expiresAt } : {})
+    ...(auth.expiresAt !== undefined ? { expiresAt: auth.expiresAt } : {}),
+    ...(auth.refreshExpiresAt !== undefined ? { refreshExpiresAt: auth.refreshExpiresAt } : {})
   };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function ownProp(obj: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(obj, key) ? obj[key] : undefined;
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 
 /**
@@ -139,11 +180,22 @@ export function saveGatewayAuth(
     }
   }
 
+  const normalizedAuthUrl = nonEmptyString(auth.authUrl) !== undefined ? normalizeGatewayUrl(auth.authUrl) : undefined;
+  const normalizedRefreshToken = nonEmptyString(auth.refreshToken);
+  const normalizedDeviceId = nonEmptyString(auth.deviceId);
+  const normalizedFamilyId = nonEmptyString(auth.familyId);
+  const normalizedExpiresAt = nonEmptyString(auth.expiresAt);
+  const normalizedRefreshExpiresAt = nonEmptyString(auth.refreshExpiresAt);
+
   const record: StoredGatewayAuth = {
     version: 1,
     gatewayUrl: normalizeGatewayUrl(auth.gatewayUrl),
+    ...(normalizedAuthUrl !== undefined ? { authUrl: normalizedAuthUrl } : {}),
     authMode: auth.authMode,
     accessToken: auth.accessToken.trim(),
+    ...(normalizedRefreshToken !== undefined ? { refreshToken: normalizedRefreshToken } : {}),
+    ...(normalizedDeviceId !== undefined ? { deviceId: normalizedDeviceId } : {}),
+    ...(normalizedFamilyId !== undefined ? { familyId: normalizedFamilyId } : {}),
     user: auth.user,
     org: auth.org,
     ...(auth.defaultModel !== undefined ? { defaultModel: auth.defaultModel } : {}),
@@ -152,7 +204,8 @@ export function saveGatewayAuth(
     ...(auth.monthlyQuota !== undefined ? { monthlyQuota: auth.monthlyQuota } : {}),
     ...(auth.topUpUrl !== undefined ? { topUpUrl: auth.topUpUrl } : {}),
     savedAt: auth.savedAt ?? new Date().toISOString(),
-    ...(auth.expiresAt !== undefined ? { expiresAt: auth.expiresAt } : {})
+    ...(normalizedExpiresAt !== undefined ? { expiresAt: normalizedExpiresAt } : {}),
+    ...(normalizedRefreshExpiresAt !== undefined ? { refreshExpiresAt: normalizedRefreshExpiresAt } : {})
   };
 
   const mergedProviders = isRecord(existingMultiProvider["providers"])
@@ -163,6 +216,8 @@ export function saveGatewayAuth(
           label: "Future AGI Gateway",
           authMethod: record.authMode === "api_key" ? "api_key" : "oauth_device",
           accessToken: record.accessToken,
+          ...(record.refreshToken !== undefined ? { refreshToken: record.refreshToken } : {}),
+          ...(record.authUrl !== undefined ? { tokenEndpoint: `${record.authUrl}/v1/auth/token/refresh` } : {}),
           baseUrl: record.gatewayUrl,
           accountLabel: record.user.email,
           orgName: record.org.name,
@@ -213,47 +268,67 @@ export function loadGatewayAuthStrict(env: NodeJS.ProcessEnv = process.env): Sto
   if (!isRecord(parsed)) {
     throw new Error("Expected a JSON object in auth store.");
   }
-  if (parsed["version"] !== 1) return undefined;
-  const accessToken = typeof parsed["accessToken"] === "string" ? parsed["accessToken"].trim() : "";
-  const gatewayUrl = typeof parsed["gatewayUrl"] === "string" ? normalizeGatewayUrl(parsed["gatewayUrl"]) : "";
+  if (ownProp(parsed, "version") !== 1) return undefined;
+  const rawAccessToken = ownProp(parsed, "accessToken");
+  const rawGatewayUrl = ownProp(parsed, "gatewayUrl");
+  const accessToken = typeof rawAccessToken === "string" ? rawAccessToken.trim() : "";
+  const gatewayUrl = typeof rawGatewayUrl === "string" ? normalizeGatewayUrl(rawGatewayUrl) : "";
   if (!accessToken || !gatewayUrl) return undefined;
-  const userObj = isRecord(parsed["user"]) ? parsed["user"] : {};
-  const orgObj = isRecord(parsed["org"]) ? parsed["org"] : {};
+  const rawAuthUrl = nonEmptyString(ownProp(parsed, "authUrl"));
+  const authUrl = rawAuthUrl !== undefined ? normalizeGatewayUrl(rawAuthUrl) : undefined;
+  const refreshToken = nonEmptyString(ownProp(parsed, "refreshToken"));
+  const deviceId = nonEmptyString(ownProp(parsed, "deviceId"));
+  const familyId = nonEmptyString(ownProp(parsed, "familyId"));
+  const expiresAt = nonEmptyString(ownProp(parsed, "expiresAt"));
+  const refreshExpiresAt = nonEmptyString(ownProp(parsed, "refreshExpiresAt"));
+  const rawUser = ownProp(parsed, "user");
+  const rawOrg = ownProp(parsed, "org");
+  const userObj = isRecord(rawUser) ? rawUser : {};
+  const orgObj = isRecord(rawOrg) ? rawOrg : {};
+  const rawDefaultModel = nonEmptyString(ownProp(parsed, "defaultModel"));
+  const rawCachedBalance = ownProp(parsed, "cachedBalanceUsd");
+  const rawCachedSpend = ownProp(parsed, "cachedMonthlySpendUsd");
+  const rawMonthlyQuota = ownProp(parsed, "monthlyQuota");
+  const rawTopUpUrl = ownProp(parsed, "topUpUrl");
+  const rawSavedAt = ownProp(parsed, "savedAt");
   return {
     version: 1,
     gatewayUrl,
-    authMode: parsed["authMode"] === "api_key" ? "api_key" : "device",
+    ...(authUrl !== undefined ? { authUrl } : {}),
+    authMode: ownProp(parsed, "authMode") === "api_key" ? "api_key" : "device",
     accessToken,
+    ...(refreshToken !== undefined ? { refreshToken } : {}),
+    ...(deviceId !== undefined ? { deviceId } : {}),
+    ...(familyId !== undefined ? { familyId } : {}),
     user: {
-      id: typeof userObj["id"] === "string" ? userObj["id"] : "usr_unknown",
-      email: typeof userObj["email"] === "string" ? userObj["email"] : "unknown@example.com",
-      name: typeof userObj["name"] === "string" ? userObj["name"] : "Future AGI User"
+      id: typeof ownProp(userObj, "id") === "string" ? (ownProp(userObj, "id") as string) : "usr_unknown",
+      email: typeof ownProp(userObj, "email") === "string" ? (ownProp(userObj, "email") as string) : "unknown@example.com",
+      name: typeof ownProp(userObj, "name") === "string" ? (ownProp(userObj, "name") as string) : "Future AGI User"
     },
     org: {
-      id: typeof orgObj["id"] === "string" ? orgObj["id"] : "org_default",
-      name: typeof orgObj["name"] === "string" ? orgObj["name"] : "Workspace",
-      plan: typeof orgObj["plan"] === "string" ? orgObj["plan"] : "developer"
+      id: typeof ownProp(orgObj, "id") === "string" ? (ownProp(orgObj, "id") as string) : "org_default",
+      name: typeof ownProp(orgObj, "name") === "string" ? (ownProp(orgObj, "name") as string) : "Workspace",
+      plan: typeof ownProp(orgObj, "plan") === "string" ? (ownProp(orgObj, "plan") as string) : "developer"
     },
-    ...(typeof parsed["defaultModel"] === "string" && parsed["defaultModel"].trim().length > 0
-      ? { defaultModel: parsed["defaultModel"].trim() }
+    ...(rawDefaultModel !== undefined ? { defaultModel: rawDefaultModel } : {}),
+    ...(typeof rawCachedBalance === "number" && Number.isFinite(rawCachedBalance)
+      ? { cachedBalanceUsd: rawCachedBalance }
       : {}),
-    ...(typeof parsed["cachedBalanceUsd"] === "number" && Number.isFinite(parsed["cachedBalanceUsd"])
-      ? { cachedBalanceUsd: parsed["cachedBalanceUsd"] }
+    ...(typeof rawCachedSpend === "number" && Number.isFinite(rawCachedSpend)
+      ? { cachedMonthlySpendUsd: rawCachedSpend }
       : {}),
-    ...(typeof parsed["cachedMonthlySpendUsd"] === "number" && Number.isFinite(parsed["cachedMonthlySpendUsd"])
-      ? { cachedMonthlySpendUsd: parsed["cachedMonthlySpendUsd"] }
+    ...(isRecord(rawMonthlyQuota) &&
+    typeof ownProp(rawMonthlyQuota, "ceilingUsd") === "number" && Number.isFinite(ownProp(rawMonthlyQuota, "ceilingUsd") as number) &&
+    typeof ownProp(rawMonthlyQuota, "spentUsd") === "number" && Number.isFinite(ownProp(rawMonthlyQuota, "spentUsd") as number) &&
+    typeof ownProp(rawMonthlyQuota, "remainingUsd") === "number" && Number.isFinite(ownProp(rawMonthlyQuota, "remainingUsd") as number) &&
+    typeof ownProp(rawMonthlyQuota, "source") === "string" &&
+    typeof ownProp(rawMonthlyQuota, "warning") === "boolean"
+      ? { monthlyQuota: rawMonthlyQuota as unknown as GatewayMonthlyQuota }
       : {}),
-    ...(isRecord(parsed["monthlyQuota"]) &&
-    typeof parsed["monthlyQuota"]["ceilingUsd"] === "number" && Number.isFinite(parsed["monthlyQuota"]["ceilingUsd"]) &&
-    typeof parsed["monthlyQuota"]["spentUsd"] === "number" && Number.isFinite(parsed["monthlyQuota"]["spentUsd"]) &&
-    typeof parsed["monthlyQuota"]["remainingUsd"] === "number" && Number.isFinite(parsed["monthlyQuota"]["remainingUsd"]) &&
-    typeof parsed["monthlyQuota"]["source"] === "string" &&
-    typeof parsed["monthlyQuota"]["warning"] === "boolean"
-      ? { monthlyQuota: parsed["monthlyQuota"] as unknown as GatewayMonthlyQuota }
-      : {}),
-    ...(typeof parsed["topUpUrl"] === "string" ? { topUpUrl: parsed["topUpUrl"] } : {}),
-    savedAt: typeof parsed["savedAt"] === "string" ? parsed["savedAt"] : new Date().toISOString(),
-    ...(typeof parsed["expiresAt"] === "string" ? { expiresAt: parsed["expiresAt"] } : {})
+    ...(typeof rawTopUpUrl === "string" ? { topUpUrl: rawTopUpUrl } : {}),
+    savedAt: typeof rawSavedAt === "string" ? rawSavedAt : new Date().toISOString(),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+    ...(refreshExpiresAt !== undefined ? { refreshExpiresAt } : {})
   };
 }
 

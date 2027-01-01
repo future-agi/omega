@@ -15,6 +15,26 @@ import {
 
 export { OMEGA_MODEL_PROVIDER_CONFORMANCE_KIT_PROTOCOL };
 export type { ModelProviderConformanceKitResult };
+export {
+  OMEGA_SURFACE_HEADER,
+  OMEGA_SESSION_ID_HEADER,
+  OMEGA_EVAL_FLEX_HEADER,
+  OMEGA_GATEWAY_SURFACES,
+  OMEGA_DYNAMIC_SESSION_PLACEHOLDER,
+  buildOmegaGatewayRoutingHeaders,
+  resolveOmegaGatewayRoutingFromEnv,
+  mergeGatewayRoutingHeaders,
+  canonicalizeJsonForPromptCache,
+  canonicalizeToolDefinitionForCache,
+  pinModelRequestPrefixForCache,
+  computePromptPrefixFingerprint,
+  measurePrefixCacheOverlapRatio
+} from "./gateway-routing.js";
+export type {
+  OmegaGatewaySurface,
+  OmegaGatewayRoutingOptions,
+  PinModelRequestPrefixOptions
+} from "./gateway-routing.js";
 
 export interface OmegaModelProviderAdapterDescriptor {
   readonly id: string;
