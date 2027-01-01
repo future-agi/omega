@@ -304,6 +304,11 @@
       "version": "1.17.4",
       "date": "2027-01-01",
       "commit": "8ecf6b82b137a30620247b600c18d47efbb27e4d"
+    },
+    {
+      "version": "1.17.5",
+      "date": "2027-01-01",
+      "commit": "1e31c87ac546a2de6494d7c97366d65c707bb8e1"
     }
   ]
 }

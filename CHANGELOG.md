@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.17.5 (2027-01-01)
+
+- **SSH sandboxes, faster team startup and recovery after provider outages.** 6 changes, with no breaking changes to stable exports. See the [Omega 1.17.5 release notes](docs/public-docs/releases/1.17.5.md).
+
 ### v1.17.4 (2027-01-01)
 
 - **Faster chat startup, signed updates and an editor agent that can edit files and run commands.** 6 changes, with no breaking changes to stable exports. See the [Omega 1.17.4 release notes](docs/public-docs/releases/1.17.4.md).
@@ -244,6 +248,19 @@ omega provider catalog --json
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.17.5 (2027-01-01)
+
+A patch release on the `1.17.y` line with no breaking changes to stable exports. See the [Omega 1.17.5 release notes](docs/public-docs/releases/1.17.5.md).
+
+### Changed
+
+- Run commands on a remote machine with `createSshSandbox("ssh://user@host/folder")`. The same command checks apply as in a local sandbox.
+- Teams can start work in parallel without first asking the model to assign each role on the fixed and tree routes.
+- Society runs keep dispatch state on disk. `omega memory delete` also erases the local society run database.
+- `OMEGA_LOCAL_ONLY=1` blocks remote model calls in scripted chat, `omega run` and `omega code-worker`.
+- `/merge-task` lists new files from a background worktree and can copy binary files byte for byte in a trusted directory with auto-edit enabled.
+- Set `OMEGA_MODEL_MAX_RETRY_AFTER_MS` to limit waits after rate limits. Use `--retry-window <seconds>` to resume a run from its last completed step after an outage.
 
 ## v1.17.4 (2027-01-01)
 
