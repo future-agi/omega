@@ -95,7 +95,6 @@ export function SystemNotice({
           what={said.what.replaceAll("`", "")}
           safe={[said.safe].filter((line) => line !== "")}
           keys={said.keys}
-          isLow={isLow}
         />
       </Box>
     );
@@ -110,7 +109,7 @@ export function SystemNotice({
             {aloud(trouble)}
           </Text>
         ) : (
-          <TroubleBlock theme={theme} {...trouble} isLow={isLow} />
+          <TroubleBlock theme={theme} {...trouble} />
         )}
       </Box>
     );

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { WorkingIndicator, type LiveActivitySource } from "./WorkingIndicator.js";
-import { defaultTuiTheme, plainTuiTheme, TUI_SPINNER_FRAMES } from "../theme.js";
+import { defaultTuiTheme, FUTURE_AGI_STAR_SPINNER, plainTuiTheme, TUI_SPINNER_FRAMES } from "../theme.js";
 import { formatTurnRetryStatus } from "../turn-retry.js";
 import { STILL_ACTIVITY_GLYPH } from "../live-activity.js";
 
@@ -9,7 +9,7 @@ describe("WorkingIndicator", () => {
   it("shows a spinner frame, the label, elapsed seconds, and the interrupt hint", () => {
     const { lastFrame } = render(<WorkingIndicator theme={defaultTuiTheme} label="thinking" />);
     const frame = lastFrame() ?? "";
-    expect(frame).toContain(TUI_SPINNER_FRAMES[0]); // deterministic first frame
+    expect(frame).toContain(FUTURE_AGI_STAR_SPINNER[0]); // deterministic first frame
     expect(frame).toContain("thinking");
     expect(frame).toContain("0s");
     expect(frame).toContain("esc to interrupt");
@@ -31,8 +31,8 @@ describe("WorkingIndicator elapsed clock at /motion off", () => {
       expect(lastFrame() ?? "").toContain("0s");
       await vi.advanceTimersByTimeAsync(10_000);
       expect(lastFrame() ?? "").toContain("10s");
-      expect(lastFrame() ?? "").toContain(STILL_ACTIVITY_GLYPH);
-      expect(lastFrame() ?? "").not.toContain(TUI_SPINNER_FRAMES[0]);
+      expect(lastFrame() ?? "").toContain("✦");
+      expect(lastFrame() ?? "").not.toContain(FUTURE_AGI_STAR_SPINNER[0]);
     } finally {
       vi.useRealTimers();
     }

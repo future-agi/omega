@@ -17,7 +17,7 @@
       "packages/core/src/models.ts:6612-6640": [{ "text": "return withAnthropicThinking(", "sha": "70c68f956903" }],
       "packages/core/src/models.ts:6862-6970": [{ "text": "assertions: [", "sha": "66e9ee040e91" }],
       "packages/core/src/models.ts:6893-6916": [{ "text": "id: \"model_provider_secret_posture\",", "sha": "9eb68d7d67f0" }],
-      "packages/core/src/models.ts:7346-7482": [{ "text": "...responsesOnlyOptionsSet(options),", "sha": "c18165cc8f36" }],
+      "packages/core/src/models.ts:7346-7482": [{ "text": "...responsesOnlyOptionsSet(options),", "sha": "1d2ba09b69c7" }],
       "packages/core/src/models.ts:7516-7619": [{ "text": "uri: options.uri,", "sha": "4cd59f7b968d" }],
       "packages/core/src/models.ts:7665-7675": [{ "text": "status,", "sha": "050deebe2075" }],
       "packages/core/src/models.ts:7671-7673": [{ "text": "metadata: cleanObject({", "sha": "4047412e2d1d" }],

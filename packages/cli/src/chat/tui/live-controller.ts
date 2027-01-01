@@ -536,7 +536,7 @@ import {
 } from "../steer-delivery.js";
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "../background-runtime.js";
 import { createChatHealthRuntime } from "../health-runtime.js";
-import { createChatSlashComposition } from "../slash-command-composition.js"; import { createForgottenRecords, forgetRun } from "../forgotten-records.js"; import { carriedSettings } from "../carried-settings.js";
+import { createChatSlashComposition, type ChatSlashCompositionRuntime } from "../slash-command-composition.js"; import { createForgottenRecords, forgetRun } from "../forgotten-records.js"; import { carriedSettings } from "../carried-settings.js";
 import { ensureChatPlanContext, saveChatPlanProposal } from "../plan-file.js";
 // `/review --independent` has no fresh-context reviewer in this build (see createChatSlashComposition below).
 import { loadGatewayAuth } from "../../gateway-auth-store.js";
@@ -3227,7 +3227,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Before a plugin's server runs without limits: one typed question in place of the composer; Esc leaves it unanswered.
   const askPluginUnconfined: AskPluginUnconfined = (question) => withTuiQuestionSession({}, (session) =>
     readUnconfinedAnswer(question, (text) => session.readLine(() => { connectorSettingPrompt = text; })));
-  let dispatchSlashImpl: ((line: string, autoCompactionSignal?: AbortSignal) => Promise<string | undefined>) | undefined;
+  let dispatchSlashImpl: ((line: string, autoCompactionSignal?: AbortSignal) => Promise<string | undefined>) | undefined; let askBesideImpl: ChatSlashCompositionRuntime["askBeside"] | undefined;
   // T5 — the quick shell takes the cancelling signal: `sandbox.run` SIGTERMs (then SIGKILLs) the
   // spawned child's process group when it aborts, which is what makes Esc a real cancel here.
   let runShellImpl: ((cmd: string, signal?: AbortSignal, onNoResult?: (how: QuickShellNoResult) => void, watch?: QuickShellWatch, onEnd?: (how: string) => void, terminal?: PersonsTerminal) => Promise<void>) | undefined;
@@ -3265,6 +3265,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const writingClaims = new ActiveWritingClaims(); const liveTeamsForModel = () => swarm.liveSnapshot({ activeWritingClaims: writingClaims.active(currentSessionId()), swarmIdOf: (runId) => swarmLiveBus.idOfRun(runId), admits: (claim) => { const id = claim.split("+", 1)[0]!; return id !== claim && id.startsWith("swarm-") || wordsOfChats.admitsHelper((backgroundRuntime?.tasks ?? []).find((task) => task.id === id) ?? { id }); } }, currentSessionId());
   let besideLaunchedEpoch = -1;
   const swarmResults = new SwarmResults({ numbers: (chat, id) => swarm.numbersOfSwarm(id, chat), chat: () => currentSessionId(), send: (text, line) => { handlers?.onMessage({ id: `swarms-${createIdentifierSuffix()}`, role: "system", text: line }); controller.submit(text); },
+    onRecorded: (chat, records) => { if (stopped || sessionStore === undefined || sessionRecordId === undefined || chat !== currentSessionId()) return; const store = sessionStore, recordId = resolveLiveChatSessionRecordId(store, sessionRecordId), payload = serializeSwarmEvidenceRecords(records); void postTurnWork.run(async () => { try { await store.update(recordId, { metadata: { [SWARM_EVIDENCE_METADATA_KEY]: payload } }); } catch { /* best-effort mirror; transcript also keeps the record */ } }); },
     told: (id) => { const tasks = (backgroundRuntime?.tasks ?? []) as ChatBackgroundRuntime["tasks"][number][], at = tasks.findIndex((task) => task.id === id); if (at !== -1) { tasks.splice(at, 1); void backgroundRuntime?.checkpointBackgroundTasks().catch(() => undefined); } },
     isFree: () => queueCanRun() && turnQueue.waiting().length === 0 && pendingApprovals.size === 0 && !writingClaims.isMerging() && accessQuestion === undefined && !goalLoop.isActive() && !limitWaiting.isOffered && heldKeylessTasks.length === 0 && !keylessFallback });
   const suppressScheduledCoordinationEvent = (scheduler: SchedulerService, event: string, causedByScheduledWork = false): boolean => {
@@ -4165,7 +4166,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // route (submit) and bound to that turn's epoch, so it dies with the turn: an interrupt, a newer turn
   // or an idle slash command (no model turn active) all read `false`. See turnAsksForOrchestration.
   let turnOrchestrationConsent = { epoch: -1, requested: false, text: "" };
-  const swarm = new SwarmOfChat({ costOf: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route, endpoint: overlayVendor() }), limitUsd: () => tuiHardBudget?.budgetUsd }); swarmLiveBus.names = (one) => { const names = new Map<string, string>(); swarm.liveSnapshot({ hearsName: ({ runId, part, name }) => { if (runId === one.runId) names.set(part, displayAgentName(name)); } }, one.chat); return names; }; void import("../team-copies-tidy.js").then(({ tidyCopies }) => tidyCopies(options.io.env ?? process.env)).catch(() => {});
+  const swarm = new SwarmOfChat({ costOf: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route, endpoint: overlayVendor() }), limitUsd: () => tuiHardBudget?.budgetUsd }); swarm.readOnlyMcpSummary = (trusted) => readOnlyMcpDisclosure(liveTools, trusted); swarmLiveBus.names = (one) => { const names = new Map<string, string>(); swarm.liveSnapshot({ hearsName: ({ runId, part, name }) => { if (runId === one.runId) names.set(part, displayAgentName(name)); } }, one.chat); return names; }; void import("../team-copies-tidy.js").then(({ tidyCopies }) => tidyCopies(options.io.env ?? process.env)).catch(() => {});
   const orchestrationRequestedThisTurn = (request: ToolApprovalRequest): boolean => {
     if (!modelTurnActive || turnOrchestrationConsent.epoch !== turnEpoch) return false;
     const drivable = scheduledContinuations.drivableTrees(taskTreesStartedHere);
@@ -4174,8 +4175,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const history: Message[] = [];
   let saidOldestStay = false;
   /** The conversation before the newest message, as the chat's next run is sent it. Says it once when the oldest messages stay behind. */
-  const conversationToSend = (h: TuiEventHandlers): Message[] => {
-    const before = withoutSettledSteeringRows(history.slice(0, -1)), isCached = keepsOneSystemPrompt(liveInnerProvider, options.io.env ?? process.env); // the vendor's own address
+  const conversationToSend = (h: TuiEventHandlers, currentTurnRow?: Message): Message[] => {
+    const cutIndex = currentTurnRow === undefined ? -1 : history.lastIndexOf(currentTurnRow), before = withoutSettledSteeringRows(cutIndex >= 0 ? history.slice(0, cutIndex) : history.slice(0, -1)), isCached = keepsOneSystemPrompt(liveInnerProvider, options.io.env ?? process.env); // the vendor's own address
     contextHudFields(); // counts what stands beside the conversation now: the ledger's own shares shrink when old rows stay behind
     const room = roomForHistory(statedContextWindow(model, liveProvider, overlayVendor(), isCached), isCached, estimateTokensFromChars(charsBesideHistory));
     const stay = rowsLeftBehind(before, room) > 0;
@@ -7023,7 +7024,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           storeNotify: (line) => sessionStoreNotice(line)
         }));
         if (session === undefined) return;
-        history.push(...session.history); chatNames.openedAgain(session.sessionRecord.createdAt);
+        history.push(...session.history); swarmResults.restore(session.sessionId, session.history, session.sessionRecord.metadata); chatNames.openedAgain(session.sessionRecord.createdAt);
         historyCharCount.appendMany(session.history);
         // X-8 — only the conversation, and only when there IS one. System/developer/tool rows carry the
         // prompt scaffolding, not the exchange the operator remembers; replaying those would make a
@@ -7790,7 +7791,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         void liveLivingMemory.refreshDreamHistory();
 
         if (await endsAtTurn()) return;
-        forgetStepsTakenBack = () => forgetEpisodes(omega.app.runtime.embodiment?.memory); const composition = createChatSlashComposition({ sayAtOnce: (line) => { if (stopped || handlers === undefined) return false; handlers.onMessage({ id: `notes-taken-${createIdentifierSuffix()}`, role: "system", text: line }); return true; }, anotherChat: () => { advanceSessionGenerationFn(); chatNumber += 1; wordsOfChats.anotherChat(); forgetEpisodes(omega.app.runtime.embodiment?.memory); }, chatOpened: wordsOfChats.chatOpened, savesRewound: () => !isReplacing, chatBranched: (from) => filesRead.branchedFrom(from), onChatDeleted: () => { goalCheckpointMeta = { filesChanged: [], stepsCompleted: 0 }; unfinishedTurn.wipe(); besideChat.forget(); for (const wipe of teamWipes) wipe(); }, forgetResults: (sessionId, deletedAt) => { filesRead.forget(sessionId); settledLanes.forget(sessionId, deletedAt); swarmResults.forget(sessionId, deletedAt); swarm.forget(sessionId); jobsForModel.forget(sessionId, deletedAt); runActivityLedger.forgetRequests(sessionId); replacedMessages.forget(); }, goalRun: goalLoop, forgottenRecords, getSocietyAuto: () => societyAutoMode, getHardBudget: () => tuiHardBudget, personTypes: () => true,
+        forgetStepsTakenBack = () => forgetEpisodes(omega.app.runtime.embodiment?.memory); const composition = createChatSlashComposition({ sayAtOnce: (line) => { if (stopped || handlers === undefined) return false; handlers.onMessage({ id: `notes-taken-${createIdentifierSuffix()}`, role: "system", text: line }); return true; }, anotherChat: () => { advanceSessionGenerationFn(); chatNumber += 1; wordsOfChats.anotherChat(); forgetEpisodes(omega.app.runtime.embodiment?.memory); }, chatOpened: () => { wordsOfChats.chatOpened(); swarmResults.restore(currentSessionId(), history); }, savesRewound: () => !isReplacing, chatBranched: (from) => filesRead.branchedFrom(from), onChatDeleted: () => { goalCheckpointMeta = { filesChanged: [], stepsCompleted: 0 }; unfinishedTurn.wipe(); besideChat.forget(); for (const wipe of teamWipes) wipe(); }, forgetResults: (sessionId, deletedAt) => { filesRead.forget(sessionId); settledLanes.forget(sessionId, deletedAt); swarmResults.forget(sessionId, deletedAt); swarm.forget(sessionId); jobsForModel.forget(sessionId, deletedAt); runActivityLedger.forgetRequests(sessionId); replacedMessages.forget(); }, goalRun: goalLoop, forgottenRecords, getSocietyAuto: () => societyAutoMode, getHardBudget: () => tuiHardBudget, personTypes: () => true,
           args: options.args, cfgArgs, io: captureIo, promptIo: captureIo, json: false, isTty: true,
           // `/review --independent`: the fresh-context reviewer is not part of this build. The flag says so
           // and queues a normal review in this conversation. Its runner is ../independent-review-live.ts; to
@@ -8070,7 +8071,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (scope !== undefined) { scope.replaceLatestTurn = next; }
           },
         });
-        dispatchSlashImpl = async (line: string, autoCompactionSignal?: AbortSignal) => {
+        askBesideImpl = composition.askBeside; dispatchSlashImpl = async (line: string, autoCompactionSignal?: AbortSignal) => {
           const slashToken = line.trim().startsWith("/") ? line.trim().split(/\s+/u)[0]!.toLowerCase() : undefined; if (slashToken !== undefined && READS_THE_CONVERSATION.has(slashToken)) await lookForDeletion(); if (!modelTurnActive) memoryWorkBegins(memory);
           if (slashToken !== undefined) {
             const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
@@ -10051,7 +10052,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // printed success receipts but NEVER reached the model in the TUI. Wraps the fully-assembled
           // input (after @-mentions + memory recall) so both the single-agent turn and society members
           // inherit the posture. A no-op string passthrough when nothing is set (default posture).
-          modelInput = applyOperatorFrameFn(modelInput); const swarmWork = operatorTurn || text === SWARMS_HAVE_ENDED ? swarmResults.forTurn(currentSessionId(), (ranAt) => ranAt === undefined || wordsOfChats.admitsHelper({ ranAt })) : undefined; if (swarmWork?.hasRead === false) sharedFactsFn()?.noteSaid(swarmWork.text); const reportedWork = operatorTurn ? [swarmWork?.text, settledLanes.forModel(currentSessionId(), wordsOfChats.admitsHelper)].filter((one) => one !== undefined).join("\n\n") || undefined : swarmWork?.text; const liveTeamSnapshot = operatorTurn ? wordsOfChats.forAWholeTurn(liveTeamsForModel) : undefined; const liveTeamStatusTurn = liveTeamSnapshot !== undefined && liveTeamSnapshot.totals.runningTeams > 0 && isTeamStatusQuestion(routeText); const liveTeamContext = shouldInjectLiveTeamContext(liveTeamSnapshot, routeText) ? formatLiveTeamContext(liveTeamSnapshot!) : undefined; const ownEndedWork = operatorTurn ? jobsForModel.forModel(sessionShellJobs.list(), reportedWork, currentSessionId()) : reportedWork; const endedWork = liveTeamContext === undefined ? ownEndedWork : [ownEndedWork, liveTeamContext].filter((one) => one !== undefined).join("\n\n"); // outside text for the model: nothing below may judge it
+          modelInput = applyOperatorFrameFn(modelInput); const swarmWork = operatorTurn || text === SWARMS_HAVE_ENDED ? swarmResults.forTurn(currentSessionId(), (ranAt) => ranAt === undefined || wordsOfChats.admitsHelper({ ranAt }), operatorTurn ? routeText : undefined) : undefined; if (swarmWork?.hasRead === false) sharedFactsFn()?.noteSaid(swarmWork.text); const laneWork = operatorTurn ? settledLanes.forModel(currentSessionId(), wordsOfChats.admitsHelper) : undefined; const reportedWork = [swarmWork?.text, laneWork].filter((one) => one !== undefined).join("\n\n") || undefined; const liveTeamSnapshot = operatorTurn ? wordsOfChats.forAWholeTurn(liveTeamsForModel) : undefined; const liveTeamStatusTurn = liveTeamSnapshot !== undefined && liveTeamSnapshot.totals.runningTeams > 0 && isTeamStatusQuestion(routeText); const liveTeamContext = shouldInjectLiveTeamContext(liveTeamSnapshot, routeText) ? formatLiveTeamContext(liveTeamSnapshot!) : undefined; const ownEndedWork = operatorTurn ? jobsForModel.forModel(sessionShellJobs.list(), laneWork, currentSessionId()) : undefined; const endedWork = [swarmWork?.text, ownEndedWork, liveTeamContext].filter((one) => one !== undefined).join("\n\n") || undefined; // outside text for the model: nothing below may judge it
           // Society routing (Phase F): run the turn through the multi-agent society + live tree and settle the
           // ONE final answer through the SAME stream path (onStreamDelta → onStreamEnd) as a normal turn —
           // single in, single out. Members are still text-only (no tool execution), but both fixed and elastic
@@ -10539,7 +10540,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // was wiped before onStreamEnd could fold it (the lane-19 transcripts showed the
               // recap but no answer). This mirrors the normal turn's `a-final` ship path.
               h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: presented, ...settledReasoning() });
-              dropAnsweredTurnWork(history, text, onlyReads); appendHistory(answerRow(presented, stepsForAnswer(), onlyReads));
+              dropAnsweredTurnWork(history, text, onlyReads); appendHistory(answerRow(appendSwarmEvidenceToAnswer(presented, swarmWork?.durableEvidenceText), stepsForAnswer(), onlyReads));
               turnAnswerCommitted = true;
               lastAssistantMessage = presented;
               showEvidence(presented, memberToolResults);
@@ -10716,7 +10717,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             parts.push(...imageParts);
             turnInput = parts;
           }
-          const priorHistory = [...(directContinuationHistory ?? historyWithTurnWork(conversationToSend(h), roomFor(text, isResumed || isAgain, charsForSteps(history, model)), wordsOfChats.admitsHelper)), ...(endedWork !== undefined ? [settledResultsRow(endedWork, reportedWork !== undefined || liveTeamContext !== undefined, swarmWork?.secrets)] : [])];
+          const priorHistory = [...(liveTeamContext !== undefined ? [liveTeamContextRow(liveTeamContext)] : []), ...(operatorTurn && swarmWork !== undefined ? [swarmEvidenceContextRow(swarmWork.text, true, swarmWork.secrets)] : []), ...(directContinuationHistory ?? historyWithTurnWork(conversationToSend(h, turnRow), roomFor(text, isResumed || isAgain, charsForSteps(history, model)), wordsOfChats.admitsHelper)), ...(!operatorTurn && swarmWork !== undefined ? [settledResultsRow(swarmWork.text, true, swarmWork.secrets)] : []), ...(ownEndedWork !== undefined ? [settledResultsRow(ownEndedWork, laneWork !== undefined)] : [])];
           const routeControl = resolveTuiWorkflowRouteControl({
             route: workflowTurnRoute,
             choice: workflowChoice,
@@ -12738,8 +12739,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             // The truncation notice is presentation only: subsequent turns and /copy must retain
             // the model's answer, while the workflow receipt retains the structured outcome.
-            if (capStopped || circled) { appendHistory(withTurnSteps({ role: "assistant", content: finalText }, stepsOfTurn())); interruptedRows = lastTurnRows(history); }
-            else { dropAnsweredTurnWork(history, text, onlyReads); appendHistory(answerRow(finalText, stepsForAnswer(), onlyReads)); }
+            if (capStopped || circled) { appendHistory(withTurnSteps({ role: "assistant", content: appendSwarmEvidenceToAnswer(finalText, swarmWork?.durableEvidenceText) }, stepsOfTurn())); interruptedRows = lastTurnRows(history); }
+            else { dropAnsweredTurnWork(history, text, onlyReads); appendHistory(answerRow(appendSwarmEvidenceToAnswer(finalText, swarmWork?.durableEvidenceText), stepsForAnswer(), onlyReads)); }
             turnAnswerCommitted = true;
             lastAssistantMessage = finalText;
             // Replace the live stream buffer with the accepted runtime output. `onMessage` clears any
@@ -15810,7 +15811,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     // The files behind `@`, by the sandbox that a sent message reads them from. What git leaves out stands last.
-    ...projectFilesLater(options.workspaceRoot, () => mentionSandbox, chatNames, gitCheckIgnoredPaths),
+    ...projectFilesLater(options.workspaceRoot, () => mentionSandbox, chatNames, gitCheckIgnoredPaths), askBeside: async (question, asked) => (await import("./live-side-questions.js")).askOnSession({ run: stopped ? undefined : askBesideImpl, scopes: commandScopes, ended: () => { if (!stopped) handlers?.onStatus(usedStatusSnapshot()); }, failed: (error) => { if (findChatHardBudgetExceededError(error) !== undefined) askLimit(); }, prepare: async () => { getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true }).capture("tui_slash_command", { command_name: "/btw", success: true, surface: "tui" }); if (!modelTurnActive) { lookAtTrust(); if (await instructionFileEvents.beginTurn(currentSessionId()) || liveInstructionTrustChanged()) reloadLiveProjectInstructions?.(); if (memoryStore !== undefined) memoryWorkBegins(memoryStore); } await lookForDeletion(); } }, question, asked),
 
     async previewInputCost(input: string) {
       if (mentionSandbox === undefined) return undefined;
@@ -16307,7 +16308,7 @@ import { appendTaskTreeReceiptsByResultIdentity, type TuiProviderOperationDeadli
 export { appendTaskTreeReceiptsByResultIdentity, type TuiProviderOperationDeadlinePolicy, resolveTuiProviderOperationDeadlinePolicy, OMEGA_BENCH_SOCIETY_ENV, shouldUseTuiRetryWindow } from "./controller-parts-start.js";
 import { SwarmsInLine } from "../swarms-in-line.js";
 import { SwarmControls } from "../swarm-controls.js";
-import { SWARM_TASK, SWARMS_HAVE_ENDED, SwarmResults } from "../swarm-results.js"; import { besideNow } from "../beside-scope.js"; import { ActiveWritingClaims } from "../active-writing-claims.js"; import { formatLiveTeamContext, isTeamStatusQuestion, shouldInjectLiveTeamContext } from "../live-team-snapshot.js";
+import { appendSwarmEvidenceToAnswer, serializeSwarmEvidenceRecords, SWARM_EVIDENCE_METADATA_KEY, SWARM_TASK, SWARMS_HAVE_ENDED, swarmEvidenceContextRow, SwarmResults } from "../swarm-results.js"; import { besideNow } from "../beside-scope.js"; import { ActiveWritingClaims } from "../active-writing-claims.js"; import { formatLiveTeamContext, isTeamStatusQuestion, liveTeamContextRow, shouldInjectLiveTeamContext } from "../live-team-snapshot.js"; import { readOnlyMcpDisclosure } from "../approval-tool-source.js";
 import { readsOfTurnOf } from "../outside-text-of-chat.js";
 import { callsOfChat } from "../forget-calls.js"; import { besideTheTurns } from "../deleted-chat-memory.js";
 import type { ToolExecutionContext } from "@omega/core"; import { SwarmLiveBus } from "../swarm-live-bus.js";

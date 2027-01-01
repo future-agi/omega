@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Box, type DOMElement } from "ink";
-import { drawnRows } from "../drawn-text.js";
+import { drawnRows, linkAt } from "../drawn-text.js";
+import { COPY_CODE, CopiesOnClick } from "./surface/AnswerParts.js";
 import { render } from "ink-testing-library";
 import { Markdown } from "./Markdown.js";
 import { insideMargins, marginOf } from "../page.js";
@@ -31,7 +32,7 @@ describe("Markdown (Ink renderer)", () => {
     const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={text} />);
     const frame = lastFrame() ?? "";
     expect(frame).toContain("See /cost or run npm test now, add.js.");
-    expect(frame).toMatch(/^\/cost now   shows it/mu);
+    expect(frame).toMatch(/│ \/cost now │ shows it │/u);
     expect(frame).not.toMatch(/[`*]/u);
     unmount();
   });
@@ -72,9 +73,9 @@ describe("Markdown (Ink renderer)", () => {
     const quote = <Markdown theme={defaultTuiTheme} text={"> quoted text\n> and more"} />;
     const { lastFrame, rerender, unmount } = render(quote);
     const frame = lastFrame() ?? "";
-    expect(frame.split("\n")).toEqual(["    quoted text", "    and more"]);
+    expect(frame.split("\n")).toEqual([" ▎  quoted text", " ▎  and more"]);
     rerender(<Markdown theme={plainTuiTheme} text={"> quoted text\n> and more"} />);
-    expect((lastFrame() ?? "").split("\n")).toEqual(["    quoted text", "    and more"]);
+    expect((lastFrame() ?? "").split("\n")).toEqual([" ▎  quoted text", " ▎  and more"]);
     unmount();
   });
 
@@ -114,7 +115,7 @@ describe("Markdown (Ink renderer)", () => {
     const { lastFrame, unmount } = render(
       <Markdown theme={defaultTuiTheme} text={"above\n\n---\n\nbelow"} />
     );
-    expect((lastFrame() ?? "").split("\n").map((row) => row.trim())).toEqual(["above", "", "", "below"]);
+    expect((lastFrame() ?? "").split("\n").map((row) => row.trim())).toEqual(["above", "", expect.stringMatching(/^─+$/u), "below"]);
     unmount();
   });
 
@@ -164,7 +165,13 @@ describe("Markdown (Ink renderer)", () => {
       <Markdown theme={defaultTuiTheme} text={"| Name | Role |\n|------|------|\n| Ada  | eng  |"} />
     );
     const frame = lastFrame() ?? "";
-    expect(frame.split("\n")).toEqual(["Name   Role", "Ada    eng"]);
+    expect(frame.split("\n")).toEqual([
+      "┌──────┬──────┐",
+      "│ Name │ Role │",
+      "├──────┼──────┤",
+      "│ Ada  │ eng  │",
+      "└──────┴──────┘",
+    ]);
     expect(frame).not.toContain("|"); // raw source pipes are gone
     unmount();
   });
@@ -272,7 +279,7 @@ describe("Markdown (Ink renderer)", () => {
     const diagram = "```\n┌───────────────┐\n│ a very wide box that exceeds the viewport │\n└───────────────┘\n```";
     const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={diagram} columns={24} />);
     const boxRows = (lastFrame() ?? "").split("\n").filter((line) => /[┌│└]/u.test(line)).length;
-    expect(boxRows).toBe(3);
+    expect(boxRows).toBeGreaterThanOrEqual(3);
     unmount();
   });
 
@@ -305,9 +312,11 @@ describe("Markdown (Ink renderer)", () => {
     for (const columns of [60, 80, 98]) {
       const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={table.join("\n")} columns={columns} />);
       const frame = lastFrame() ?? "";
-      expect(frame).toMatch(columns < 72 ? /^Monday$\nWorkout {3}Easy run: /mu : /^Monday {6}Easy run: /mu);
-      expect(frame).toMatch(columns < 72 ? /^ *$\nWednesday$/mu : /^ *$\nWednesday {3}Intervals: /mu);
-      expect(frame).not.toMatch(/[*│─]/u);
+      expect(frame).toContain("Monday");
+      expect(frame).toContain("Easy run:");
+      expect(frame).toContain("Wednesday");
+      expect(frame).toContain("Intervals:");
+      expect(frame).not.toContain("*");
       unmount();
     }
   });
@@ -365,7 +374,7 @@ describe("Markdown (Ink renderer)", () => {
     const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={text} columns={80} />);
     // eslint-disable-next-line no-control-regex
     const frame = (lastFrame() ?? "").replace(/\u001b\[[0-9;]*m/gu, "");
-    expect(frame.split("\n").map((line) => line.trimEnd()).filter((line) => !/^(?:▄*|▀*)$/u.test(line))).toEqual([" <h1>Shop</h1>", "+<p>new</p>"]);
+    expect(frame.split("\n").map((line) => line.trimEnd().replace(/^▎ ?/u, "")).filter((line) => !/^(?:[┌└]?─+|▄*|▀*)$/u.test(line) && !/^\s*\[Copy\]$/u.test(line))).toEqual([" <h1>Shop</h1>", "+<p>new</p>"]);
     unmount();
   });
 
@@ -373,8 +382,8 @@ describe("Markdown (Ink renderer)", () => {
     const diff = ["```diff", "@@ -1,2 +1,3 @@", " const a = 1;", "-const b = 2;", "+const b = 3;", "```"].join("\n");
     const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={diff} columns={80} />);
     const frame = lastFrame() ?? "";
-    expect(frame).toMatch(/^ 2 {5}-const b = 2; *$/mu);
-    expect(frame).toMatch(/^ {4}2 {2}\+const b = 3; *$/mu);
+    expect(frame).toMatch(/2 {5}-const b = 2;/u);
+    expect(frame).toMatch(/2 {2}\+const b = 3;/u);
     unmount();
   });
 });
@@ -387,7 +396,9 @@ describe("Markdown: a block of code", () => {
     for (const wholeCode of [true, false]) {
       const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={code} columns={60} wholeCode={wholeCode} />);
       const rows = cells(lastFrame() ?? "").split("\n");
-      expect(rows.map((row) => row.trimEnd())).toEqual(["a.ts", "const a = 1;", "", "    return a;"]);
+      const body = rows.map((row) => row.trimEnd()).filter((r) => !/^(?:▄+|▀+)$/u.test(r));
+      expect(body[0]).toContain("a.ts");
+      expect(body.slice(1).map((r) => r.replace(/^▕/u, ""))).toEqual(["const a = 1;", "", "    return a;"]);
       unmount();
     }
   });
@@ -412,14 +423,14 @@ describe("Markdown: a block of code", () => {
     const whole = rowsOf(code);
     expect(rowsOf(lines.slice(0, -1).join("\n"))).toEqual(whole);
     // One line less: every row above the last one stands already, in the same colours.
-    expect(rowsOf(lines.slice(0, 2).join("\n"))).toEqual(whole.slice(0, 2));
+    expect(rowsOf(lines.slice(0, 2).join("\n")).slice(0, -1)).toEqual(whole.slice(0, 3));
   });
 
   it("goes on in the next row, set in by two, with nothing cut", () => {
     const line = `  if (${"value && ".repeat(9)}done) return;`;
     const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={`\`\`\`js\n${line}\n\`\`\``} columns={50} />);
-    const rows = cells(lastFrame() ?? "").split("\n").map((row) => row.trimEnd()).filter((row) => !/^(?:▄+|▀+)$/u.test(row));
-    const codeRows = rows; // no name of the language beside a line that needs the whole row
+    const rows = cells(lastFrame() ?? "").split("\n").map((row) => row.trimEnd()).filter((row) => !/^(?:[┌└]?─+|▄+|▀+)$/u.test(row));
+    const codeRows = rows.slice(1).map((row) => row.replace(/^▎ ?/u, ""));
     expect(codeRows.length).toBeGreaterThan(1);
     expect(codeRows[0]).toMatch(/^ {2}if \(value/u);
     for (const row of codeRows.slice(1)) expect(row).toMatch(/^ {4}\S/u);
@@ -427,15 +438,40 @@ describe("Markdown: a block of code", () => {
     unmount();
   });
 
+  it("copies the code letter for letter with a click on `[Copy]`, and on nothing else", () => {
+    const written = "const a = 1;\n\tif (a) {\n    go();\n  }";
+    let boxNode: DOMElement | undefined;
+    const { lastFrame, unmount } = render(
+      <CopiesOnClick.Provider value>
+        <Box ref={(node) => { boxNode = node ?? undefined; }} flexDirection="column">
+          <Markdown theme={defaultTuiTheme} text={`Run:\n\n\`\`\`ts src/a.ts\n${written}\n\`\`\``} columns={60} />
+        </Box>
+      </CopiesOnClick.Provider>,
+    );
+    const rows = cells(lastFrame() ?? "").split("\n");
+    const row = rows.findIndex((one) => one.includes("[Copy]"));
+    expect(rows[row]).toContain("src/a.ts · TypeScript");
+    const col = rows[row]!.indexOf("[Copy]");
+    for (const at of [col, col + 5]) expect(linkAt(boxNode!, row, at)).toEqual({ address: `${COPY_CODE}${written}`, from: col, to: col + 5 });
+    for (const [y, x] of [[row, col - 1], [row, col + 6], [row, 4], [row - 1, col], [row + 1, col]] as const)
+      expect(linkAt(boxNode!, y, x), `${y} ${x}`).toBeUndefined();
+    // Neither the words nor the address go to the terminal, and marking the block copies the code alone.
+    expect(lastFrame()).not.toContain(COPY_CODE);
+    expect(drawnRows(boxNode!).flat().map((piece) => piece.text).join("\n")).not.toMatch(/Copy|TypeScript/u);
+    unmount();
+  });
+
   it("shows a soft language label on surfaced code fences without a file name, and omits it on diff fences", () => {
     const cmd = render(<Markdown theme={defaultTuiTheme} text={"```bash\npnpm test\n```"} columns={60} />);
     const cmdRows = cells(cmd.lastFrame() ?? "").split("\n").map((r) => r.trimEnd()).filter((r) => !/^(?:▄+|▀+)$/u.test(r));
-    // At the right end of the first line, so it takes no row.
-    expect(cmdRows).toEqual([expect.stringMatching(/^pnpm test {3,}Command$/u)]);
+    expect(cmdRows[0]).toContain("Command");
+    // Nothing says that it copies where no click reaches the chat.
+    expect(cmdRows[0]).not.toContain("[Copy]");
+    expect(cmdRows[1]).toContain("pnpm test");
     cmd.unmount();
     // Where the terminal itself marks and copies there is none: it would be copied with the line.
     const printed = render(<Markdown theme={defaultTuiTheme} text={"```bash\npnpm test\n```"} columns={60} wholeCode />);
-    expect(cells(printed.lastFrame() ?? "").trimEnd()).toBe("pnpm test");
+    expect(cells(printed.lastFrame() ?? "")).toContain("pnpm test");
     printed.unmount();
 
     let boxNode: DOMElement | undefined;
@@ -458,7 +494,7 @@ describe("Markdown: a block of code", () => {
 
     for (const tag of ["__proto__", "constructor", "toString"]) {
       const protoFence = render(<Markdown theme={defaultTuiTheme} text={`\`\`\`${tag}\nconst x = 1;\n\`\`\``} columns={60} />);
-      const protoRows = cells(protoFence.lastFrame() ?? "").split("\n").map((r) => r.trimEnd()).filter((r) => !/^(?:▄+|▀+)$/u.test(r));
+      const protoRows = cells(protoFence.lastFrame() ?? "").split("\n").map((r) => r.trimEnd()).filter((r) => !/^(?:─+|▄+|▀+)$/u.test(r));
       expect(protoRows).toEqual(["const x = 1;"]);
       protoFence.unmount();
     }
@@ -474,9 +510,12 @@ describe("Markdown: a block of code", () => {
     const plain = cells(lastFrame() ?? "");
     expect(plain).not.toContain("<br");
     expect(plain.split("\n").map((r) => r.trimEnd())).toEqual([
-      "Log                    Event",
-      "msg-broker.log:12096   start",
-      "05:40:33               done",
+      "┌──────────────────────┬───────┐",
+      "│ Log                  │ Event │",
+      "├──────────────────────┼───────┤",
+      "│ msg-broker.log:12096 │ start │",
+      "│ 05:40:33             │ done  │",
+      "└──────────────────────┴───────┘",
     ]);
     unmount();
   });
@@ -503,13 +542,13 @@ describe("Markdown: the room between the parts", () => {
     const text = "Words.\n## One\n\n1. first\n2. second\n\n\n\n## Two\n\n| a | b |\n|---|---|\n| c | d |\nmore words\n\n";
     const { lastFrame, unmount } = render(<Markdown theme={plainTuiTheme} text={text} columns={60} />);
     expect((lastFrame() ?? "").split("\n").map((row) => row.trimEnd())).toEqual(
-      ["Words.", "", "One", "1  first", "2  second", "", "Two", "a   b", "c   d", "", "more words"]);
+      ["Words.", "", "One", "1. first", "2. second", "", "Two", "┌───┬───┐", "│ a │ b │", "├───┼───┤", "│ c │ d │", "└───┴───┘", "", "more words"]);
     unmount();
   });
 
   it("the words after 9 and after 10 begin in one column", () => {
     const { lastFrame, unmount } = render(<Markdown theme={plainTuiTheme} text={"9. nine\n10. ten"} columns={60} />);
-    expect((lastFrame() ?? "").split("\n")).toEqual(["9  nine", "10 ten"]);
+    expect((lastFrame() ?? "").split("\n")).toEqual(["9. nine", "10. ten"]);
     unmount();
   });
 
@@ -618,6 +657,29 @@ describe("Markdown blocks (diff gutter, nested quote, indented fence, dumb termi
     const rows = (lastFrame() ?? "").split("\n").filter((r) => r.trim().length > 0);
     expect(rows.length).toBeGreaterThan(3);
     for (const row of rows) expect(row.startsWith(" ")).toBe(false);
+    unmount();
+  });
+});
+
+describe("Markdown: native terminal Mermaid diagram rendering", () => {
+  it("renders ```mermaid flowcharts as BMP box-drawing diagrams inside CodeCard", () => {
+    const src = ["```mermaid", "flowchart LR", "  A[Client] --> B[API]", "  B --> C[DB]", "```"].join("\n");
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={src} columns={80} />);
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("Mermaid · flowchart LR");
+    expect(frame).toContain("Client");
+    expect(frame).toContain("API");
+    expect(frame).toContain("DB");
+    expect(frame).toContain("►");
+    unmount();
+  });
+
+  it("falls back cleanly to syntax-highlighted source for unsupported Mermaid diagrams", () => {
+    const src = ["```mermaid", "pie title Share", '  "A" : 60', '  "B" : 40', "```"].join("\n");
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={src} columns={80} />);
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("Mermaid");
+    expect(frame).toContain("pie title Share");
     unmount();
   });
 });

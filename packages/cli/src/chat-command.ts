@@ -122,7 +122,7 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatArgsWithResume, chatFullscreenIgnoredNotice, chatLaunchError, chatScreenOpens, launchRefusalSentence, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js"; import { limitsNotInForce } from "./chat-command/protecting-flag-values.js";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, withoutScriptTitle, asksForPipe, EMPTY_PROMPT, NO_MESSAGE, noMessage, withAskWord, withContinueFlag } from "./chat-command/launch-args.js"; import type { PipedMessage } from "./chat-command/piped-message.js"; import { PASSED_OVER_TOKEN, passedOverLines } from "./chat-command/joined-flags.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, withoutScriptTitle, asksForPipe, EMPTY_PROMPT, NO_MESSAGE, noMessage, normalizeChatShortFlags, withAskWord } from "./chat-command/launch-args.js"; import type { PipedMessage } from "./chat-command/piped-message.js"; import { PASSED_OVER_TOKEN, passedOverLines } from "./chat-command/joined-flags.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js"; import { filesForModel } from "./chat/mentioned-files.js";
 import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
@@ -521,7 +521,7 @@ export async function chatCommand(
     return chatSendCommand(args.slice(1), io);
   }
   makeRoomForExitListeners(); if (process.stdin.isTTY && process.stdout.isTTY) keepProgramWarnings(); // a script reads them on stderr
-  args = withAskWord(withContinueFlag(args)); const typedFlags = splitAtPromptText(args).flags; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
+  args = normalizeChatShortFlags(withAskWord(args)); const typedFlags = splitAtPromptText(args).flags; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
   const names = withPlainNames(args, io.env ?? process.env); args = names.args; rememberLaunch(args, names.env);
   if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env }; chatBegins(io.env); if (process.platform === "win32" && !await (await import("./chat/far-folder.js")).chatMayOpen(args, promptText, io)) return 1; // before anything of the folder is read
   if ((io.stdinIsTty ?? process.stdin.isTTY === true) && (io.isTty ?? process.stdout.isTTY === true) && chatScreenOpens([...args, ...promptText], io)) keepBeforeChat();
@@ -1119,7 +1119,7 @@ async function runChatCommand(
   let activeElasticSessionId: string | undefined;
   let elasticVerifyNode: ReturnType<typeof createExecutionVerifier> | undefined;
   const memberToolBridge = createChatCommandMemberToolBridge(); memberToolBridge.delegateSociety.attachMoneyLimit(() => hardBudget.budgetUsd !== undefined); memberToolBridge.delegateSociety.attachModelPlace(() => isPatientLocalProvider(lineInnerProvider));
-  const swarm = new SwarmOfChat({ costOf: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: activeProvider.route, endpoint: endpointInUse() }), limitUsd: () => hardBudget.budgetUsd }); swarm.hasMoneyLimit = () => memberToolBridge.delegateSociety.hasMoneyLimit(); swarm.isOnThisComputer = () => memberToolBridge.delegateSociety.isOnThisComputer(); void import("./chat/team-copies-tidy.js").then(({ tidyCopies }) => tidyCopies(io.env ?? process.env)).catch(() => {});
+  const swarm = new SwarmOfChat({ costOf: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: activeProvider.route, endpoint: endpointInUse() }), limitUsd: () => hardBudget.budgetUsd }); swarm.hasMoneyLimit = () => memberToolBridge.delegateSociety.hasMoneyLimit(); swarm.isOnThisComputer = () => memberToolBridge.delegateSociety.isOnThisComputer(); swarm.readOnlyMcpSummary = (trusted) => readOnlyMcpDisclosure(memberToolBridge.delegateSociety.memberBinding()?.tools ?? [], trusted); void import("./chat/team-copies-tidy.js").then(({ tidyCopies }) => tidyCopies(io.env ?? process.env)).catch(() => {});
   memberToolBridge.delegateSociety.attachSocietyStreamSink((event) => swarm.event(event));
   memberToolBridge.delegateSociety.attachTeamWatchSink((event) => swarm.watch(event));
   const laneReports = new LaneReports((event) => swarm.watch(event), () => tasksBehind()); let tasksBehind = (): Parameters<typeof LaneReports.prototype.began>[0][] => [];
@@ -3142,7 +3142,7 @@ async function runChatCommand(
     const keepsPrompt = !oneShot && io.oneShot !== true && toolSurface.mode !== "lean" && keepsOneSystemPrompt(lineInnerProvider, io.env ?? process.env), changedFiles = `${didBefore(history)}${keptForModel(workspaceRoot)}${filesOfChat.changedRow(workspaceRoot)}`;
     const front = keepsPrompt ? "" : changedFiles, askedText = `${front}${asWritten}`;
     const turnInput: RunInput["input"] = turnParts.length > 0 ? [{ type: "text", text: askedText }, ...turnParts] : askedText;
-    const endedWork = operatorInput ? settledLanes?.forModel(liveSessionId, wordsOfChats.admitsHelper) : undefined; const workflowRun = buildChatWorkflowRunInput({
+    const endedWork = operatorInput ? settledLanes?.forModel(liveSessionId, wordsOfChats.admitsHelper) : undefined; const recalledSwarm = operatorInput ? recalledSwarmEvidenceRow({ chat: liveSessionId, history, metadata: liveSessionId === sessionId ? sessionRecord.metadata : undefined, userPrompt: prompt, mayGo: (ranAt) => ranAt === undefined || wordsOfChats.admitsHelper({ ranAt }) }) : undefined; const workflowRun = buildChatWorkflowRunInput({
       // For a `/correct …`/`/learn …` command the model sees the stripped convention text; for
       // everything else `prompt === line`. `@file` mentions (X3) augment it with governed file context.
       input: turnInput, rowText: prompt, rowTag,
@@ -3158,7 +3158,7 @@ async function runChatCommand(
       workspaceId: projectId,
       ...(userId !== undefined ? { userId } : {}),
       // /retry --replace keeps the prompt row for durable history but must not send it twice to the model.
-      history: [...historyWithTurnWork(slashTurnReplacesLatestTurn && history.at(-1)?.role === "user" ? history.slice(0, -1) : history, roomFor(prompt, turnToGoOn(history)?.message === prompt, charsForSteps(history, model)), wordsOfChats.admitsHelper), ...(endedWork !== undefined ? [settledResultsRow(endedWork)] : []),
+      history: [...(recalledSwarm !== undefined ? [recalledSwarm] : []), ...historyWithTurnWork(slashTurnReplacesLatestTurn && history.at(-1)?.role === "user" ? history.slice(0, -1) : history, roomFor(prompt, turnToGoOn(history)?.message === prompt, charsForSteps(history, model)), wordsOfChats.admitsHelper), ...(endedWork !== undefined ? [settledResultsRow(endedWork)] : []),
         ...(turnToGoOn(history) !== undefined && !history.some((row) => turnAtWorkElsewhere([row]) !== undefined) && chatAtWorkElsewhere(liveSessionId, io.env ?? process.env) !== undefined ? [GOES_ON_ELSEWHERE] : [])],
       workspaceRoot,
     });
@@ -4596,7 +4596,7 @@ import { BEGUN_BEFORE, choosing, connectionOf, insteadOfDefaultIn, KEY_NOT_SENT,
 import { lookForFilesIn } from "./chat/tui/answer-files.js"; import { editorChosenIn } from "./chat/tui/editor-links.js"; import { questionRow, charsForSteps, nextWithFewerSteps } from "./chat/turn-checkpoint.js"; import { createUnfinishedTurn, type UnfinishedTurn, BEFORE_REQUEST_MS, STEPS_NOT_KEPT } from "./chat/unfinished-turn.js"; import { stepsFolder } from "./chat/session-controls.js";
 import { createDefaultModelWayOut } from "./chat/refused-default.js";
 import { noteAnswerCheck, SHOWN_BEFORE_CHECK } from "./chat/answer-check-wait.js";
-import { SettledLaneResults, settledResultsRow } from "./chat/settled-lane-results.js";
+import { SettledLaneResults, settledResultsRow } from "./chat/settled-lane-results.js"; import { readOnlyMcpDisclosure } from "./chat/approval-tool-source.js"; import { recalledSwarmEvidenceRow } from "./chat/swarm-results.js";
 import { goesOnHere, resumeWords } from "./chat/chat-to-copy.js"; import { withShortKeys } from "./chat/typed-keys.js"; import type { LineKeyOptions } from "./chat/line-keys.js"; import type { OnPageLook } from "./chat/made-pages.js";
 import { andThen, goOnCommand, onNextLine, rememberLaunch } from "./chat/go-on-command.js";
 

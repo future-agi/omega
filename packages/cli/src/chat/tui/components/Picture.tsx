@@ -5,8 +5,12 @@
  * Its rows are free by the size that stands in the first bytes of the file, before anything else of it is read, so the text around it does not
  * move when it comes. Those bytes are asked for outside the drawing, because a disk can take its time: who knows the name early asks early.
  */
+import { existsSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { Box, Text } from "ink";
 import { createContext, useContext, useEffect, useReducer, useRef } from "react";
+import { isPastedPicture } from "../../pasted-picture.js";
 import { cellWidth, cutToCells } from "../../cell-width.js";
 import { fileOfAddress, fileOfOwnAddress, isGone, type FindFile } from "../answer-files.js";
 import { bidiLtrText, bidiVisualText } from "../bidi.js";
@@ -230,12 +234,17 @@ export function PictureCells({
   useEffect(() => place.current?.resize({ columns, rows }), [columns, rows]);
   const state = place.current?.state();
   const id = state?.kind === "there" ? state.id : undefined;
+  const renderedRows = state?.kind === "there" ? state.rows : undefined;
   return (
     <Box flexDirection="column" flexShrink={0} height={rows}>
       {Array.from({ length: rows }, (_, row) =>
         id === undefined ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: a row is its place
           <Text key={row}> </Text>
+        ) : renderedRows !== undefined ? (
+          // Pre-rendered ANSI half-block, iTerm2 OSC 1337, or Sixel row (never wrapped in Kitty ID colour).
+          // biome-ignore lint/suspicious/noArrayIndexKey: a row is its place
+          <Text key={row}>{renderedRows[row] ?? " "}</Text>
         ) : (
           // The colour is the number of the picture, and nobody sees it.
           // biome-ignore lint/suspicious/noArrayIndexKey: a row is its place
@@ -248,7 +257,7 @@ export function PictureCells({
   );
 }
 
-/** Resolve a validated real local path and clickable link via answer-files.ts (never bypasses fileFinder containment). */
+/** Resolve a validated real local path and clickable link via answer-files.ts (or verified clipboard-pasted temp PNG). */
 function resolveSafeImage(
   source: string,
   files: FindFile | undefined,
@@ -256,10 +265,25 @@ function resolveSafeImage(
   const name = fileOfAddress(source);
   if (name === undefined || files === undefined) return undefined;
   const found = files(name);
-  if (found === undefined) return undefined;
-  const own = found.href !== undefined ? fileOfOwnAddress(found.href)?.path : undefined;
-  const real = own ?? found.full.replace(/:\d+(?::\d+)?$/u, "");
-  return { file: real, ...(found.href !== undefined ? { href: found.href } : {}) };
+  if (found !== undefined) {
+    const own = found.href !== undefined ? fileOfOwnAddress(found.href)?.path : undefined;
+    const real = own ?? found.full.replace(/:\d+(?::\d+)?$/u, "");
+    return { file: real, ...(found.href !== undefined ? { href: found.href } : {}) };
+  }
+  // Clipboard-pasted screenshots live under OS tmpdir (`omega-paste-<pid>-<rand>/picture-N.png`),
+  // outside the workspace root; allow strictly confined verified pasted pictures to preview inline.
+  if (path.isAbsolute(name) && isPastedPicture(name) && existsSync(name)) {
+    try {
+      const real = realpathSync(name);
+      const safeTmp = realpathSync(tmpdir());
+      if (real.startsWith(`${safeTmp}${path.sep}`) && isPastedPicture(real)) {
+        return { file: real };
+      }
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
 }
 
 /** Renders a Markdown `![title](source)` inline when graphics are available, else a crisp clickable fallback row. */

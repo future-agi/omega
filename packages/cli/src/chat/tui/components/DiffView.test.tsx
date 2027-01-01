@@ -220,3 +220,107 @@ describe("a diff that fits the window", () => {
     expect(card()).toContain("more line");
   });
 });
+
+describe("IDE-grade split /diff viewer, collapsible file tree, 4-scope switcher, and hunk nav", () => {
+  const MULTI_HUNK_DIFF = [
+    "diff --git a/src/pricing/cart.ts b/src/pricing/cart.ts",
+    "--- a/src/pricing/cart.ts",
+    "+++ b/src/pricing/cart.ts",
+    "@@ -1,4 +1,4 @@",
+    " /*",
+    "- * old pricing comment",
+    "+ * new pricing comment",
+    "  */",
+    "-export async function priceCart(items: readonly CartItem[]): Promise<CartItem> {",
+    "+export async function priceCart(items: readonly CartItem[], region: string): Promise<CartItem> {",
+    "@@ -20,3 +20,3 @@",
+    " export function formatTotal(cents: number): string {",
+    "-  return (cents / 100).toFixed(2);",
+    "+  return (cents / 100).toLocaleString('en-US');",
+    " }",
+    "diff --git a/src/pricing/tax.ts b/src/pricing/tax.ts",
+    "new file mode 100644",
+    "--- /dev/null",
+    "+++ b/src/pricing/tax.ts",
+    "@@ -0,0 +1,2 @@",
+    "+export const EU_VAT = 0.19;",
+    "+export const US_TAX = 0.08;",
+    "",
+  ].join("\n");
+
+  const COMMITTED_DIFF = [
+    "diff --git a/src/committed.ts b/src/committed.ts",
+    "--- a/src/committed.ts",
+    "+++ b/src/committed.ts",
+    "@@ -1,1 +1,1 @@",
+    "-export const version = 1;",
+    "+export const version = 2;",
+    "",
+  ].join("\n");
+
+  it("auto-splits at >= 100 columns with left file tree, toggles with f and v, and falls back to unified below 100", async () => {
+    const { frame, press } = open(MULTI_HUNK_DIFF, 140, 28);
+    expect(frame()).toContain("Split · Tree on");
+    expect(frame()).toContain("Files 1/2");
+    expect(frame()).toContain("M ");
+    expect(frame()).toContain("A ");
+    expect(frame()).toContain("Promise<CartItem>");
+    expect(frame()).not.toMatch(/CartIt(?:\s*│|\s*$)/mu);
+
+    // Toggle collapsible left file tree with `f`.
+    await press("f", "Tree off");
+    expect(frame()).not.toContain("Files 1/2");
+    await press("f", "Tree on");
+    expect(frame()).toContain("Files 1/2");
+
+    // Toggle split <-> unified with `v`.
+    await press("v", "Unified view");
+    expect(frame()).not.toContain("Split · Tree on");
+    await press("v", "Split view");
+    expect(frame()).toContain("Split · Tree on");
+  });
+
+  it("switches between all 4 diff scopes via 1-4 and s keys and jumps hunks via [ and ]", async () => {
+    const onScopeChange = vi.fn();
+    const { stdin, lastFrame } = render(
+      <DiffView
+        theme={defaultTuiTheme}
+        diff={MULTI_HUNK_DIFF}
+        label="working tree"
+        columns={140}
+        rows={18}
+        scopes={{
+          all: MULTI_HUNK_DIFF,
+          committed: COMMITTED_DIFF,
+          uncommitted: MULTI_HUNK_DIFF,
+          turn: COMMITTED_DIFF,
+        }}
+        onScopeChange={onScopeChange}
+        onClose={() => {}}
+        onCopy={() => "Copied."}
+      />,
+    );
+    const frame = (): string => lastFrame() ?? "";
+    expect(frame()).toContain("[1] All");
+    expect(frame()).toContain("[2] Committed");
+    expect(frame()).toContain("[3] Uncommitted");
+    expect(frame()).toContain("[4] Last turn");
+    expect(frame()).toContain("hunk 1/2");
+
+    // Jump to hunk 2 with `]` and back to hunk 1 with `[`.
+    stdin.write("]");
+    await vi.waitFor(() => expect(frame()).toContain("hunk 2/2"));
+    stdin.write("[");
+    await vi.waitFor(() => expect(frame()).toContain("hunk 1/2"));
+
+    // Switch scope directly with `2` (Committed).
+    stdin.write("2");
+    await vi.waitFor(() => expect(frame()).toContain("src/committed.ts"));
+    expect(onScopeChange).toHaveBeenCalledWith("committed");
+
+    // Cycle scope with `s` (Committed -> Uncommitted).
+    stdin.write("s");
+    await vi.waitFor(() => expect(frame()).toContain("src/pricing/cart.ts"));
+    expect(onScopeChange).toHaveBeenCalledWith("uncommitted");
+  });
+});

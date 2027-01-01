@@ -32,7 +32,7 @@ function Page({ columns, rows }: { readonly columns: number; readonly rows: numb
       <HardwareCursor anchor={words} column={0} />
       <Box flexGrow={1} />
       <Box key={columns} ref={words} marginLeft={columns >= 100 ? 13 : 4}>
-        <Text>What should we do?</Text>
+        <Text>Ask anything</Text>
       </Box>
       <Text>below</Text>
     </Box>

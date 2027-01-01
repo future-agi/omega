@@ -225,7 +225,7 @@ function expectStart(raw: string, half: ReadonlySet<string>): void {
   expect(seen.filter((code) => code === NEUTRAL || (other.has(code) && !half.has(code)))).toEqual([]);
 }
 const SAVED = (theme: string): Record<string, string> => ({ "home/.omega/tui-preferences.json": `${JSON.stringify({ theme })}\n` });
-const FIRST_SCREEN = [["wait", "What should we do?", 150], ["sleep", 1]] as const;
+const FIRST_SCREEN = [["wait", "Ask anything", 150], ["sleep", 1]] as const;
 /** The program as people start it asks about the folder first. */
 const FOLDER_QUESTION = [["wait", "Enter chooses", 150], ["sleep", 1]] as const;
 
@@ -234,7 +234,7 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
     const run = await drive({
       env: {},
       osc11: WHITE,
-      steps: [["wait", "What should we do?", 150], ["sleep", 1], ["send", "hello light"], ["sleep", 0.3], ["send", "\r"],
+      steps: [["wait", "Ask anything", 150], ["sleep", 1], ["send", "hello light"], ["sleep", 0.3], ["send", "\r"],
         ["wait", "Echo: hello light", 60]],
     });
     expect(run.failedWait).toBeNull();
@@ -255,7 +255,7 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
 
   it.each([["at once", 0], ["a second late", 1]])("an ordinary start asks once and waits for nothing; a light window that answers %s", async (_when, delay) => {
     const run = await drive({ ordinary: true, env: { COLORTERM: "truecolor" }, osc11: WHITE, delay,
-      steps: [["wait", "Enter chooses", 150], ["sleep", 1], ["send", "\u001b"], ["wait", "What should we do?", 60], ["send", "hello"], ["sleep", 1]] });
+      steps: [["wait", "Enter chooses", 150], ["sleep", 1], ["send", "\u001b"], ["wait", "Ask anything", 60], ["send", "hello"], ["sleep", 1]] });
     expect(run.failedWait).toBeNull();
     expect([run.osc11Queries, run.da1Queries]).toEqual([2, 2]); // its own background, and whether it takes another one
     const set = coloursSet(run.raw).map((colour) => colour.code);
@@ -270,7 +270,7 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
 
   it.each([["#ffffff", WHITE], ["#000000", "rgb:0000/0000/0000"]])("a window that says %s and takes no other colour may be any window: words that read on both", async (_colour, osc11) => {
     const run = await drive({ ordinary: true, env: { COLORTERM: "truecolor" }, osc11, takes: false,
-      steps: [["wait", "Enter chooses", 150], ["sleep", 1], ["send", "\u001b"], ["wait", "What should we do?", 60], ["send", "hello"], ["sleep", 1]] });
+      steps: [["wait", "Enter chooses", 150], ["sleep", 1], ["send", "\u001b"], ["wait", "Ask anything", 60], ["send", "hello"], ["sleep", 1]] });
     expect(run.failedWait).toBeNull();
     const set = new Set(coloursSet(run.raw).map((colour) => colour.code));
     expect(set.has(NEUTRAL)).toBe(true);
@@ -280,7 +280,7 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
 
   it("in GNU screen no colour has 24 bit, whatever the terminal around it can", async () => {
     const run = await drive({ ordinary: true, env: { COLORTERM: "truecolor", TERM: "screen.xterm-256color", STY: "1.test" }, osc11: WHITE, takes: false,
-      steps: [...FOLDER_QUESTION, ["send", "\u001b"], ["wait", "What should we do?", 60], ["send", "hello"], ["sleep", 1]] });
+      steps: [...FOLDER_QUESTION, ["send", "\u001b"], ["wait", "Ask anything", 60], ["send", "hello"], ["sleep", 1]] });
     expect(run.failedWait).toBeNull();
     expect(coloursSet(run.raw).length).toBeGreaterThan(0);
     expect(coloursSet(run.raw).map((colour) => colour.code).filter((code) => /^[34]8;2/u.test(code))).toEqual([]);
@@ -291,7 +291,7 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
       files: { "home/.omega/tui-preferences.json": "{\"theme\":\"auto\"}\n" },
       osc11: WHITE,
       delay: 0.7,
-      steps: [["wait", "What should we do?", 150], ["sleep", 1.5], ["send", "hello late"], ["sleep", 0.3], ["send", "\r"],
+      steps: [["wait", "Ask anything", 150], ["sleep", 1.5], ["send", "hello late"], ["sleep", 0.3], ["send", "\r"],
         ["wait", "Echo: hello late", 60]],
     });
     expect(run.failedWait).toBeNull();
@@ -304,7 +304,7 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
   it("X13 — NO_COLOR=1 writes not one colour SGR in the whole session", async () => {
     const run = await drive({
       env: { NO_COLOR: "1" },
-      steps: [["wait", "What should we do?", 150], ["sleep", 1], ["send", "hello mono"], ["sleep", 0.3], ["send", "\r"],
+      steps: [["wait", "Ask anything", 150], ["sleep", 1], ["send", "hello mono"], ["sleep", 0.3], ["send", "\r"],
         ["wait", "Echo: hello mono", 60]],
     });
     expect(run.failedWait).toBeNull();
@@ -313,7 +313,7 @@ describe("readable on any terminal, through a real PTY (X02, X12, X13)", () => {
     expect(sgrRuns(run.raw).flat()).toContain(1); // bold says what matters
   }, 300_000);
 
-  it.each([["the line chat, as such a terminal starts", false, "Write what you want done"], ["the full chat, asked for with --tui", true, "What should we do?"]])("TERM=dumb — a fresh install is never asked, though this terminal would answer both queries: %s", async (_which, tui, ready) => {
+  it.each([["the line chat, as such a terminal starts", false, "Write what you want done"], ["the full chat, asked for with --tui", true, "Ask anything"]])("TERM=dumb — a fresh install is never asked, though this terminal would answer both queries: %s", async (_which, tui, ready) => {
     const run = await drive({
       tui,
       env: { TERM: "dumb" },

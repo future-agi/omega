@@ -355,9 +355,15 @@ export class TeamBoards {
     );
   }
 
-  /** Only for a chat that is sent trees and no events, which a chat on this machine never is. */
+  /**
+   * A chat on this machine makes its boards from events, and one that is sent only trees from those. What the agents of a swarm tell each other
+   * comes with the tree alone, so a board that has its agents already takes that from it.
+   */
   tree(tree: SocietyTree | undefined): void {
-    if (tree?.rootId === undefined || this.place !== undefined) return;
+    if (tree?.rootId === undefined) return;
+    const [first] = tree.messages ?? [];
+    if (first !== undefined) lastOf(this.boards, (board) => !board.treeOnly && board.hasAgent(first.from))?.messagesIn(tree, Date.now());
+    if (this.place !== undefined) return;
     if (this.message !== undefined && !this.message.treeOnly && this.message.exists) return;
     this.begun()?.applyTree(tree, Date.now());
   }

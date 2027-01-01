@@ -103,14 +103,14 @@ it("Ctrl+L keeps what stood in the shell before the chat", async () => {
     },
   );
   try {
-    await vi.waitFor(() => expect(all()).toContain("What should we do?"), 60_000);
+    await vi.waitFor(() => expect(all()).toContain("Ask anything"), 60_000);
     terminal.write("\u001b[HGARBAGE\r\n");
     await vi.waitFor(() => expect(all()).toContain("GARBAGE"), 20_000);
     keys.type("\u000c");
     await vi.waitFor(() => {
       const shown = all().split("\n").slice(-30).join("\n");
       expect(shown).not.toContain("GARBAGE");
-      expect(shown).toContain("What should we do?");
+      expect(shown).toContain("Ask anything");
     }, 20_000);
     for (let row = 2; row <= 12; row += 1) expect(all()).toContain(`shell row ${row} `);
   } finally {

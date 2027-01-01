@@ -28,7 +28,7 @@ import { omegaWrote } from "./request-lines.js";
 import { TIMED_OUT } from "./tui/team-words.js";
 import type { SocietyLaneTreeHooks } from "./society-lane-tree.js";
 import type { JoinSwarm } from "./swarm-controls.js";
-import type { SocietyBoard } from "../society/society-board.js";
+import type { SocietyBoard, SocietyBoardStreamNotification } from "../society/society-board.js";
 import type { LiveSwarm, SwarmAgent, SwarmLiveBus, SwarmNote } from "./swarm-live-bus.js";
 
 /** Agents that write and join a team that only reads are a team of their own: their files come into the folder in one go. */
@@ -139,10 +139,12 @@ export class SwarmInHand {
   private readonly brought: JsonObject[] = [];
   /** Ends everything that this swarm has begun or still waits to begin, whatever ended the swarm. */
   private readonly end = new AbortController();
+  private readonly unbindBoard: (() => void) | undefined;
 
   constructor(private readonly of: SwarmInHandOptions) {
     this.swarm = of.swarm;
     this.isTold = (of.told.names?.length ?? 0) > 1;
+    this.unbindBoard = of.board?.subscribe?.((event) => this.emitBoardEvent(event));
   }
 
   private get stopped(): boolean {
@@ -430,6 +432,20 @@ export class SwarmInHand {
     });
   }
 
+  private emitBoardEvent(event: SocietyBoardStreamNotification): void {
+    this.emit(event.kind as unknown as SocietyTreeStreamEvent["kind"], {
+      from: event.from,
+      to: event.to,
+      text: event.text,
+      ...(event.citations !== undefined && event.citations.length > 0
+        ? { citations: [...event.citations] }
+        : {}),
+      ...(event.topic !== undefined ? { topic: event.topic } : {}),
+      ...(event.findingId !== undefined ? { findingId: event.findingId } : {}),
+      at: event.at,
+    });
+  }
+
   private emit(kind: SocietyTreeStreamEvent["kind"], metadata: JsonObject): void {
     const { runId, nodeId } = this.swarm;
     if (runId === undefined || nodeId === undefined || this.protocol === undefined) return;
@@ -577,6 +593,7 @@ export class SwarmInHand {
     this.ready();
     this.works();
     while (this.running.size > 0) await Promise.all(this.running);
+    this.unbindBoard?.();
     this.swarm.close(this.stopped);
   }
 
@@ -584,6 +601,7 @@ export class SwarmInHand {
     // A team that failed before its first step keeps nobody waiting who wanted to join it.
     this.ready();
     this.works();
+    this.unbindBoard?.();
     this.end.abort(new Error(HAS_ENDED));
     this.of.bus.over(this.swarm, this.stopped);
   }

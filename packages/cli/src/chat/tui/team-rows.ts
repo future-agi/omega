@@ -19,7 +19,7 @@ import {
 } from "../../society/member-watch.js";
 import type { SocietyMemberWorktree, SocietyTree } from "../../society/contract.js";
 import { BoardJobs } from "./board-jobs.js";
-import { TeamFeed, type TeamMessage, type TeamParty } from "./team-feed.js";
+import { TeamFeed, type BoardHandoffEntry, type TeamMessage, type TeamParty } from "./team-feed.js";
 import { helperName, jobName, nameKey, roleOfId, taskName } from "./team-names.js";
 import { ownField } from "../../own-fields.js";
 import { agentsWished } from "../approval-orchestration.js";
@@ -135,6 +135,8 @@ export interface TeamHelper {
   says?: string;
   /** Clean live status text from `agent.task.progress`, cleared when a real step starts or the helper ends. */
   activity?: { readonly text: string; readonly at: number };
+  /** Latest finding snippet posted by this helper to the swarm board (`board.finding` / `board.message`). */
+  finding?: string;
   /** Its question to you that is open. */
   needs?: { readonly id: string; readonly what: string; readonly at: number };
   /** How long its questions to you were open in all: meanwhile it did nothing. */
@@ -288,6 +290,9 @@ export class TeamBoardModel {
   /** A question of Omega itself, or of a helper whose name is not known, waits for you since then. */
   omegaAsks?: { readonly at: number };
   readonly feed = new TeamFeed();
+  /** Bounded live inter-agent board findings & handoffs (deduplicated across SocietyBoardEvent and SocietyTree.messages). */
+  readonly boardFeed: BoardHandoffEntry[] = [];
+  private readonly seenBoardEntries = new Set<string>();
   /** The teams right below Omega. */
   readonly roots: TeamGroup[] = [];
   readonly helpers = new Map<TeamParty, TeamHelper>();
@@ -525,6 +530,113 @@ export class TeamBoardModel {
     return twice ? `${helper.name}, ${helper.team.of?.name ?? helper.team.name}` : helper.name;
   }
 
+  /** Interface Contract #8: accept SocietyBoardEvent (including `board.finding` | `board.message`). */
+  event(event: SocietyBoardEvent): void {
+    this.apply(event);
+  }
+
+  /** Direct SocietyBoard message hook (`{ from, to, text, at }`) into the live inter-agent handoff feed. */
+  onMessage(input: {
+    readonly from: string;
+    readonly to?: string;
+    readonly text?: string;
+    readonly content?: string;
+    readonly at?: number;
+    readonly kind?: "finding" | "handoff";
+    readonly topic?: string;
+  }): void {
+    const content = (input.content ?? input.text ?? "").trim();
+    if (content.length === 0) return;
+    const from = input.from.trim() || "agent";
+    const to = (input.to?.trim() ?? "") || "board";
+    const kind = input.kind ?? (to.toLowerCase() === "board" || to.toLowerCase() === "all" ? "finding" : "handoff");
+    this.recordBoardHandoff({
+      at: input.at ?? Date.now(),
+      kind,
+      from,
+      to,
+      content,
+      ...(input.topic !== undefined ? { topic: input.topic } : {}),
+    });
+  }
+
+  /** Most recent bounded live board handoffs (oldest → newest). */
+  recentBoardFeed(limit = 4): readonly BoardHandoffEntry[] {
+    const cap = Math.max(0, Math.floor(limit));
+    return cap === 0 ? [] : this.boardFeed.slice(-cap);
+  }
+
+  private findHelperByLabel(ref: string): TeamHelper | undefined {
+    const direct = this.helpers.get(ref);
+    if (direct !== undefined) return direct;
+    const lower = ref.toLowerCase();
+    for (const helper of this.helpers.values()) {
+      if (helper.memberId.toLowerCase() === lower || helper.partId?.toLowerCase() === lower || helper.name.toLowerCase() === lower) {
+        return helper;
+      }
+    }
+    return undefined;
+  }
+
+  private recordBoardHandoff(input: {
+    readonly at: number;
+    readonly kind: "finding" | "handoff";
+    readonly from: string;
+    readonly to: string;
+    readonly content: string;
+    readonly topic?: string;
+  }): void {
+    const cleanFrom = teamRow(input.from, 64) || "agent";
+    const cleanTo = teamRow(input.to, 64) || "board";
+    const cleanContent = teamRow(input.content, LINE_CHARS);
+    if (cleanContent.length === 0) return;
+    const dedupeKey = `${cleanFrom}\u0000${cleanTo}\u0000${cleanContent}\u0000${input.at}`;
+    if (this.seenBoardEntries.has(dedupeKey)) return;
+    this.seenBoardEntries.add(dedupeKey);
+    if (this.seenBoardEntries.size > 400) {
+      const oldest = this.seenBoardEntries.values().next().value;
+      if (oldest !== undefined) this.seenBoardEntries.delete(oldest);
+    }
+
+    this.version += 1;
+    const entry: BoardHandoffEntry = {
+      no: this.boardFeed.length + 1,
+      at: input.at,
+      kind: input.kind,
+      from: cleanFrom,
+      to: cleanTo,
+      content: cleanContent,
+      ...(input.topic !== undefined && input.topic.length > 0 ? { topic: teamRow(input.topic, 64) } : {}),
+    };
+    this.boardFeed.push(entry);
+    if (this.boardFeed.length > 200) {
+      this.boardFeed.splice(0, this.boardFeed.length - 200);
+    }
+
+    const fromHelper = this.findHelperByLabel(cleanFrom);
+    if (fromHelper !== undefined) {
+      fromHelper.heardAt = Math.max(fromHelper.heardAt, input.at);
+      fromHelper.finding = cleanContent;
+    }
+    const toHelper = cleanTo.toLowerCase() === "board" ? undefined : this.findHelperByLabel(cleanTo);
+    const fromParty = fromHelper?.id ?? cleanFrom;
+    const toParty = toHelper?.id ?? cleanTo;
+    if (fromHelper === undefined && !this.strangers.has(fromParty)) {
+      this.strangers.set(fromParty, cleanFrom);
+    }
+    if (toHelper === undefined && toParty !== "you" && toParty !== "omega" && !this.strangers.has(toParty)) {
+      this.strangers.set(toParty, cleanTo);
+    }
+    this.feed.add({
+      at: input.at,
+      kind: input.kind,
+      from: fromParty,
+      to: [toParty],
+      text: cleanContent,
+      ...(entry.topic !== undefined ? { note: entry.topic } : {}),
+    });
+  }
+
   apply(event: SocietyBoardEvent): void {
     const last = this.sequences.get(event.runId);
     if (last !== undefined && event.sequence <= last) return;
@@ -608,6 +720,42 @@ export class TeamBoardModel {
           text("escalationReason"),
         );
         return;
+      case "board.finding":
+      case "board.message": {
+        const from =
+          text("from") ??
+          text("author") ??
+          text("sender") ??
+          memberId ??
+          text("agentId") ??
+          "agent";
+        const defaultTo = event.kind === "board.finding" ? "board" : (text("channel") ?? "board");
+        const to = text("to") ?? text("recipient") ?? text("target") ?? text("channel") ?? defaultTo;
+        const content =
+          text("content") ??
+          text("text") ??
+          text("finding") ??
+          text("message") ??
+          text("summary") ??
+          text("body") ??
+          text("detail");
+        const topic = text("topic") ?? text("key");
+        if (content !== undefined) {
+          const kind =
+            event.kind === "board.finding" || to.toLowerCase() === "board" || to.toLowerCase() === "all"
+              ? "finding"
+              : "handoff";
+          this.recordBoardHandoff({
+            at,
+            kind,
+            from,
+            to,
+            content,
+            ...(topic !== undefined ? { topic } : {}),
+          });
+        }
+        return;
+      }
       default:
         // `agent.mesh.message` is a form that Omega fills in when a part ends: no helper wrote it.
         return;
@@ -1138,12 +1286,38 @@ export class TeamBoardModel {
           );
         if (agent.activity !== undefined)
           row.says = teamRow(firstSentence(agent.activity), LINE_CHARS);
+        else if (agent.lastTool !== undefined && agent.lastTool.length > 0)
+          row.activity = { text: teamRow(agent.lastTool, LINE_CHARS), at };
         if (agent.status === "running") row.heardAt = at;
         else if (row.end === undefined) {
           row.end = agent.status === "ok" ? "done" : "failed";
           row.endedAt = agent.endedAt ?? at;
           if (row.says !== undefined) row.sentence = row.says;
         }
+      }
+    }
+    this.messagesIn(tree, at);
+  }
+
+  /** Whether one of its agents has this name, or did this part. */
+  hasAgent(name: string): boolean {
+    return this.findHelperByLabel(name) !== undefined;
+  }
+
+  /** What the agents told each other. The tree has all of it each time, and each message counts once. */
+  messagesIn(tree: Pick<SocietyTree, "messages">, at: number): void {
+    if (Array.isArray(tree.messages)) {
+      for (const msg of tree.messages) {
+        if (typeof msg.content !== "string" || msg.content.trim().length === 0) continue;
+        const to = typeof msg.to === "string" && msg.to.trim().length > 0 ? msg.to.trim() : "board";
+        const kind = to.toLowerCase() === "board" || to.toLowerCase() === "all" ? "finding" : "handoff";
+        this.recordBoardHandoff({
+          at: typeof msg.at === "number" && Number.isFinite(msg.at) ? msg.at : at,
+          kind,
+          from: typeof msg.from === "string" && msg.from.trim().length > 0 ? msg.from.trim() : "agent",
+          to,
+          content: msg.content,
+        });
       }
     }
   }

@@ -507,7 +507,7 @@ function buildTransport(input: {
       });
       // The vendor's `toolChoice: "none"` handling, as on the core `vendor:model` route (Gemini as text, Groq's recovery).
       return withLocalServerPatience(withLocalContextWindow(withVendorToolChoiceNoneRecovery(route.provider.id, new ChatCompletionsCompatibleProvider({
-        ...common,
+        ...withOpenRouterSelectionOptions(common, copilotBaseUrl, input.env),
         baseUrl: copilotBaseUrl,
         token: useCopilotExchange || useGitLabExchange ? () => "omega-managed-oauth" : common.token,
         ...(exchangeFetch !== undefined ? { fetch: exchangeFetch } : {}),
@@ -828,3 +828,112 @@ import { withShippedModelLimits } from "@omega/core";
 import { gatewayRouteReadsImages } from "@omega/core";
 import { toolPictures } from "../connect/tool-pictures.js";
 import { modelRequestFetch } from "../connect/model-request-fetch.js";
+
+// Kept last so the lines above keep the numbers the docs cite.
+const CLI_OPENROUTER_DEFAULT_REFERER = "https://docs.futureagi.com/docs/omega";
+const CLI_OPENROUTER_DEFAULT_TITLE = "Omega";
+const CLI_OPENROUTER_DEFAULT_CATEGORIES = "cli-agent,programming-app";
+
+function isCliOpenRouterAttributionHost(baseUrl: string | undefined): boolean {
+  if (typeof baseUrl !== "string") return false;
+  const trimmed = baseUrl.trim();
+  if (trimmed.length === 0) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+  let host = parsed.hostname.toLowerCase();
+  while (host.endsWith(".")) host = host.slice(0, -1);
+  if (host === "openrouter.ai") return true;
+  if (!host.endsWith(".openrouter.ai")) return false;
+  const prefix = host.slice(0, -".openrouter.ai".length);
+  return prefix.length > 0 && prefix.split(".").every((label) => {
+    if (label.length === 0) return false;
+    for (let i = 0; i < label.length; i += 1) {
+      const code = label.charCodeAt(i);
+      const isAlphaNum = (code >= 97 && code <= 122) || (code >= 48 && code <= 57);
+      if (isAlphaNum) continue;
+      if (code === 45 && i > 0 && i < label.length - 1) continue;
+      return false;
+    }
+    return true;
+  });
+}
+
+function readCliOpenRouterEnv(env: Record<string, string | undefined>, name: string): string | undefined {
+  if (!Object.hasOwn(env, name)) return undefined;
+  const raw = env[name];
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function isCliOpenRouterHeaderText(value: string, maxLength: number): boolean {
+  if (value.length === 0 || value.length > maxLength) return false;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code > 0x7e) return false;
+  }
+  return true;
+}
+
+function isCliOpenRouterReferer(value: string): boolean {
+  if (value.length === 0 || value.length > 512) return false;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x21 || code > 0x7e) return false;
+  }
+  try {
+    const parsed = new URL(value);
+    return (parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.username === "" && parsed.password === "";
+  } catch {
+    return false;
+  }
+}
+
+function isCliOpenRouterOff(env: Record<string, string | undefined>): boolean {
+  for (const name of ["OMEGA_OPENROUTER_ATTRIBUTION", "OMEGA_OPENROUTER_APP_ATTRIBUTION"] as const) {
+    const raw = readCliOpenRouterEnv(env, name)?.toLowerCase();
+    if (raw === "0" || raw === "false" || raw === "off") return true;
+  }
+  return false;
+}
+
+function hasHeaderCaseInsensitive(headers: Record<string, string> | undefined, targetLower: string): boolean {
+  if (headers === undefined) return false;
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() === targetLower) return true;
+  }
+  return false;
+}
+
+function withOpenRouterSelectionOptions<T extends { readonly defaultHeaders?: Record<string, string> }>(
+  common: T,
+  baseUrl: string | undefined,
+  explicitEnv: NodeJS.ProcessEnv | undefined
+): T & { readonly openRouter?: { readonly appAttribution: false | { readonly url?: string; readonly title?: string } } } {
+  if (explicitEnv === undefined || !isCliOpenRouterAttributionHost(baseUrl)) return common;
+  if (isCliOpenRouterOff(explicitEnv)) {
+    return { ...common, openRouter: { appAttribution: false } };
+  }
+  const envReferer = readCliOpenRouterEnv(explicitEnv, "OMEGA_OPENROUTER_REFERER");
+  const envTitle = readCliOpenRouterEnv(explicitEnv, "OMEGA_OPENROUTER_TITLE");
+  const envCategories = readCliOpenRouterEnv(explicitEnv, "OMEGA_OPENROUTER_CATEGORIES");
+  const url = envReferer !== undefined && isCliOpenRouterReferer(envReferer) ? envReferer : CLI_OPENROUTER_DEFAULT_REFERER;
+  const title = envTitle !== undefined && isCliOpenRouterHeaderText(envTitle, 128) ? envTitle : CLI_OPENROUTER_DEFAULT_TITLE;
+  const categories =
+    envCategories !== undefined && isCliOpenRouterHeaderText(envCategories, 256)
+      ? envCategories
+      : CLI_OPENROUTER_DEFAULT_CATEGORIES;
+  const defaultHeaders = hasHeaderCaseInsensitive(common.defaultHeaders, "x-openrouter-categories")
+    ? common.defaultHeaders
+    : { "X-OpenRouter-Categories": categories, ...(common.defaultHeaders ?? {}) };
+  return {
+    ...common,
+    ...(defaultHeaders !== undefined ? { defaultHeaders } : {}),
+    openRouter: { appAttribution: { url, title } }
+  };
+}

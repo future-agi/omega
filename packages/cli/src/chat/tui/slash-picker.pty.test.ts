@@ -63,7 +63,7 @@ type Step = readonly [string, ...(string | number)[]];
 
 /** The composer is up: the trust and setup screens are answered by flags, so this is the first screen. */
 const READY: readonly Step[] = [
-  ["wait", "What should we do?", 150],
+  ["wait", "Ask anything", 150],
   ["quiet", 1.5, 20],
 ];
 

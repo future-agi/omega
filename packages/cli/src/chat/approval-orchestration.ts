@@ -145,19 +145,19 @@ export function taskTreeOrchestrationSummary(request: ToolApprovalRequest): stri
 const GOES_ON: ReadonlySet<string> = new Set(["drive_task_tree", "advance_task_tree", "continue_task_tree"]);
 
 /** The card when nobody asked for helpers. `forTheChat`: a yes for the whole chat can be given here. */
-export function helpersCard(request: ToolApprovalRequest, forTheChat: boolean, /** An agent of a team may start a team of its own. */ mayGrow = false, /** What they do when they write files. */ writers?: string): CardYes {
+export function helpersCard(request: ToolApprovalRequest, forTheChat: boolean, /** An agent of a team may start a team of its own. */ mayGrow = false, /** What they do when they write files. */ writers?: string, /** Verified read-only MCP servers admitted for this swarm launch. */ readOnlyMcp?: string): CardYes {
   // The number stands here only when no more than that can start: a team whose parts this call names, one agent for each. Any other plan is made later, or grows.
-  const named = builtInToolCallName(request) === "delegate_to_society" && !mayGrow ? ownField(request.arguments, "children") : undefined;
+  const isDelegate = builtInToolCallName(request) === "delegate_to_society", named = isDelegate && !mayGrow ? ownField(request.arguments, "children") : undefined;
   const count = Array.isArray(named) ? named.length : 0;
   const agents = count === 0 ? "agents" : count === 1 ? "an agent" : `${count.toLocaleString("en-US")} agents`;
   const goesOn = GOES_ON.has(String(request.toolName)), part = stringArg(request.arguments, "nodeId");
-  const besides = Object.entries(request.arguments).filter(([name]) => name !== "nodeId").map(([name, value]) => `${name}: ${JSON.stringify(value)}`).join("\n");
+  const besides = Object.entries(request.arguments).filter(([name]) => name !== "nodeId").map(([name, value]) => `${name}: ${JSON.stringify(value)}`).join("\n"), warns = [writers, isDelegate && readOnlyMcp !== undefined ? `Admits ${readOnlyMcp}.` : undefined].filter((one): one is string => one !== undefined).join(" ") || undefined;
   return {
     title: goesOn ? `go on with ${part === undefined ? "the next parts" : `the part "${clipAtWord(part, 40)}"`} of its plan` : `let ${agents} work on this`,
     ...(goesOn ? { isSaid: true as const, ...(besides === "" ? {} : { fields: besides }) } : {}),
     about: "task",
     because: "agents cost more than Omega alone",
-    ...(writers === undefined ? {} : { warns: writers }),
+    ...(warns === undefined ? {} : { warns }),
     inBothChats: true as const,
     ...(forTheChat
       ? {

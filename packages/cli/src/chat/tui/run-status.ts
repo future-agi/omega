@@ -14,7 +14,8 @@ import { ownStopInNotice } from "./context-recovery-notice.js";
 import { DEFAULT_MOTION_LEVEL, motionIntervalMs } from "./motion.js";
 import { screenNotice } from "./plain-screen.js";
 import { CARD_AFTER_MS, createRunBlock, pausedWords, SIDE_AFTER_MS, type BlockRow } from "./run-block.js";
-import { closingRows, lateOwnStop, NAMED_FILES, timeRow, type RunEnd } from "./run-closing.js";
+import { closingRows, lateOwnStop, NAMED_FILES, timeRow, workFacts, type RunEnd } from "./run-closing.js";
+import { saysSomething, type WorkFacts } from "./work-flow.js";
 import { isSameAnswer } from "../refused-answer.js";
 import { Beside } from "./run-beside.js";
 import { amountIn } from "./command-amount.js";
@@ -91,6 +92,8 @@ export interface RunTallyOptions {
   readonly firstClosing?: () => string | undefined;
   /** How the message left these files, when they are as they were before (undo-plan.ts). */
   readonly leftAs?: (files: readonly string[]) => string | undefined;
+  /** How many agents began in this time (work-flow.ts). */
+  readonly agentsIn?: (since: number, until: number) => number;
   readonly readOutput?: (file: string) => string | undefined;
   /** The engine runs elsewhere: it does not say which of its texts is the last one before the work is over. */
   readonly remote?: boolean;
@@ -155,7 +158,7 @@ export interface RunTally {
 
   /**
    * A chat was opened again, or this one is drawn anew: its steps come back from the disk, and the rows about its work
-   * stand below the answers again.
+   * stand above the answers again.
    */
   readonly reopened: (messages: readonly TuiMessage[]) => readonly TuiMessage[];
   /** A line that stays below the last answer when the chat is opened again: a server was stopped. */
@@ -164,6 +167,14 @@ export interface RunTally {
   readonly files: ChatFiles;
   /** Files changed in this chat by Omega's own edits; without those of a team when `mainOnly`. */
   readonly touched: (mainOnly: boolean) => readonly string[];
+  /** The number of the run that goes on or rests, once it has done something; undefined when there is none, or the chat prints its steps itself. */
+  readonly workNow: () => number | undefined;
+  /** What that run has done up to now. */
+  readonly factsNow: () => WorkFacts | undefined;
+  /** It waits for the person: nothing works. */
+  readonly isResting: () => boolean;
+  /** The steps of one run that are kept, and what was said between them, oldest first. */
+  readonly stepsOf: (run: number) => readonly StepRow[];
   /** The rows of a chat with the kept steps in their places, for the reader of the whole chat. */
   readonly withSteps: (messages: readonly TuiMessage[]) => readonly TuiMessage[];
 }
@@ -363,6 +374,19 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     run.unprinted = undefined;
     return text === undefined || s.open ? [] : [answerRow(text)];
   };
+  const agentsOf = (run: Run): number => options.agentsIn?.(run.startedAt, now()) ?? 0;
+  const withoutProof = ({ proof: _, ...work }: WorkFacts): WorkFacts => work;
+  /** To say whether files are as they were before, all of them are read: two who want to know it ask once. */
+  const askedOnce = (ask: RunTallyOptions["leftAs"]): RunTallyOptions["leftAs"] => {
+    const known = new Map<string, string | undefined>();
+    return ask === undefined
+      ? undefined
+      : (names) => {
+          const key = names.join("\n");
+          if (!known.has(key)) known.set(key, ask(names));
+          return known.get(key);
+        };
+  };
   let testsFailSaid = false;
   const beside = new Beside();
   /** The work is over: the rows that stay, in front of the answer. */
@@ -389,7 +413,12 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
       const changed = how === "done" && run.files.isOnlyChanged ? changedInMessage(files, run.id, NAMED_FILES, memory.output) : undefined;
       // Files that others changed for the message are known by name only.
       const changes = changed?.length === run.files.size ? changed : undefined;
-      const text = closingRows(s, run, how, now(), beside.words(run, answer), options.leftAs, changes);
+      const stopped = beside.words(run, answer);
+      const leftAs = askedOnce(options.leftAs);
+      const text = closingRows(s, run, how, now(), stopped, leftAs, changes);
+      const work = workFacts(s, run, now(), { how, text, beside: stopped, leftAs, changes }, agentsOf(run));
+      // Where the answer says all there is to say the row has no sentence, but its card still opens to the steps.
+      const isShown = text !== "" || saysSomething(work);
       const made = files.take(run.files);
       const shown = run.files.shown();
       testsFailSaid = how === "done" && testedWords(run)?.failed === true;
@@ -400,18 +429,26 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
           run: run.id,
           at: now(),
           message: message.number,
-          rows:
-            below === "" ? [] : [{ text: below, ...(shown.length === 0 ? {} : { files: shown }) }],
+          rows: !isShown
+            ? []
+            : [
+                {
+                  text: below,
+                  ...(shown.length === 0 ? {} : { files: shown }),
+                  work: stillOpen ? withoutProof(work) : work,
+                },
+              ],
           ...(made.length === 0 ? {} : { made }),
         },
         message.text,
         answer,
       );
-      if (text !== "")
+      if (isShown)
         out.push({
           id: `run-closed-${run.id}`,
           role: "system",
           text,
+          work,
           ...(shown.length === 0 ? {} : { files: shown }),
           ...(changes === undefined ? {} : { changes: { files: changes, most: s.window.rows >= 40 ? 12 : 6 } }),
         });
@@ -420,14 +457,25 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     // Below the answer, also while the list of the steps is open: whoever reads the answer has to know it.
     if (isUnfinished) {
       const files = run.files.shown();
+      const said = closingRows(s, run, how, now());
+      const work = workFacts(s, run, now(), { how, text: said }, agentsOf(run));
       const row: TuiMessage = {
         id: `run-closed-${run.id}`,
         role: "system",
-        text: closingRows(s, run, how, now()),
+        text: said,
+        work,
         ...(files.length === 0 ? {} : { files }),
       };
       if (answer.trim() === "") out.push(row);
-      else run.after.unshift(row);
+      else {
+        // The steps stand above the answer as always, and only the warning is read after it.
+        if (hasSteps && !s.open) {
+          const { lead: _, notes: __, ...done } = work;
+          out.push({ id: row.id, role: "system", text: "", work: done });
+        }
+        const { work: _work, ...warning } = row;
+        run.after.unshift({ ...warning, id: `run-unfinished-${run.id}` });
+      }
     }
     last = { run: run.id, asked: run.text, answer };
     s.run = undefined;
@@ -827,7 +875,6 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
       const failedBefore = memory.failed();
       memory.put(row);
       if (end.state === "ok") files.note(kind, row, end);
-      kept.step(row, failedBefore, workOf(kind, end));
       const { call } = done;
       const words = before?.command ?? wordsOf({ ...done, detail: about });
       const command =
@@ -850,6 +897,9 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
         const told = isTold ? { ...counted, end: { ...end, state: "ok" as const } } : counted;
         noteProof(run.proof, tool.name, told, output, /^exit 0\b/u.test(tool.summary ?? ""));
       }
+      const verdict = run.done.find(({ seq }) => seq === row.seq)?.result.map(({ text }) => text).join("");
+      if (kind === "run" && verdict !== undefined && /\btests? |^works now|^failed: /u.test(verdict)) row.verdict = verdict;
+      kept.step(row, failedBefore, workOf(kind, end));
       s.quietSince = now();
     }
     changed();
@@ -882,7 +932,8 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
         touched.set(file, touched.get(file) === true || !isTeamStep(name));
     }
     if (end.state === "ok") {
-      run.times[kind] += 1;
+      // What Omega looks up about itself is no call of a tool for the person, and its agents are counted as agents.
+      if (kind !== "use" || !(isOwnStep(name) || runsAgents(name))) run.times[kind] += 1;
       if (kind === "read") run.read.add(about);
       const own = end.files.length > 0 ? end.files : [about];
       // Written once more as it was: nobody has to look at it.
@@ -903,9 +954,13 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
       run.unseen -= 1;
     if (isOwnStep(name)) return;
     // How a team ended stands in its own row.
-    if (!isTeamStep(name) && !runsAgents(name)) run.leftOpen.note(done);
+    if (!isTeamStep(name) && !runsAgents(name)) {
+      run.leftOpen.note(done);
+      if (end.state === "failed") run.failedInWork += 1;
+    }
     if (end.state === "notRun") {
       run.notRun += 1;
+      run.lastNotRun = done;
       if (run.whyNotRunAll.size < 2) run.whyNotRunAll.add(end.result);
       if (end.tail[0] !== undefined) {
         run.whyNotRun = end.tail[0];
@@ -1253,6 +1308,13 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     files,
     touched: (mainOnly) =>
       [...touched].filter(([, main]) => main || !mainOnly).map(([file]) => file),
+    workNow: () => {
+      const { run } = s;
+      return run === undefined || s.open || (run.steps <= run.ownSteps && s.facts.team === undefined) ? undefined : run.id;
+    },
+    factsNow: () => (s.run === undefined ? undefined : workFacts(s, s.run, now())),
+    isResting: () => s.run !== undefined && s.run.phase !== "working",
+    stepsOf: (run) => memory.page(0, Number.MAX_SAFE_INTEGER, false).filter((row) => row.run === run),
     withSteps: (messages) => {
       const cards = new Map<number, TuiMessage[]>();
       for (const row of memory.page(0, Number.MAX_SAFE_INTEGER, false)) {
@@ -1270,7 +1332,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
         const id = Number(/^run-closed-(\d+)$/u.exec(row.id)?.[1] ?? -1);
         const own = cards.get(id) ?? [];
         cards.delete(id);
-        return [...own, row];
+        return row.text === "" ? own : [...own, row];
       });
       return [...placed, ...[...cards.values()].flat()];
     },

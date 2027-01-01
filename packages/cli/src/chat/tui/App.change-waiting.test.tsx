@@ -42,7 +42,7 @@ async function working() {
     <ChatApp controller={controller} initialStatus={status} columns={110} />,
   );
   const frame = (): string => lastFrame() ?? "";
-  await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
   const say = async (words: string): Promise<void> => {
     stdin.write(words);
     await vi.waitFor(() => expect(frame()).toContain(words));

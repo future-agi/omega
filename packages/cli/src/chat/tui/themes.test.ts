@@ -11,6 +11,8 @@ import {
   DESIGNER_THEME_IDS,
   DESIGNER_THEME_LIST,
   DESIGNER_TUI_THEMES,
+  DEVELOPER_THEME_IDS,
+  DEVELOPER_THEME_LIST,
   configureCustomThemes,
   configureInstalledThemes,
   customThemeList,
@@ -304,6 +306,36 @@ describe("Wave-11 7 Handcrafted TrueColor Designer TUI Themes (`/theme` & `omega
         render(createElement(StatusBar, { theme: t, status, columns: 114, details: true })).lastFrame() ?? ""
       );
       expect(barFrame).toContain("81% of context left");
+    }
+  });
+
+  it("ships 8 curated developer themes with WCAG AA surface and syntax token contrast", () => {
+    expect(DEVELOPER_THEME_IDS).toEqual([
+      "dracula",
+      "gruvbox",
+      "rose-pine",
+      "kanagawa",
+      "one-dark",
+      "everforest",
+      "github-dark",
+      "vesper",
+    ]);
+    expect(DEVELOPER_THEME_LIST).toHaveLength(8);
+    const hexRe = /^#[0-9a-f]{6}$/i;
+    for (const t of DEVELOPER_THEME_LIST) {
+      expect(resolveTuiTheme(t.id)).toBe(readableOnThisTerminal(t));
+      expect(resolveDesignerTheme(t.id.toUpperCase())).toBe(t);
+      expect(t.swatches).toHaveLength(5);
+      for (const sw of t.swatches) expect(sw).toMatch(hexRe);
+      expect(contrastRatio(t.fg, t.canvas), `${t.id} fg/canvas`).toBeGreaterThanOrEqual(7.0);
+      expect(contrastRatio(t.fg, t.surface), `${t.id} fg/surface`).toBeGreaterThanOrEqual(6.5);
+      expect(contrastRatio(t.accent, t.surface), `${t.id} accent/surface`).toBeGreaterThanOrEqual(3.0);
+      expect(contrastRatio(t.diffAdd, t.codeBg), `${t.id} diffAdd/codeBg`).toBeGreaterThanOrEqual(3.0);
+      expect(contrastRatio(t.diffRemove, t.codeBg), `${t.id} diffRemove/codeBg`).toBeGreaterThanOrEqual(3.0);
+      for (const tok of [t.codeKeyword, t.codeCall, t.codeString, t.codeNumber, t.codeType]) {
+        expect(tok, `${t.id} syntax token`).toMatch(hexRe);
+        expect(contrastRatio(tok!, t.codeBg), `${t.id} ${tok}/codeBg`).toBeGreaterThanOrEqual(3.0);
+      }
     }
   });
 });

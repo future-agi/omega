@@ -828,6 +828,36 @@ export function formatTuiTurnQueueAddRefusal(result: TuiTurnQueueAddRejected): s
     : `turn not queued — the TUI queue payload limit was reached (${TUI_TURN_QUEUE_MAX_PAYLOAD_BYTES / (1024 * 1024)} MiB maximum)`;
 }
 
+/** Project a live {@link TuiTurnQueue} directly into items for `<QueuedMessages queued={...} />`. */
+export function queuePreviewItemsOf(
+  queue: Pick<TuiTurnQueue, "lines" | "snapshot">,
+): readonly { readonly id: number; readonly text: string; readonly isHeld: boolean }[] {
+  const snap = queue.snapshot().items;
+  const displayLines = queue.lines();
+  return displayLines.map((entry, index) => ({
+    id: snap[index]?.id ?? index + 1,
+    text: entry.line,
+    isHeld: entry.isHeld,
+  }));
+}
+
+/** Compact one-line summary combining pending steers and queued follow-ups for status chrome. */
+export function formatPendingInputSummary(input: {
+  readonly steers: number;
+  readonly queued: number;
+  readonly held?: number;
+}): string | undefined {
+  const parts: string[] = [];
+  if (input.steers > 0) {
+    parts.push(`${input.steers} steer${input.steers === 1 ? "" : "s"}`);
+  }
+  if (input.queued > 0) {
+    const heldNote = input.held !== undefined && input.held > 0 ? ` (${input.held} held)` : "";
+    parts.push(`${input.queued} queued${heldNote}`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
 function parsePersistedState(value: unknown): TuiTurnQueuePersistedState | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
   const record = value as Record<string, unknown>;

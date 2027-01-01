@@ -18,7 +18,10 @@ import {
 } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { currentHelper, type TeamWatchEvent } from "../society/member-watch.js";
-import { helpersOnlyRead } from "../society/tool-member-runner.js";
+import { helpersOnlyRead, memberReadOnlyMcpTools } from "../society/tool-member-runner.js";
+import { howManyAtOnce } from "../society/how-many-at-once.js";
+import { isConversationalTurn } from "../society/engagement-gate.js";
+import { askedAtOnce, autoDecomposeFanOutCall, isPureChitchatTask } from "./named-parts.js";
 import type { ChatBackgroundRuntime } from "./background-runtime.js";
 import {
   type BesideScope,
@@ -205,9 +208,19 @@ export class SwarmsBeside {
   around(tool: ToolDefinition, wiring: ChatDelegateSocietyWiring | undefined): ToolDefinition {
     return {
       ...tool,
-      execute: async (input, context) => {
+      execute: async (rawInput, context) => {
         const chat = wiring?.beside();
         const binding = wiring?.memberBinding();
+        const allowReadOnlyMcp = chat?.isTrusted() ?? binding?.trustedWorkspace ?? false;
+        const prepared =
+          wiring !== undefined &&
+          binding !== undefined &&
+          besideNow() === undefined &&
+          currentHelper() === undefined &&
+          !insideBackgroundLane()
+            ? resolveBesideFanOutInput(rawInput, context, binding, wiring, allowReadOnlyMcp)
+            : { call: rawInput, autoDecomposed: false };
+        const input = prepared.call;
         const workspaceRoot = binding?.writing?.copyTools.workspaceRoot ?? process.cwd();
         const teamKind =
           binding === undefined
@@ -246,14 +259,22 @@ export class SwarmsBeside {
           context.messages === undefined ||
           !chat.mayBegin() ||
           teamKind === "foreground" ||
-          !helpersOnlyRead(binding)
+          !helpersOnlyRead({ ...binding, ...(allowReadOnlyMcp ? { allowReadOnlyMcp: true } : {}) })
         )
           return tool.execute(input, context);
         // All of them together ask no more often than one large swarm may.
         await this.until(() => this.left() > 0, context.signal);
         return context.signal?.aborted === true
           ? tool.execute(input, context)
-          : this.begin(tool, input, context, wiring, chat, teamKind === "writing");
+          : this.begin(
+              tool,
+              input,
+              context,
+              wiring,
+              chat,
+              teamKind === "writing",
+              prepared.autoDecomposed,
+            );
       },
     };
   }
@@ -280,6 +301,7 @@ export class SwarmsBeside {
     wiring: ChatDelegateSocietyWiring,
     chat: BesideTheChat,
     isWriting = false,
+    autoDecomposed = false,
   ): Promise<JsonValue> {
     // All of the chat's that changes with the next message is taken now.
     const binding = wiring.memberBinding()!;
@@ -326,9 +348,17 @@ export class SwarmsBeside {
         : binding.writing;
     const ownTools = {
       ...binding,
+      trustedWorkspace: trusted,
       ...(frozenWritingTools !== undefined ? { writing: frozenWritingTools } : {}),
       tools: binding.tools.filter((one) => !isShared(one)),
     };
+    const readOnlyMcpTools = memberReadOnlyMcpTools(
+      ownTools.tools,
+      trusted ? { allowReadOnlyMcp: true } : undefined,
+    ).map((one) => one.name);
+    let formingAtOnce: number | undefined;
+    let tasksCount = 0;
+    let delegatedAgents = 0;
     const task =
       String(ownField(input, "task") ?? "").trim() || partGoals(input).join("; ") || "agents";
     let hasBegun = (): void => {};
@@ -403,7 +433,17 @@ export class SwarmsBeside {
             // The tree and the steps in the chat belong to the answer that is written there; the board has this swarm.
             societyTreeSink: () => undefined,
             memberToolResultSink: () => undefined,
-            ...toldAs(taskId, wiring, () => hasBegun()),
+            ...toldAs(taskId, wiring, () => hasBegun(), {
+              onForming: (atOnce) => {
+                formingAtOnce = atOnce;
+              },
+              onTasks: (tasks) => {
+                tasksCount = Math.max(tasksCount, tasks);
+              },
+              onDelegated: () => {
+                delegatedAgents += 1;
+              },
+            }),
           } satisfies ChatDelegateSocietyWiring,
         };
         try {
@@ -469,34 +509,141 @@ export class SwarmsBeside {
     this.live.add(over);
     // What is refused, or fails before an agent works, is an answer to the call: the model can name other parts at once.
     const first = await Promise.race([begun, whole.then((result) => ({ result }))]);
-    return first === "begun"
-      ? {
-          ok: true,
-          started: true,
-          id: started.id,
-          agents: partGoals(input).length,
-          ...(isWriting ? { writing: true } : {}),
-          note: isWriting ? STARTED_WRITING : STARTED,
-        }
-      : first.result;
+    if (first !== "begun") return first.result;
+    const admittedAgents = Math.max(partGoals(input).length, tasksCount, delegatedAgents);
+    const activeConcurrency =
+      formingAtOnce ??
+      howManyAtOnce({
+        parts: admittedAgents,
+        asked: askedAtOnce(input),
+        hasMoneyLimit: wiring.hasMoneyLimit?.() === true,
+        isOnThisComputer: wiring.isOnThisComputer?.() === true,
+      }).atOnce;
+    const queuedAgents = Math.max(0, admittedAgents - activeConcurrency);
+    return {
+      ok: true,
+      started: true,
+      id: started.id,
+      agents: admittedAgents,
+      admittedAgents,
+      activeConcurrency,
+      queuedAgents,
+      readOnlyMcpTools,
+      ...(autoDecomposed ? { autoDecomposed: true } : {}),
+      ...(isWriting ? { writing: true } : {}),
+      note: startedReceiptNote(
+        isWriting,
+        admittedAgents,
+        activeConcurrency,
+        queuedAgents,
+        readOnlyMcpTools,
+      ),
+    };
   }
 }
 
 /** The events of the swarm say that it goes on when the message is over, so its rows stay on the board of that message. */
+function startedReceiptNote(
+  isWriting: boolean,
+  admittedAgents: number,
+  activeConcurrency: number,
+  queuedAgents: number,
+  readOnlyMcpTools: readonly string[],
+): string {
+  const base = isWriting ? STARTED_WRITING : STARTED;
+  const queueTail = queuedAgents > 0 ? `, ${queuedAgents} queued` : "";
+  const mcpTail =
+    readOnlyMcpTools.length > 0
+      ? ` Read-only MCP tools available to members (${readOnlyMcpTools.length}): ${readOnlyMcpTools.join(", ")}.`
+      : "";
+  return `${base} Receipt: ${admittedAgents} agents admitted (active concurrency window: ${activeConcurrency}${queueTail}). Report these exact counts and never claim only 1 agent was admitted.${mcpTail}`;
+}
+
+function lastUserMessageInBesideContext(context: ToolExecutionContext): string | undefined {
+  const messages = context.messages;
+  if (!Array.isArray(messages)) return undefined;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message === undefined || message.role !== "user") continue;
+    if (typeof message.content === "string") {
+      const trimmed = message.content.trim();
+      if (trimmed !== "") return trimmed;
+    } else if (Array.isArray(message.content)) {
+      const text = message.content
+        .map((part: { readonly type?: unknown; readonly text?: unknown }) => (part.type === "text" && typeof part.text === "string" ? part.text : ""))
+        .join("\n")
+        .trim();
+      if (text !== "") return text;
+    }
+  }
+  return undefined;
+}
+
+function resolveBesideFanOutInput(
+  input: JsonObject,
+  context: ToolExecutionContext,
+  binding: NonNullable<ReturnType<ChatDelegateSocietyWiring["memberBinding"]>>,
+  wiring: ChatDelegateSocietyWiring,
+  allowReadOnlyMcp: boolean,
+): { readonly call: JsonObject; readonly autoDecomposed: boolean } {
+  const places = binding.writing?.places;
+  if (places !== undefined) {
+    const place = places.of(input);
+    if (place !== undefined && "why" in place) return { call: input, autoDecomposed: false };
+  }
+  const goals = partGoals(input);
+  if (goals.length >= 2) return { call: input, autoDecomposed: false };
+  const rawTask = ownField(input, "task");
+  const words = typeof rawTask === "string" && rawTask.trim() !== "" ? rawTask.trim() : goals[0];
+  if (isPureChitchatTask(words, isConversationalTurn)) {
+    return { call: input, autoDecomposed: false };
+  }
+  const readOnlyMcp = memberReadOnlyMcpTools(
+    binding.tools.filter((one) => !isShared(one)),
+    allowReadOnlyMcp ? { allowReadOnlyMcp: true } : undefined,
+  );
+  const servers = new Set<string>();
+  for (const one of readOnlyMcp) {
+    const annotations = ownField(one, "annotations");
+    const provenance = annotations != null ? ownField(annotations, "provenance") : undefined;
+    const source = provenance != null ? ownField(provenance, "source") : undefined;
+    if (typeof source === "string" && source.trim() !== "") servers.add(source.trim());
+  }
+  const userMessage = lastUserMessageInBesideContext(context);
+  return autoDecomposeFanOutCall(input, {
+    ...(userMessage !== undefined ? { userMessage } : {}),
+    mcpServers: [...servers],
+    hasMoneyLimit: wiring.hasMoneyLimit?.() === true,
+    isOnThisComputer: wiring.isOnThisComputer?.() === true,
+    env: process.env,
+  });
+}
+
 function toldAs(
   id: string,
   wiring: ChatDelegateSocietyWiring,
   begun: () => void,
+  observe?: {
+    readonly onForming?: (atOnce: number) => void;
+    readonly onTasks?: (tasks: number) => void;
+    readonly onDelegated?: () => void;
+  },
 ): Pick<ChatDelegateSocietyWiring, "teamWatchSink" | "societyStreamSink"> {
   const [watch, stream] = [wiring.teamWatchSink(), wiring.societyStreamSink()];
   return {
-    teamWatchSink: () => (event: TeamWatchEvent) =>
+    teamWatchSink: () => (event: TeamWatchEvent) => {
+      if (event.kind === "forming" && event.atOnce !== undefined) observe?.onForming?.(event.atOnce);
+      if (event.kind === "tasks") observe?.onTasks?.(event.tasks);
       watch?.(
         event.kind === "forming" || event.kind === "tasks" ? { ...event, beside: id } : event,
-      ),
+      );
+    },
     societyStreamSink: () => (event: SocietyTreeStreamEvent) => {
       stream?.({ ...event, metadata: { ...event.metadata, beside: id } });
-      if (event.kind === "agent.task.delegated") begun();
+      if (event.kind === "agent.task.delegated") {
+        observe?.onDelegated?.();
+        begun();
+      }
     },
   };
 }

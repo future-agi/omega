@@ -69,7 +69,7 @@ describe("a key that /connect asks for", () => {
     expect(lastFrame()).not.toContain("made-up-value");
     stdin.write("\r");
     await vi.waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith("made-up-value"));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     expect(lastFrame()).not.toContain("stored a secret");
     expect(storeMcpSecret).not.toHaveBeenCalled();
   });
@@ -82,6 +82,6 @@ describe("a key that /connect asks for", () => {
     expect(answer).toHaveBeenCalledExactlyOnceWith(undefined);
     stdin.write("\u001b");
     await vi.waitFor(() => expect(second).toHaveBeenCalledExactlyOnceWith(undefined));
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
   });
 });

@@ -119,3 +119,148 @@ describe("commandDiffTints — tint a diff only where the output structurally IS
     expect(commandDiffTints([])).toEqual([]);
   });
 });
+
+describe("word-boundary diff wrapping & inline diff card preview", () => {
+  it("wraps long diff lines cleanly at word boundaries without splitting words like Hermes", async () => {
+    const { wrapTextAtWordBoundary, wrapDiffLineAtWords } = await import("./tool-diff-evidence.js");
+    const line =
+      "+Comprehensive forensic audit of investor outreach, warm introductions, partner feedback, and term-sheet diligence across archived Hermes records.";
+    const wrapped = wrapDiffLineAtWords(line, 68);
+    expect(wrapped.length).toBeGreaterThan(1);
+    expect(wrapped[0]!.startsWith("+")).toBe(true);
+    // Must NEVER split "Hermes" or "records" across lines
+    const joined = wrapped.join(" ");
+    expect(joined).toContain("Hermes");
+    expect(joined).toContain("records.");
+    for (const part of wrapped) {
+      expect(part).not.toMatch(/\bHerm$/u);
+      expect(part).not.toMatch(/^es\b/u);
+    }
+    // Plain wrapper also preserves leading indentation on line 0 and never splits ordinary words
+    const indented = wrapTextAtWordBoundary("    archived Hermes records and pipeline milestones", 28);
+    expect(indented[0]!.startsWith("    ")).toBe(true);
+    expect(indented.some((seg) => seg.includes("Hermes"))).toBe(true);
+  });
+
+  it("formats clean +added -removed · path header badges and bounded gutter-aligned preview rows", async () => {
+    const { formatDiffHeaderBadge, formatDiffCardPreview } = await import("./tool-diff-evidence.js");
+    expect(
+      formatDiffHeaderBadge({ path: "fundraise-forensic-analysis.md", added: 207, removed: 0 }),
+    ).toBe("+207 -0 · fundraise-forensic-analysis.md");
+    expect(
+      formatDiffHeaderBadge({ oldPath: "old.ts", path: "new.ts", added: 4, removed: 2 }),
+    ).toBe("+4 -2 · old.ts → new.ts");
+
+    const diff = [
+      "diff --git a/fundraise-forensic-analysis.md b/fundraise-forensic-analysis.md",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/fundraise-forensic-analysis.md",
+      "@@ -0,0 +1,3 @@",
+      "+# Fundraise Forensic Analysis",
+      "+Comprehensive forensic audit across archived Hermes records with zero mid-word splitting.",
+      "+Third line.",
+    ].join("\n");
+
+    const preview = formatDiffCardPreview(diff, {
+      width: 52,
+      maxLines: 10,
+      diffSummary: {
+        files: [{ path: "fundraise-forensic-analysis.md", state: "added", added: 207, removed: 0 }],
+        totalAdded: 207,
+        totalRemoved: 0,
+      },
+    });
+    expect(preview.files).toHaveLength(1);
+    const file = preview.files[0]!;
+    expect(file.badge).toBe("+207 -0 · fundraise-forensic-analysis.md");
+    expect(file.state).toBe("added");
+    const wrappedCont = file.rows.filter((r) => r.continuation);
+    expect(wrappedCont.length).toBeGreaterThan(0);
+    // Continuation rows have blank lineNo of matching digit width and space sign
+    for (const row of wrappedCont) {
+      expect(row.lineNo).toBe(" ".repeat(file.digits));
+      expect(row.sign).toBe(" ");
+    }
+    expect(file.rows.some((r) => r.text.includes("Hermes"))).toBe(true);
+  });
+});
+
+describe("COMP-1/COMP-2 upgrades: hunk-level syntax highlighting, ANSI-16 tint safety, tail-first shell & URL fitting", () => {
+  it("highlights multi-line comments and template literals in ONE hunk pass and gates ANSI-16 background fills", async () => {
+    const { diffLineTintBackground, formatDiffCardPreview } = await import("./tool-diff-evidence.js");
+    const { defaultTuiTheme } = await import("./theme.js");
+    const tsDiff = [
+      "diff --git a/src/example.ts b/src/example.ts",
+      "--- a/src/example.ts",
+      "+++ b/src/example.ts",
+      "@@ -1,2 +1,5 @@",
+      "+/* multi-line block comment",
+      "+   still inside comment across hunk lines */",
+      "+const template = `hello",
+      "+  world`;",
+      "+export const ok = true;",
+    ].join("\n");
+
+    const preview = formatDiffCardPreview(tsDiff, { width: 80, maxLines: 10 });
+    const rows = preview.files[0]!.rows;
+    // Line 2 (`   still inside comment...`) MUST be tokenized as comment (impossible under single-line highlighting!)
+    expect(rows[1]!.syntaxTokens?.some((t) => t.kind === "comment")).toBe(true);
+    // Line 4 (`  world\`;`) MUST be tokenized as string (multi-line template literal preserved!)
+    expect(rows[3]!.syntaxTokens?.some((t) => t.kind === "string")).toBe(true);
+
+    // ANSI-16 safety: background fill is strictly suppressed below 256 colors
+    expect(diffLineTintBackground("add", defaultTuiTheme, { colorDepth: 16 })).toBeUndefined();
+    expect(diffLineTintBackground("del", defaultTuiTheme, { colorDepth: 16 })).toBeUndefined();
+    expect(diffLineTintBackground("add", defaultTuiTheme, { colorDepth: 16_777_216 })).toMatch(/^#/u);
+    expect(diffLineTintBackground("del", defaultTuiTheme, { colorDepth: 16_777_216 })).toMatch(/^#/u);
+  });
+
+  it("collapses shell output tail-first, handles \\r progress bars in LiveShellOutputBuffer, and shrinks URLs cleanly", async () => {
+    const { collapseShellOutputTailFirst, LiveShellOutputBuffer, PendingLine } = await import("./tool-output-preview.js");
+    const { fitToolDetail } = await import("./tool-format.js");
+
+    // Tail-first keeps first 2 lines + (N earlier lines) + bottom test failure
+    const lines = [
+      "$ pnpm test",
+      "Running 40 suites...",
+      ...Array.from({ length: 25 }, (_, i) => `PASS suite-${i}.test.ts`),
+      "FAIL auth.test.ts",
+      "AssertionError: expected 200 to equal 401",
+    ];
+    const collapsed = collapseShellOutputTailFirst(lines.join("\n"), { headLines: 2, tailLines: 3 });
+    expect(collapsed).toContain("$ pnpm test");
+    expect(collapsed).toContain("(24 earlier lines)");
+    expect(collapsed).toContain("FAIL auth.test.ts");
+    expect(collapsed).toContain("AssertionError: expected 200 to equal 401");
+
+    // PendingLine handles \r overwrites cleanly and caps runaway newline-free chunks at 4 KiB
+    const pending = new PendingLine();
+    pending.append("Downloading 10%\rDownloading 55%\rDownloading 100%");
+    expect(pending.value()).toBe("Downloading 100%");
+    pending.append("x".repeat(10_000));
+    expect(pending.value().length).toBeLessThanOrEqual(4_096);
+
+    // LiveShellOutputBuffer transitions cleanly to bounded head + tail after maxFullBytes
+    const buf = new LiveShellOutputBuffer({ maxFullBytes: 1024, headLines: 2, tailLines: 2 });
+    for (let i = 1; i <= 80; i += 1) {
+      buf.push(`line-${i}: ${"a".repeat(30)}\n`);
+    }
+    buf.push("progress 20%\rprogress 99%");
+    const snap = buf.snapshot();
+    expect(snap.bounded).toBe(true);
+    expect(snap.omittedLines).toBeGreaterThan(0);
+    expect(snap.lines[0]).toContain("line-1:");
+    expect(snap.lines.at(-1)).toContain("line-80:");
+    expect(snap.pendingLine).toBe("progress 99%");
+
+    // URL-aware fitToolDetail shrinks middle path before stripping hostname
+    const fitted = fitToolDetail(
+      "curl https://api.enterprise.example.com/v2/orgs/acme/workspaces/prod/telemetry/events?limit=50",
+      58,
+    );
+    expect(fitted).toContain("https://api.enterprise.example.com");
+    expect(fitted).toContain("events");
+    expect(fitted.length).toBeLessThanOrEqual(58);
+  });
+});

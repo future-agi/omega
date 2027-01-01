@@ -6,6 +6,14 @@
     },
     "trust": {
       "--reset": "Start a new record of the tools of every server. The next chat accepts what each server offers then."
+    },
+    "discover": {
+      "--source": "Filter discovery to one external tool: `hermes`, `claude`, `codex`, or `all`."
+    },
+    "import": {
+      "--server": "Import only the named MCP server(s). Repeat it to select multiple servers.",
+      "--overwrite": "Replace an existing Omega MCP server entry with the same name.",
+      "--allow-secrets": "Explicitly authorize copying embedded literal secrets instead of stripping or refusing them."
     }
   },
   "flags": {
@@ -34,10 +42,11 @@
   "arguments": {
     "name": "The name the server is recorded under.",
     "command": "The command that starts the server, for a local (stdio) server.",
-    "args…": "Arguments passed to the server command."
+    "args\u2026": "Arguments passed to the server command."
   },
   "subcommands": {
     "edit": "Change fields of a recorded server in place.",
-    "tools": "List a server's tools and turn single tools on or off."
+    "tools": "List a server's tools and turn single tools on or off.",
+    "import": "Import MCP server definitions from Hermes, Claude Code, or Codex into Omega config (gated by default)."
   }
 }

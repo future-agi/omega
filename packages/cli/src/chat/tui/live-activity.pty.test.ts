@@ -350,7 +350,7 @@ async function chatAtComposer(
   steps: "open" | "closed" = "open",
 ): Promise<ChatSession> {
   const session = new ChatSession(freshMachine(extra), cols, rows);
-  await session.until("What should we do?", "the composer", 240_000);
+  await session.until("Ask anything", "the composer", 240_000);
   await sleep(1_500);
   if (steps === "open") {
     await session.submit("/verbose verbose");
@@ -473,7 +473,7 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
     const session = await chatAtComposer();
     try {
       await session.submit("/background BGTASK collect the release notes");
-      const works = /^ *(?:◆ +)?BGTASK collect +working\b.*\d+s *$/m;
+      const works = /^ *(?:✦ +)?BGTASK collect +working\b.*\d+s *$/m;
       await session.until(works, "the background row", 60_000);
       // Said once below the box with the way to open it; no separate legacy task tray.
       expect(await session.viewport()).toContain("Down: open one");
@@ -510,7 +510,7 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
       // Still before the first byte, and the calm clock ticks every 5 s: one repaint at most.
       await sleep(2_500);
       expect(session.repaints - repaints).toBeLessThanOrEqual(1);
-      const after = await session.until(/What should we do\?/, "the answer and the empty input", 30_000);
+      const after = await session.until(/Ask anything/, "the answer and the empty input", 30_000);
       expect(after).not.toContain("Esc stops");
       expect(session.raw).not.toMatch(/\u001b\[(?:3[0-7]|38;[25];[\d;]+|9[0-7])m/u);
     } finally {
@@ -542,7 +542,7 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
       // Still before the first byte, and the calm clock ticks every 5 s: one repaint at most.
       await sleep(2_500);
       expect(session.repaints - repaints).toBeLessThanOrEqual(1);
-      await session.until(/✓ done(?: in \d+s|…)|What should we do\?/u, "the settled summary, cut off in 60 columns", 30_000);
+      await session.until(/✓ done(?: in \d+s|…)|Ask anything/u, "the settled summary, cut off in 60 columns", 30_000);
       expect(session.raw).not.toMatch(/\u001b\[(?:3[0-7]|38;[25];[\d;]+|9[0-7])m/u);
     } finally {
       await session.close();

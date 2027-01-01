@@ -72,7 +72,7 @@ describe("a new chat in a folder with an earlier one", () => {
     await vi.waitFor(() => expect(rows()).toContain(ROW));
     expect(box(rows())).toBe(at);
     say({ id: "u-1", role: "user", text: "hello" });
-    await vi.waitFor(() => expect(rows().join("\n")).toMatch(/^ *(?:│ )?(?:You +)?hello *│?$/mu));
+    await vi.waitFor(() => expect(rows().join("\n")).toMatch(/^ *(?:❯ )?hello *│?$/mu));
     expect(rows()).not.toContain(ROW);
   });
 
@@ -113,7 +113,7 @@ describe("a new chat in a folder with an earlier one", () => {
     await vi.waitFor(() => expect(rows()).toContain(OPEN));
     stdin.write("\r");
     await wait(100);
-    expect(rows().join("\n")).toMatch(/^ *(?:│ )?(?:You +)?now please make a quiz page *│?$/mu);
+    expect(rows().join("\n")).toMatch(/^ *(?:❯ )?now please make a quiz page *│?$/mu);
     expect(rows()).not.toContain(LEFT);
     expect(opened).toEqual(["/resume chat-1"]);
     expect(resumeInterrupted).not.toHaveBeenCalled();
@@ -152,7 +152,7 @@ describe("a new chat in a folder with an earlier one", () => {
     stdin.write("\r");
     await vi.waitFor(() => expect(rows()).toContain(OPEN));
     say({ id: "u-2", role: "user", text: "something else" });
-    await vi.waitFor(() => expect(rows().join("\n")).toMatch(/^ *(?:│ )?(?:You +)?something else *│?$/mu));
+    await vi.waitFor(() => expect(rows().join("\n")).toMatch(/^ *(?:❯ )?something else *│?$/mu));
     expect(rows()).not.toContain(OPEN);
     await wait(1_300);
     stdin.write("\r");
@@ -176,7 +176,7 @@ describe("a new chat in a folder with an earlier one", () => {
     await wait(1_300);
     stdin.write("\r");
     await vi.waitFor(() => expect(opened).toEqual(["/resume chat-1"]));
-    await vi.waitFor(() => expect(rows().join("\n")).toMatch(/^ *(?:│ )?(?:You +)?now please make a quiz page *│?$/mu));
+    await vi.waitFor(() => expect(rows().join("\n")).toMatch(/^ *(?:❯ )?now please make a quiz page *│?$/mu));
     await wait(1_500);
     expect(rows()).not.toContain(OPEN);
     stdin.write("\r");
@@ -224,11 +224,11 @@ describe("a new chat in a folder with an earlier one", () => {
   it("tells a new person how to leave instead, in the empty box, and nobody else", async () => {
     const first = chat({}, { isNew: true });
     await vi.waitFor(() =>
-      expect(first.rows().join("\n")).toContain("What should we do? · /exit quits"),
+      expect(first.rows().join("\n")).toContain("try \"explain this codebase\""),
     );
     expect(first.controller.listSessions).not.toHaveBeenCalled();
     const later = chat();
-    await vi.waitFor(() => expect(later.rows().join("\n")).toContain("What should we do?"));
+    await vi.waitFor(() => expect(later.rows().join("\n")).toContain("Ask anything"));
     expect(later.rows().join("\n")).not.toContain("/exit");
   });
 });

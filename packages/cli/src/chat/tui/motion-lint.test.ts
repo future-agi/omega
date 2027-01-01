@@ -42,6 +42,11 @@ const TIMER_RE = /\bset(?:Interval|Timeout)\s*\(/;
  */
 const TIMER_ALLOWLIST: readonly string[] = [
   "App.tsx",
+  // Non-animation: how long the work and each of its agents take, read anew while something runs (everyMs, slower with less motion). It is what the
+  // person reads there, also with motion off.
+  "components/WorkFlowCard.tsx",
+  // Non-animation: the word that an answer was copied goes away again (SAID_MS), also with motion off, or the keys are not said any more.
+  "components/SideThreadPanel.tsx",
   // Non-animation: how long a person waits for the lists of their own services (ANSWER_MS) after `/model <name>`. It must end with
   // motion off too, or a service that does not answer holds the question for the key back.
   "ask-own-services.ts",

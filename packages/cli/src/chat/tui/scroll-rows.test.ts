@@ -5,21 +5,16 @@ import { surfaceEdge, surfaceWidth } from "./page.js";
 import {
   drawNews,
   hasBarColumn,
-  drawOmegasName,
   drawOwnMessage,
-  isNamed,
   lighter,
   thumbOf,
   withBar,
-  withOmegasName,
   type OwnMessageRow,
 } from "./scroll-rows.js";
 import {
   defaultTuiTheme,
   plainTuiTheme,
-  resolveTuiTheme,
   rolesOf,
-  setAutoThemeBackground,
   setTuiColourDepth,
   tuiColourDepth,
 } from "./theme.js";
@@ -55,7 +50,7 @@ describe("the own message at the top", () => {
           expect(cellWidth(plain(row)), JSON.stringify({ columns, text: text.slice(0, 20) })).toBe(
             columns,
           );
-          expect(plain(row)).toMatch(/^ *You /u);
+          expect(plain(row)).toMatch(/^ *❯ /u);
         }
   });
 
@@ -64,12 +59,12 @@ describe("the own message at the top", () => {
     for (const columns of WIDTHS) {
       expect(plain(own(words, columns))).not.toMatch(/click|Shift\+Up|more line/u);
     }
-    expect(plain(own(words, 100))).toMatch(/^You {5}why is the checkout so slow\? +$/u);
-    expect(plain(own(words, 60))).toMatch(/^ {3}You {2}why is the checkout so slow\? +$/u);
-    expect(plain(own("a message\n\nof some\nlines", 100))).toMatch(/^You {5}a message … +$/u);
-    expect(plain(own("a message\n\nof some lines", 60))).toMatch(/^ {3}You {2}a message … +$/u);
-    expect(plain(own(words.repeat(20), 100))).toMatch(/^You {5}why is .*… +$/u);
-    expect(plain(own(words, 30))).toMatch(/^ *You {2}why is the checkout.*…/u);
+    expect(plain(own(words, 100))).toMatch(/^ {2}❯ why is the checkout so slow\? +$/u);
+    expect(plain(own(words, 60))).toMatch(/^ ❯ why is the checkout so slow\? +$/u);
+    expect(plain(own("a message\n\nof some\nlines", 100))).toMatch(/^ {2}❯ a message … +$/u);
+    expect(plain(own("a message\n\nof some lines", 60))).toMatch(/^ ❯ a message … +$/u);
+    expect(plain(own(words.repeat(20), 100))).toMatch(/^ {2}❯ why is .*… +$/u);
+    expect(plain(own(words, 24))).toMatch(/^❯ why is the checkou.*…$/u);
   });
 
   it("never shows click/Shift hints or line counts while a list or question has keys", () => {
@@ -77,19 +72,19 @@ describe("the own message at the top", () => {
     for (const columns of WIDTHS)
       expect(plain(own(words, columns, { hasKeys: false }))).not.toMatch(/click|Shift|more line/u);
     expect(plain(own("a message\nof two lines", 100, { hasKeys: false }))).toMatch(
-      /You {5}a message … +$/u,
+      /❯ a message … +$/u,
     );
     const { bright } = rolesOf(theme);
     const ink = (hex: string): string => paint(hex).replace("[48;", "[38;");
     const row = own(words, 100);
     expect(row).not.toContain("Shift+Up");
-    expect(row.split(ink(bright))).toHaveLength(2 + (rolesOf(theme).you === bright ? 1 : 0));
+    expect(row.split(ink(bright))).toHaveLength(2);
   });
 
   it("stands on the lighter band of the person, and without colour nothing is reversed", () => {
     expect(own("a", 60)).toContain(paint(rolesOf(theme).youLanding!));
     const row = own("a", 60, { theme: plainTuiTheme });
-    expect(row).toContain("\u001b[1mYou");
+    expect(row).toContain("\u001b[1m❯");
     expect(row).not.toMatch(/\u001b\[(?:7|[34]8;)/u);
   });
 
@@ -106,14 +101,15 @@ describe("the own message at the top", () => {
     expect(lighter("You", plainTuiTheme, 1)).toBe("You");
   });
 
-  it("has the name in the margin of a wide window, on the page and not on the band; without a band it stands before the words", () => {
-    const { youLanding } = rolesOf(theme);
-    const row = own("a", 100);
-    expect(row.slice(0, row.indexOf("You"))).not.toContain("[48;");
-    expect(row.indexOf(paint(youLanding!))).toBeGreaterThan(row.indexOf("You"));
-    const narrow = own("a", 90);
-    expect(narrow.indexOf(paint(youLanding!))).toBeLessThan(narrow.indexOf("You"));
-    expect(plain(own("a message", 100, { theme: plainTuiTheme }))).toContain("You  a message");
+  it("looks as the message itself: `❯` in the accent on the band, two columns before the words", () => {
+    const { youLanding, accent } = rolesOf(theme);
+    for (const columns of [60, 90, 100, 140]) {
+      const row = own("a", columns);
+      expect(row.indexOf(paint(youLanding!))).toBeLessThan(row.indexOf("❯"));
+      expect(row).toContain(`${paint(accent).replace("[48;", "[38;")}❯`);
+      expect(plain(row).indexOf("a") - plain(row).indexOf("❯")).toBe(2);
+    }
+    expect(plain(own("a message", 100, { theme: plainTuiTheme }))).toContain("❯ a message");
   });
 
   it("holds nothing of a pasted text that a terminal would obey, and nothing that turns its direction round", () => {
@@ -124,50 +120,8 @@ describe("the own message at the top", () => {
       expect(row.replace(/\u001b\[[\d;]*m/gu, "")).not.toMatch(
         /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u,
       );
-      expect(plain(row)).toMatch(/^ *You {2,}gone helloevil world +$/u);
+      expect(plain(row)).toMatch(/^ *❯ gone helloevil world +$/u);
     }
-  });
-});
-
-describe("the name of Omega at the first words that one sees", () => {
-  const text = `${" ".repeat(8)}Ask once for the whole cart.`;
-
-  it("is the star in the margin of a wide window, none while that is beside the live row, and nothing of the row moves", () => {
-    for (const isDone of [true, false]) {
-      const row = withOmegasName(text, 100, theme, isDone);
-      expect(plain(row)).toBe(
-        `${isDone ? "  \u25c6" : "   "}${" ".repeat(5)}Ask once for the whole cart.`,
-      );
-      expect(isNamed(row, 100)).toBe(isDone);
-    }
-    // The colours that were on before the words are still on.
-    const code = `${" ".repeat(5)}${paint(rolesOf(theme).surface!, "   const a")}\u001b[0m`;
-    expect(withOmegasName(code, 100, theme, true)).toContain(
-      paint(rolesOf(theme).surface!, "   const a"),
-    );
-    expect(withOmegasName("something stands there", 100, theme, true)).toBe(
-      "something stands there",
-    );
-    expect(isNamed(text, 100)).toBe(false);
-  });
-
-  it("has the accent of a terminal with sixteen colours", () => {
-    setTuiColourDepth("ansi16");
-    setAutoThemeBackground("dark");
-    expect(drawOmegasName(60, resolveTuiTheme("auto"), true)).toContain("\u001b[36m\u25c6 Omega");
-    setAutoThemeBackground(undefined);
-    expect(drawOmegasName(60, plainTuiTheme, true)).toContain("\u001b[1m\u25c6 Omega");
-  });
-
-  it("takes no row from the text where only the star has a column, and has one of its own in the narrowest window", () => {
-    expect(plain(drawOmegasName(60, theme, true))).toBe(" \u25c6 Omega".padEnd(60));
-    expect(plain(drawOmegasName(60, theme, false))).toBe("   Omega".padEnd(60));
-    expect(
-      [" \u25c6 Omega", "   Omega", "   Omega said so"].map((row) => isNamed(row, 60)),
-    ).toEqual([true, true, true]);
-    expect(
-      [" \u25c6 Omega", "   Omega", "   Omega said so"].map((row) => isNamed(row, 30)),
-    ).toEqual([true, true, false]);
   });
 });
 

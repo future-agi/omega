@@ -37,7 +37,7 @@ async function chat() {
   );
   const frame = () => lastFrame() ?? "";
   const shows = (text: string) => vi.waitFor(() => expect(frame()).toContain(text));
-  await shows("What should we do?");
+  await shows("Ask anything");
   return { frame, shows, stdin, sent: () => controller.submitted.mock.calls.map(([text]) => text) };
 }
 

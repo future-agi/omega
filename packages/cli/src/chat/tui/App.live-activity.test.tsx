@@ -170,7 +170,7 @@ async function mount(
     instance.cleanup();
     terminal.dispose();
   });
-  await vi.waitFor(() => expect(viewport(terminal)).toContain("What should we do?"));
+  await vi.waitFor(() => expect(viewport(terminal)).toContain("Ask anything"));
   return { terminal, stdout, h: () => handlers!, processes };
 }
 

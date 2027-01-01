@@ -79,7 +79,7 @@ async function openChat() {
     <ChatApp controller={controller} initialStatus={STATUS} columns={100} />,
   );
   const frame = (): string => lastFrame() ?? "";
-  await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
   await vi.waitFor(() => expect(names.menuRead).toBeGreaterThan(0), { timeout: 20_000 });
   await new Promise((resolve) => setTimeout(resolve, 80)); // the menu list is here, and drawn if it is used
   return { sent, frame, stdin };

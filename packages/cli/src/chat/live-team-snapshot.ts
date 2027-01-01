@@ -481,6 +481,22 @@ export function formatLiveTeamContext(snapshot: LiveTeamSnapshot): string {
   return clippedBody === "" ? `${prefix}\n${footer}` : `${prefix}\n${clippedBody}\n${footer}`;
 }
 
+/**
+ * Wrap formatted live team telemetry as a system message placed before the user's current turn
+ * so it never trails after or replaces the user's latest prompt (e.g. `"result?"`).
+ */
+export function liveTeamContextRow(telemetry: string): {
+  readonly role: "system";
+  readonly content: string;
+  readonly metadata: { readonly omegaSyntheticTurn: "live-team-telemetry" };
+} {
+  return {
+    role: "system",
+    content: telemetry,
+    metadata: { omegaSyntheticTurn: "live-team-telemetry" },
+  };
+}
+
 /** So that it never says that a running swarm cannot be changed. */
 const SWARMS_CAN_CHANGE =
   "A running swarm with an id can be changed at any time: steer_swarm gives all of its agents, or one, a new direction; add_swarm_agents adds agents to it, one or hundreds. For separate work delegate_to_society starts another swarm beside it. When the person asks for one of these, do it at once.";

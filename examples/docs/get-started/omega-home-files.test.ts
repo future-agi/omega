@@ -199,6 +199,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/first-touch-hints.ts")]: { writes: ["chat-first-touch-hints.json"] },
   [cli("chat/notify-sinks.ts")]: { writes: ["notify-settings.json"], derived: ["notify-settings.json.corrupt-<time>"] },
   [cli("chat/tui/input-history-store.ts")]: { writes: ["chat-input-history.jsonl"] },
+  [cli("chat/tui/mention-frecency.ts")]: { writes: ["state", "frecency.jsonl"] },
   // Names the folder of the unsent messages; the two sources below write in it.
   [cli("chat/tui/draft-files.ts")]: { writes: [] },
   // The unsent message of each chat session, named by a digest of the session id.

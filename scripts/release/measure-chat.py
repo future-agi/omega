@@ -129,7 +129,7 @@ class Chat:
     def ready(self):
         def is_ready():
             text = self.text()
-            return "What should we do?" in text and READY.search(text) is not None
+            return "Ask anything" in text and READY.search(text) is not None
 
         asked = lambda: "trust" in self.text().lower() and "enter" in self.text().lower()
         self.pump(60, lambda: is_ready() or asked())

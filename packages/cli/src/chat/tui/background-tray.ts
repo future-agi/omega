@@ -405,3 +405,29 @@ export function createBackgroundActivity(clock: () => number = Date.now): Backgr
     },
   };
 }
+
+/**
+ * Shared row-budget splitter for a unified subagent + background-process dock (Hermes pattern).
+ * Guarantees both active sections get fair representation inside a single bounded height and never
+ * push the composer off-screen even with 100 agents + 20 processes.
+ */
+export function splitDockBudget(
+  maxRows: number,
+  agentCount: number,
+  processCount: number,
+): { readonly agents: number; readonly processes: number } {
+  const limit = Math.max(0, Math.floor(maxRows));
+  const a = Math.max(0, Math.floor(agentCount));
+  const p = Math.max(0, Math.floor(processCount));
+  if (limit === 0 || (a === 0 && p === 0)) return { agents: 0, processes: 0 };
+  if (p === 0) return { agents: Math.min(a, limit), processes: 0 };
+  if (a === 0) return { agents: 0, processes: Math.min(p, limit) };
+  if (a + p <= limit) return { agents: a, processes: p };
+  // Give agents ~2/3 of the dock while reserving at least 1 row (up to floor(limit/3)) for background processes.
+  const procTarget = Math.min(p, Math.max(1, Math.floor(limit / 3)));
+  const agentTarget = Math.min(a, Math.max(1, limit - procTarget));
+  const leftover = Math.max(0, limit - agentTarget - procTarget);
+  const finalAgents = Math.min(a, agentTarget + leftover);
+  const finalProcs = Math.min(p, limit - finalAgents);
+  return { agents: finalAgents, processes: finalProcs };
+}

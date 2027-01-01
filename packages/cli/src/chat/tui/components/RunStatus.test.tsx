@@ -33,7 +33,6 @@ async function working(
       motion="full"
       stepsKey
       escIsTaken={false}
-      beginsOmega
       {...(frames === undefined ? {} : { frames })}
     />,
   );
@@ -72,26 +71,24 @@ describe("the rows above the input", () => {
     const { lines } = await working(columns, rows);
     const all = lines();
     const words = all.map((line) => line.trim()).filter((line) => line !== "");
-    // In a wide window the name hangs in the margin beside the first row, in a narrower one it stands above it.
-    expect(words[0]).toMatch(columns >= 100 ? /^(?:Omega +)?Read +src\/checkout\.js/u : /^Omega$/u);
+    expect(words[0]).toMatch(/^Read +src\/checkout\.js/u);
     expect(words.find((line) => /^Running .*26 of 60/u.test(line))).toMatch(
       columns >= 60 ? /npx playwright test +26 of 60 tests/u : /26 of 60/u,
     );
     expect(words.some((line) => line.startsWith("✓  26 [chromium]"))).toBe(true);
     // One star, before the column of the words, and how to stop it.
-    expect(all.join("").match(/◆/gu)).toHaveLength(1);
-    const live = all.find((line) => line.includes("◆"))!;
-    expect(live).toMatch(/^ *◆ +Running npx.* · Esc stops$/u);
+    expect(all.join("").match(/✦/gu)).toHaveLength(1);
+    const live = all.find((line) => line.includes("✦"))!;
+    expect(live).toMatch(/^ *✦ +Running npx.* · Esc stops$/u);
     // All words begin in one column.
-    const above = columns >= 100 ? "Read" : "Omega";
-    expect(live.indexOf("Running")).toBe(all.find((line) => line.includes(above))!.indexOf(above));
+    expect(live.indexOf("Running")).toBe(all.find((line) => line.includes("Read"))!.indexOf("Read"));
     for (const line of all) expect(stringWidth(line), line).toBeLessThanOrEqual(columns);
   });
 
   it("40 by 12 has the live row alone", async () => {
     const { lines } = await working(40, 12);
     expect(lines().filter((line) => line !== "")).toEqual([
-      expect.stringMatching(/^◆ Running npx.* · Esc stops$/u),
+      expect.stringMatching(/^✦ Running npx.* · Esc stops$/u),
     ]);
   });
 
@@ -116,7 +113,7 @@ describe("the rows above the input", () => {
 
   it("the signs of /indicator take the place of the star", async () => {
     const { lines } = await working(100, 30, defaultTuiTheme, ["|", "/"]);
-    expect(lines().join("\n")).not.toContain("◆");
+    expect(lines().join("\n")).not.toContain("✦");
     expect(lines().join("\n")).toMatch(/^ *[|\/] +Running npx/mu);
   });
 });

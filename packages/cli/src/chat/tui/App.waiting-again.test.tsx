@@ -47,12 +47,12 @@ it("is put into the box, sent by Enter, and does not wait any more", async () =>
     />,
   );
   const screen = (): string => ui.lastFrame() ?? "";
-  await vi.waitFor(() => expect(screen()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(screen()).toContain("Ask anything"));
   turnQueue.restore({
     protocol: TUI_TURN_QUEUE_PERSISTENCE_PROTOCOL,
     items: [{ id: 1, input: "what word did I tell you?" }],
   });
-  await vi.waitFor(() => expect(screen()).toMatch(/You +what word did I tell you\?/u));
+  await vi.waitFor(() => expect(screen()).toMatch(/❯ what word did I tell you\?/u));
   await vi.waitFor(() => expect(screen()).toContain("Your waiting message is back here"));
   expect(turnQueue.size()).toBe(0);
   // Nobody has pressed a key for it: whoever looks at the box later still reads why the words are there.

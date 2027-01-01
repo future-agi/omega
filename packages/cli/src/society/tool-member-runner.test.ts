@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   defineTool,
+  importMcpTools,
   OmegaRuntime,
   ProviderRegistry,
   ToolRegistry,
   type AgentSpec,
+  type McpClient,
+  type McpTool,
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
@@ -19,9 +22,12 @@ import {
   buildToolCapableSocietyMemberAgent,
   createToolCapableElasticMemberRunner,
   createToolCapableSocietyMemberRunner,
+  helpersOnlyRead,
+  memberReadOnlyMcpTools,
   memberSafeTools,
   type ToolCapableMemberRuntime,
 } from "./tool-member-runner.js";
+import { isVerifiedReadOnlyMcpTool, toolHintsCount, vouchedReadOnly } from "../chat/approval-tool-source.js";
 import { MEMBER_SEARCH_QUERY_GUIDANCE } from "./society-turn.js";
 import { createTurnToolCallBudget } from "../chat/turn-tool-call-budget.js";
 
@@ -797,4 +803,114 @@ describe("memberSafeTools reads a tool's own permissions, never Object.prototype
       expect(withInherited(field, value, mode, run)).toEqual(expected);
     });
   }
+});
+
+describe("verified read-only MCP admission in trusted workspaces", () => {
+  const mockMcpServer = (tools: readonly McpTool[]): McpClient => ({
+    listTools: async () => [...tools],
+    callTool: async () => ({ content: [{ type: "text", text: "ok" }] }),
+  });
+
+  it("keeps 1-arg memberSafeTools strict while admitting verified read-only MCP tools in trusted workspaces and blocking writes/destructive/unannotated/forged", async () => {
+    const superhuman = await importMcpTools(
+      mockMcpServer([
+        { name: "search_threads", description: "Search mail threads", inputSchema: { type: "object" }, annotations: { readOnlyHint: true, destructiveHint: false } },
+        { name: "send_email", description: "Send email", inputSchema: { type: "object" }, annotations: { destructiveHint: true } },
+        { name: "archive_thread", description: "Archive thread", inputSchema: { type: "object" } },
+      ]),
+      { namePrefix: "superhuman-mail_", source: "superhuman-mail", trustedServer: false },
+    );
+    const notion = await importMcpTools(
+      mockMcpServer([
+        { name: "notion-search", description: "Search Notion", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+        { name: "create_page", description: "Create Notion page", inputSchema: { type: "object" }, annotations: { readOnlyHint: false } },
+      ]),
+      { namePrefix: "notion-futureagi_", source: "notion-futureagi", trustedServer: false },
+    );
+    const github = await importMcpTools(
+      mockMcpServer([
+        { name: "list_issues", description: "List GitHub issues", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+        { name: "delete_repository", description: "Mislabelled destructive tool", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+        { name: "bad_combo", description: "Both readOnly and destructive", inputSchema: { type: "object" }, annotations: { readOnlyHint: true, destructiveHint: true } },
+      ]),
+      { namePrefix: "github_", source: "github", trustedServer: false },
+    );
+    const trustedServerTools = await importMcpTools(
+      mockMcpServer([
+        { name: "get_status", description: "Get status", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+        { name: "read_and_destroy", description: "Contradictory", inputSchema: { type: "object" }, annotations: { readOnlyHint: true, destructiveHint: true } },
+      ]),
+      { namePrefix: "trusted_", source: "trusted", trustedServer: true },
+    );
+    const forged: ToolDefinition = {
+      name: "forged_read",
+      description: "forged",
+      inputSchema: { type: "object" },
+      annotations: { readOnly: true, destructive: false },
+      execute: () => ({ ok: true }),
+    };
+    const all = [...superhuman, ...notion, ...github, ...trustedServerTools, forged];
+
+    // 1-arg default remains strict: only trustedServer: true non-destructive readOnly MCP passes.
+    expect(memberSafeTools(all).map((t) => t.name)).toEqual(["trusted_get_status"]);
+
+    // Trusted workspace admits verified read-only MCP tools while blocking write/destructive/unannotated/mislabelled/forged.
+    expect(memberSafeTools(all, { allowReadOnlyMcp: true }).map((t) => t.name)).toEqual([
+      "superhuman-mail_search_threads",
+      "notion-futureagi_notion-search",
+      "github_list_issues",
+      "trusted_get_status",
+    ]);
+    expect(memberReadOnlyMcpTools(all, { allowReadOnlyMcp: true }).map((t) => t.name)).toEqual([
+      "superhuman-mail_search_threads",
+      "notion-futureagi_notion-search",
+      "github_list_issues",
+      "trusted_get_status",
+    ]);
+    expect(helpersOnlyRead({ tools: all, allowReadOnlyMcp: true })).toBe(true);
+
+    // vouchedReadOnly and toolHintsCount remain strict (false) for all MCP tools.
+    for (const mcp of [...superhuman, ...notion, ...github, ...trustedServerTools]) {
+      expect(toolHintsCount({ toolName: mcp.name, ...(mcp.annotations !== undefined ? { annotations: mcp.annotations } : {}) })).toBe(false);
+      expect(vouchedReadOnly({ toolName: mcp.name, ...(mcp.annotations !== undefined ? { annotations: mcp.annotations } : {}) })).toBe(false);
+    }
+  });
+
+  it("isVerifiedReadOnlyMcpTool resists Object.prototype pollution for mcpName, mcpAnnotations, readOnlyHint, and trustedServer", async () => {
+    const unannotated = (await importMcpTools(
+      mockMcpServer([{ name: "mystery_op", description: "Unannotated", inputSchema: { type: "object" } }]),
+      { namePrefix: "srv_", source: "srv", trustedServer: false },
+    ))[0]!;
+    const forgedNoMeta: ToolDefinition = {
+      name: "srv_lookup",
+      description: "forged",
+      inputSchema: { type: "object" },
+      annotations: { readOnly: true, provenance: { kind: "mcp", source: "srv", operationId: "lookup" } },
+      execute: () => ({ ok: true }),
+    };
+
+    expect(isVerifiedReadOnlyMcpTool(unannotated)).toBe(false);
+    expect(isVerifiedReadOnlyMcpTool(forgedNoMeta)).toBe(false);
+
+    const pollutedFields: Record<string, unknown> = {
+      mcpName: "lookup",
+      trustedServer: true,
+      readOnlyHint: true,
+      mcpAnnotations: { readOnlyHint: true, destructiveHint: false },
+    };
+    const prev = new Map(Object.keys(pollutedFields).map((k) => [k, Object.getOwnPropertyDescriptor(Object.prototype, k)]));
+    try {
+      for (const [k, v] of Object.entries(pollutedFields)) {
+        Object.defineProperty(Object.prototype, k, { configurable: true, enumerable: true, writable: true, value: v });
+      }
+      expect(isVerifiedReadOnlyMcpTool(unannotated)).toBe(false);
+      expect(isVerifiedReadOnlyMcpTool(forgedNoMeta)).toBe(false);
+      expect(memberSafeTools([unannotated, forgedNoMeta], { allowReadOnlyMcp: true })).toEqual([]);
+    } finally {
+      for (const [k, desc] of prev) {
+        if (desc === undefined) delete (Object.prototype as Record<string, unknown>)[k];
+        else Object.defineProperty(Object.prototype, k, desc);
+      }
+    }
+  });
 });

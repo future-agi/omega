@@ -8,12 +8,11 @@ import { memo } from "react";
 import type { WithTheme } from "../../types.js";
 import type { Piece as TextPiece, Row as TextRow, Tone as TextTone } from "../../team-cells.js";
 import type { RowLook } from "../../team-table.js";
-import { namesHang } from "../../page.js";
 import { rolesOf } from "../../theme.js";
 import { CardFrame } from "./CardFrame.js";
 import { MarkedRow } from "./MarkedRow.js";
 import { AirRow } from "./AirRow.js";
-import { InMargin, OMEGA_STAR } from "./InMargin.js";
+import { OMEGA_STAR } from "./marks.js";
 import { usePlace, type Fill } from "./place.js";
 import { HEAD_FILL } from "./RaisedRow.js";
 import { Row } from "./Row.js";
@@ -116,12 +115,12 @@ const LaidRow = memo(function LaidRow({ theme, columns, row, look }: LaidRowProp
   const bar = look?.bar;
   const star =
     look?.star === undefined ? undefined : look.star === "omega" ? ("accent" as const) : look.star;
-  const drawn = (
+  return (
     <Row
       theme={theme}
       columns={columns}
       {...(FILLS.get(kind) === undefined ? {} : { fill: FILLS.get(kind) })}
-      {...(star === undefined || namesHang(columns)
+      {...(star === undefined
         ? {}
         : { sign: { text: OMEGA_STAR, tone: star, bold: true } })}
       pieces={[
@@ -138,13 +137,6 @@ const LaidRow = memo(function LaidRow({ theme, columns, row, look }: LaidRowProp
         },
       ]}
     />
-  );
-  return star === undefined ? (
-    drawn
-  ) : (
-    <InMargin theme={theme} columns={columns} words={OMEGA_STAR} tone={star}>
-      {drawn}
-    </InMargin>
   );
 }, isSame);
 

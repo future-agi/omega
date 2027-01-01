@@ -199,9 +199,9 @@ describe.each([
             wordsOf(row),
           ).toBe(true);
           expect(row.slice(until).some(({ fill }) => fill !== undefined)).toBe(false);
-          // Only the mark, the star of the title and who answers stand beside the column of the words.
+          // Only the mark and the star of the title stand beside the column of the words.
           expect(wordsOf(row).slice(0, marginOf(columns)).trim()).toMatch(
-            /^(?:◆|You|(?:You +)?❯)?$/u,
+            /^(?:✦|❯)?$/u,
           );
           expect(wordsOf(row).length).toBeLessThanOrEqual(
             marginOf(columns) + insideMargins(columns),
@@ -264,22 +264,24 @@ describe.each([
       async () => expect(fillOf(rowWith(await card.screen(), "❯ No"))).toBe(roles.plate),
       5_000,
     );
-    // "You" comes with the plate, in the margin that was empty. Every other word stays where it was.
+    // Every word stays where it was.
     const now = await card.screen();
-    expect(wordsOf(rowWith(now, "❯ No"))).toMatch(/^ *You +❯ No$/u);
-    expect(now.map((row) => wordsOf(row).replace(/^( *)You(?= +❯)/u, "$1   "))).toEqual(
+    expect(wordsOf(rowWith(now, "❯ No"))).toMatch(/^ *❯ No$/u);
+    expect(now.map(wordsOf)).toEqual(
       early.map(wordsOf),
     );
     await wait(READY);
     card.stdin.write("use pnpm");
     await vi.waitFor(
-      async () => expect(rowWith(await card.screen(), "You  use pnpm")).toBeDefined(),
+      async () => expect(rowWith(await card.screen(), "❯ use pnpm")).toBeDefined(),
       5_000,
     );
     const written = await card.screen();
-    expect(
-      written.some((row) => row.some(({ fill, sign }) => fill === roles.plate || sign === "❯")),
-    ).toBe(false);
+    expect(written.flat().some(({ fill }) => fill === roles.plate)).toBe(false);
+    // The one sign that is left stands before the own words, and no choice has it.
+    expect(written.map(wordsOf).filter((row) => row.includes("❯"))).toEqual([
+      wordsOf(rowWith(written, "❯ use pnpm")),
+    ]);
     expect(written).toHaveLength(early.length);
   });
 });
@@ -288,13 +290,13 @@ it("says how many lines come and go behind the title, and in the text where the 
   const wide = cardOf(EDIT, 100, 44);
   await wait(200);
   expect(wordsOf(rowWith(await wide.screen(), "wants to change"))).toMatch(
-    /^ *◆ +Omega wants to change src\/cart\.js {2}3 lines added, 2 removed$/u,
+    /^ *✦ +Omega wants to change src\/cart\.js {2}3 lines added, 2 removed$/u,
   );
   wide.unmount();
   const narrow = cardOf(EDIT, 60, 44);
   await wait(200);
   expect(wordsOf(rowWith(await narrow.screen(), "wants to change"))).toMatch(
-    /^ *◆ Omega wants to change src\/cart\.js {2}\+3 −2$/u,
+    /^ *✦ Omega wants to change src\/cart\.js {2}\+3 −2$/u,
   );
   narrow.unmount();
   const least = cardOf(EDIT, 40, 44);

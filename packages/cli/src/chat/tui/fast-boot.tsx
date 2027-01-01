@@ -9,7 +9,7 @@ import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
 import { connectHomeDir } from "../../connect/store.js"; import { CONNECT_VENDORS, DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
 import { type ChatStart, type CheckedStart, chatStart, hasManagedSettingsPresent, ownFlagValue, readJsonSafe, resolveOmegaDir } from "./fast-boot-start.js"; import { longLoadWords } from "./bottom-rows.js";
 import { useComposerDraft } from "./composer-draft.js";
-import { ASKS_WHAT_TO_DO, Branding, cardFitsBeside, chatsAtStart, CardGap, FIRST_ON_PAGE, HOW_TO_LEAVE, StartGap } from "./components/Branding.js";
+import { ASKS_WHAT_TO_DO, Branding, cardFitsBeside, chatsAtStart, CardGap, FIRST_TRY, StartGap } from "./components/Branding.js";
 import { keptMessages } from "./box-words.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
 import { TipsBar } from "./components/TipsBar.js";
@@ -120,7 +120,6 @@ interface FastBootSeed {
   readonly checksNewFiles: boolean;
   /** What is new since the last start, for the header. */
   readonly news: readonly string[];
-  readonly show: StartShow;
   readonly moves: boolean;
   /** What the star is drawn with; nothing where the words stand alone. */
   readonly look: () => StartLook | undefined;
@@ -286,7 +285,6 @@ async function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv)
     // What reads it brings the rules about folders along, so it is loaded only where a level was kept.
     level: demo || !existsSync(path.join(connectHomeDir(env), "kept-levels.json")) ? undefined : (await import("../kept-level.js")).keptLevelAtOnce({ workspaceRoot, env }, { args, inSettings: levelOfSettings(workspaceRoot, globalCfg), hasCompanyRules: hasManagedSettingsPresent(env) }),
     news: demo || firstStart ? [] : newLines(startedVersion, cliVersion()),
-    show: showFor(startedVersion, cliVersion()),
     checksNewFiles: !demo && process.platform === "win32" && showFor(startedVersion, cliVersion()) === "arrives",
     moves: startMoves(env, motionLevel, process.stdout.isTTY === true),
     look: () => startLook({
@@ -487,7 +485,7 @@ function BootableChatRoot({
   // The row above the box while a saved chat is opened, and whether a new chat begins because there is no such chat.
   const [isAsking, setAsking] = useState(asked !== undefined);
   /** The question needs the rows of the star, as in the chat behind this screen: its place is dark meanwhile. */
-  const starIsAway = asked !== undefined && isAsking && seed.fullscreen && !hasRoomForQuestion(starSize(seed.show, cols, rows, true), cols, rows);
+  const starIsAway = asked !== undefined && isAsking && seed.fullscreen && !hasRoomForQuestion(starSize(cols, rows), cols, rows);
   const folderBegun = useRef<FolderBegun>({ since: Date.now(), keys: NO_KEY_YET });
   const answerFolder = (choice: TrustPromptChoice): void => {
     folderBegun.current = { ...folderBegun.current, choice };
@@ -733,7 +731,7 @@ function BootableChatRoot({
   const look = lookNow;
   // The last chats of the folder are known a moment later: their rows are kept, where the chat will put them.
   const hasCard = seed.hadChats && checked?.opening === undefined && checked?.prompt === undefined;
-  const size = look === undefined || checked?.opening !== undefined || checked?.prompt !== undefined ? undefined : starSize(seed.show, cols, rows, seed.fullscreen);
+  const size = look === undefined || checked?.opening !== undefined || checked?.prompt !== undefined ? undefined : starSize(cols, rows);
   const place = seed.fullscreen
     ? chatsAtStart({ size, columns: cols, rows, news: seed.news }).place
     : cardPlace({ size, columns: cols, rows, fitsBeside: cardFitsBeside(size, cols, seed.news) });
@@ -747,13 +745,13 @@ function BootableChatRoot({
       <Box flexDirection="column" flexShrink={0} marginTop={seed.fullscreen ? rowsAboveStart(size, cols, rows) : 0}>
       <Branding
         theme={theme}
-        safetyComes
+        safetyComes={!seed.fullscreen /* there the line stands in the bottom row */}
         cwd={seed.workspaceRoot}
         news={seed.news}
         {...(isCardInStart ? { card: true as const } : {})}
         {...(look === undefined || seed.model === "echo" || checked?.opening !== undefined || checked?.prompt !== undefined ? {} : { model: modelOnScreen(seed) })}
         {...(look === undefined || checked?.opening !== undefined || checked?.prompt !== undefined ? {} : {
-          picture: { look, show: seed.show, phase: starIsAway ? "away" : !hasStar ? "comes" : seed.show === "arrives" && seed.moves ? "waits" : "rests", version: cliVersion(), rows, isOwnScreen: seed.fullscreen },
+          picture: { look, phase: starIsAway ? "away" : !hasStar ? "comes" : seed.moves ? "waits" : "rests", version: cliVersion(), rows },
         })}
         {...(seed.branch === undefined ? {} : { branch: seed.branch })}
         columns={cols}
@@ -768,7 +766,7 @@ function BootableChatRoot({
           </Box>
         ) : (
           <>
-            {opening !== undefined ? <OpeningRow words={opening} theme={theme} /> : queued.length === 0 && rows >= 16 && !isCardInStart && !isStartPage ? hasCard && place === "above" ? <CardGap /> : <StartGap theme={theme} columns={cols} isFirst={seed.firstStart} mayHaveLastChat={!seed.demo && checked?.prompt === undefined && place === "row"} /> : null}
+            {opening !== undefined ? <OpeningRow words={opening} theme={theme} /> : queued.length === 0 && rows >= 16 && !isCardInStart && !isStartPage ? hasCard && place === "above" ? <CardGap /> : <StartGap theme={theme} columns={cols} mayHaveLastChat={!seed.demo && checked?.prompt === undefined && place === "row"} /> : null}
             <Composer
           theme={theme}
           draftStore={composerDraft}
@@ -797,7 +795,7 @@ function BootableChatRoot({
           kept={keptMessages(waiting.map(({ text }) => ({ line: text, isHeld: false })), rows)}
           said={ctrlCHint ? "Ctrl+C again leaves" : enterAgain.said === undefined ? undefined : NOT_SENT[enterAgain.said]}
           isSaidStrongly
-          placeholder={!seed.firstStart || seed.demo ? ASKS_WHAT_TO_DO : isStartPage ? FIRST_ON_PAGE : ASKS_WHAT_TO_DO + HOW_TO_LEAVE}
+          placeholder={!seed.firstStart || seed.demo ? ASKS_WHAT_TO_DO : FIRST_TRY}
         />
         <EnterAgainEnds enterAgain={enterAgain} draftStore={composerDraft} />
         {/* Same place and rule as the App's tip: above the status bar, hidden while the draft holds text. */}
@@ -1135,7 +1133,7 @@ import { plainNameText } from "../terminal-text-sanitizer.js";
 import { clearFirstScreen, standFirstScreen } from "../first-screen.js";
 import { keepBeforeChat, neverSaid, sayInChat, toldInChat } from "../before-chat.js";
 import { newLines, noMessageSentYet } from "./whats-new.js";
-import { cardFitsBelow, hasStartPage, rowsAboveStart, showFor, starSize, type StartLook, startLook, startMoves, type StartShow } from "./start-picture.js";
+import { cardFitsBelow, hasStartPage, rowsAboveStart, showFor, starSize, type StartLook, startLook, startMoves } from "./start-picture.js";
 import { starOnScreen } from "./components/StartStar.js"; import { tuiColourDepth } from "./theme.js";
 import { startFailed } from "../start-is-good.js"; import { widthVersion } from "../cell-width.js";
 

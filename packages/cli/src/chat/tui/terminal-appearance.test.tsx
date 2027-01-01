@@ -175,7 +175,7 @@ describe("X02 — `/access off` restores the shipped default theme, `auto`, not 
         <ChatApp stepsOpen controller={conversation()} initialStatus={STATUS} columns={100} theme={resolveTuiTheme("auto")}
           workspaceRoot={dir} env={{ TERM: "xterm-256color", OMEGA_HOME: omegaHome } as NodeJS.ProcessEnv} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"), WAIT);
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"), WAIT);
       await submitLine(stdin, lastFrame, "/access on");
       await vi.waitFor(() => expect(plainText(lastFrame())).toContain("accessibility on"), WAIT);
       await submitLine(stdin, lastFrame, "/access off");
@@ -235,7 +235,7 @@ describe("X12 — a late OSC 11 answer never reaches the draft or the model (ROB
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={80} env={{ TERM: "xterm-256color" } as NodeJS.ProcessEnv} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(answer); // the terminal's answer, 0.7 s late over a slow link
     await settle(30);
     stdin.write(`${ESC}[?62;22c`); // and the DA1 answer behind it
@@ -378,7 +378,7 @@ describe("NO_COLOR: every main screen of the whole App writes no colour SGR, the
       const screens: Record<string, number> = {};
       const mark = (name: string): void => { screens[name] = frames.length; };
 
-      await seen("What should we do?"); // the composer
+      await seen("Ask anything"); // the composer
       await seen("EACCES"); // the failed tool card
       mark("composer + tool cards");
 
@@ -394,7 +394,7 @@ describe("NO_COLOR: every main screen of the whole App writes no colour SGR, the
       await seen("Choose a model");
       mark("model picker");
       stdin.write(ESC);
-      await seen("What should we do?");
+      await seen("Ask anything");
 
       live.approve(); // an approval card
       await seen("rm -rf build");
@@ -426,7 +426,7 @@ describe("NO_COLOR: every main screen of the whole App writes no colour SGR, the
           <ChatApp stepsOpen controller={live.controller} initialStatus={STATUS} columns={100} workspaceRoot={root} env={env} />
         </TuiCrashBoundary>
       );
-      await vi.waitFor(() => expect(stripSgr(lastFrame())).toContain("What should we do?"), WAIT_LONG);
+      await vi.waitFor(() => expect(stripSgr(lastFrame())).toContain("Ask anything"), WAIT_LONG);
       await submitLine(stdin, lastFrame, "/theme plain");
       await vi.waitFor(() => expect(stripSgr(lastFrame())).toContain("theme → plain"), WAIT_LONG);
       await settle();
@@ -562,7 +562,7 @@ describe("ruling 272 — an explicitly chosen theme always wins, whether or not 
     try {
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain(ANSWER), WAIT_LONG);
       await submitLine(stdin, lastFrame, "/theme");
-      await vi.waitFor(() => expect(stripSgr(lastFrame())).toContain("The screen shows each one while you look."), WAIT_LONG);
+      await vi.waitFor(() => expect(stripSgr(lastFrame())).toContain("Select Syntax Theme"), WAIT_LONG);
       await settle(80); // let the overlay's useInput settle before the arrow key
       stdin.write(UP); // from `auto` up to `dark`: previewed live, so the marked line is drawn in its colours
       await vi.waitFor(() => expect(stripSgr(lastFrame())).toMatch(/❯ dark/u), WAIT_LONG);

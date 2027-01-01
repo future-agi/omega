@@ -536,9 +536,13 @@ describe("how large a picture may be", () => {
   it("one: at most 56 columns, 14 rows and a third of the window; in a small window only its row", () => {
     expect(roomForPicture({ columns: 200, rows: 50 }, 116)).toEqual({ columns: 56, rows: 14 });
     expect(roomForPicture({ columns: 100, rows: 30 }, 96)).toEqual({ columns: 56, rows: 10 });
-    expect(roomForPicture({ columns: 60, rows: 24 }, 52)).toEqual({ columns: 52, rows: 8 });
+    expect(roomForPicture({ columns: 60, rows: 24 }, 52)).toBeUndefined();
+    expect(roomForPicture({ columns: 80, rows: 24 }, 72)).toBeUndefined();
+    expect(roomForPicture({ columns: 80, rows: 25 }, 72)).toEqual({ columns: 56, rows: 4 });
+    expect(roomForPicture({ columns: 80, rows: 26 }, 72)).toEqual({ columns: 56, rows: 4 });
+    expect(roomForPicture({ columns: 140, rows: 42 }, 116)).toEqual({ columns: 56, rows: 14 });
     expect(roomForPicture({ columns: 59, rows: 50 }, 55)).toBeUndefined();
-    expect(roomForPicture({ columns: 200, rows: 23 }, 116)).toBeUndefined();
+    expect(roomForPicture({ columns: 200, rows: 24 }, 116)).toBeUndefined();
   });
 
   it("two stand beside each other where both get 40 columns; more of them never", () => {

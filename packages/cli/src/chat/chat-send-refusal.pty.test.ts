@@ -94,7 +94,7 @@ async function withChat(
 
 describe("a running chat whose own commands could send it a prompt", () => {
   it("says so in full screen, for a message and for a prompt", async () => {
-    await withChat([], "What should we do?", async (entry, env) => {
+    await withChat([], "Ask anything", async (entry, env) => {
       let err = "";
       const io = {
         env,

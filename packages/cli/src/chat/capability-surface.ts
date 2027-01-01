@@ -340,7 +340,7 @@ export function createCapabilitySlashCommands<Ctx>(
         summary: "MCP servers + their bridged tools (manage with: omega mcp)",
         acceptsArgs: true,
         source: "builtin",
-        run: (line) => {
+        run: async (line) => {
           // `/mcp add …` is a real user-scope config write in line mode. The TUI still handles its
           // probe-and-bridge flow, while this path uses the shared config writer and reports the result.
           const parts = line.trim().split(/\s+/);
@@ -377,6 +377,78 @@ export function createCapabilitySlashCommands<Ctx>(
             }
             return;
           }
+          if (parts[1]?.toLowerCase() === "discover") {
+            const { discoverExternalMcpServers, formatExternalMcpDiscoveryReport, parseExternalMcpSource } = await import("./mcp-external-bridge.js");
+            const wantJson = input.json || parts.includes("--json");
+            const sourceArg = parts.slice(2).find((w) => !w.startsWith("--"));
+            const parsedSource = parseExternalMcpSource(sourceArg);
+            if (parsedSource === undefined) {
+              writeOut(input.io, wantJson
+                ? `${JSON.stringify({ protocol: "omega-chat-mcp-discover/v1", status: "invalid", error: `unknown MCP origin "${sourceArg ?? ""}" (use hermes, claude, codex, or all)` })}\n`
+                : `Unknown MCP origin "${sourceArg ?? ""}" — use hermes, claude, codex, or all.\n`);
+              return;
+            }
+            const discovery = discoverExternalMcpServers({
+              env: input.io.env ?? process.env,
+              workspaceRoot: input.workspaceRoot,
+              configuredNames: configuredMcpServers(input).map((s) => s.name),
+              ...(parsedSource !== "all" ? { sources: [parsedSource] } : {}),
+            });
+            writeOut(input.io, wantJson
+              ? `${JSON.stringify({ protocol: "omega-chat-mcp-discover/v1", source: parsedSource, ...discovery })}\n`
+              : `${formatExternalMcpDiscoveryReport(discovery, "chat")}\n`);
+            return;
+          }
+          if (parts[1]?.toLowerCase() === "import" || parts[1]?.toLowerCase() === "bridge") {
+            const { formatExternalMcpImportReceipt, importExternalMcpServers, parseExternalMcpSource } = await import("./mcp-external-bridge.js");
+            const verb = parts[1]!.toLowerCase();
+            const wantJson = input.json || parts.includes("--json");
+            const allowSecrets = parts.includes("--allow-secrets");
+            const overwrite = parts.includes("--overwrite");
+            const pos = parts.slice(2).filter((w) => !w.startsWith("--"));
+            if (verb === "bridge") {
+              const targetName = pos[0];
+              if (!targetName) {
+                writeOut(input.io, wantJson
+                  ? `${JSON.stringify({ protocol: "omega-chat-mcp-import/v1", status: "invalid", error: "usage: /mcp bridge <name> [--allow-secrets]" })}\n`
+                  : "usage: /mcp bridge <name> [--allow-secrets]\n");
+                return;
+              }
+              const result = importExternalMcpServers({
+                target: { serverName: targetName },
+                scope: "user",
+                allowSecrets,
+                overwrite,
+                env: input.io.env ?? process.env,
+                workspaceRoot: input.workspaceRoot,
+                cwd: input.workspaceRoot,
+              });
+              writeOut(input.io, wantJson
+                ? `${JSON.stringify({ protocol: "omega-chat-mcp-import/v1", verb: "bridge", server: targetName, ...result, safety: { secretValuesPrinted: false, autoConnected: false } })}\n`
+                : `${formatExternalMcpImportReceipt(result, "chat", "user")}\n`);
+              return;
+            }
+            const parsedSource = parseExternalMcpSource(pos[0]);
+            if (parsedSource === undefined) {
+              writeOut(input.io, wantJson
+                ? `${JSON.stringify({ protocol: "omega-chat-mcp-import/v1", status: "invalid", error: `unknown MCP origin "${pos[0] ?? ""}" (use hermes, claude, codex, or all)` })}\n`
+                : `Unknown MCP origin "${pos[0] ?? ""}" — use hermes, claude, codex, or all.\n`);
+              return;
+            }
+            const result = importExternalMcpServers({
+              target: parsedSource,
+              scope: "user",
+              allowSecrets,
+              overwrite,
+              env: input.io.env ?? process.env,
+              workspaceRoot: input.workspaceRoot,
+              cwd: input.workspaceRoot,
+            });
+            writeOut(input.io, wantJson
+              ? `${JSON.stringify({ protocol: "omega-chat-mcp-import/v1", source: parsedSource, ...result, safety: { secretValuesPrinted: false, autoConnected: false } })}\n`
+              : `${formatExternalMcpImportReceipt(result, "chat", "user")}\n`);
+            return;
+          }
           if (parts[1]?.toLowerCase() === "trust") {
             const words = parts.slice(2).filter((word) => word !== "--json");
             const result = words.length === 1 && (words[0] === "--reset" || !words[0]!.startsWith("--"))
@@ -392,7 +464,19 @@ export function createCapabilitySlashCommands<Ctx>(
             writeOut(input.io, formatMcpArgumentError(parsed.args, parsed.json));
             return;
           }
-          writeOut(input.io, formatMcpInventoryAction(input, parsed.json, parsed.action));
+          const externalHints = parsed.json
+            ? []
+            : await import("./mcp-external-bridge.js").then(({ discoverExternalMcpServers, formatExternalMcpHints }) =>
+                formatExternalMcpHints(
+                  discoverExternalMcpServers({
+                    env: input.io.env ?? process.env,
+                    workspaceRoot: input.workspaceRoot,
+                    configuredNames: configuredMcpServers(input).map((s) => s.name),
+                  }),
+                  "chat",
+                ),
+              );
+          writeOut(input.io, formatMcpInventoryAction(input, parsed.json, parsed.action, externalHints));
         }
       },
       mcpReviewCommand("/resources", "resources", "reviewable MCP resource posture without probing servers"),
@@ -722,7 +806,8 @@ function capabilityRenderContext(io: ChatCommandIo): { readonly style: ChatStyle
 function formatMcpInventoryAction(
   input: ChatCapabilitySlashCommandInput,
   json: boolean,
-  action: McpInventoryAction
+  action: McpInventoryAction,
+  externalHints: readonly string[] = []
 ): string {
   const workflow = input.getLastWorkflowReceipt !== undefined
     ? buildWorkflowCockpitSummary(input.getLastWorkflowReceipt())
@@ -735,7 +820,7 @@ function formatMcpInventoryAction(
     tools: input.tools,
     mcpToolNames: input.mcpToolNames,
     mcpServers: configuredMcpServers(input),
-    mcpNotes: [...input.mcpNotes, ...mcpStoreNotes(input.io.env)],
+    mcpNotes: [...input.mcpNotes, ...mcpStoreNotes(input.io.env), ...externalHints],
     ...diagnostics,
     mcpOutages: liveMcpOutages(input, diagnostics.mcpDiagnostics),
     ...(smartRouting !== undefined ? { mcpSmartRouting: smartRouting } : {}),
@@ -826,7 +911,9 @@ function formatMcpInventoryAction(
       "",
       `  ${sectionRule(`mcp servers · ${inventory.servers.length}`, width, s)}`,
       ...(rows.length > 0 ? rows : [`   ${s.muted("none configured")}`]),
-      ...inventory.servers.flatMap(({ outage }) => outage ? [`    ${s.warn(formatMcpToolOutage(outage))}`] : []), ...mcpStoreNotes(input.io.env).map((note) => `    ${s.warn(note)}`),
+      ...inventory.servers.flatMap(({ outage }) => outage ? [`    ${s.warn(formatMcpToolOutage(outage))}`] : []),
+      ...mcpStoreNotes(input.io.env).map((note) => `    ${s.warn(note)}`),
+      ...externalHints.map((hint) => `    ${s.accent(hint)}`),
       "",
       `  ${s.muted(`safety: ${MCP_VIEW_SAFETY} · no model turn`)}`,
       `  ${s.muted(`receipt ${receipt.protocol}  ·  release ${formatMcpReleaseLink(receipt.releaseLink)}`)}`,

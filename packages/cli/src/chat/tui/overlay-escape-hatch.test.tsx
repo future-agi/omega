@@ -45,7 +45,7 @@ describe("terminal input escape hatch", () => {
   it("a pasted colored terminal log does not crash the TUI and lands as clean text", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     // `git diff --color=always | pbcopy`, then paste: SGR codes inside the bracketed paste.
     expect(() => stdin.write("\x1b[200~red \x1b[31mtext\x1b[0m done\x1b[201~")).not.toThrow();
@@ -57,7 +57,7 @@ describe("terminal input escape hatch", () => {
   it("an unbracketed escape sequence Ink cannot name (Ctrl-F1) is ignored instead of crashing", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     expect(() => stdin.write("\x1b[1;5P")).not.toThrow();
     stdin.write("still alive");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("still alive"));
@@ -67,7 +67,7 @@ describe("terminal input escape hatch", () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const stopSpy = spyStop(controller);
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("\x10"); // Ctrl-P
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Commands +1 to \d+ of \d+/u));
 

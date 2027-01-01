@@ -11,7 +11,7 @@
  */
 
 /** The agent CLIs this track knows how to scan and import from. */
-export type LocalAgentId = "claude-code" | "codex" | "gemini-cli" | "cursor" | "claude-desktop" | "vscode" | "windsurf" | "opencode";
+export type LocalAgentId = "claude-code" | "codex" | "gemini-cli" | "cursor" | "claude-desktop" | "vscode" | "windsurf" | "opencode" | "hermes";
 
 /** Whether a reusable model credential store was DETECTED (existence only — never its value). */
 export type CredentialPresence = "present" | "none";
@@ -45,6 +45,22 @@ export interface ImportedMcpServer {
   readonly filled?: readonly string[];
   /** Variables a server of the open folder asks for in such a place: left as written. Names only. */
   readonly unfilled?: readonly string[];
+  /** Working directory for a local stdio server. */
+  readonly cwd?: string;
+  /** Per-tool allowlist (e.g. Hermes `tools.include`). */
+  readonly enabledTools?: readonly string[];
+  /** Per-tool blocklist (e.g. Hermes `tools.exclude`; ignored when `enabledTools` is set). */
+  readonly disabledTools?: readonly string[];
+  /** Lazy/deferred loading hint (e.g. Hermes `lazy: true`). */
+  readonly deferLoading?: boolean;
+  /** Explicit OAuth mode declared in foreign config (never carries foreign tokens or client_secret). */
+  readonly authMode?: "oauth";
+  readonly oauthScope?: string;
+  readonly oauthClientId?: string;
+  /** Config file path where this server definition was discovered. */
+  readonly sourcePath?: string;
+  /** Named foreign profile (e.g. Hermes `~/.hermes/profiles/<profile>/config.yaml`). */
+  readonly profile?: string;
   /** The server before its references were looked up: the only form that may be shown. */
   readonly written?: ImportedMcpServer;
 }

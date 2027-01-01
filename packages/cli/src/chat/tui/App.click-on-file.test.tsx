@@ -229,7 +229,7 @@ async function openChat(
         ),
       { timeout: 8_000 },
     );
-  await seen(before === undefined ? "What should we do?" : "docs/cart");
+  await seen(before === undefined ? "Ask anything" : "docs/cart");
   const place = (text: string): { readonly col: number; readonly row: number } => {
     const found = screen();
     const row = found.map((line) => line.includes(text)).lastIndexOf(true);
@@ -462,7 +462,7 @@ describeHere("a click on a blue name, with the message box at the bottom", () =>
       JSON.parse(readFileSync(path.join(shop, ".omega/tui-preferences.json"), "utf8")),
     ).toMatchObject({ editor: "here" });
     await chat.type("\u001B");
-    await chat.seen("What should we do?");
+    await chat.seen("Ask anything");
     expect(chat.screen().join("\n")).not.toContain("const row40 = 40;");
     expect(chat.screen().join("\n")).not.toContain("Files of this chat");
     // Nobody is asked again, a script is read and not started, and the next one opens at once.
@@ -498,7 +498,7 @@ describeHere("a click on a blue name, with the message box at the bottom", () =>
     await chat.click("src/cart.js:4");
     await chat.seen("Where should your code open?");
     await chat.type("so");
-    await chat.seen(/You {2,}so/u);
+    await chat.seen(/❯ so/u);
     expect(opened()).toEqual([]);
     expect(chat.screen().join("\n")).not.toContain("Where should your code open?");
   });
@@ -513,7 +513,7 @@ describeHere("a click on a blue name, with the message box at the bottom", () =>
     await pause(320);
     expect(chat.screen().join("\n")).not.toMatch(/<0;/u);
     await chat.type("\u001B");
-    await vi.waitFor(() => expect(chat.screen().join("\n")).toContain("What should we do?"));
+    await vi.waitFor(() => expect(chat.screen().join("\n")).toContain("Ask anything"));
     expect(chat.screen().join("\n")).not.toMatch(/<0;|\[<|0;\d+;\d+[Mm]/u);
     expect(opened()).toEqual([]);
   });

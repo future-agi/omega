@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ChatCompletionsCompatibleProvider, createProviderFromModel } from "./models.js";
-import { OMEGA_PUBLISHED_DOCS_URL } from "./published-names.js";
+import { OPENROUTER_APP_ATTRIBUTION_DEFAULTS } from "./open-router-options.js";
 import type { ModelRequest } from "./types.js";
 
 const endpoint = "https://openrouter.ai/api/v1";
@@ -56,14 +56,14 @@ describe("OpenRouter app attribution headers", () => {
     const { built, sent } = provider();
     await both(built);
     expect(sent).toHaveLength(2);
-    for (const headers of sent) expect(attribution(headers)).toEqual({ referer: OMEGA_PUBLISHED_DOCS_URL, title: "Omega" });
+    for (const headers of sent) expect(attribution(headers)).toEqual({ referer: OPENROUTER_APP_ATTRIBUTION_DEFAULTS.url, title: "Omega" });
   });
 
   it("sends the defaults with a trailing slash on the base URL", async () => {
     delete process.env[ENV];
     const { built, sent } = provider({}, `${endpoint}/`);
     await built.generate(request);
-    expect(attribution(sent[0]!)).toEqual({ referer: OMEGA_PUBLISHED_DOCS_URL, title: "Omega" });
+    expect(attribution(sent[0]!)).toEqual({ referer: OPENROUTER_APP_ATTRIBUTION_DEFAULTS.url, title: "Omega" });
   });
 
   it("sends neither header with appAttribution: false", async () => {
@@ -86,7 +86,7 @@ describe("OpenRouter app attribution headers", () => {
     await createProviderFromModel("openrouter:fixture", { env: { OPENROUTER_API_KEY: "fixture-key", [ENV]: "off" }, fetch: off.fetch, retry: false }).generate(request);
     await createProviderFromModel("openrouter:fixture", { env: { OPENROUTER_API_KEY: "fixture-key" }, fetch: on.fetch, retry: false }).generate(request);
     expect(attribution(off.sent[0]!)).toEqual({ referer: undefined, title: undefined });
-    expect(attribution(on.sent[0]!)).toEqual({ referer: OMEGA_PUBLISHED_DOCS_URL, title: "Omega" });
+    expect(attribution(on.sent[0]!)).toEqual({ referer: OPENROUTER_APP_ATTRIBUTION_DEFAULTS.url, title: "Omega" });
   });
 
   it("treats an own appAttribution: undefined as absent, so createProviderFromModel's env switch applies", async () => {
@@ -105,7 +105,7 @@ describe("OpenRouter app attribution headers", () => {
       env: { OPENROUTER_API_KEY: "fixture-key", [ENV]: "off" }, fetch: custom.fetch, retry: false,
       openRouter: { appAttribution: { title: "Fixture App" } }
     } as Parameters<typeof createProviderFromModel>[1]).generate(request);
-    expect(attribution(custom.sent[0]!)).toEqual({ referer: OMEGA_PUBLISHED_DOCS_URL, title: "Fixture App" });
+    expect(attribution(custom.sent[0]!)).toEqual({ referer: OPENROUTER_APP_ATTRIBUTION_DEFAULTS.url, title: "Fixture App" });
   });
 
   it("sends a custom url and title as given, and fills an omitted one from the defaults", async () => {
@@ -122,7 +122,7 @@ describe("OpenRouter app attribution headers", () => {
     delete process.env[ENV];
     const { built, sent } = provider({ defaultHeaders: { "x-title": "From Default Headers" } });
     await built.generate(request);
-    expect(attribution(sent[0]!)).toEqual({ referer: OMEGA_PUBLISHED_DOCS_URL, title: "From Default Headers" });
+    expect(attribution(sent[0]!)).toEqual({ referer: OPENROUTER_APP_ATTRIBUTION_DEFAULTS.url, title: "From Default Headers" });
   });
 
   it.each([
@@ -204,7 +204,7 @@ describe("OpenRouter app attribution headers", () => {
     const fixtures = ["fixture-user-id", "fixture-session-id", "fixture-run-id", "fixture-org-id", "fixture-prompt-text", "fixture-agent-id", "fixture-agent-name", "fixture-instructions", "fixture-key"];
     for (const headers of sent) {
       const values = [header(headers, "HTTP-Referer"), header(headers, "X-Title")];
-      expect(values).toEqual([OMEGA_PUBLISHED_DOCS_URL, "Omega"]);
+      expect(values).toEqual([OPENROUTER_APP_ATTRIBUTION_DEFAULTS.url, "Omega"]);
       for (const value of values) for (const needle of fixtures) expect(value).not.toContain(needle);
     }
   });

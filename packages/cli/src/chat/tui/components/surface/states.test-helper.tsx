@@ -6,11 +6,9 @@ import { Text } from "ink";
 import type { ReactElement } from "react";
 import {
   drawNews,
-  drawOmegasName,
   drawOwnMessage,
-  withOmegasName,
 } from "../../scroll-rows.js";
-import { marginOf, namesHang, sizesOf } from "../../page.js";
+import { marginOf, sizesOf } from "../../page.js";
 import { highlightLines } from "../../syntax-highlight.js";
 import type { TuiTheme } from "../../theme.js";
 import { codePieces } from "./AnswerParts.js";
@@ -638,7 +636,7 @@ const Cursor = ({
   );
 };
 const boxes: States = (theme, columns, rows) => {
-  const at = { theme, columns, isLow: !sizesOf(columns, rows).isAiry, isNamed: true };
+  const at = { theme, columns, isLow: !sizesOf(columns, rows).isAiry };
   return [
     {
       says: "empty",
@@ -688,8 +686,7 @@ const boxes: States = (theme, columns, rows) => {
   ];
 };
 
-const speakers: States = (theme, columns, rows) => {
-  const isLow = !sizesOf(columns, rows).isAiry;
+const speakers: States = (theme, columns) => {
   const at = { theme, columns };
   const own = { text: "why is the checkout so slow?", columns, theme, hasMouse: true };
   const said = `${" ".repeat(marginOf(columns))}Ask once for the whole cart.`;
@@ -702,13 +699,12 @@ const speakers: States = (theme, columns, rows) => {
           text={
             "now I get this, what does it mean?\n\nError: 429\n    at getPrice (src/cart.js:5:42)"
           }
-          isLow={isLow}
         />
       ),
     },
     {
       says: "in its first moment",
-      node: <YouBlock {...at} text="why is the checkout so slow?" isLow={isLow} isNew />,
+      node: <YouBlock {...at} text="why is the checkout so slow?" isNew />,
     },
     {
       says: "what Omega said",
@@ -719,14 +715,12 @@ const speakers: States = (theme, columns, rows) => {
       ),
     },
     {
-      says: "scrolled up: the own message at the top, Omega's name, a new message",
+      says: "scrolled up: the own message at the top, a new message",
       node: <Text> </Text>,
       painted: [
         drawOwnMessage(own),
         "",
-        ...(namesHang(columns)
-          ? [withOmegasName(said, columns, theme, true)]
-          : [drawOmegasName(columns, theme, true), said]),
+        said,
         "",
         drawNews(columns, theme),
       ].join("\n"),

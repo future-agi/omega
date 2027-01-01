@@ -17,6 +17,8 @@ export type TeamMessageKind =
   | "needs" // a helper asks you for a yes
   | "allowed" // what you answered
   | "said" // what you wrote to a helper
+  | "finding" // shared finding posted to the swarm board
+  | "handoff" // direct inter-agent handoff or board message
   | "gap" // what followed was not kept
   | "final"; // Omega's answer in the chat
 
@@ -207,4 +209,15 @@ function shorten(message: TeamMessage): void {
 
 export function involves(message: TeamMessage, party: TeamParty): boolean {
   return message.from === party || message.to.includes(party);
+}
+
+/** Bounded live inter-agent handoff or shared finding shown in inline swarm cards and the team board. */
+export interface BoardHandoffEntry {
+  readonly no: number;
+  readonly at: number;
+  readonly kind: "finding" | "handoff";
+  readonly from: string;
+  readonly to: string;
+  readonly content: string;
+  readonly topic?: string;
 }

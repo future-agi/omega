@@ -110,7 +110,7 @@ describe("story: /remember fact vs bare list (ChatApp)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     await submitSlashLine(stdin, lastFrame, "/remember I prefer ISO-8601 dates");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("✓ Saved for this project: I prefer ISO-8601 dates."));
@@ -138,7 +138,7 @@ describe("story: /remember fact vs bare list (ChatApp)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/memory");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("always use pnpm"));
     expect(lastFrame() ?? "").toContain("I prefer ISO dates");
@@ -159,7 +159,7 @@ describe("story: /remember fact vs bare list (ChatApp)", () => {
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
     );
     const answers = () => frames.join("").split("held until the folder is trusted").length - 1;
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     for (const line of ["/remember I prefer ISO-8601 dates", "/forget dates", "/forget dates --yes"]) {
       const before = answers();
       await submitSlashLine(stdin, lastFrame, line);
@@ -172,7 +172,7 @@ describe("story: /remember fact vs bare list (ChatApp)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     await submitSlashLine(stdin, lastFrame, "/remember I prefer ISO-8601 dates");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("memory isn't available"));

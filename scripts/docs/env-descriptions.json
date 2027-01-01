@@ -385,7 +385,23 @@
     },
     "OMEGA_OPENROUTER_APP_ATTRIBUTION": {
       "group": "Model endpoints",
-      "description": "`off`, `0` or `false` stops OpenRouter providers sending the app attribution headers `HTTP-Referer` and `X-Title` (Omega's documentation URL and `Omega` by default) to `https://openrouter.ai/api/v1`. An `openRouter.appAttribution` option wins over the variable."
+      "description": "`off`, `0` or `false` stops OpenRouter providers sending the app attribution headers `HTTP-Referer`, `X-OpenRouter-Title`, `X-Title` and `X-OpenRouter-Categories` to OpenRouter hosts. An `openRouter.appAttribution` option wins over the variable."
+    },
+    "OMEGA_OPENROUTER_ATTRIBUTION": {
+      "group": "Model endpoints",
+      "description": "`0`, `false` or `off` disables OpenRouter app attribution headers (`HTTP-Referer`, `X-OpenRouter-Title`, `X-Title` and `X-OpenRouter-Categories`) on OpenRouter hosts. An explicit `openRouter.appAttribution` option wins over the variable."
+    },
+    "OMEGA_OPENROUTER_REFERER": {
+      "group": "Model endpoints",
+      "description": "Overrides the default `HTTP-Referer` (`https://docs.futureagi.com/docs/omega`) sent to OpenRouter hosts when neither `openRouter.appAttribution.url` nor caller `defaultHeaders` sets it."
+    },
+    "OMEGA_OPENROUTER_TITLE": {
+      "group": "Model endpoints",
+      "description": "Overrides the default `X-OpenRouter-Title` and `X-Title` (`Omega`) sent to OpenRouter hosts when neither `openRouter.appAttribution.title` nor caller `defaultHeaders` sets them."
+    },
+    "OMEGA_OPENROUTER_CATEGORIES": {
+      "group": "Model endpoints",
+      "description": "Overrides the default `X-OpenRouter-Categories` (`cli-agent,programming-app`) sent to OpenRouter hosts when caller `defaultHeaders` does not set it."
     },
     "OMEGA_LOCAL_ONLY": {
       "group": "Network and updates",

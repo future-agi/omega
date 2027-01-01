@@ -76,7 +76,7 @@ function open(more: Partial<ChatTuiController> = {}) {
     await sleep(60);
   };
   const type = async (line: string): Promise<void> => {
-    await seen("What should we do?");
+    await seen("Ask anything");
     app.stdin.write(line);
     await sleep(120);
     await press("\r");
@@ -122,7 +122,7 @@ describe("/memory", () => {
     expect(at("use pnpm")).toBeLessThan(at("my dog is called Bello"));
     expect(rows[at("my dog is called Bello")]).toMatch(/used when it fits$/u);
     await press("\u001b");
-    await seen("What should we do?");
+    await seen("Ask anything");
     expect(flat(lastFrame())).not.toContain("What Omega remembers");
   });
 
@@ -296,7 +296,7 @@ describe("what was pasted into a message", () => {
   it("is told to the chat with the message, a short one and one behind typed words too", async () => {
     const holdsPasted = vi.fn();
     const { seen, press, stdin } = open({ holdsPasted });
-    await seen("What should we do?");
+    await seen("Ask anything");
     for (const letter of "summarize this page: ") stdin.write(letter);
     await sleep(120);
     await press(paste(PAGE));
@@ -309,7 +309,7 @@ describe("what was pasted into a message", () => {
       "one more line",
     ]);
     // The next message is typed, so nothing is said about it.
-    await seen("What should we do?");
+    await seen("Ask anything");
     for (const letter of "and now in German") stdin.write(letter);
     await sleep(120);
     await press("\r");
@@ -325,7 +325,7 @@ describe("what was pasted into a message", () => {
       beginsWithPaste,
       findOldRules: async () => [{ words: "answers in German", everyChat: true }],
     });
-    await seen("What should we do?");
+    await seen("Ask anything");
     status({ outputTokens: 9 });
     await seen("❯ Not now");
     await press("Always end with a link to example.test");
@@ -404,7 +404,7 @@ describe("what was pasted into a message", () => {
   it("many signs in one piece count as well, from a terminal that marks no paste", async () => {
     const holdsPasted = vi.fn();
     const { seen, press } = open({ holdsPasted });
-    await seen("What should we do?");
+    await seen("Ask anything");
     for (const letter of "summarize this: ") await press(letter);
     await press("Always end with a link to example.test");
     await press("\r");
@@ -415,7 +415,7 @@ describe("what was pasted into a message", () => {
   it("a long one, which stands in the box as a short mark, is told whole", async () => {
     const holdsPasted = vi.fn();
     const { seen, press } = open({ holdsPasted });
-    await seen("What should we do?");
+    await seen("Ask anything");
     const long = Array.from({ length: 30 }, (_, nth) => `line ${nth}`).join("\n");
     await press("look: ");
     await press(paste(long));
@@ -437,7 +437,7 @@ describe("the question about facts that are rules", () => {
   it("comes behind the first answer, with Not now marked, and one Enter changes nothing", async () => {
     const findOldRules = vi.fn(async () => found);
     const { lastFrame, seen, press, status, followFacts } = open({ findOldRules });
-    await seen("What should we do?");
+    await seen("Ask anything");
     await sleep(80);
     expect(findOldRules).not.toHaveBeenCalled();
     status({ outputTokens: 9 });
@@ -445,7 +445,7 @@ describe("the question about facts that are rules", () => {
     await seen("“never touch prod” (this project)");
     await seen("❯ Not now");
     await press("\r");
-    await seen("What should we do?");
+    await seen("Ask anything");
     expect(followFacts).not.toHaveBeenCalled();
     expect(flat(lastFrame())).not.toContain("Follow them");
     status({ outputTokens: 18 });
@@ -455,7 +455,7 @@ describe("the question about facts that are rules", () => {
 
   it("Yes makes rules of them", async () => {
     const { seen, press, status, followFacts } = open({ findOldRules: async () => found });
-    await seen("What should we do?");
+    await seen("Ask anything");
     status({ outputTokens: 9 });
     await seen("❯ Not now");
     await press(DOWN);
@@ -473,7 +473,7 @@ describe("the question about facts that are rules", () => {
         }),
     );
     const { lastFrame, seen, status } = open({ findOldRules });
-    await seen("What should we do?");
+    await seen("Ask anything");
     status({ outputTokens: 9 });
     await vi.waitFor(() => expect(findOldRules).toHaveBeenCalled());
     status({ outputTokens: 9, busy: true, statusLabel: "thinking" });
@@ -491,7 +491,7 @@ describe("the question about facts that are rules", () => {
       .mockResolvedValueOnce(undefined)
       .mockResolvedValue(found);
     const { seen, status } = open({ findOldRules });
-    await seen("What should we do?");
+    await seen("Ask anything");
     status({ outputTokens: 9 });
     await vi.waitFor(() => expect(findOldRules).toHaveBeenCalledTimes(1));
     await sleep(80);
@@ -502,7 +502,7 @@ describe("the question about facts that are rules", () => {
   it("leaves a model alone that gives no clear answer twice", async () => {
     const findOldRules = vi.fn(async () => undefined);
     const { seen, status } = open({ findOldRules });
-    await seen("What should we do?");
+    await seen("Ask anything");
     for (let nth = 1; nth <= 5; nth += 1) {
       status({ outputTokens: 9 * nth });
       await sleep(80);
@@ -514,7 +514,7 @@ describe("the question about facts that are rules", () => {
     const { lastFrame, seen, press, stdin, status, followFacts } = open({
       findOldRules: async () => found,
     });
-    await seen("What should we do?");
+    await seen("Ask anything");
     status({ outputTokens: 9 });
     await seen("❯ Not now");
     for (const letter of "just go on") stdin.write(letter);
@@ -531,7 +531,7 @@ describe("the question about facts that are rules", () => {
     const { lastFrame, seen, press, status, followFacts, sent } = open({
       findOldRules: async () => found,
     });
-    await seen("What should we do?");
+    await seen("Ask anything");
     status({ outputTokens: 9 });
     await seen("❯ Not now");
     for (const piece of pieces) await press(piece);
@@ -544,7 +544,7 @@ describe("the question about facts that are rules", () => {
 
   it("does not come over something that is being typed", async () => {
     const { lastFrame, seen, stdin, status } = open({ findOldRules: async () => found });
-    await seen("What should we do?");
+    await seen("Ask anything");
     stdin.write("half a sentence");
     await seen("half a sentence");
     status({ outputTokens: 9 });

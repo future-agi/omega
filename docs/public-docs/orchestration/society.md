@@ -458,7 +458,7 @@ eight -> OMEGA_SOCIETY_FAN_OUT_CONCURRENCY must be an integer between 1 and 32, 
 
 <details><summary>Source</summary>
 
-`resolveFanOutConcurrency` and the limits (`packages/core/src/fan-out-limits.ts:47-93`); the chat lanes read the variable in `packages/cli/src/chat/delegate-society-wiring.ts:76`; the tool's bound on `maxConcurrentSubtasks` (`packages/core/src/delegate-society-tool.ts:547-552`).
+`resolveFanOutConcurrency` and the limits (`packages/core/src/fan-out-limits.ts:47-93`); the chat lanes read the variable in `packages/cli/src/chat/delegate-society-wiring.ts:77`; the tool's bound on `maxConcurrentSubtasks` (`packages/core/src/delegate-society-tool.ts:547-552`).
 
 </details>
 

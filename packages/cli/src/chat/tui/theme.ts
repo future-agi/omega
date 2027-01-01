@@ -64,7 +64,10 @@ export interface TuiTheme {
   readonly codeCall?: string;
   readonly codeString?: string;
   readonly codeNumber?: string;
+  readonly codeType?: string;
   readonly codePunctuation?: string;
+  /** Subtle muted code token for code inside reasoning/thinking blocks. */
+  readonly thinkingCode?: string;
   /** What the person said. {@link TERMINAL_DEFAULT_FOREGROUND} in every shipped palette. */
   readonly userPrefix: string;
   /** Context-bar fill colors by pressure. */
@@ -138,7 +141,9 @@ const ink = (half: Half): TuiTheme => ({
   codeCall: TOKENS.call[half],
   codeString: TOKENS.quoted[half],
   codeNumber: TOKENS.number[half],
+  codeType: TOKENS.type[half],
   codePunctuation: TOKENS.punctuation[half],
+  thinkingCode: TOKENS.thinkingCode[half],
   userPrefix: TERMINAL_DEFAULT_FOREGROUND,
   ctxGood: TOKENS.green[half],
   ctxWarn: TOKENS.amber[half],
@@ -255,6 +260,14 @@ export type TuiThemeName =
   | "nord-frost"
   | "solarized-light"
   | "paper-light"
+  | "dracula"
+  | "gruvbox"
+  | "rose-pine"
+  | "kanagawa"
+  | "one-dark"
+  | "everforest"
+  | "github-dark"
+  | "vesper"
   | "color" | "dark" | "auto" | "terminal" | "light" | "plain" | "nebula" | "matrix" | "ice" | "forge";
 
 
@@ -491,6 +504,7 @@ export interface Roles {
   readonly call: string;
   readonly quoted: string;
   readonly number: string;
+  readonly type: string;
   /** Brackets, signs, comments. */
   readonly punctuation: string;
   /** The living star flows from this one through `accent` to `violet` and back. */
@@ -530,6 +544,7 @@ function makeRoles(theme: TuiTheme): Roles {
     call: theme.codeCall ?? theme.accent,
     quoted: theme.codeString ?? theme.success,
     number: theme.codeNumber ?? theme.warn,
+    type: theme.codeType ?? theme.accentBright,
     punctuation: theme.codePunctuation ?? theme.muted,
     star: theme.accentBright
   };
@@ -585,7 +600,7 @@ function makeRoles(theme: TuiTheme): Roles {
     brightOnPage: theme.ground !== undefined ? of("bright") : theme.text,
     muted: word(theme.muted, ...steps),
     dim: word(theme.dim, surface, raised, on.message, on.landing, on.box),
-    ice: word(theme.accentBright, pageGround, surface),
+    ice: word(theme.accentBright, pageGround, surface, raised),
     accent: own(theme.signature, theme.accent, pageGround, ...steps),
     omega: word(theme.accent, pageGround, ...steps),
     violet: word(theme.highlight, pageGround, surface, raised),
@@ -603,6 +618,7 @@ function makeRoles(theme: TuiTheme): Roles {
     call: own(theme.codeCall, theme.accent, ...codeOn),
     quoted: own(theme.codeString, theme.success, ...codeOn),
     number: own(theme.codeNumber, theme.warn, ...codeOn),
+    type: own(theme.codeType, of("type"), ...codeOn),
     punctuation: own(theme.codePunctuation, theme.muted, ...codeOn),
     star: own(theme.signature === undefined ? undefined : TOKENS.star[half], theme.accentBright, pageGround, surface)
   };
@@ -695,9 +711,12 @@ export const TUI_SPINNER_FRAMES = ["◇", "◈", "◆", "◈"] as const;
  * Selectable busy-indicator styles (ST7, `/indicator`). All single-width frames so the surrounding
  * layout never shifts as the spinner animates. `star` is the default.
  */
+/** Refined Future AGI 4-pointed star shimmer spinner (`✧✦✶✦`). */
+export const FUTURE_AGI_STAR_SPINNER = ["✧", "✦", "✶", "✴", "✶", "✦"] as const;
+
 export const SPINNER_STYLES: Readonly<Record<string, readonly string[]>> = {
-  star: TUI_SPINNER_FRAMES,
-  braille: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
+  star: FUTURE_AGI_STAR_SPINNER,
+  braille: TUI_SPINNER_FRAMES,
   line: ["|", "/", "-", "\\"],
   arc: ["◜", "◠", "◝", "◞", "◡", "◟"],
   circle: ["◴", "◷", "◶", "◵"],

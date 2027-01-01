@@ -1,13 +1,17 @@
 import { Box, type DOMElement, Text } from "ink";
 import { memo, type ReactNode, type RefObject, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { cellWidth } from "../../cell-width.js";
+import type { SelectModeKind } from "../chat-selection.js";
 import { CHAT_START } from "../fullscreen-scroll.js";
 import type { MouseButtonEvent } from "../mouse.js";
 import { insideMargins, surfaceEdge, surfaceWidth } from "../page.js";
 import { rolesOf } from "../theme.js";
 import type { TuiMessage, WithTheme } from "../types.js";
-import { toneColour } from "./surface/Words.js";
 import { hasNoRow, isPlainNotice, MessageLine } from "./MessageLine.js";
+import { toneColour } from "./surface/Words.js";
+
+/** Max tool-output lines shown when a single cell is expanded inline via `expandedPartIds`. */
+const INLINE_EXPANDED_OUTPUT_MAX = 10_000;
 
 export interface FullscreenTranscriptProps extends WithTheme {
   /** The messages around what is seen, oldest first. */
@@ -32,6 +36,12 @@ export interface FullscreenTranscriptProps extends WithTheme {
   readonly isLow?: boolean;
   /** The messages above which the name of Omega stands, found in the whole chat: here is only a part of it. */
   readonly begins?: ReadonlySet<TuiMessage> | undefined;
+  /** Per-message/part ids expanded inline (tool groups, tool cards, reasoning blocks) without leaving the transcript. */
+  readonly expandedPartIds?: ReadonlySet<string> | undefined;
+  /** Callback to toggle inline disclosure for a message/part id. */
+  readonly togglePartExpanded?: ((id: string) => void) | undefined;
+  /** Active keyboard Select Mode indicator state (hidden when `"off"` or omitted). */
+  readonly selectMode?: SelectModeKind | undefined;
   /** The star and the first words, in the place of `CHAT_START`. */
   readonly start?: ReactNode;
   /** The answer that is being written. */
@@ -46,6 +56,17 @@ function followsNotice(messages: readonly TuiMessage[], index: number): boolean 
   return before >= 0 && messages[before] !== CHAT_START && isPlainNotice(messages[before]!);
 }
 
+/** Compact hint string for active keyboard Select Mode. */
+export function selectModeStatusLabel(mode: SelectModeKind, room: number): string {
+  const tag = mode === "visual-line" ? "VISUAL LINE" : mode === "visual" ? "VISUAL" : "SELECT";
+  const forms = [
+    `${tag} · j/k move · w/b word · v/V range · y yank · Esc exit`,
+    `${tag} · j/k/w/b · y yank · Esc exit`,
+    `${tag} · y yank · Esc`,
+  ];
+  return forms.find((text) => cellWidth(text) <= room) ?? forms.at(-1)!;
+}
+
 /**
  * The scrolling chat of `--fullscreen`. Its region takes whatever rows the fixed-height root has left (flex-basis 0,
  * so it never pushes the composer). The messages and the running answer sit in an ABSOLUTELY positioned column: out of
@@ -55,22 +76,88 @@ function followsNotice(messages: readonly TuiMessage[], index: number): boolean 
  * innermost clip. And nothing here may be lower than its content (a fixed height, `flexShrink`): what stands above the
  * window by its own height is not drawn at all, also when its text ran down into the window.
  */
-export const FullscreenTranscript = memo(function FullscreenTranscript({ theme, messages, gap, regionRef, viewportRef, contentRef, columns, outputMax, plain = false, progressGrouping = true, saysWho = false, isLow = false, begins, start, children }: FullscreenTranscriptProps) {
+export const FullscreenTranscript = memo(function FullscreenTranscript({
+  theme,
+  messages,
+  gap,
+  regionRef,
+  viewportRef,
+  contentRef,
+  columns,
+  outputMax,
+  plain = false,
+  progressGrouping = true,
+  saysWho = false,
+  isLow = false,
+  begins,
+  expandedPartIds,
+  selectMode,
+  start,
+  children,
+}: FullscreenTranscriptProps) {
   // The first picture is not measured yet: the start stands at its place in that one too.
   const isStartAlone = messages.length === 1 && messages[0] === CHAT_START;
+  const roles = rolesOf(theme);
+  const showSelectBanner = selectMode !== undefined && selectMode !== "off";
   return (
     <Box ref={regionRef} flexDirection="column" flexGrow={1} flexShrink={1} flexBasis={0} overflow="hidden">
-      <Box ref={viewportRef} flexDirection="column" flexGrow={1} flexShrink={1} flexBasis={0} overflow="hidden" justifyContent={isStartAlone ? "flex-start" : "flex-end"}>
+      <Box
+        ref={viewportRef}
+        flexDirection="column"
+        flexGrow={1}
+        flexShrink={1}
+        flexBasis={0}
+        overflow="hidden"
+        justifyContent={isStartAlone ? "flex-start" : "flex-end"}
+      >
         <Box ref={contentRef} position="absolute" width={columns} flexDirection="column">
-          {messages.map((message, index) => (
-            <Box key={message.id} flexDirection="column" flexShrink={0}>
-              {message === CHAT_START ? start : <MessageLine theme={theme} message={message} columns={columns} fullscreen {...(outputMax !== undefined ? { outputMax } : {})} {...(plain ? { plain: true } : {})} {...(!progressGrouping ? { progressGrouping: false } : {})} {...(saysWho ? { saysWho: true } : {})} {...(isLow ? { isLow: true } : {})} {...(begins?.has(message) === true ? { beginsOmega: true } : {})} {...(messages[index - 1]?.role === "assistant" ? { underAnswer: true } : {})} {...(followsNotice(messages, index) ? { underNotice: true } : {})} />}
-            </Box>
-          ))}
+          {messages.map((message, index) => {
+            const isExpanded = expandedPartIds?.has(message.id) === true;
+            const effectiveOutputMax = isExpanded
+              ? Math.max(outputMax ?? 0, INLINE_EXPANDED_OUTPUT_MAX)
+              : outputMax;
+            const effectiveProgressGrouping = isExpanded ? false : progressGrouping;
+            return (
+              <Box key={message.id} flexDirection="column" flexShrink={0}>
+                {message === CHAT_START ? (
+                  start
+                ) : (
+                  <MessageLine
+                    theme={theme}
+                    message={message}
+                    columns={columns}
+                    fullscreen
+                    {...(effectiveOutputMax !== undefined ? { outputMax: effectiveOutputMax } : {})}
+                    {...(plain ? { plain: true } : {})}
+                    {...(!effectiveProgressGrouping ? { progressGrouping: false } : {})}
+                    {...(saysWho ? { saysWho: true } : {})}
+                    {...(isLow ? { isLow: true } : {})}
+                    {...(begins?.has(message) === true ? { beginsOmega: true } : {})}
+                    {...(messages[index - 1]?.role === "assistant" ? { underAnswer: true } : {})}
+                    {...(followsNotice(messages, index) ? { underNotice: true } : {})}
+                  />
+                )}
+              </Box>
+            );
+          })}
           {gap > 0 ? <Box key="gap" height={gap} flexShrink={0} /> : null}
-          <Box key="running-answer" flexDirection="column" flexShrink={0}>{children}</Box>
+          <Box key="running-answer" flexDirection="column" flexShrink={0}>
+            {children}
+          </Box>
         </Box>
       </Box>
+      {showSelectBanner ? (
+        <Box flexShrink={0} marginLeft={surfaceEdge(columns)} width={surfaceWidth(columns)}>
+          <Text
+            wrap="truncate-end"
+            bold
+            color={toneColour(theme, "accent", roles.raised === undefined ? undefined : "raised")}
+            {...(roles.raised === undefined ? {} : { backgroundColor: roles.raised })}
+          >
+            {` ${selectModeStatusLabel(selectMode, Math.max(12, surfaceWidth(columns) - 2))} `}
+          </Text>
+        </Box>
+      ) : null}
     </Box>
   );
 });
@@ -127,7 +214,16 @@ function hidesRows(window: DOMElement | null | undefined, column: DOMElement | n
  * The way back to the newest row while one reads further up: one line in the empty row between the chat and the message box. It takes no row
  * of its own, so nothing moves when it comes or goes, and it covers no word. A click on it goes there, as End does.
  */
-export const JumpToBottom = memo(function JumpToBottom({ theme, isUp, hasNewBelow, columns, onScrollToBottom, pillRef, viewportRef, contentRef }: JumpToBottomProps) {
+export const JumpToBottom = memo(function JumpToBottom({
+  theme,
+  isUp,
+  hasNewBelow,
+  columns,
+  onScrollToBottom,
+  pillRef,
+  viewportRef,
+  contentRef,
+}: JumpToBottomProps) {
   // Ink has laid out a commit before its effects run, so this is the picture that is painted next.
   const [pill, setPill] = useState<"none" | "back" | "new">("none");
   useLayoutEffect(() => {
@@ -136,19 +232,23 @@ export const JumpToBottom = memo(function JumpToBottom({ theme, isUp, hasNewBelo
   });
   const box = useRef<DOMElement | null>(null);
   const isPressed = useRef(false);
-  useImperativeHandle(pillRef, () => ({
-    clicked: ({ kind, button, row, col }) => {
-      const at = box.current === null ? undefined : cellsOf(box.current);
-      const isOnIt = at !== undefined && row - 1 === at.row && col - 1 >= at.column && col - 1 < at.column + at.width;
-      if (kind === "press") return (isPressed.current = isOnIt && button === "left");
-      if (!isPressed.current) return false;
-      if (kind !== "drag") {
-        isPressed.current = false;
-        if (isOnIt) onScrollToBottom();
-      }
-      return true;
-    },
-  }), [onScrollToBottom]);
+  useImperativeHandle(
+    pillRef,
+    () => ({
+      clicked: ({ kind, button, row, col }) => {
+        const at = box.current === null ? undefined : cellsOf(box.current);
+        const isOnIt = at !== undefined && row - 1 === at.row && col - 1 >= at.column && col - 1 < at.column + at.width;
+        if (kind === "press") return (isPressed.current = isOnIt && button === "left");
+        if (!isPressed.current) return false;
+        if (kind !== "drag") {
+          isPressed.current = false;
+          if (isOnIt) onScrollToBottom();
+        }
+        return true;
+      },
+    }),
+    [onScrollToBottom],
+  );
   if (!isUp || pill === "none") return null;
   const hasNew = pill === "new";
   const { raised } = rolesOf(theme);

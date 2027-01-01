@@ -78,7 +78,7 @@ describe("Wave-10 10x Omega TUI components & slash commands", () => {
     const status = gatewayStatus();
     const quiet = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={140} />).lastFrame() ?? "");
     expect(quiet).toContain("Alex · Future AGI");
-    expect(quiet).toContain("84% of context left");
+    expect(quiet).toContain("84% left");
     expect(quiet).toContain("gateway credit $24.82");
     expect(quiet).not.toMatch(/tools|dream|ctx/u);
     const bar = plain(render(<StatusBar theme={defaultTuiTheme} status={status} columns={140} details />).lastFrame() ?? "");

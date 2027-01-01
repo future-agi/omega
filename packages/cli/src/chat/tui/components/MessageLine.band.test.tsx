@@ -31,9 +31,9 @@ it("a message of several rows stands on one band: no row is cut, and the fill do
     .filter((row) => row !== "");
   const plain = rows.map((row) => row.replace(/\x1b\[[\d;]*m/gu, ""));
   expect(plain.map((row) => row.trimEnd())).toEqual([
-    "   You  please look at the whole checkout, from the cart",
-    "        to the mail that goes out at the end, and tell me",
-    "        in which order you would change it",
+    " ❯ please look at the whole checkout, from the cart to",
+    "   the mail that goes out at the end, and tell me in",
+    "   which order you would change it",
   ]);
   // The fill of the band is open where each row begins, and nothing but the end of the row closes it for good.
   for (const row of rows) {

@@ -52,7 +52,7 @@
 
 import { type ChatForWheel, WheelByKeys } from "./wheel-by-keys.js"; import { ReportPieces } from "./mouse.js";
 import { FIRST_REPEAT_MS, isEnterRun, pressedKey } from "./held-key.js"; import { asInkGives, BEGINS_SEQUENCE, goesOn, isAltMove, isAnswerBegun, isAnswerWhole, isEscKey, isBegun, isTextForBox, isWhole, partsOf } from "./behind-esc.js";
-import { COMPOSER_ALT_ENTER_MS, createPasteHold, createTerminalReplyFilter, type GivenPaste, isComposerNewlineSequence, type PasteHold, type TerminalReplyFilter, withoutAnswers } from "./terminal-input.js";
+import { COMPOSER_ALT_ENTER_MS, createPasteHold, createTerminalReplyFilter, type GivenPaste, isComposerNewlineSequence, parseTerminalFocusEvent, type PasteHold, type TerminalReplyFilter, withoutAnswers } from "./terminal-input.js";
 
 const ESC = "\u001b";
 
@@ -317,6 +317,10 @@ export interface TerminalInputGuardOptions {
   readonly onFocus?: (hasFocus: boolean) => void;
   /** Any key that is neither the mouse nor part of a paste. */
   readonly onKey?: () => void;
+  /** Asked with every key before anybody else hears it: true when it was for a row of the chat that the keys have marked (work-flow-state.ts). */
+  readonly takesKey?: (key: string) => boolean;
+  /** Fired when DECSET 1004 focus-in (`\x1b[I`) arrives; consumed without leaking into the composer. */
+  readonly onFocusIn?: () => void;
   /** Offered every Esc first; returning true consumes it: it ended the voice that reads a reply, and one press ends one thing. */
   readonly onEsc?: () => boolean;
   /** Offered Shift+Up and Shift+Down, wherever the keys go just then; returning true consumes it: the chat went to a message of the person. */
@@ -355,7 +359,7 @@ export interface TerminalInputGuard {
 
 export function createTerminalInputGuard(options: TerminalInputGuardOptions): TerminalInputGuard {
   const now = options.now ?? (() => Date.now());
-  const replies = options.replies ?? createTerminalReplyFilter({ now });
+  const replies = options.replies ?? createTerminalReplyFilter({ now, ...(options.onFocusIn !== undefined ? { onFocusIn: options.onFocusIn } : {}) });
   const paste = options.paste ?? createPasteHold(now);
   let lastCtrlCAt = options.firstCtrlCAt;
   let win32Buffer = "";
@@ -426,6 +430,11 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
         return undefined;
       }
 
+      const focusEvent = parseTerminalFocusEvent(rawEvent);
+      if (focusEvent !== undefined) {
+        if (focusEvent === "focus-in") options.onFocusIn?.();
+        return undefined;
+      }
       const event = replies.filter(rawEvent);
       if (event === undefined) {
         return undefined; // a terminal's late answer to the background query
@@ -463,6 +472,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
       if (crashesInkKeyParser(normalized) || SGR_SEQUENCE.test(normalized)) {
         return undefined;
       }
+      if (options.takesKey?.(normalized) === true) return undefined;
       options.onKey?.();
       const own = SHIFT_ARROW.exec(normalized)?.[1];
       if (own !== undefined && options.onOwnMessage?.(own === "A" ? "up" : "down") === true) return undefined;

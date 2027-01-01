@@ -17,7 +17,7 @@ const SMALL_WARNING = "Hidden characters found. View hides unsafe types; you app
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 50));
 const rowsOf = (frame: string): string[] => frame
   .split(new RegExp(`${ESC}\\[[0-9;]*m`, "g")).join("").replace(/You(\s+)❯/gu, "   $1❯")
-  .split("\n").map((row) => row.replace(/^[\s║│╭╮╰╯─]+|[\s║│╭╮╰╯─]+$/gu, "").replace(/^You +(?=❯)/u, ""));
+  .split("\n").map((row) => row.replace(/^[\s║│╭╮╰╯─]+|[\s║│╭╮╰╯─]+$/gu, ""));
 const prose = (frame: string) => rowsOf(frame).join(" ").replace(/\s+/gu, " ");
 
 beforeEach(() => {
@@ -76,7 +76,7 @@ function partsOf(frame: string): string[][] {
   const parts: string[][] = [[]];
   for (const each of rowsOf(frame)) {
     // Who chooses stands in the margin beside the choices; the edges of the surface are empty rows.
-    const row = /^(?:▄+|▀+)$/u.test(each) ? "" : each.replace(/^You +/u, "");
+    const row = /^(?:▄+|▀+)$/u.test(each) ? "" : each;
     if (row === "") parts.push([]);
     else parts.at(-1)!.push(row);
   }

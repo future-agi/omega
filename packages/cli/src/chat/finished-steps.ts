@@ -398,10 +398,37 @@ const NOT_YET =
   /^(?:accepted|draft|in[ _-]?progress|pending|processing|queued|running|scheduled)$/iu;
 /** By the row of the answer, or of a summary, what was done for each message that it stands for. The saved chat has it as a field of the row. */
 const didBy = new WeakMap<Message, readonly DoneFor[]>();
+/** Beside-swarm IDs launched in an assistant row (from `delegate_to_society`'s `{ started: true, id }`). */
+const startedSwarmIdsByRow = new WeakMap<Message, readonly string[]>();
+const MAX_ENDED_SWARM_IDS = 512;
+const endedSwarmIds = new Set<string>();
+const SWARM_EVIDENCE_PREFIX = "- swarm_evidence ";
+
+/** Mark a beside swarm as ended (completed, stopped, or closed) so its stale `started, not known how it ended` deed is cleared. */
+export function markSwarmEnded(id: string): void {
+  const trimmed = id.trim();
+  if (trimmed === "") return;
+  endedSwarmIds.delete(trimmed);
+  endedSwarmIds.add(trimmed);
+  if (endedSwarmIds.size > MAX_ENDED_SWARM_IDS) {
+    const oldest = endedSwarmIds.values().next().value;
+    if (oldest !== undefined) endedSwarmIds.delete(oldest);
+  }
+}
+
+function startedSwarmIdOf(tool: string, answer: string | undefined): string | undefined {
+  if (tool !== "delegate_to_society" || answer === undefined) return undefined;
+  const said = fieldsIn(answer);
+  if (said === undefined || ownField(said, "started") !== true) return undefined;
+  const id = ownField(said, "id");
+  return typeof id === "string" && id.trim() !== "" ? id.trim() : undefined;
+}
 
 function didAsWell(from: Message, to: Message): Message {
   const done = didBy.get(from);
   if (done !== undefined) didBy.set(to, done);
+  const swarmIds = startedSwarmIdsByRow.get(from);
+  if (swarmIds !== undefined) startedSwarmIdsByRow.set(to, swarmIds);
   return to;
 }
 
@@ -647,6 +674,7 @@ export function withWhatItDid(row: Message, steps: readonly Message[]): Message 
     readonly isCommand: boolean;
     readonly team: string;
   }[] = [];
+  const startedSwarmIds: string[] = [];
   steps.forEach((step, at) => {
     for (const { id, name, arguments: given } of step.role === "assistant"
       ? (step.toolCalls ?? [])
@@ -656,6 +684,10 @@ export function withWhatItDid(row: Message, steps: readonly Message[]): Message 
       const line = lineIn(name, given, answer);
       const end = endInWords(name, answer, line);
       const isCommand = line !== undefined;
+      const startedId = end === STARTED ? startedSwarmIdOf(name, answer) : undefined;
+      if (startedId !== undefined && !startedSwarmIds.includes(startedId)) {
+        startedSwarmIds.push(startedId);
+      }
       if (end !== undefined)
         ended.push({
           tool: name,
@@ -704,6 +736,7 @@ export function withWhatItDid(row: Message, steps: readonly Message[]): Message 
     }),
   );
   didBy.set(row, [keepMostTools(all)]);
+  if (startedSwarmIds.length > 0) startedSwarmIdsByRow.set(row, startedSwarmIds);
   return row;
 }
 
@@ -711,6 +744,8 @@ export function withWhatItDid(row: Message, steps: readonly Message[]): Message 
 export function didInTheirPlace(row: Message, rows: readonly Message[]): Message {
   const done = rows.flatMap((one) => didBy.get(one) ?? []);
   if (done.length === 0) return row;
+  const mergedSwarmIds = [...new Set(rows.flatMap((one) => startedSwarmIdsByRow.get(one) ?? []))];
+  if (mergedSwarmIds.length > 0) startedSwarmIdsByRow.set(row, mergedSwarmIds);
   if (done.length <= MOST_MESSAGES_KEPT) {
     didBy.set(row, done);
     return row;
@@ -827,9 +862,55 @@ function lineOf({ steps, older }: DoneFor): string {
   return `- ${told.join(", ")}${older > 0 ? `, and ${older} more` : ""}`;
 }
 
+function completedSwarmEvidenceInHistory(history: readonly Message[]): {
+  readonly ids: ReadonlySet<string>;
+  readonly lastIndex: number;
+} {
+  const ids = new Set<string>();
+  let lastIndex = -1;
+  for (let idx = 0; idx < history.length; idx += 1) {
+    const content = history[idx]?.content;
+    if (typeof content !== "string" || !content.includes(SWARM_EVIDENCE_PREFIX)) continue;
+    for (const line of content.split("\n")) {
+      if (!line.startsWith(SWARM_EVIDENCE_PREFIX)) continue;
+      const parsed = fieldsIn(line.slice(SWARM_EVIDENCE_PREFIX.length).trim());
+      if (parsed === undefined) continue;
+      const status = ownField(parsed, "status");
+      if (status !== "completed" && status !== "stopped" && status !== "closed") continue;
+      lastIndex = idx;
+      const id = ownField(parsed, "id");
+      if (typeof id === "string" && id.trim() !== "") ids.add(id.trim());
+    }
+  }
+  return { ids, lastIndex };
+}
+
 /** What a request says of the earlier messages of its chat, with an empty line behind it; "" when nothing was done for them. */
 export function didBefore(history: readonly Message[]): string {
-  const done = history.flatMap((row) => didBy.get(row) ?? []);
+  const evidence = completedSwarmEvidenceInHistory(history);
+  const done: DoneFor[] = [];
+  for (let rowIdx = 0; rowIdx < history.length; rowIdx += 1) {
+    const row = history[rowIdx]!;
+    const entries = didBy.get(row);
+    if (entries === undefined || entries.length === 0) continue;
+    const rowSwarmIds = startedSwarmIdsByRow.get(row);
+    const startedSwarmCleared =
+      rowSwarmIds !== undefined && rowSwarmIds.length > 0
+        ? rowSwarmIds.every((id) => endedSwarmIds.has(id) || evidence.ids.has(id))
+        : evidence.lastIndex > rowIdx;
+    for (const one of entries) {
+      if (!startedSwarmCleared) {
+        done.push(one);
+        continue;
+      }
+      const keptSteps = one.steps.filter(
+        (step) => !(step.tool === "delegate_to_society" && step.end === STARTED),
+      );
+      if (keptSteps.length > 0 || one.older > 0) {
+        done.push(keptSteps.length === one.steps.length ? one : { ...one, steps: keptSteps });
+      }
+    }
+  }
   if (done.length === 0) return "";
   const left = done.length - MOST_TOLD;
   // A name comes from outside: from the person, a repository or a mail. So a row with one is not marked as Omega's own words.

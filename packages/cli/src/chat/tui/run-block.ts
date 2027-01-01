@@ -1,9 +1,8 @@
 /**
- * The rows above the input while Omega works. From the top: its name, the part of its plan, the older steps in one row, the newest ones
+ * The rows above the input while Omega works. From the top: the part of its plan, the older steps in one row, the newest ones
  * with what it said before them, the command that runs as a card, one empty row, then the live row and below it one row that is always
  * kept free, for the newest thought or for what the person can do.
  *
- *     Omega
  *     6 earlier steps: read checkout.js and mail.js, searched, changed 2 files
  *     The mail goes out after the answer now. I check it.
  *     Ran      npm test                14 tests pass, 3rd try      5s
@@ -11,7 +10,7 @@
  *     Running  npx playwright test     26 of 60 tests  ━━━━───    12s
  *              ✓ pays with a card
  *
- *   ◆ Running npx playwright test · 1m 34s · Esc stops
+ *   ✦ Running npx playwright test · 1m 34s · Esc stops
  *
  *
  * Every {@link BlockRow} is one row of the window. While a run goes on they never get fewer: what a card leaves stays empty until new
@@ -75,7 +74,6 @@ export interface StepCells {
 
 /** What a row is drawn as. `room` is an empty row of the page, `air` one of a card. The live row has none. */
 export type RowLook =
-  | "name"
   | "plan"
   | "earlier"
   | "said"
@@ -355,10 +353,8 @@ export function createRunBlock(
     let high = 0;
     for (;;) {
       done = doneRows(run, shownNow(run, card), written);
-      const isEmpty = planned.length + done.length + team.length + card.rows.length === 0;
-      const name = s.window.beginsOmega === true && !isEmpty ? 1 : 0;
-      const between = card.rows.length > 0 && name + planned.length + done.length + team.length > 0 ? 1 : 0;
-      high = name + planned.length + done.length + team.length + between + card.reserved;
+      const between = card.rows.length > 0 && planned.length + done.length + team.length > 0 ? 1 : 0;
+      high = planned.length + done.length + team.length + between + card.reserved;
       const oldest = run.done[0];
       // What has no room any more goes into the one row of the older steps, for good.
       if (high <= most || oldest === undefined || isHeld(oldest) || oldest === card.of) break;
@@ -366,8 +362,6 @@ export function createRunBlock(
       run.done = run.done.slice(1);
     }
     const above = [...planned, ...done, ...team];
-    const isNamed = s.window.beginsOmega === true && above.length + card.rows.length > 0;
-    if (isNamed) above.unshift(plain("name", "Omega"));
     const all = [...above, ...(card.rows.length > 0 && above.length > 0 ? [ROOM] : []), ...card.rows];
     if (all.length === 0 && tallest === 0) return [];
     const shown = all.slice(0, Math.max(most, 1));

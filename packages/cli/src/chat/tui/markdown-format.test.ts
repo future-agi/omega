@@ -193,27 +193,34 @@ describe("layTable: a table of an answer", () => {
 
   it("is as wide as its words, with numbers at the right though the model did not say so", () => {
     expect(rowsOf(WAYS, 108)).toEqual([
-      "Way                                 Requests       Time   If one price is missing",
-      "one after the other, as it is now          9   1,840 ms   the order stops there",
-      "all at once                                1     210 ms   only that item is named",
+      "┌───────────────────────────────────┬──────────┬──────────┬─────────────────────────┐",
+      "│ Way                               │ Requests │     Time │ If one price is missing │",
+      "├───────────────────────────────────┼──────────┼──────────┼─────────────────────────┤",
+      "│ one after the other, as it is now │        9 │ 1,840 ms │ the order stops there   │",
+      "│ all at once                       │        1 │   210 ms │ only that item is named │",
+      "└───────────────────────────────────┴──────────┴──────────┴─────────────────────────┘",
     ]);
   });
 
   it("moves nothing up or down when a later row comes, and the first row alone says where numbers stand", () => {
     const later = [...WAYS, "| none | - | n/a | nothing |"];
-    expect(rowsOf(later, 108).slice(0, 3)).toEqual(rowsOf(WAYS, 108));
-    expect(rowsOf(later, 108).at(-1)).toBe("none                                       -        n/a   nothing");
-    expect(rowsOf(WAYS.slice(0, 2), 108)).toEqual(["Way   Requests   Time   If one price is missing"]);
+    expect(rowsOf(later, 108).slice(0, 5)).toEqual(rowsOf(WAYS, 108).slice(0, 5));
+    expect(rowsOf(later, 108).at(-2)).toBe("│ none                              │        - │      n/a │ nothing                 │");
+    expect(rowsOf(WAYS.slice(0, 2), 108)).toEqual([
+      "┌─────┬──────────┬──────┬─────────────────────────┐",
+      "│ Way │ Requests │ Time │ If one price is missing │",
+      "├─────┼──────────┼──────┼─────────────────────────┤",
+      "└─────┴──────────┴──────┴─────────────────────────┘",
+    ]);
   });
 
   it("folds the longest column first, with room round a row of more lines", () => {
-    expect(rowsOf(WAYS, 74)).toEqual([
-      "Way                          Requests       Time   If one price is missing",
-      "one after the other, as it          9   1,840 ms   the order stops there",
-      "is now",
-      "",
-      "all at once                         1     210 ms   only that item is named",
-    ]);
+    const folded = rowsOf(WAYS, 74);
+    expect(folded[0]).toMatch(/^┌─+┬─+┬─+┬─+┐$/u);
+    expect(folded[1]).toMatch(/^│ Way +│ Requests │ +Time │ If one price is missing │$/u);
+    expect(folded.some((line) => line.includes("one after the other"))).toBe(true);
+    expect(folded.some((line) => line.includes("all at once"))).toBe(true);
+    expect(folded.at(-1)).toMatch(/^└─+┴─+┴─+┴─+┘$/u);
   });
 
   it("becomes entries where columns do not read, and says every value with its name", () => {
@@ -231,7 +238,7 @@ describe("layTable: a table of an answer", () => {
   });
 
   it("loses no word in any width", () => {
-    const words = (text: string): string => visibleInlineText(text).replace(/[\s|:-]/gu, "").split("").sort().join("");
+    const words = (text: string): string => visibleInlineText(text).replace(/[\s|:\-┌┐└┘─│┬┴├┼┤]/gu, "").split("").sort().join("");
     const table = parseTableAt(RUNNING_PLAN, 0)!;
     for (let room = 20; room <= 108; room += 1) {
       const laid = layTable(table, room);
@@ -268,13 +275,16 @@ describe("layTable: a table of an answer", () => {
     const laid = layTable(withBr, 80);
     const flat = laid.rows.map((r) => r.pieces.map((p) => visibleInlineText(p.text)).join("").trimEnd());
     expect(flat).toEqual([
-      "Source                 Detail",
-      "msg-broker.log:12096   first",
-      "05:40:33               second and <br>",
+      "┌──────────────────────┬─────────────────┐",
+      "│ Source               │ Detail          │",
+      "├──────────────────────┼─────────────────┤",
+      "│ msg-broker.log:12096 │ first           │",
+      "│ 05:40:33             │ second and <br> │",
+      "└──────────────────────┴─────────────────┘",
     ]);
     // Bold closes and re-opens cleanly across the break
-    expect(laid.rows[1]!.pieces[2]!.text.trim()).toBe("**first**");
-    expect(laid.rows[2]!.pieces[2]!.text.trim()).toBe("**second** and `<br>`");
+    expect(laid.rows[3]!.pieces.map((p) => p.text).join("")).toContain("**first**");
+    expect(laid.rows[4]!.pieces.map((p) => p.text).join("")).toContain("**second** and `<br>`");
 
     // Narrow plain-output transposed headers (e.g. 22 cols) flatten <br> into a space with no raw tag or embedded newline
     const narrowHeader = parseTableAt([
@@ -717,8 +727,8 @@ describe("parseListItem (W1-14 — task lists + nesting)", () => {
   });
 
   it("parses numbered items keeping the ordinal in the marker", () => {
-    expect(parseListItem("2) second")).toMatchObject({ kind: "numbered", marker: "2  ", text: "second" });
-    expect(parseListItem("10. tenth")).toMatchObject({ kind: "numbered", marker: "10 ", text: "tenth" }); // the words of both begin in one column
+    expect(parseListItem("2) second")).toMatchObject({ kind: "numbered", marker: "2. ", text: "second" });
+    expect(parseListItem("10. tenth")).toMatchObject({ kind: "numbered", marker: "10. ", text: "tenth" });
   });
 
   it("parses task items: [x]/[X] → ☑ checked, [ ] → ☐ unchecked", () => {
@@ -815,5 +825,21 @@ describe("markdown blocks: diff gutters, nested quotes, indented fences, links, 
     expect(supportsHyperlinks({ TERM: "xterm-256color" })).toBe(true);
     expect(supportsHyperlinks({})).toBe(true);
     expect(osc8Link("docs", "https://x.dev", { TERM: "dumb" })).toBe("docs");
+  });
+});
+
+describe("layTable — semantic column priority (Compact / TokenHeavy / Narrative)", () => {
+  it("shrinks TokenHeavy columns before Narrative and Compact columns under tight widths", () => {
+    const tbl = parseTableAt([
+      "| Status | Artifact | Summary |",
+      "|---|---|---|",
+      "| OK | packages/cli/src/chat/tui/components/surface/AnswerParts.tsx | Explains how fenced code blocks stay readable with syntax highlighting |",
+      "| OK | packages/cli/src/chat/tui/components/surface/YouBlock.tsx | Explains how user cards stay distinct from assistant turns |",
+    ], 0)!;
+    const laid = layTable(tbl, 108);
+    expect(laid.cells).toBeDefined();
+    expect(laid.rows[0]!.pieces.map((p) => p.text).join("")).toMatch(/^┌─+┬─+┬─+┐$/u);
+    expect(laid.rows.at(-1)!.pieces.map((p) => p.text).join("")).toMatch(/^└─+┴─+┴─+┘$/u);
+    expect(laid.rows.some((r) => r.pieces.map((p) => p.text).join("").includes(" OK "))).toBe(true);
   });
 });

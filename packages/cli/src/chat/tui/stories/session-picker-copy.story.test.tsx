@@ -91,7 +91,7 @@ describe("story: session picker copy (ChatApp /sessions)", () => {
     const { lastFrame, stdin } = renderApp(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/sessions");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Open a saved chat"));
     const frame = lastFrame() ?? "";
@@ -106,7 +106,7 @@ describe("story: session picker copy (ChatApp /sessions)", () => {
     const { lastFrame, stdin } = renderApp(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/sessions");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("session list unavailable"));
     expect(lastFrame() ?? "").not.toContain("Open a saved chat");

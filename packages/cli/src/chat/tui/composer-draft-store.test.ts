@@ -2,7 +2,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { fileComposerDraftStore, tuiComposerDraftFilePath } from "./composer-draft-store.js";
+import {
+  createSessionDraftStash,
+  fileComposerDraftStore,
+  promptStashTitle,
+  tuiComposerDraftFilePath,
+} from "./composer-draft-store.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -89,5 +94,37 @@ describe("composer draft persistence", () => {
     const store = fileComposerDraftStore(env, 20);
     store.save("small", { text: "this is too large", pastes: [] });
     expect(store.load("small")).toBeUndefined();
+  });
+
+  it("keys per-session draft stash by sessionId with consume-on-take semantics and Ctrl+S prompt stash stack", () => {
+    let clock = 1_700_000_000_000;
+    const stash = createSessionDraftStash({ now: () => (clock += 50) });
+
+    stash.stashSession("sess-1", { text: "draft in session 1", cursor: 99, pastes: [] });
+    stash.stashSession("sess-2", { text: "draft in session 2", cursor: 5, pastes: [] });
+
+    expect(stash.hasSession("sess-1")).toBe(true);
+    expect(stash.peekSession("sess-1")?.cursor).toBe("draft in session 1".length); // clamped
+
+    // Consume-on-take removes entry so stale drafts never shadow fresh typing
+    const taken = stash.takeSession("sess-1");
+    expect(taken?.text).toBe("draft in session 1");
+    expect(stash.hasSession("sess-1")).toBe(false);
+    expect(stash.takeSession("sess-1")).toBeUndefined();
+    expect(stash.peekSession("sess-2")?.text).toBe("draft in session 2");
+
+    // Prompt stash stack (Ctrl+S stash/pop) with first-nonblank-line titles
+    expect(promptStashTitle("\n\n  fix auth race condition \nmore details")).toBe("fix auth race condition");
+    const e1 = stash.pushPromptStash({ text: "\nfirst stashed prompt\nline 2", cursor: 4, pastes: [] }, "sess-2");
+    const e2 = stash.pushPromptStash({ text: "second stashed prompt", cursor: 6, pastes: [] }, "sess-2");
+    expect(e1?.title).toBe("first stashed prompt");
+    expect(e2?.title).toBe("second stashed prompt");
+    expect(stash.listPromptStash("sess-2").map((e) => e.title)).toEqual([
+      "second stashed prompt",
+      "first stashed prompt",
+    ]);
+    expect(stash.popPromptStash("sess-2")?.snapshot.text).toBe("second stashed prompt");
+    expect(stash.popPromptStash("sess-2")?.snapshot.text).toBe("\nfirst stashed prompt\nline 2");
+    expect(stash.popPromptStash("sess-2")).toBeUndefined();
   });
 });

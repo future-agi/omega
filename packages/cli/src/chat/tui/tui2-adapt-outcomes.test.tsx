@@ -26,7 +26,7 @@ function mount(controller: ChatTuiController, onboarding = false) {
     keymapStore={{ load: () => ({}), save: () => {} }} detectReusableLogins={() => ["codex"]} />);
 }
 async function menu(stdin: { write(s: string): void }, lastFrame: () => string | undefined) {
-  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
   stdin.write("/login");
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/login"));
   await tick(); await new Promise((r) => setTimeout(r, 80));

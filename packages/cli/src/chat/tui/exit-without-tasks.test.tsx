@@ -55,7 +55,7 @@ describe("the text at the end of the chat", () => {
         <ChatApp controller={controller} initialStatus={STATUS} columns={100} />,
       );
       await vi.waitFor(() => {
-        expect(lastFrame() ?? "").toContain("What should we do?");
+        expect(lastFrame() ?? "").toContain("Ask anything");
       });
       listProcesses.mockClear();
       const text = readTuiExitEpilogue(controller);

@@ -1,5 +1,5 @@
 import { Box, Text, Transform, useStdout } from "ink";
-import { cellWidth, widthMayVary } from "../../cell-width.js";
+import { cellWidth, frameSigns, widthMayVary } from "../../cell-width.js";
 import { Fragment, memo, type ReactNode } from "react";
 import type { WithTheme } from "../types.js";
 import { answerColumns, codeWithoutMark, marginOf, windowAround, withoutLooseSpace, withoutMark } from "../page.js";
@@ -7,6 +7,7 @@ import { BOX_DRAWING_RE, codeBlockGaps, codeHang, codeLanguageLabel, codeLinesWr
 import { expandTabs } from "../tab-expand.js";
 import { linkCheck, matchesOf } from "../../../forward-match.js";
 import { guessLanguage, highlightLines, languageOfFile, type LanguageId, type SyntaxToken } from "../syntax-highlight.js";
+import { renderMermaidDiagram } from "../mermaid-render.js";
 import { changedWords, type Span } from "./changed-words.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
 import { bidiLtrText, bidiVisualText } from "../bidi.js";
@@ -66,6 +67,28 @@ function unmarkedLines(lines: readonly string[]): readonly string[] {
  * Tabs are expanded up front (Ink measures a raw tab as 0 cells); reference-style links become inline ones.
  */
 const keptLines = new Kept((text) => unmarkedLines(withEvenGaps(resolveLinkReferences(expandTabs(unwrapMarkdownFence(fenceBareJson(text))).split("\n")))));
+/** The code of each fenced block as the model wrote it, tabs and all, in the order in which the blocks stand: `[Copy]` copies this. */
+const keptCode = new Kept((text) => {
+  const lines = unwrapMarkdownFence(fenceBareJson(text)).split("\n");
+  const blocks: (readonly string[])[] = [];
+  for (let at = 0; at < lines.length; at += 1) {
+    const open = parseFenceOpen(lines[at]!);
+    if (open === null) continue;
+    const from = at + 1;
+    at = from;
+    while (at < lines.length && !isMatchingFenceClose(lines[at]!, open)) at += 1;
+    blocks.push(lines.slice(from, at).map((line) => stripFenceIndent(line, open.indent)));
+  }
+  return blocks;
+});
+/** What a block on the screen copies: the code as it was written where that is this very block, else what one sees. */
+const sourceOf = (shown: readonly string[], written: readonly string[] | undefined): string =>
+  (written !== undefined &&
+  written.length === shown.length &&
+  written.every((line, at) => codeWithoutMark(expandTabs(line)) === shown[at])
+    ? written
+    : shown
+  ).join("\n");
 const keptTokens = new Kept<KeptTokens>((code, language) => highlightLines(code.split("\n"), language as LanguageId));
 
 /** What a click opens is blue, and nothing else in a sentence is. Without colours it is underlined. */
@@ -219,10 +242,11 @@ function renderWithPictures({ theme, on, files }: Ink, line: string, width: numb
 }
 
 /** Words that wrap, straight at their left edge. */
-function Prose({ ink, tone = "text", bold = false, children }: { readonly ink: Ink; readonly tone?: Tone; readonly bold?: boolean; readonly children: string }) {
+function Prose({ ink, tone = "text", bold = false, italic = false, children }: { readonly ink: Ink; readonly tone?: Tone; readonly bold?: boolean; readonly italic?: boolean; readonly children: string }) {
+  const marks = bold || italic ? { ...(bold ? { bold: true } : {}), ...(italic ? { italic: true } : {}) } : undefined;
   return (
     <Transform transform={withoutLooseSpace}>
-      <Text wrap="wrap">{renderInlineMath({ ...ink, tone, ...(bold ? { marks: { bold: true } } : {}) }, children)}</Text>
+      <Text wrap="wrap">{renderInlineMath({ ...ink, tone, ...(marks !== undefined ? { marks } : {}) }, children)}</Text>
     </Transform>
   );
 }
@@ -401,16 +425,31 @@ function BareCode({ theme, info, body, margin }: WithTheme & { readonly info: st
 }
 
 /** A block of code: its lines on a surface. It looks the same from its first line on. What is printed has no label: who marks a line there would copy it. */
-function CodeBlock({ theme, info, body: written, whole, air }: WithTheme & { readonly info: string; readonly body: readonly string[]; readonly whole: boolean; readonly air: number }) {
+function CodeBlock({ theme, info, body: written, source, whole, air }: WithTheme & { readonly info: string; readonly body: readonly string[]; readonly source: string; readonly whole: boolean; readonly air: number }) {
   const { columns, width, pad } = usePlace(undefined);
   const room = Math.max(1, width - 2 * pad);
   const body = written.map(codeWithoutTabs);
   const wraps = codeLinesWrap(body);
   if (whole && body.some((line) => cellWidth(line) > room)) return <BareCode theme={theme} info={info} body={written} margin={marginOf(columns)} />;
+  const rawTag = info.trim().split(/[\s{:]/u, 1)[0]?.toLowerCase() ?? "";
+  if (rawTag === "mermaid" && !whole) {
+    const diagram = renderMermaidDiagram(body, room);
+    if (diagram !== null) {
+      return (
+        <CodeCard theme={theme} file={codeFile(info)} label={`Mermaid · ${diagram.kind}`} source={source} isTight={air === 0}>
+          {diagram.lines.map((ln, k) => (
+            <Text key={k} color={toneColour(theme, "accent", "surface")} wrap="truncate-end">
+              {ln.length > 0 ? ln : " "}
+            </Text>
+          ))}
+        </CodeCard>
+      );
+    }
+  }
   const language = guessLanguage(info);
   const lines = isDiffFence(info) ? undefined : keptTokens.of(body.join("\n"), language);
   return (
-    <CodeCard theme={theme} file={codeFile(info)} label={whole ? undefined : codeLanguageLabel(info)} firstCells={cellWidth(body[0] ?? "")} isTight={air === 0}>
+    <CodeCard theme={theme} file={codeFile(info)} label={whole ? undefined : codeLanguageLabel(info)} source={whole ? undefined : source} isTight={air === 0}>
       {lines === undefined
         ? <DiffLines theme={theme} info={info} body={body} room={room} />
         : lines.map((tokens, k) => <CodeLine key={k} theme={theme} line={body[k] ?? ""} tokens={tokens} isKnown={language !== "generic"} kinds={kindsOf(tokens)} room={room} wraps={wraps} />)}
@@ -418,12 +457,14 @@ function CodeBlock({ theme, info, body: written, whole, air }: WithTheme & { rea
   );
 }
 
-/** One row of a table as it is laid out: the names, or the cells of one row. */
+/** One row of a table as it is laid out: borders, header cells, or body cells. */
 function TableRow({ ink: { theme, files }, row, cells }: { readonly ink: Ink; readonly row: LaidRow; readonly cells: number }) {
   const { fill: on, tone, bold } = tableLook(row.isHead);
   // The first cell of an entry is no name of a column: it is what the entry is about.
-  const toneOf = { head: tone, title: "bright", name: "muted", cell: tone } as const;
-  const parts = row.pieces.map(({ text, kind }, k) => kind === "gap" ? <Text key={k}>{text}</Text> : (
+  const toneOf = { head: tone, title: "bright", name: "muted", cell: tone, border: "rest" } as const;
+  const parts = row.pieces.map(({ text, kind }, k) => kind === "gap" ? <Text key={k}>{text}</Text> : kind === "border" ? (
+    <Text key={k} color={toneColour(theme, "rest", on)}>{text}</Text>
+  ) : (
     <Text key={k} bold={kind === "title" || bold} color={toneColour(theme, toneOf[kind], on)}>
       {renderInlineMath({ theme, files, on }, text)}
     </Text>
@@ -438,11 +479,23 @@ function TableRow({ ink: { theme, files }, row, cells }: { readonly ink: Ink; re
 
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*)$/;
 
+const QUOTE_RAIL_BORDER = {
+  topLeft: "",
+  top: "",
+  topRight: "",
+  right: "",
+  bottomRight: "",
+  bottom: "",
+  bottomLeft: "",
+  left: "▎",
+} as const;
+
 /**
- * The empty rows above and below the lines of a block of code: none in any window, its surface tells it from the text. The rows of a running
- * answer are counted with it (live-viewport.ts).
+ * The empty rows above and below the lines of a block of code on its surface; without one it has none. The rows of a running answer are
+ * counted with it (live-viewport.ts).
  */
-export const codeAir = (_theme: WithTheme["theme"], _rows: number | undefined): number => 0;
+export const codeAir = (theme: WithTheme["theme"], _rows: number | undefined): number =>
+  rolesOf(theme).hasSurfaces ? 1 : 0;
 
 /**
  * Pragmatic markdown → Ink. Each block renders on its own row inside a column Box.
@@ -461,6 +514,8 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files, wh
   const place = usePlace(windowAround(page));
   const ink: Ink = { theme, files, on: undefined };
   const lines = keptLines.of(text);
+  const code = keptCode.of(text);
+  let block = 0;
   const rows: ReactNode[] = [];
   const add = (row: (key: string) => ReactNode): void => { rows.push(row(`row-${rows.length}`)); };
   let i = 0;
@@ -480,12 +535,14 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files, wh
       }
       // Consume the closing fence if present.
       if (i < lines.length) i += 1;
+      const source = sourceOf(body, code[block]);
+      block += 1;
       // S21: a stray empty fence (no body, no language) draws nothing.
       if (body.length === 0 && fenceOpen.info.length === 0) continue;
       const gaps = codeBlockGaps(lines, start, i);
       add((key) => (
         <Box key={key} flexDirection="column" marginTop={gaps.before} marginBottom={gaps.after}>
-          <CodeBlock theme={theme} info={fenceOpen.info} body={body} whole={wholeCode} air={codeAir(theme, stdout?.rows)} />
+          <CodeBlock theme={theme} info={fenceOpen.info} body={body} source={source} whole={wholeCode} air={codeAir(theme, stdout?.rows)} />
         </Box>
       ));
       continue;
@@ -512,14 +569,27 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files, wh
       continue;
     }
 
-    // ── An empty row; `---` is one more (withEvenGaps leaves no other row of blanks beside it) ──
-    if (line.trim().length === 0 || isThematicBreak(line)) {
+    // ── Empty row ──────────────────────────────────────────────────────
+    if (line.trim().length === 0) {
       add((key) => <Text key={key}> </Text>);
       i += 1;
       continue;
     }
 
-    // ── Table (GitHub pipe table) — layTable says how it stands in the room there is. ──
+    // ── Horizontal rule (`---`, `***`, `___`): clean subtle BMP divider ─
+    if (isThematicBreak(line)) {
+      add((key) => (
+        <Box key={key} width={page}>
+          <Text color={toneColour(theme, "rest", undefined)} wrap="truncate-end">
+            {frameSigns("─".repeat(Math.max(3, Math.min(page, 64))))}
+          </Text>
+        </Box>
+      ));
+      i += 1;
+      continue;
+    }
+
+    // ── Table (GitHub pipe table) — layTable draws a clean BMP box grid or stacked entries. ──
     const table = parseTableAt(lines, i);
     if (table !== null) {
       const laid = layTable(table, page, pictureRow);
@@ -532,27 +602,47 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files, wh
       continue;
     }
 
-    // ── Heading ────────────────────────────────────────────────────────
+    // ── Heading: its weight says it, the first one has the colour of the star ─────
     const heading = line.match(HEADING_RE);
     if (heading) {
       const level = heading[1]?.length ?? 1;
-      const tone: Tone = level <= 2 ? ANSWER_TONES.heading : level === 3 ? "text" : "muted";
+      const tone: Tone = level === 1 ? "accent" : level === 2 ? ANSWER_TONES.heading : level === 3 ? "text" : "muted";
       add((key) => (
         <Box key={key} width={page}>
-          {renderWithPictures(ink, heading[2] ?? "", page, (prose) => <Prose ink={ink} tone={tone} bold>{prose}</Prose>)}
+          {renderWithPictures(ink, heading[2] ?? "", page, (prose) => (
+            <Prose ink={ink} tone={tone} bold>
+              {prose}
+            </Prose>
+          ))}
         </Box>
       ));
       i += 1;
       continue;
     }
 
-    // ── Blockquote: set in and quieter, once more for each level of nesting ──
+    // ── Blockquote: crisp `▎` accent rail spanning every wrapped line, exact SET_IN geometry ──
     const quote = parseQuote(line);
     if (quote) {
       const setIn = Math.min(SET_IN * quote.depth, Math.max(SET_IN, page - 8));
+      const railMargin = Math.max(0, setIn - 3);
+      const railPad = Math.max(0, setIn - railMargin - 1);
       add((key) => (
-        <Box key={key} width={page} paddingLeft={setIn}>
-          {renderWithPictures(ink, quote.text, page - setIn, (prose) => <Prose ink={ink} tone={ANSWER_TONES.quote}>{prose === "" ? " " : prose}</Prose>)}
+        <Box
+          key={key}
+          width={page - railMargin}
+          marginLeft={railMargin}
+          borderStyle={QUOTE_RAIL_BORDER}
+          borderTop={false}
+          borderRight={false}
+          borderBottom={false}
+          borderLeftColor={toneColour(theme, "accent", undefined)}
+          paddingLeft={railPad}
+        >
+          {renderWithPictures(ink, quote.text, page - setIn, (prose) => (
+            <Prose ink={ink} tone={ANSWER_TONES.quote} italic>
+              {prose === "" ? " " : prose}
+            </Prose>
+          ))}
         </Box>
       ));
       i += 1;
@@ -560,19 +650,25 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files, wh
     }
 
     // ── List item (task / bullet / numbered) — marker and body are sibling
-    //    flex items so wrapped continuation lines hang under the text, not
-    //    under the marker; `paddingLeft` nests children under their parent.
+    //    flex items so wrapped continuation lines hang cleanly under the text,
+    //    not under the marker; `paddingLeft` nests children under their parent.
     //    Completed tasks (`- [x]` → ☑) render quieter. ─────────────────────
     const item = parseListItem(line);
     if (item !== null) {
       const isDone = item.kind === "task" && item.checked === true;
+      const markerCells = cellWidth(item.marker);
+      const bodyWidth = Math.max(1, page - item.indent - markerCells);
       add((key) => (
         <Box key={key} paddingLeft={item.indent} width={page}>
           {/* flexShrink=0 keeps the marker's full width when the body forces the row to wrap. */}
           <Box flexShrink={0}>
-            <Text color={toneColour(theme, isDone ? ANSWER_TONES.done : ANSWER_TONES.number, undefined)}>{item.marker}</Text>
+            <Text bold={item.kind === "bullet"} color={toneColour(theme, isDone ? ANSWER_TONES.done : ANSWER_TONES.number, undefined)}>
+              {item.marker}
+            </Text>
           </Box>
-          {renderWithPictures(ink, item.text, page - item.indent - item.marker.length, (prose) => <Prose ink={ink} tone={isDone ? "muted" : "text"}>{prose}</Prose>)}
+          <Box width={bodyWidth}>
+            {renderWithPictures(ink, item.text, bodyWidth, (prose) => <Prose ink={ink} tone={isDone ? "muted" : "text"}>{prose}</Prose>)}
+          </Box>
         </Box>
       ));
       i += 1;

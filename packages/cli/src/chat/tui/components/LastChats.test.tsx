@@ -73,11 +73,9 @@ describe("the last chats beside the small star", () => {
           columns={columns}
           picture={{
             look: "drawing",
-            show: "stands",
             phase: "rests",
             version: "1.0.0",
             rows: 30,
-            isOwnScreen: true,
           }}
           card={<LastChats theme={defaultTuiTheme} chats={CHATS} total={3} />}
         />,

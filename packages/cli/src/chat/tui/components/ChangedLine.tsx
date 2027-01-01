@@ -7,7 +7,7 @@ import { Box, Text } from "ink";
 import type { ReactNode } from "react";
 import type { DiffLineKind } from "../markdown-format.js";
 import { cells, countsInWords } from "../step-words.js";
-import { highlightLines, languageOfFile } from "../syntax-highlight.js";
+import { highlightLines, languageOfFile, type SyntaxLine } from "../syntax-highlight.js";
 import { rolesOf, textOnCard } from "../theme.js";
 import type { WithTheme } from "../types.js";
 import { SIGN_GAP, type Span } from "./changed-words.js";
@@ -25,15 +25,20 @@ function piecesOf(
   code: string,
   file: string | undefined,
   [from, to]: Span,
+  syntaxTokens?: SyntaxLine,
 ): readonly { readonly text: string; readonly tone: Tone; readonly isChanged: boolean }[] {
   const language =
-    file === undefined || code.length > LONGEST_CODE ? undefined : languageOfFile(file);
+    syntaxTokens !== undefined || file === undefined || code.length > LONGEST_CODE
+      ? undefined
+      : languageOfFile(file);
   const tokens =
-    language === undefined
-      ? [{ text: code, kind: "plain" as const }]
-      : highlightLines([code], language)[0]!;
+    syntaxTokens !== undefined
+      ? syntaxTokens
+      : language === undefined
+        ? [{ text: code, kind: "plain" as const }]
+        : highlightLines([code], language)[0]!;
   let at = 0;
-  return codePieces(tokens, language !== undefined).flatMap(({ text, tone }) => {
+  return codePieces(tokens, syntaxTokens !== undefined || language !== undefined).flatMap(({ text, tone }) => {
     const [start, end] = [at, (at += text.length)];
     const edges = [
       start,
@@ -60,6 +65,8 @@ export function ChangedLine({
   isAcross = false,
   isWholeFile = false,
   file,
+  syntaxTokens,
+  colorDepth,
 }: WithTheme & {
   readonly kind: DiffLineKind;
   /** Padded to the widest one; empty where no number is known. */
@@ -80,6 +87,10 @@ export function ChangedLine({
   readonly isWholeFile?: boolean;
   /** The name of the file: with it the words have the colours of its language, where there are surfaces. */
   readonly file?: string | undefined;
+  /** Optional pre-highlighted hunk tokens (preserves multi-line comments & template literals across diff lines). */
+  readonly syntaxTokens?: SyntaxLine | undefined;
+  /** Terminal color depth; background tints are suppressed below 256 colors (ANSI-16 foreground-only). */
+  readonly colorDepth?: number | undefined;
 }) {
   const place = usePlace(undefined);
   const roles = rolesOf(theme);
@@ -109,7 +120,7 @@ export function ChangedLine({
         {`${text.slice(0, signCells)}${gap}` || (words === "" ? " " : "")}
         {code === undefined || words === ""
           ? words
-          : piecesOf(words, code, [words.length, words.length]).map((piece, at) => (
+          : piecesOf(words, code, [words.length, words.length], syntaxTokens).map((piece, at) => (
               <Text key={at} color={toneColour(theme, piece.tone, "surface")}>
                 {piece.text}
               </Text>
@@ -118,7 +129,9 @@ export function ChangedLine({
     );
   }
   const isAdded = kind === "add";
-  const fill = isAdded ? roles.added : roles.removed;
+  const rawFill = isAdded ? roles.added : roles.removed;
+  // Gate diff background fills on truecolor/256 depth so saturated ANSI-16 backgrounds never obliterate syntax tokens.
+  const fill = colorDepth !== undefined && colorDepth < 256 ? undefined : rawFill;
   const band = isWholeFile ? undefined : fill;
   const words = isAdded ? roles.addedWords : roles.removedWords;
   const color = isAdded ? theme.success : theme.danger;
@@ -142,7 +155,7 @@ export function ChangedLine({
       <Text color={color} bold {...on}>
         {`${sign}${gap}`}
       </Text>
-      {piecesOf(line, code, span).map((piece, at) => {
+      {piecesOf(line, code, span, syntaxTokens).map((piece, at) => {
         const own = piece.tone === "text" ? ink : toneColour(theme, piece.tone, "surface");
         if (!piece.isChanged)
           return (

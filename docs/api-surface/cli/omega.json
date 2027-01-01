@@ -51,7 +51,7 @@
   {"id":"cli:omega/living-agents/living-agents","kind":"command","signature":"490461e722263608","doc":"652b6fb49745582a","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega living-agents"]},
   {"id":"cli:omega/login/login","kind":"command","signature":"6e32bc65c6557c34","doc":"be3a221a22f232c9","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega login"]},
   {"id":"cli:omega/logout/logout","kind":"command","signature":"e41b2da5078ed448","doc":"1014e208ceb0fad0","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega logout"]},
-  {"id":"cli:omega/mcp/mcp","kind":"command","signature":"34f0401af8d5a373","doc":"bee6dce6e08fc13e","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega mcp"]},
+  {"id":"cli:omega/mcp/mcp","kind":"command","signature":"0520a1b23dbebe2d","doc":"bee6dce6e08fc13e","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega mcp"]},
   {"id":"cli:omega/memory/memory","kind":"command","signature":"c6fe48d609e4c0ab","doc":"9565640983e46373","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega memory"]},
   {"id":"cli:omega/migrate/migrate","kind":"command","signature":"0c353d47ef68011d","doc":"fbc2cd12599c6f62","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega migrate"]},
   {"id":"cli:omega/model/model","kind":"command","signature":"8eccc6d093f68eaa","doc":"901ab0bb441e61bc","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega model","omega models"]},

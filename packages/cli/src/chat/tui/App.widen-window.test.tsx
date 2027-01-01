@@ -166,7 +166,7 @@ async function chatOf(
     send(at);
     await vi.waitFor(() => expect(all()).toContain(word(at)), { timeout: 5_000 });
   };
-  await vi.waitFor(() => expect(screen()).toContain("What should we do?"), { timeout: 5_000 });
+  await vi.waitFor(() => expect(screen()).toContain("Ask anything"), { timeout: 5_000 });
   for (let at = 1; at < count; at += 1) send(at);
   await say(count);
   await pause(100);
@@ -188,7 +188,7 @@ describe("a window that is made wider again, from under 64 columns", () => {
     expect(chat.stdout.written.length - before).toBeLessThan(FEW_BYTES);
     for (let at = 1; at <= MESSAGES; at += 1)
       expect(chat.all().split(word(at)), word(at)).toHaveLength(2);
-    expect(chat.screen().match(/What should we do\?/gu)).toHaveLength(1);
+    expect(chat.screen().match(/Ask anything/gu)).toHaveLength(1);
     expect(chat.stdout.written).not.toContain("\u001b[3J");
     // The chat goes on in the new width, below what stands there.
     await chat.say(51);
@@ -214,7 +214,7 @@ describe("a window that is made wider again, from under 64 columns", () => {
       new RegExp(`${REST}[^\\n]*\\n(?:(?!reply-).*\\n)*.*${word(first)}`, "u"),
     );
     expect(chat.screen()).toContain(word(MESSAGES));
-    expect(chat.screen().match(/What should we do\?/gu)).toHaveLength(1);
+    expect(chat.screen().match(/Ask anything/gu)).toHaveLength(1);
     expect(chat.stdout.written).not.toContain("\u001b[3J");
 
     // What comes next is written once, and nothing before it again.

@@ -37,7 +37,7 @@ describe("messages a failed start could not run", () => {
     const { stdin, lastFrame } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     for (const ch of "half typed") stdin.write(ch);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("half typed"));
 

@@ -252,7 +252,7 @@ describe("SessionPicker mouse (W4-03 / C1 clicked row)", () => {
       stdin.write(`\x1b[${lines.length + 1};1R`);
     };
 
-    clickColRow(5, row1 + 1);
+    clickColRow(1, row1 + 1);
     clickColRow(200, row1 + 1);
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(onResume).not.toHaveBeenCalled();
@@ -426,14 +426,14 @@ describe("resume picker rows say what each session was about (TUI-B04 X31)", () 
       { id: "chat-same0001", turns: 2, createdAt: "2026-10-24T09:00:00Z", current: false, firstMessage: "fix the login", lastMessage: "fix the login" },
       { id: "chat-titled01", turns: 2, createdAt: "2026-10-24T08:00:00Z", current: false, title: "Payments", firstMessage: "the payments test fails", lastMessage: "write the release notes" }
     ];
-    const wide = rowLines(render(<SessionPicker theme={defaultTuiTheme} sessions={evening} now={AT} columns={110} onResume={() => {}} onCancel={() => {}} />).lastFrame() ?? "");
+    const wide = rowLines(render(<SessionPicker theme={defaultTuiTheme} sessions={evening} now={AT} columns={106} onResume={() => {}} onCancel={() => {}} />).lastFrame() ?? "");
     expect(wide[0]).toMatch(/^❯ create me a game like gta, last: now please make a page wit[\w ]*…\s+10m ago · 3 messages$/);
     expect(wide[1]).toMatch(/^fix the login\s+1h ago · 2 messages$/);
     expect(wide[2]).toMatch(/^Payments, last: write the release notes\s+2h ago · 2 messages$/);
     // In a narrow window the row says what the row "Last chat" at the start says.
     const narrow = render(<SessionPicker theme={defaultTuiTheme} sessions={evening} now={AT} columns={40} onResume={() => {}} onCancel={() => {}} />).lastFrame() ?? "";
     expect(narrow).toMatch(/❯ now please make a/);
-    const { stdin, lastFrame } = render(<SessionPicker theme={defaultTuiTheme} sessions={evening} now={AT} columns={110} onResume={() => {}} onCancel={() => {}} />);
+    const { stdin, lastFrame } = render(<SessionPicker theme={defaultTuiTheme} sessions={evening} now={AT} columns={106} onResume={() => {}} onCancel={() => {}} />);
     stdin.write("quiz");
     await vi.waitFor(() => expect(lastFrame()).toContain("1 found"));
   });

@@ -278,7 +278,7 @@ It connects to the server and lists its tools; it reads the configuration and wr
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:569-572`.
+`packages/cli/src/mcp-command.ts:604-607`.
 
 </details>
 

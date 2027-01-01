@@ -127,7 +127,7 @@ async function mountApp(columns: number, rows: number, extra: Partial<ChatTuiCon
     { stdout: stdout as unknown as NodeJS.WriteStream, stdin: stdin as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false, patchConsole: false }
   );
   cleanups.push(() => { instance.unmount(); instance.cleanup(); terminal.dispose(); });
-  await vi.waitFor(() => expect(terminalText(terminal)).toContain("What should we do?"));
+  await vi.waitFor(() => expect(terminalText(terminal)).toContain("Ask anything"));
   return { terminal, stdout, stdin, handlers: () => handlers!, submitted };
 }
 
@@ -199,7 +199,7 @@ describe("live streaming region vs. the terminal height (F16)", () => {
         { stdout: stdout as unknown as NodeJS.WriteStream, stdin: new QuietStdin() as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false, patchConsole: false }
       );
       cleanups.push(() => { instance.unmount(); instance.cleanup(); terminal.dispose(); });
-      await vi.waitFor(() => expect(terminalText(terminal)).toContain("What should we do?"));
+      await vi.waitFor(() => expect(terminalText(terminal)).toContain("Ask anything"));
 
       handlers!.onStatus({ busy: true, statusLabel: "thinking" });
       // Stream it the way a provider does: small chunks, a few ms apart (the mock paces 3 ms a char).
@@ -253,7 +253,7 @@ describe("live streaming region vs. the terminal height (F16)", () => {
     // Soft: a regression reports every symptom at once (the clear-screen AND the lost prompt line).
     const text = terminalText(harness.terminal);
     expect.soft(harness.stdout.written.slice(writtenBefore), "Ink cleared the screen: a frame reached the terminal height").not.toContain("\u001B[2J");
-    expect.soft(text, lastLines(text)).toMatch(/^ *(?:│ |You +)?show me the long answer *│?$/m);
+    expect.soft(text, lastLines(text)).toMatch(/^ *(?:❯ )?show me the long answer *│?$/m);
     expect.soft(text, lastLines(text)).toMatch(/^ *Done\.$/m);
   }, 30_000);
 
@@ -277,7 +277,7 @@ describe("live streaming region vs. the terminal height (F16)", () => {
 
     const text = terminalText(harness.terminal);
     expect.soft(harness.stdout.written.slice(writtenBefore), "Ink cleared the screen: a frame reached the terminal height").not.toContain("\u001B[2J");
-    expect.soft(text, lastLines(text)).toMatch(/^ *(?:│ |You +)?run the tools *│?$/m);
+    expect.soft(text, lastLines(text)).toMatch(/^ *(?:❯ )?run the tools *│?$/m);
     expect.soft(text, lastLines(text)).toMatch(/^ *Done\.$/m);
   }, 30_000);
 });

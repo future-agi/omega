@@ -131,7 +131,7 @@ describe.each(TERMINALS)("the team on a screen: %s", (_, lookOf) => {
         seen.forEach((row, index) => {
           const kind = frame.looks![index]?.kind;
           const said = row.map(({ sign }) => sign).join("");
-          expect(said.replace(/^[\s│]*[❯◆]/u, (sign) => " ".repeat(sign.length)).trim()).toContain(
+          expect(said.replace(/^[\s│]*[❯✦]/u, (sign) => " ".repeat(sign.length)).trim()).toContain(
             words(frame.rows[index]!).trim(),
           );
           if (kind === "marked") {

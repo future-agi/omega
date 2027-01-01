@@ -236,7 +236,7 @@ describe("without OMEGA_MAINTAINER, the real ChatApp: a maintainer alias typed i
   ] as const)("%s plus Enter reaches the chat registry as typed (%s)", async (line, why) => {
     const controller = recordingController();
     const { lastFrame, stdin } = renderApp(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(line);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain(line));
     // Let the catalog effects settle and the slash panel paint before Enter.

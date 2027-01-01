@@ -136,7 +136,7 @@ async function readsFurtherUp(hasMouse = false) {
     stdin.type(chunk);
     await new Promise((resolve) => setTimeout(resolve, 60));
   };
-  await shows("What should we do?");
+  await shows("Ask anything");
   handlers!.onMessage({ id: "a1", role: "assistant", text: ANSWER });
   await shows("the line 79 of");
   for (let page = 0; page < 3; page += 1) await key(PAGE_UP);
@@ -176,7 +176,7 @@ const places = (screen: string): readonly [pill: number, box: number] => {
   const rows = screen.split("\n");
   return [
     rows.findIndex((row) => row.includes("\u2193")),
-    rows.findIndex((row) => row.includes("What should we do?")),
+    rows.findIndex((row) => row.includes("Ask anything")),
   ];
 };
 const BACK = /^ *\u2193 Jump to bottom \(End\) *$/mu;

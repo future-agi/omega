@@ -86,7 +86,7 @@ describe("terminal mode writes stay ordered with the frames", () => {
     const { written, restore } = fakeTtyStdout();
     try {
       const view = renderApp();
-      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Ask anything"));
       view.stdin.write(CTRL_T);
       await vi.waitFor(() => expect(written).toContain(MOUSE_ENABLE));
       expect(ttyWrites()).not.toContain(MOUSE_ENABLE);
@@ -104,7 +104,7 @@ describe("terminal mode writes stay ordered with the frames", () => {
     const { written, restore } = fakeTtyStdout();
     try {
       const view = renderApp();
-      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Ask anything"));
       view.stdin.write(CTRL_T);
       await vi.waitFor(() => expect(written).toContain(MOUSE_ENABLE));
       view.unmount();
@@ -119,7 +119,7 @@ describe("terminal mode writes stay ordered with the frames", () => {
     const { written, restore } = fakeTtyStdout();
     try {
       const view = renderApp();
-      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Ask anything"));
       await vi.waitFor(() =>
         expect(written.join("")).toContain(`\x1b[?2004h${KEYBOARD_ENHANCE_ENABLE}`),
       );
@@ -150,7 +150,7 @@ describe("terminal mode writes stay ordered with the frames", () => {
           inputModesEnabled
         />,
       );
-      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("type a task"));
+      await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Ask anything"));
       expect(ttyWrites()).not.toContain("\x1b[?2004h");
       expect(written.join("")).not.toContain(KEYBOARD_ENHANCE_ENABLE);
       view.unmount();
@@ -179,7 +179,7 @@ describe("idle Ctrl-C exit hint", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} rows={30} />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     const nowSpy = vi.spyOn(Date, "now");
     for (let press = 0; press < 3; press += 1) {
       nowSpy.mockReturnValue(1_000_000 + press * (IDLE_CTRL_C_EXIT_WINDOW_MS + 100));
@@ -212,7 +212,7 @@ describe("bare ! in the composer", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />,
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("!");
     await pause(COMPOSER_ALT_ENTER_MS + 50);
     stdin.write("\r");

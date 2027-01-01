@@ -602,7 +602,7 @@ async function openChat(stdout: ScreenStdout, stdin: QuietStdin): Promise<TuiEve
     stdout,
     { stdin },
   );
-  await vi.waitFor(() => expect(textOf(stdout)).toContain("What should we do?"), patient);
+  await vi.waitFor(() => expect(textOf(stdout)).toContain("Ask anything"), patient);
   return handlers!;
 }
 describe("full-screen chat", () => {
@@ -707,7 +707,7 @@ describe("full-screen chat", () => {
     const stdout = new ScreenStdout(100, 30);
     await openChat(stdout, new QuietStdin());
     /** Where the message box ends at the right. */
-    const boxEnds = (): number => /^.*(?:┌ You, write here ─+┐|▄{20,})/mu.exec(textOf(stdout))?.[0].length ?? 0;
+    const boxEnds = (): number => /^ *─{20,}/mu.exec(textOf(stdout))?.[0].length ?? 0;
     await vi.waitFor(() => expect(boxEnds()).toBeGreaterThan(90), patient);
     stdout.terminal.resize(80, 24); // the shell gets the signal for this, not the chat
     process.emit("SIGCONT");
@@ -826,7 +826,7 @@ describe("full-screen chat", () => {
       instance.unmount();
       instance.cleanup();
     });
-    await vi.waitFor(() => expect(textOf(stdout)).toContain("What should we do?"), patient);
+    await vi.waitFor(() => expect(textOf(stdout)).toContain("Ask anything"), patient);
     handlers?.onMessage({ id: "u1", role: "user", text: "find itemCount" });
     handlers?.onMessage({
       id: "a1",
@@ -854,7 +854,7 @@ describe("full-screen chat", () => {
     await vi.waitFor(() => expect(textOf(stdout)).toContain("/clear"), patient);
     stdin.type("\r");
     await vi.waitFor(() => expect(textOf(stdout)).not.toContain("answer line"), patient);
-    await vi.waitFor(() => expect(textOf(stdout)).toContain("What should we do?"), patient);
+    await vi.waitFor(() => expect(textOf(stdout)).toContain("Ask anything"), patient);
     expect(stdout.written.includes(CLEAR)).toBe(true);
     expect(stdout.written.includes(CLEAR_SCROLLBACK)).toBe(false);
   }, 120_000);

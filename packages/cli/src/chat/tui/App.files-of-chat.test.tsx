@@ -137,8 +137,7 @@ it.skipIf(process.platform === "win32")("lists the files of the chat under Down"
   );
   await press(DOWN, DOWN);
   await enter();
-  await vi.waitFor(() => expect(screen()).toMatch(/Down shows \d+ more rows? · Esc back/u));
-  expect(screen()).not.toContain("@@");
+  await vi.waitFor(() => expect(screen()).toMatch(/cart\.js +\+11 −11 +hunk 1\/2[^]*Esc back/u));
   await press(...Array.from({ length: 12 }, () => DOWN));
   await vi.waitFor(() => expect(screen()).toContain("+new line 49"));
   await press(ESC);

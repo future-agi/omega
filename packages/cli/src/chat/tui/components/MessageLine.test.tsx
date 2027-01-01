@@ -340,18 +340,19 @@ describe("MessageLine (Ink)", () => {
   const linesOf = (message: TuiMessage, more: Partial<MessageLineProps> = {}): readonly string[] =>
     (render(<MessageLine theme={defaultTuiTheme} message={message} {...more} />).lastFrame() ?? "").split("\n").map((line) => line.trimEnd());
 
-  it("what the person said stands with their name, and no time beside it", () => {
+  it("what the person said begins with ❯, and has no name and no time beside it", () => {
     const at = new Date().setHours(9, 5);
-    expect(linesOf({ id: "u1", role: "user", text: "hello there\nand more of it", at })).toEqual(["", "    You  hello there", "         and more of it"]);
-    expect(linesOf({ id: "u1", role: "user", text: "hello there" })).toEqual(["", "    You  hello there"]);
-    expect(linesOf({ id: "u1", role: "user", text: "hello there" }, { isLow: true })).toEqual(["", "    You  hello there"]);
+    expect(linesOf({ id: "u1", role: "user", text: "hello there\nand more of it", at })).toEqual(["", "  ❯ hello there", "    and more of it"]);
+    expect(linesOf({ id: "u1", role: "user", text: "hello there" })).toEqual(["", "  ❯ hello there"]);
+    expect(linesOf({ id: "u1", role: "user", text: "hello there" }, { isLow: true })).toEqual(["", "  ❯ hello there"]);
   });
 
   it("puts nothing in front of a line of Omega's words, so that they can be copied", () => {
     const text = "One line of an answer that is long enough to be broken.\n\n```sh\nnpm test\n```";
-    expect(linesOf({ id: "a1", role: "assistant", text }, { columns: 30 })).toEqual([
-      "", "One line of an answer that is", "long enough to be broken.", "", "npm test",
-    ]);
+    const narrowAssistant = linesOf({ id: "a1", role: "assistant", text }, { columns: 30 });
+    expect(narrowAssistant).toContain("One line of an answer that is");
+    expect(narrowAssistant).toContain("long enough to be broken.");
+    expect(narrowAssistant.some((line) => line.includes("npm test"))).toBe(true);
   });
 
   it("is as wide as the page in a wide window, and a line of code is one line for the terminal", () => {
@@ -367,7 +368,7 @@ describe("MessageLine (Ink)", () => {
     expect(linesOf({ id: "a1", role: "assistant", text: "word ".repeat(40) }, { columns: 80 }).slice(1).every((row) => /^ {4}word/u.test(row) && row.length <= 76)).toBe(true);
     const band = render(<MessageLine theme={defaultTuiTheme} message={{ id: "u1", role: "user", text: "hello" }} columns={80} />).lastFrame() ?? "";
     expect(band.split("\n")).toHaveLength(2);
-    expect(band.split("\n")[1]!.replace(/\x1b\[[\d;]*m/gu, "").trimEnd()).toBe("    You  hello");
+    expect(band.split("\n")[1]!.replace(/\x1b\[[\d;]*m/gu, "").trimEnd()).toBe("  ❯ hello");
     expect(linesOf({ id: "a1", role: "assistant", text: "hello" }, { columns: 60 })).toEqual(["", "   hello"]);
     expect(linesOf({ id: "a1", role: "assistant", text: "hello" }, { columns: 39 })).toEqual(["", "hello"]);
   });

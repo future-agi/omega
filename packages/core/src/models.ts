@@ -1275,7 +1275,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
   // OpenRouter's app attribution headers, read on every request so a caller mutation is validated too; none off openrouter.ai.
   private openRouterAppHeaders(): Record<string, string> {
     const openRouter = Object.hasOwn(this.options, "openRouter") ? ownField(this.options, "openRouter") : undefined;
-    return openRouterAppHeaders(this.options.baseUrl, openRouter, typeof process !== "undefined" ? process.env : {});
+    return openRouterAppHeaders(this.options.baseUrl, openRouter, openRouterAttributionEnvOf(this));
   }
 
   /**
@@ -7352,7 +7352,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
   // The registry route's own limits, so a descriptor for this vendor's route wins over the model's
   // vendor-prefix entry the class would otherwise read; none when the catalog knows neither.
   const limits = routeModelLimits({ providerId: vendor, modelId: model });
-  return registerKeyHint(new ChatCompletionsCompatibleProvider({
+  return registerKeyHint(withOpenRouterAttributionEnv(new ChatCompletionsCompatibleProvider({
     id: modelSpec,
     model,
     baseUrl: route.baseUrl,
@@ -7368,7 +7368,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     // Gemini's compatible endpoint reads a PDF sent as an image_url data URL (it refuses a file part).
     ...((vendor === "google" || vendor === "gemini") && hostedChatRouteReadsImages(vendor, model) ? { pdfAsImageUrl: true } : {}),
     ...keyRouteFetch(options.fetch, apiKey === undefined, modelSpec, keyEnv, () => keyForCall("", options, env, keyEnv, modelSpec))
-  }), modelSpec, keyEnv, apiKey !== undefined);
+  }), options.env), modelSpec, keyEnv, apiKey !== undefined);
 }
 
 /** The validated `contextManagement` option as the request field `context_management`, copied; `undefined` when unset. */
@@ -10816,4 +10816,19 @@ function messageOfTurn(choices: unknown, extraBody: JsonObject | undefined): Jso
   }
   if (calls.length === 0) return messages[0];
   return { ...messages[0], ...(words !== undefined ? { content: words } : {}), tool_calls: calls };
+}
+
+// Kept last so the lines above keep the numbers the docs cite.
+const openRouterAttributionEnvs = new WeakMap<ChatCompletionsCompatibleProvider, Record<string, string | undefined>>();
+
+function openRouterAttributionEnvOf(provider: ChatCompletionsCompatibleProvider): Record<string, string | undefined> {
+  return openRouterAttributionEnvs.get(provider) ?? (typeof process !== "undefined" ? process.env : {});
+}
+
+function withOpenRouterAttributionEnv(
+  provider: ChatCompletionsCompatibleProvider,
+  env: Record<string, string | undefined> | undefined
+): ChatCompletionsCompatibleProvider {
+  if (env !== undefined) openRouterAttributionEnvs.set(provider, env);
+  return provider;
 }

@@ -5,7 +5,7 @@ import type { ChatFind, FindState } from "../chat-find.js";
 import { usePickerInput } from "../picker-input.js";
 import { insideMargins } from "../page.js";
 import type { WithTheme } from "../types.js";
-import { HintRow, InMargin, Surface, toneColour, YOU } from "./surface/index.js";
+import { HintRow, Surface, toneColour } from "./surface/index.js";
 
 /** As in the message box. */
 const CURSOR_GLYPH = "\u258D";
@@ -112,15 +112,13 @@ export function FindBar({
         hasEdges={!holdsMessage}
         hasKeys={!holdsMessage}
       >
-        <InMargin theme={theme} words={YOU} tone="you">
-          <Text wrap="truncate-end">
-            <Text color={inBox("muted")}>{FIND_LABEL}</Text>
-            <Text color={inBox(isMissing ? "waits" : "bright")}>
-              {endOf(words, Math.max(4, insideMargins(columns) - FIND_LABEL.length - 4))}
-            </Text>
-            <Text color={inBox("omega")}>{CURSOR_GLYPH}</Text>
+        <Text wrap="truncate-end">
+          <Text color={inBox("muted")}>{FIND_LABEL}</Text>
+          <Text color={inBox(isMissing ? "waits" : "bright")}>
+            {endOf(words, Math.max(4, insideMargins(columns) - FIND_LABEL.length - 4))}
           </Text>
-        </InMargin>
+          <Text color={inBox("omega")}>{CURSOR_GLYPH}</Text>
+        </Text>
         <HintRow
           theme={theme}
           {...(result === "none" && onWholeChat !== undefined

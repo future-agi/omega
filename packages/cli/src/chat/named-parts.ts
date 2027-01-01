@@ -11,7 +11,9 @@ import {
 } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import {
+  autoFanOutPartCount,
   howManyAtOnce,
+  MIN_AUTO_FAN_OUT_PARTS,
   MOST_AT_ONCE,
   USUAL_AT_ONCE,
   type AtOnce,
@@ -23,7 +25,7 @@ import { TASK_CONTRACT_DESCRIPTION } from "./writing-team-guidance.js";
 
 /** What the agents of a team may do, for the model: in the description of the tool and in the facts about agents. */
 export const theyRead = (): string =>
-  "They read files, search the folder and the web, compare and answer" +
+  "They read files, search the folder and the web, use available read-only MCP tools from connected servers, compare and answer" +
   ". A part that names `files` writes them: all at the same time, no file in two parts, and the person says yes once to " +
   "all files at the end; then you connect the parts, run the tests and repair. " +
   // A copy of the home folder would have to hold everything that a person owns (team-folder.ts).
@@ -272,17 +274,438 @@ export function withoutGoodLists(result: JsonValue): JsonValue {
 
 /** Behind the first words of the tool's description: when to use it, and how the parts are named. */
 export const manyAgentsInWords = (): string =>
-  "When the person asks for a number of agents, for as many as possible, for a swarm, " +
-  "or names the things to look at, name one part for each agent in `children`. Only `goal` is needed, one short line; what all of " +
+  "When the person asks for a number of agents, 100s, dozens, many agents, as many as possible, a swarm/swarms, fan-out/fanout, " +
+  "or names the things to look at, name one part for each agent in `children` (at least 2, and 4+ for broad fan-out). Only `goal` is needed, one short line; what all of " +
   "them have to know stands once in `task`. " +
   `Each part gets an agent of its own. ${USUAL_AT_ONCE} work at the same time, up to ${MOST_AT_ONCE} with \`atOnce\`: the number the person named. The next ones begin as places ` +
-  `get free. ${theyRead()}Cut the work finer until the number ` +
-  "they named is reached, each part with real work of its own; only if even that gives fewer, tell the person the number. Small work, and steps that wait " +
-  "for each other, you do yourself. Without `children` two to five parts are thought up first, which takes longer. The " +
-  "result holds the answer of each part. ";
+  `get free (up to 10,000 queued). ${theyRead()}Cut the work finer until the number ` +
+  "they named is reached, each part with real work of its own; only if even that gives fewer, tell the person the number. " +
+  "If a multi-agent swarm or fan-out is requested with fewer than two `children`, Omega auto-decomposes the task into parallel workstreams so a requested swarm never collapses to 1 agent. " +
+  "Small work, and steps that wait for each other, you do yourself. " +
+  "The tool receipt reports the exact `admittedAgents` count, `activeConcurrency` window, and available `readOnlyMcpTools` — always report those exact numbers and never claim only 1 agent was admitted when a swarm launched. " +
+  "The result holds the answer of each part. ";
 
 /**
  * In a larger team nobody asks another one. Each helper was told the names of all the others, twice, and no two of them the
  * same: of two hundred, every request was half as long again, and no provider could keep a word of it for the next one.
  */
 export const MOST_WHO_ASK_EACH_OTHER = 8;
+
+/** Parsed natural-language multi-agent fan-out intent. */
+export interface FanOutIntent {
+  readonly requested: true;
+  /** Minimum/target scale requested when a count or scale word was given (e.g. 12 for "dozens", 100 for "100s"). */
+  readonly requestedCount?: number;
+  /** Short diagnostic tag describing which phrase triggered fan-out detection. */
+  readonly reason: string;
+}
+
+/** Pure definitional questions ("what is a swarm?") do not request launching agents. */
+const DEFINITIONAL_QUESTION =
+  /^\s*(?:what\s+(?:is|are)|define|explain\s+(?:what|how))\b/iu;
+
+/** Adjacent transposition / single-edit match for minor typos of "swarm"/"swarms" (e.g. "swarmsn", "swamr", "swram"). */
+function isNearlySwarmWord(raw: string): boolean {
+  const word = raw.toLowerCase();
+  if (word === "swarm" || word === "swarms") return true;
+  if (word.length < 5 || !word.startsWith("sw")) return false;
+  for (const target of ["swarm", "swarms"]) {
+    if (Math.abs(word.length - target.length) > 1) continue;
+    let at = 0;
+    while (at < word.length && at < target.length && word[at] === target[at]) at += 1;
+    const candidates = [
+      [word.slice(at + 1), target.slice(at)],
+      [word.slice(at), target.slice(at + 1)],
+      [word.slice(at + 1), target.slice(at + 1)],
+    ];
+    if (word[at] === target[at + 1] && word[at + 1] === target[at]) {
+      candidates.push([word.slice(at + 2), target.slice(at + 2)]);
+    }
+    if (candidates.some(([a, b]) => a === b)) return true;
+  }
+  return false;
+}
+
+const EXPLICIT_AGENT_COUNT =
+  /\b(\d[\d,]*)\s*\+?\s*(?:(?:parallel|concurrent|independent|separate|distinct|sub[- ]?|ai|worker|background|read[- ]?only|more)\s+){0,3}(?:agents?|agnets?|aghents?|sub[- ]?agents?|workers?|helpers?|lanes?|members?|swarms?[a-z]?)\b/iu;
+
+const SWARM_OF_COUNT =
+  /\b(?:swarms?[a-z]?|teams?|fleets?|crews?|arm(?:y|ies))\s+of\s+(\d[\d,]*)\b/iu;
+
+const HUNDREDS_PHRASE =
+  /\b(?:100s|200s|300s|400s|500s|hundreds)(?:\s+of\s+(?:them|thme|tehm|agents?|agnets?|aghents?|sub[- ]?agents?|workers?|lanes?|helpers?|tasks?|swarms?[a-z]?))?\b/iu;
+
+const THOUSANDS_PHRASE =
+  /\b(?:1000s|1,?000s|thousands)(?:\s+of\s+(?:them|thme|tehm|agents?|agnets?|aghents?|sub[- ]?agents?|workers?|lanes?|helpers?|tasks?|swarms?[a-z]?))?\b/iu;
+
+const DECADES_OF_PHRASE =
+  /\b([1-9]0)s\s+of\s+(?:them|thme|tehm|agents?|agnets?|aghents?|sub[- ]?agents?|workers?|lanes?|helpers?|tasks?|swarms?[a-z]?)\b/iu;
+
+const DOZENS_PHRASE = /\b(?:dozens|a\s+dozen)\b/iu;
+
+const FAN_OUT_PHRASE =
+  /\b(?:fan[\s-]?outs?|fanning\s+out|paralleliz(?:e|ing)|parallelis(?:e|ing)|as\s+many\s+(?:agents?\s+)?as\s+possible|multi[- ]?agents?|sub[- ]?agents?|agent\s+(?:army|fleet|crew|team))\b/iu;
+
+const MANY_AGENTS_PHRASE =
+  /\b(?:many|multiple|several|lots\s+of|tons\s+of|bunch\s+of|parallel|concurrent|independent|separate)\s+(?:(?:parallel|concurrent|independent|sub[- ]?|ai|read[- ]?only)\s+)?(?:agents?|agnets?|aghents?|workers?|helpers?|lanes?|workstreams?)\b/iu;
+
+const IN_PARALLEL_PHRASE =
+  /\b(?:in\s+parallel|concurrently|simultaneously|side\s+by\s+side|across\s+(?:multiple\s+|many\s+|all\s+)?(?:agents?|lanes?|workers?|streams?))\b/iu;
+
+function parseCountDigits(raw: string): number | undefined {
+  const value = Number(raw.replace(/,/gu, ""));
+  return Number.isSafeInteger(value) && value >= 2 ? value : undefined;
+}
+
+/**
+ * Recognizes natural-language multi-agent fan-out phrasing, including shorthand scales ("100s", "dozens"),
+ * fan-out terms ("fanout", "swarms", "many agents"), and minor typos ("swarmsn", "100s of thme", "agnets").
+ */
+export function detectFanOutIntent(text: string | undefined): FanOutIntent | undefined {
+  if (typeof text !== "string") return undefined;
+  const trimmed = text.trim();
+  if (trimmed === "") return undefined;
+  if (DEFINITIONAL_QUESTION.test(trimmed) && /\?\s*$/u.test(trimmed)) return undefined;
+
+  const explicit = EXPLICIT_AGENT_COUNT.exec(trimmed) ?? SWARM_OF_COUNT.exec(trimmed);
+  if (explicit !== null) {
+    const count = parseCountDigits(explicit[1] ?? "");
+    if (count !== undefined) return { requested: true, requestedCount: count, reason: "explicit-count" };
+  }
+
+  if (THOUSANDS_PHRASE.test(trimmed)) {
+    return { requested: true, requestedCount: 1_000, reason: "thousands" };
+  }
+
+  const hundreds = HUNDREDS_PHRASE.exec(trimmed);
+  if (hundreds !== null) {
+    const lead = /^(\d+)s$/u.exec(hundreds[0].split(/\s+/u)[0] ?? "");
+    const count = lead !== null ? Number(lead[1]) : 100;
+    return { requested: true, requestedCount: Math.max(100, count), reason: "hundreds" };
+  }
+
+  const decades = DECADES_OF_PHRASE.exec(trimmed);
+  if (decades !== null) {
+    const count = Number(decades[1]);
+    if (Number.isSafeInteger(count) && count >= 10) {
+      return { requested: true, requestedCount: count, reason: "tens-of" };
+    }
+  }
+
+  if (DOZENS_PHRASE.test(trimmed)) {
+    return { requested: true, requestedCount: 12, reason: "dozens" };
+  }
+
+  const words = trimmed.match(/[\p{L}\p{N}-]+/gu) ?? [];
+  if (words.some(isNearlySwarmWord)) {
+    return { requested: true, reason: "swarm" };
+  }
+
+  if (FAN_OUT_PHRASE.test(trimmed)) {
+    return { requested: true, reason: "fanout" };
+  }
+
+  if (MANY_AGENTS_PHRASE.test(trimmed)) {
+    return { requested: true, reason: "many-agents" };
+  }
+
+  if (IN_PARALLEL_PHRASE.test(trimmed)) {
+    return { requested: true, reason: "in-parallel" };
+  }
+
+  return undefined;
+}
+
+const TARGET_STOP_WORDS = new Set([
+  "etc",
+  "more",
+  "all",
+  "them",
+  "thme",
+  "tehm",
+  "everything",
+  "agents",
+  "agent",
+  "swarm",
+  "swarms",
+  "swarmsn",
+  "parallel",
+  "fanout",
+  "fan-out",
+  "dozens",
+  "hundreds",
+  "100s",
+]);
+
+const TRAILING_TARGET_PUNCT = new Set([".", ",", ";", ":", "!", "?"]);
+
+/** O(n) linear strip of trailing `[.,;:!?]+` (avoids unanchored trailing-quantifier backtracking). */
+function stripTrailingTargetPunct(text: string): string {
+  let end = text.length;
+  while (end > 0 && TRAILING_TARGET_PUNCT.has(text[end - 1]!)) {
+    end -= 1;
+  }
+  return end === text.length ? text : text.slice(0, end);
+}
+
+/** O(n) linear split on `,` / `;` and standalone whitespace-delimited `and` (case-insensitive). */
+function splitTargetListLinear(listTail: string): string[] {
+  const segments: string[] = [];
+  for (const rawChunk of listTail.split(/[,;]/u)) {
+    const trimmed = rawChunk.trim();
+    if (trimmed.length === 0) continue;
+    const words = trimmed.split(/\s+/u);
+    let current: string[] = [];
+    for (let i = 0; i < words.length; i += 1) {
+      const word = words[i]!;
+      if (word.toLowerCase() === "and" && current.length > 0 && i + 1 < words.length) {
+        segments.push(current.join(" "));
+        current = [];
+      } else {
+        current.push(word);
+      }
+    }
+    if (current.length > 0) {
+      segments.push(current.join(" "));
+    }
+  }
+  return segments;
+}
+
+function cleanTargetCandidate(raw: string): string | undefined {
+  const prefixStripped = raw
+    .replace(/^[-*•\d.)\s]+/u, "")
+    .replace(/^(?:and|or|plus|also|the|all|our|my|their)\s+/iu, "");
+  const cleaned = stripTrailingTargetPunct(prefixStripped).trim();
+  if (cleaned.length < 2 || cleaned.length > 80) return undefined;
+  if (TARGET_STOP_WORDS.has(cleaned.toLowerCase())) return undefined;
+  if (/^\d+s?$/u.test(cleaned)) return undefined;
+  return cleaned;
+}
+
+/** Extracts concrete enumerated targets from a coarse task (bulleted/numbered lists or comma/"and" target lists). */
+export function extractFanOutTargets(task: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (raw: string): void => {
+    const candidate = cleanTargetCandidate(raw);
+    if (candidate === undefined) return;
+    const key = candidate.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(candidate);
+  };
+
+  const bulletLines = task
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .filter((line) => /^(?:[-*•]|\d+[.)])\s+\S/u.test(line));
+  if (bulletLines.length >= 2) {
+    for (const line of bulletLines) push(line);
+    if (out.length >= 2) return out;
+  }
+
+  const listTail =
+    /(?:across|for|on|in|inspect|audit|check|review|analyze|analyse|search|compare|investigate|scan|read|cover|summarize|summarise|explore)\s+([^.!?\n]{6,240})/iu.exec(
+      task,
+    )?.[1] ?? task;
+  if (listTail.includes(",") || listTail.includes(";")) {
+    const segments = splitTargetListLinear(listTail);
+    if (segments.length >= 2 && segments.every((seg) => seg.split(/\s+/u).length <= 6)) {
+      for (const seg of segments) push(seg);
+      if (out.length >= 2) return out;
+    }
+  }
+
+  return [];
+}
+
+const WORKSTREAM_LENSES: readonly { readonly id: string; readonly label: string }[] = [
+  { id: "discovery", label: "Primary discovery and inventory" },
+  { id: "deep-dive", label: "Deep inspection of core implementation and artifacts" },
+  { id: "recent-activity", label: "Recent activity, changes, and active threads" },
+  { id: "risks-blockers", label: "Risks, blockers, edge cases, and anomalies" },
+  { id: "dependencies", label: "Dependencies, interfaces, and cross-system links" },
+  { id: "config-ops", label: "Configuration, environment, and operational posture" },
+  { id: "tests-evidence", label: "Tests, verification evidence, and failure modes" },
+  { id: "docs-context", label: "Documentation, specs, and ownership context" },
+  { id: "performance-scale", label: "Performance, scale, and concurrency bottlenecks" },
+  { id: "security-boundaries", label: "Security, permissions, and data boundaries" },
+  { id: "errors-recovery", label: "Error handling, retries, and recovery paths" },
+  { id: "integrations", label: "External integrations and API contracts" },
+  { id: "open-issues", label: "Open issues, regressions, and historical context" },
+  { id: "ux-outputs", label: "User-facing behavior, outputs, and clarity" },
+  { id: "state-schema", label: "Data consistency, schema, and state transitions" },
+  { id: "cross-check", label: "Cross-check and contradiction audit across findings" },
+];
+
+function slugForPart(raw: string, fallback: string): string {
+  const dashed = raw.toLowerCase().replace(/[^a-z0-9]+/gu, "-");
+  let start = 0;
+  let end = dashed.length;
+  while (start < end && dashed[start] === "-") start += 1;
+  while (end > start && dashed[end - 1] === "-") end -= 1;
+  const slug = dashed.slice(start, end).slice(0, 28);
+  return slug || fallback;
+}
+
+export interface AutoDecomposeFanOutOptions {
+  /** Latest user message from the conversation context, if available. */
+  readonly userMessage?: string;
+  /** Connected read-only MCP server names available to members (e.g. ["superhuman-mail", "notion-futureagi", "github"]). */
+  readonly mcpServers?: readonly string[];
+  readonly hasMoneyLimit?: boolean;
+  readonly isOnThisComputer?: boolean;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly maxParts?: number;
+}
+
+export interface AutoDecomposeFanOutResult {
+  readonly call: JsonObject;
+  readonly autoDecomposed: boolean;
+  readonly fanOutIntent?: FanOutIntent;
+}
+
+/**
+ * When a multi-agent swarm/fan-out is requested but the tool call passes fewer than 2 `children`
+ * (either none or a single coarse child), synthesizes concrete parallel workstreams (>= 4 distinct parts,
+ * scaling smoothly with extracted targets, requested counts, and `howManyAtOnce`) so a requested swarm
+ * never silently collapses to 1 single agent. Writing calls are never auto-decomposed.
+ */
+/** Concrete inspection/work verbs that distinguish an actionable task from pure greeting/chitchat. */
+const ACTIONABLE_INSPECTION_VERB =
+  /\b(?:check|inspect|search|find|read|scan|look|list|pull|fetch|triage|monitor|track|survey|gather|collect|browse|query|explore|verify|validate|audit|review|analy[sz]e|summari[sz]e|compare|investigate)\b/iu;
+
+/** True when a coarse task is pure conversational chitchat (e.g. "hello", "What happened?") with no actionable work or fan-out intent. */
+export function isPureChitchatTask(text: string | undefined, isConversational: (value: string) => boolean): boolean {
+  if (typeof text !== "string" || text.trim() === "") return false;
+  if (!isConversational(text)) return false;
+  if (detectFanOutIntent(text) !== undefined) return false;
+  return !ACTIONABLE_INSPECTION_VERB.test(text);
+}
+
+export function autoDecomposeFanOutCall(
+  given: JsonObject,
+  options: AutoDecomposeFanOutOptions = {},
+): AutoDecomposeFanOutResult {
+  if (agentsWrite(given)) return { call: given, autoDecomposed: false };
+
+  const rawChildren = ownField(given, "children");
+  const childList = Array.isArray(rawChildren) ? rawChildren : [];
+  const rawRoles = ownField(given, "roles");
+  const roleList = Array.isArray(rawRoles) ? rawRoles : [];
+  if (childList.length >= 2 || roleList.length >= 2) {
+    return { call: given, autoDecomposed: false };
+  }
+
+  const singleChild = childList.length === 1 && isObject(childList[0]) ? childList[0] : undefined;
+  const taskText = textAt(given, "task");
+  const singleGoal = singleChild !== undefined ? textAt(singleChild, "goal") : undefined;
+  const coarseGoal = taskText ?? singleGoal;
+  if (coarseGoal === undefined) return { call: given, autoDecomposed: false };
+
+  const explicitAtOnce = askedAtOnce(given);
+  const candidates = [coarseGoal, singleGoal, textAt(given, "name"), options.userMessage];
+  let intent: FanOutIntent | undefined;
+  for (const candidate of candidates) {
+    const found = detectFanOutIntent(candidate);
+    if (found === undefined) continue;
+    if (
+      intent === undefined ||
+      (found.requestedCount !== undefined &&
+        (intent.requestedCount === undefined || found.requestedCount > intent.requestedCount))
+    ) {
+      intent = found;
+    }
+  }
+
+  if (intent === undefined && (explicitAtOnce === undefined || explicitAtOnce < 2)) {
+    return { call: given, autoDecomposed: false };
+  }
+
+  const extracted = extractFanOutTargets(coarseGoal);
+  const mcpServers = [...new Set((options.mcpServers ?? []).map((s) => s.trim()).filter((s) => s !== ""))];
+  const targetCount = Math.max(
+    MIN_AUTO_FAN_OUT_PARTS,
+    autoFanOutPartCount(
+      {
+        requested: intent?.requestedCount,
+        explicitAtOnce,
+        extractedTargets: extracted.length,
+        mcpServers: mcpServers.length,
+        ...(options.maxParts !== undefined ? { maxParts: options.maxParts } : {}),
+        ...(options.hasMoneyLimit !== undefined ? { hasMoneyLimit: options.hasMoneyLimit } : {}),
+        ...(options.isOnThisComputer !== undefined
+          ? { isOnThisComputer: options.isOnThisComputer }
+          : {}),
+      },
+      options.env,
+    ),
+  );
+
+  const brief = coarseGoal.length > 90 ? `${coarseGoal.slice(0, 89).trimEnd()}…` : coarseGoal;
+  const usedIds = new Set<string>();
+  const uniqueId = (base: string): string => {
+    let candidate = base;
+    let suffix = 2;
+    while (usedIds.has(candidate)) {
+      candidate = `${base}-${suffix}`;
+      suffix += 1;
+    }
+    usedIds.add(candidate);
+    return candidate;
+  };
+
+  const parts: JsonObject[] = [];
+
+  for (const target of extracted) {
+    if (parts.length >= targetCount) break;
+    parts.push({
+      id: uniqueId(`target-${slugForPart(target, `item-${parts.length + 1}`)}`),
+      goal: `Inspect ${target} for: ${brief}`,
+    });
+  }
+
+  for (const server of mcpServers) {
+    if (parts.length >= targetCount) break;
+    const serverLower = server.toLowerCase();
+    if (extracted.some((t) => t.toLowerCase().includes(serverLower) || serverLower.includes(t.toLowerCase()))) {
+      continue;
+    }
+    parts.push({
+      id: uniqueId(`mcp-${slugForPart(server, `server-${parts.length + 1}`)}`),
+      goal: `Inspect read-only MCP tools on ${server} for: ${brief}`,
+    });
+  }
+
+  let lensIndex = 0;
+  while (parts.length < targetCount && lensIndex < WORKSTREAM_LENSES.length) {
+    const lens = WORKSTREAM_LENSES[lensIndex]!;
+    lensIndex += 1;
+    parts.push({
+      id: uniqueId(lens.id),
+      goal: `${lens.label} for: ${brief}`,
+    });
+  }
+
+  let partition = 1;
+  while (parts.length < targetCount) {
+    parts.push({
+      id: uniqueId(`stream-${parts.length + 1}`),
+      goal: `Parallel workstream ${parts.length + 1} of ${targetCount} (slice ${partition}) for: ${brief}`,
+    });
+    partition += 1;
+  }
+
+  const nextAtOnce = explicitAtOnce ?? intent?.requestedCount;
+  return {
+    call: {
+      ...given,
+      task: coarseGoal,
+      children: parts,
+      ...(nextAtOnce !== undefined ? { atOnce: nextAtOnce } : {}),
+    },
+    autoDecomposed: true,
+    ...(intent !== undefined ? { fanOutIntent: intent } : {}),
+  };
+}

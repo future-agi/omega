@@ -44,11 +44,11 @@ describe("story: classified turn errors in the transcript", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={100} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitPlain(stdin, lastFrame, "need a real next step");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Type /login"));
     const frame = lastFrame() ?? "";
-    expect(frame).toMatch(/Stopped {4}The service did not accept your key or sign-in/u);
+    expect(frame).toMatch(/Stopped {2}The service did not accept your key or sign-in/u);
     expect(frame).toContain("/login");
     expect(frame).not.toContain("Check the connection and configuration");
   });
@@ -68,9 +68,9 @@ describe("story: classified turn errors in the transcript", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={100} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitPlain(stdin, lastFrame, "use the missing model");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Stopped    That model isn't available"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Stopped  That model isn't available"));
     const frame = lastFrame() ?? "";
     expect(frame).toContain("/model");
     expect(frame).toContain("omega models");
@@ -93,9 +93,9 @@ describe("story: classified turn errors in the transcript", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={100} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitPlain(stdin, lastFrame, "remove the build dir");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Stopped    The sandbox blocked this action"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Stopped  The sandbox blocked this action"));
     const frame = lastFrame() ?? "";
     expect(frame).toContain("/sandbox");
     expect(frame).toContain("/mode");
@@ -117,9 +117,9 @@ describe("story: classified turn errors in the transcript", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STORY_STATUS} columns={110} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitPlain(stdin, lastFrame, "retry the provider");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Stopped    This message broke off, and Omega does not know why"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Stopped  This message broke off, and Omega does not know why"));
     const frame = lastFrame() ?? "";
     expect(frame).not.toContain("Details withheld.");
     expect(frame).not.toContain("upstream refused");

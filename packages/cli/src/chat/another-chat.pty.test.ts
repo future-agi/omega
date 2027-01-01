@@ -145,7 +145,7 @@ async function script(
 describe("omega chat beside another chat in the same project", () => {
   it("the full-screen and the line chat say it once, and --shared hides it", async () => {
     for (const [flags, ready] of [
-      [[], "What should we do?"],
+      [[], "Ask anything"],
       [["--no-tui"], "Write what you want done, for example:"],
     ] as const) {
       const [said, hidden] = await Promise.all([

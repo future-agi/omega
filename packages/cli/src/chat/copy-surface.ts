@@ -1,11 +1,12 @@
-import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
+import { type ChatSlashCommand, slashToken } from "../chat-slash-registry.js";
 import {
+  type ClipboardDelivery,
   clipboardDeliveryLanded,
   deliverClipboardText,
   describeClipboardDelivery,
-  type ClipboardDelivery
 } from "./clipboard-delivery.js";
 import {
+  type CodeBlock,
   codeBlockChooseHeader,
   codeBlockFirstLine,
   codeBlockLabel,
@@ -13,23 +14,22 @@ import {
   codeBlockNoneMessage,
   codeBlockOutOfRangeMessage,
   selectCodeBlock,
-  type CodeBlock
 } from "./code-blocks.js";
 import type { ChatMessagingHandoffPath } from "./connection-surface.js";
 import { replaceControlCharsWithSpaces, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
-import {
-  buildWorkflowCockpitSummary,
-  formatWorkflowCockpitSummary,
-  type ChatWorkflowCockpitSummary
-} from "./workflow-cockpit-summary.js";
-import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
+import {
+  buildWorkflowCockpitSummary,
+  type ChatWorkflowCockpitSummary,
+  formatWorkflowCockpitSummary,
+} from "./workflow-cockpit-summary.js";
+import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 const COPY_PROTOCOL = "omega-chat-copy/v0";
 
 type CopyReceiptStatus = "copied" | "empty" | "fallback-ready" | "failed";
-type CopyTarget = "assistant_reply" | "context" | "code_block";
+type CopyTarget = "assistant_reply" | "raw_markdown" | "context" | "code_block";
 
 export interface ChatCopyReleasePackageSequenceReference {
   readonly protocol: "omega-chat-m1-release-package-sequence/v0";
@@ -45,7 +45,7 @@ export interface ChatCopyReleasePackageSequenceReference {
     "/handoff --json",
     "/sessions --json",
     "/channels --json",
-    "/notifications --json"
+    "/notifications --json",
   ];
   readonly afterRunProofCommand: "/release package --json";
   readonly runnerDisposition: "after-run-proof";
@@ -55,6 +55,8 @@ export interface CopySlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly getText: (ordinal: number) => string;
+  /** Optional raw Markdown source accessor for `/copy raw [N]` (falls back to `getText`). */
+  readonly getRawText?: (ordinal: number) => string;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
 
@@ -78,7 +80,8 @@ export interface CopyCommandInput {
 export function createCopySlashCommand<Ctx>(input: CopySlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/copy",
-    summary: "copy the latest or Nth-latest assistant reply, or one code block from the latest reply",
+    summary:
+      "copy the latest or Nth-latest assistant reply, raw Markdown (`/copy raw [N]`), or one code block (`/copy code [N]`)",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/copy",
@@ -89,8 +92,24 @@ export function createCopySlashCommand<Ctx>(input: CopySlashCommandInput): ChatS
         return;
       }
       const workflow = copyWorkflow(input);
-      if (parsed.code) {
+      if (parsed.mode === "code") {
         await copyCodeBlock(input, parsed.json, parsed.codeOrdinal, workflow);
+        return;
+      }
+      if (parsed.mode === "raw") {
+        const ordinal = parsed.ordinal;
+        const rawSource = (input.getRawText ?? input.getText)(ordinal);
+        await handleCopyCommand({
+          io: input.io,
+          json: parsed.json,
+          text: rawSource,
+          label: `${formatCopyLabel(ordinal)} (raw Markdown)`,
+          emptyReason: "no_assistant_reply",
+          target: "raw_markdown",
+          command: ordinal === 1 ? "/copy raw --json" : `/copy raw ${ordinal} --json`,
+          ordinal,
+          ...(workflow !== undefined ? { workflow } : {}),
+        });
         return;
       }
       const ordinal = parsed.ordinal;
@@ -103,9 +122,9 @@ export function createCopySlashCommand<Ctx>(input: CopySlashCommandInput): ChatS
         target: "assistant_reply",
         command: ordinal === 1 ? "/copy --json" : `/copy ${ordinal} --json`,
         ordinal,
-        ...(workflow !== undefined ? { workflow } : {})
+        ...(workflow !== undefined ? { workflow } : {}),
       });
-    }
+    },
   };
 }
 
@@ -118,20 +137,25 @@ export async function handleCopyCommand(input: CopyCommandInput): Promise<void> 
     ...(input.sourceCommand !== undefined ? { sourceCommand: input.sourceCommand } : {}),
     ...(input.next !== undefined ? { next: input.next } : {}),
     ...(input.ordinal !== undefined ? { ordinal: input.ordinal } : {}),
-    ...(input.releasePackageSequence !== undefined ? { releasePackageSequence: input.releasePackageSequence } : {}),
+    ...(input.releasePackageSequence !== undefined
+      ? { releasePackageSequence: input.releasePackageSequence }
+      : {}),
     ...(input.messagingHandoff !== undefined ? { messagingHandoff: input.messagingHandoff } : {}),
-    ...(input.workflow !== undefined ? { workflow: input.workflow } : {})
+    ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
   };
   if (input.text.length === 0) {
-    writeOut(input.io, formatCopyReceipt({
-      json: input.json,
-      ok: false,
-      status: "empty",
-      target,
-      reason: emptyReason,
-      label,
-      ...metadata
-    }));
+    writeOut(
+      input.io,
+      formatCopyReceipt({
+        json: input.json,
+        ok: false,
+        status: "empty",
+        target,
+        reason: emptyReason,
+        label,
+        ...metadata,
+      }),
+    );
     return;
   }
   // OMEGA-QA-043 — this surface emits the SSH/tmux-safe OSC-52 escape and must then report that
@@ -139,66 +163,77 @@ export async function handleCopyCommand(input: CopyCommandInput): Promise<void> 
   // is a scripting path whose contract is to carry the text in `fallbackText`, and spawning
   // pbcopy/xclip from here would both change what the command does and write to a real clipboard
   // during tests. Sharing the PROBE, not the side effects, is what stops the two from disagreeing.
-  const delivery: ClipboardDelivery = input.json !== true && input.io.isTty === true
-    ? emitOsc52Only(input.io, input.text)
-    : "none";
+  const delivery: ClipboardDelivery =
+    input.json !== true && input.io.isTty === true ? emitOsc52Only(input.io, input.text) : "none";
   if (input.io.copyText !== undefined) {
     try {
       await input.io.copyText(input.text);
-      writeOut(input.io, formatCopyReceipt({
-        json: input.json,
-        ok: true,
-        status: "copied",
-        target,
-        chars: input.text.length,
-        label,
-        ...metadata
-      }));
+      writeOut(
+        input.io,
+        formatCopyReceipt({
+          json: input.json,
+          ok: true,
+          status: "copied",
+          target,
+          chars: input.text.length,
+          label,
+          ...metadata,
+        }),
+      );
       return;
     } catch (error) {
       const detail = (error instanceof Error ? error.message : String(error)).slice(0, 100);
-      writeOut(input.io, formatCopyReceipt({
-        json: input.json,
-        ok: false,
-        status: input.includeFallbackTextInJson === true ? "fallback-ready" : "failed",
-        target,
-        reason: detail,
-        label,
-        fallbackText: input.text,
-        fallbackTextInJson: input.includeFallbackTextInJson === true,
-        ...metadata
-      }));
+      writeOut(
+        input.io,
+        formatCopyReceipt({
+          json: input.json,
+          ok: false,
+          status: input.includeFallbackTextInJson === true ? "fallback-ready" : "failed",
+          target,
+          reason: detail,
+          label,
+          fallbackText: input.text,
+          fallbackTextInJson: input.includeFallbackTextInJson === true,
+          ...metadata,
+        }),
+      );
       return;
     }
   }
   // Only OSC-52 can have carried it here, and only when it was actually emitted. Saying
   // "Clipboard bridge unavailable" right after emitting it is the contradiction this fixes.
   if (clipboardDeliveryLanded(delivery)) {
-    writeOut(input.io, formatCopyReceipt({
+    writeOut(
+      input.io,
+      formatCopyReceipt({
+        json: input.json,
+        ok: true,
+        status: "copied",
+        target,
+        chars: input.text.length,
+        label,
+        delivery,
+        ...metadata,
+      }),
+    );
+    return;
+  }
+  writeOut(
+    input.io,
+    formatCopyReceipt({
       json: input.json,
-      ok: true,
-      status: "copied",
+      ok: false,
+      status: input.includeFallbackTextInJson === true ? "fallback-ready" : "failed",
       target,
+      reason: "clipboard_unavailable",
       chars: input.text.length,
       label,
       delivery,
-      ...metadata
-    }));
-    return;
-  }
-  writeOut(input.io, formatCopyReceipt({
-    json: input.json,
-    ok: false,
-    status: input.includeFallbackTextInJson === true ? "fallback-ready" : "failed",
-    target,
-    reason: "clipboard_unavailable",
-    chars: input.text.length,
-    label,
-    delivery,
-    fallbackText: input.text,
-    fallbackTextInJson: input.includeFallbackTextInJson === true,
-    ...metadata
-  }));
+      fallbackText: input.text,
+      fallbackTextInJson: input.includeFallbackTextInJson === true,
+      ...metadata,
+    }),
+  );
 }
 
 /**
@@ -211,7 +246,9 @@ function emitOsc52Only(io: ChatCommandIo, text: string): ClipboardDelivery {
       terminalOnly: true,
       // tmux is asked only where this is really written to the terminal: what is captured gets to nobody's clipboard.
       ...((io.stdout ?? process.stdout).isTTY === true ? {} : { env: { ...process.env, TMUX: "" } }),
-      writeEscape: (sequence: string) => { writeOut(io, sequence); }
+      writeEscape: (sequence: string) => {
+        writeOut(io, sequence);
+      },
     });
   } catch {
     // Fail-soft: OSC 52 is best-effort; the fallback path below still carries the text.
@@ -256,19 +293,20 @@ function formatCopyReceipt(input: {
         ...(input.sourceCommand !== undefined ? { sourceCommand: input.sourceCommand } : {}),
         ...(input.next !== undefined ? { next: input.next } : {}),
         ...(input.ordinal !== undefined ? { ordinal: input.ordinal } : {}),
-        ...(input.releasePackageSequence !== undefined ? { releasePackageSequence: input.releasePackageSequence } : {}),
+        ...(input.releasePackageSequence !== undefined
+          ? { releasePackageSequence: input.releasePackageSequence }
+          : {}),
         ...(input.messagingHandoff !== undefined ? { messagingHandoff: input.messagingHandoff } : {}),
         ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
         copiedToClipboard: input.ok,
         fallbackReady: input.status === "fallback-ready",
-        modelTurn: false
-      }
+        modelTurn: false,
+      },
     })}\n`;
   }
   const messaging = formatCopyMessagingHandoff(input.messagingHandoff);
-  const workflow = input.workflow !== undefined
-    ? `\n  Workflow: ${formatWorkflowCockpitSummary(input.workflow)}`
-    : "";
+  const workflow =
+    input.workflow !== undefined ? `\n  Workflow: ${formatWorkflowCockpitSummary(input.workflow)}` : "";
   if (input.ok) {
     // Name the route only when it is not the plain OS clipboard, so the common case stays short.
     const how = input.delivery === "osc52" ? ` — ${describeClipboardDelivery(input.delivery)}` : "";
@@ -301,8 +339,9 @@ function copyWorkflow(input: CopySlashCommandInput): ChatWorkflowCockpitSummary 
 }
 
 type ParsedCopyArgs =
-  | { readonly ok: true; readonly json: boolean; readonly code: false; readonly ordinal: number }
-  | { readonly ok: true; readonly json: boolean; readonly code: true; readonly codeOrdinal?: number }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "reply"; readonly ordinal: number }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "raw"; readonly ordinal: number }
+  | { readonly ok: true; readonly json: boolean; readonly mode: "code"; readonly codeOrdinal?: number }
   | { readonly ok: false; readonly json: boolean; readonly args: string };
 
 function parseCopyArgs(line: string, globalJson: boolean): ParsedCopyArgs {
@@ -310,27 +349,37 @@ function parseCopyArgs(line: string, globalJson: boolean): ParsedCopyArgs {
   const json = globalJson || args.includes("--json");
   const extras = args.filter((arg) => arg !== "--json");
   if (extras.length === 0) {
-    return { ok: true, json, code: false, ordinal: 1 };
+    return { ok: true, json, mode: "reply", ordinal: 1 };
   }
-  if (extras[0]?.toLowerCase() === "code" && extras.length <= 2) {
+  const first = extras[0]?.toLowerCase();
+  if (first === "code" && extras.length <= 2) {
     if (extras.length === 1) {
-      return { ok: true, json, code: true };
+      return { ok: true, json, mode: "code" };
     }
     const codeOrdinal = positiveOrdinal(extras[1]);
     if (codeOrdinal !== undefined) {
-      return { ok: true, json, code: true, codeOrdinal };
+      return { ok: true, json, mode: "code", codeOrdinal };
+    }
+  }
+  if (first === "raw" && extras.length <= 2) {
+    if (extras.length === 1) {
+      return { ok: true, json, mode: "raw", ordinal: 1 };
+    }
+    const rawOrdinal = positiveOrdinal(extras[1]);
+    if (rawOrdinal !== undefined) {
+      return { ok: true, json, mode: "raw", ordinal: rawOrdinal };
     }
   }
   if (extras.length === 1) {
     const ordinal = positiveOrdinal(extras[0]);
     if (ordinal !== undefined) {
-      return { ok: true, json, code: false, ordinal };
+      return { ok: true, json, mode: "reply", ordinal };
     }
   }
   return {
     ok: false,
     json,
-    args: args.join(" ")
+    args: args.join(" "),
   };
 }
 
@@ -349,7 +398,7 @@ async function copyCodeBlock(
   input: CopySlashCommandInput,
   json: boolean,
   ordinal: number | undefined,
-  workflow: ChatWorkflowCockpitSummary | undefined
+  workflow: ChatWorkflowCockpitSummary | undefined,
 ): Promise<void> {
   const command = ordinal === undefined ? "/copy code --json" : `/copy code ${ordinal} --json`;
   const reply = input.getText(1);
@@ -358,7 +407,7 @@ async function copyCodeBlock(
     json,
     target: "code_block" as const,
     command,
-    ...(workflow !== undefined ? { workflow } : {})
+    ...(workflow !== undefined ? { workflow } : {}),
   };
   if (reply.length === 0) {
     await handleCopyCommand({ ...base, text: "", label: "latest assistant reply", emptyReason: "no_assistant_reply" });
@@ -374,7 +423,7 @@ async function copyCodeBlock(
       ...base,
       text: "",
       label: codeBlockOutOfRangeMessage(selection.ordinal, selection.total),
-      emptyReason: "no_such_code_block"
+      emptyReason: "no_such_code_block",
     });
     return;
   }
@@ -385,7 +434,7 @@ async function copyCodeBlock(
   await handleCopyCommand({
     ...base,
     text: selection.block.code,
-    label: codeBlockLabel(selection.block, selection.total)
+    label: codeBlockLabel(selection.block, selection.total),
   });
 }
 
@@ -397,7 +446,7 @@ function formatCodeBlockChoice(
   blocks: readonly CodeBlock[],
   json: boolean,
   command: string,
-  workflow: ChatWorkflowCockpitSummary | undefined
+  workflow: ChatWorkflowCockpitSummary | undefined,
 ): string {
   if (json) {
     return `${JSON.stringify({
@@ -412,14 +461,14 @@ function formatCodeBlockChoice(
           n: block.n,
           ...(block.lang !== undefined ? { lang: block.lang } : {}),
           lines: block.lines,
-          firstLine: codeBlockFirstLine(block)
+          firstLine: codeBlockFirstLine(block),
         })),
         next: blocks.map((block) => `/copy code ${block.n}`),
         ...(workflow !== undefined ? { workflow } : {}),
         copiedToClipboard: false,
         fallbackReady: false,
-        modelTurn: false
-      }
+        modelTurn: false,
+      },
     })}\n`;
   }
   const rows = blocks.map((block) => `  ${codeBlockListRow(block, terminalSafeLine)}`);
@@ -434,19 +483,28 @@ function formatCopyArgumentError(line: string, args: string, json: boolean): str
     token: "/copy",
     reason: "unexpected-arguments",
     args,
-    valid: ["[N]", "--json", "N --json", "code [N]"],
-    examples: ["/copy", "/copy --json", "/copy 2", "/copy 2 --json", "/copy code", "/copy code 2"]
+    valid: ["[N]", "--json", "N --json", "raw [N]", "code [N]"],
+    examples: [
+      "/copy",
+      "/copy --json",
+      "/copy 2",
+      "/copy 2 --json",
+      "/copy raw",
+      "/copy raw 2",
+      "/copy code",
+      "/copy code 2",
+    ],
   };
   if (json) {
     return `${JSON.stringify({ commandError: error })}\n`;
   }
   return [
     "",
-    "  Command not run: /copy only accepts an optional positive response number, code [N], and --json.",
+    "  Command not run: /copy only accepts an optional positive response number, raw [N], code [N], and --json.",
     `  Extra arguments: ${args}`,
-    "  Try: /copy | /copy --json | /copy 2 --json | /copy code 2",
+    "  Try: /copy | /copy --json | /copy raw | /copy 2 --json | /copy code 2",
     "  Search: /help copy",
-    ""
+    "",
   ].join("\n");
 }
 

@@ -64,6 +64,8 @@ it.each(["end", "bottom"])(
       LANG: "en_US.UTF-8",
       OMEGA_NO_UPDATE_CHECK: "1",
       OMEGA_TELEMETRY: "0",
+      // The star that moves is born when the chat is there: until then this screen has a quiet sky.
+      OMEGA_REDUCED_MOTION: "1",
     };
     void tryRunFastChatTui(["--workspace", home], {
       env,
@@ -77,9 +79,9 @@ it.each(["end", "bottom"])(
     const rows = (frame: string | undefined): readonly string[] => (frame ?? "").split("\n");
     const box = (frame: string | undefined): number =>
       rows(frame)
-        .map((row) => row.includes("What should we do?"))
+        .map((row) => row.includes("Ask anything"))
         .lastIndexOf(true);
-    expect(ui.frames[0]).toContain("What should we do?");
+    expect(ui.frames[0]).toContain("Ask anything");
     expect(ui.frames[0]).not.toMatch(STAR);
     await vi.waitFor(
       () => expect(rows(ui.lastFrame()).filter((row) => STAR.test(row)).length).toBeGreaterThan(8),

@@ -8,6 +8,8 @@ import {
   parseMouseEvent,
   type MouseEvent,
   ReportPieces,
+  parseMouseButton,
+  parseMouseMove,
 } from "./mouse.js";
 
 /** Build a raw SGR mouse report (`ESC [ < btn ; col ; row M|m`). */
@@ -20,6 +22,22 @@ describe("MOUSE_ENABLE / MOUSE_DISABLE (escape strings)", () => {
     expect(MOUSE_ENABLE + MOUSE_DISABLE).not.toContain("1002");
     expect(MARKING_ENABLE).toContain("\x1b[?1002h");
     expect(MARKING_DISABLE).toContain("\x1b[?1002l");
+  });
+
+  it("the chat hears the pointer without a button too, and gives that back with everything else", () => {
+    expect(MOUSE_ENABLE + MOUSE_DISABLE).not.toContain("1003");
+    const modes = (text: string, end: string): readonly string[] =>
+      [...text.matchAll(/\?(\d+)([hl])/g)].filter((mode) => mode[2] === end).map((mode) => mode[1]!);
+    expect(modes(MARKING_ENABLE, "h")).toEqual(["1000", "1002", "1003", "1006"]);
+    expect(modes(MARKING_DISABLE, "l")).toEqual(["1006", "1003", "1002", "1000"]);
+  });
+
+  it("tells a move from a click, a drag and the wheel", () => {
+    expect(parseMouseMove(sgr(35, 12, 7, true))).toEqual({ col: 12, row: 7 });
+    for (const code of [0, 2, 32, 34, 64, 65, 67, 99]) expect(parseMouseMove(sgr(code, 12, 7, true))).toBeUndefined();
+    expect(parseMouseMove("\x1b[A")).toBeUndefined();
+    expect(parseMouseEvent(sgr(35, 12, 7, true))).toBeUndefined();
+    expect(parseMouseButton(sgr(35, 12, 7, true))).toBeUndefined();
   });
 
   it("enable turns on button (1000) + SGR-coordinate (1006) reporting", () => {

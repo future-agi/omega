@@ -14,6 +14,7 @@
  * precedent. This module never reads the filesystem; it only reshapes an already-parsed value.
  */
 import path from "node:path";
+import { ownField } from "../own-fields.js";
 import type { McpServerEntry } from "../mcp-command.js";
 import { serverCarriesKey } from "./settings-secrets.js";
 import type { ImportedMcpServer } from "./types.js";
@@ -91,22 +92,57 @@ export function normalizeMcpServer(name: string, raw: unknown, context?: McpRefe
         : typeof cfg.bearer_token_env_var === "string"
           ? cfg.bearer_token_env_var
           : undefined;
-  const kind = typeof cfg.type === "string" ? cfg.type.toLowerCase() : "";
+  const rawType = typeof cfg.type === "string" && cfg.type.trim().length > 0
+    ? cfg.type.trim()
+    : typeof cfg.transport === "string" && cfg.transport.trim().length > 0
+      ? cfg.transport.trim()
+      : "";
+  const kind = rawType.toLowerCase();
   const off = cfg.enabled === false || cfg.disabled === true;
+  const cwd = typeof cfg.cwd === "string" && cfg.cwd.trim().length > 0 ? cfg.cwd.trim() : undefined;
+  const stringList = (v: unknown): readonly string[] | undefined => {
+    if (typeof v === "string" && v.trim().length > 0) return [v.trim()];
+    if (!Array.isArray(v)) return undefined;
+    const filtered = v.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((s) => s.trim());
+    return filtered.length > 0 ? filtered : undefined;
+  };
+  const toolsCfg = asRecord(cfg.tools);
+  // Hermes semantics: `tools.include` takes precedence over `tools.exclude`.
+  const enabledTools = stringList(toolsCfg?.include) ?? stringList(cfg.enabledTools);
+  const disabledTools = enabledTools === undefined ? (stringList(toolsCfg?.exclude) ?? stringList(cfg.disabledTools)) : undefined;
+  const deferLoading = cfg.lazy === true || cfg.deferLoading === true ? true : undefined;
+  const authMode = typeof cfg.auth === "string" && cfg.auth.trim().toLowerCase() === "oauth" ? ("oauth" as const) : undefined;
+  const oauthCfg = asRecord(cfg.oauth);
+  const rawOauthScope = oauthCfg === undefined ? undefined : ownField(oauthCfg, "scope");
+  const oauthScope = typeof rawOauthScope === "string" && rawOauthScope.trim().length > 0 ? rawOauthScope.trim() : undefined;
+  const oauthClientId =
+    typeof oauthCfg?.client_id === "string" && oauthCfg.client_id.trim().length > 0
+      ? oauthCfg.client_id.trim()
+      : typeof oauthCfg?.clientId === "string" && oauthCfg.clientId.trim().length > 0
+        ? oauthCfg.clientId.trim()
+        : undefined;
   const transport: "stdio" | "http" = command !== undefined ? "stdio" : "http";
   const server: ImportedMcpServer = {
     name,
     transport,
     ...(command !== undefined ? { command } : {}),
     ...(args !== undefined && args.length > 0 ? { args } : {}),
+    ...(cwd !== undefined ? { cwd } : {}),
     ...(env !== undefined ? { env } : {}),
     ...(url !== undefined ? { url } : {}),
     ...(command === undefined && kind === "sse" ? { remoteTransport: "sse" as const } : {}),
+    ...(command === undefined && kind === "auto" ? { remoteTransport: "auto" as const } : {}),
     // Not declared: these tools try both, so Omega does too. A server Codex reaches is always Streamable HTTP.
     ...(command === undefined && kind === "" && context !== undefined && context.eitherTransport !== false && typeof cfg.httpUrl !== "string"
       ? { remoteTransport: "auto" as const } : {}),
     ...(authTokenEnv !== undefined ? { authTokenEnv } : {}),
     ...(headers !== undefined ? { headers } : {}),
+    ...(enabledTools !== undefined ? { enabledTools } : {}),
+    ...(disabledTools !== undefined ? { disabledTools } : {}),
+    ...(deferLoading !== undefined ? { deferLoading } : {}),
+    ...(authMode !== undefined ? { authMode } : {}),
+    ...(oauthScope !== undefined ? { oauthScope } : {}),
+    ...(oauthClientId !== undefined ? { oauthClientId } : {}),
     ...(off ? { enabled: false } : {})
   };
   return context === undefined ? server : { ...resolveMcpReferences(server, context), written: server };
@@ -252,6 +288,7 @@ export function resolveMcpReferences(server: ImportedMcpServer, context: McpRefe
     ...rest,
     ...(rest.command !== undefined ? { command: filledIn(rest.command, context, seen) } : {}),
     ...(rest.args !== undefined ? { args: rest.args.map((arg) => filledIn(arg, context, seen, env)) } : {}),
+    ...(rest.cwd !== undefined ? { cwd: filledIn(rest.cwd, context, seen, env) } : {}),
     ...(rest.url !== undefined ? { url: filledIn(rest.url, context, seen) } : {}),
     ...(nextEnv !== undefined ? { env: nextEnv } : {}),
     ...(Object.keys(nextHeaders).length > 0 ? { headers: nextHeaders } : {}),
@@ -270,13 +307,17 @@ export function mcpSettingsEntry(server: ImportedMcpServer, enabled = server.ena
     ...(enabled ? {} : { enabled: false }),
     ...(server.command !== undefined ? { command: server.command } : {}),
     ...(server.args !== undefined ? { args: [...server.args] } : {}),
+    ...(server.cwd !== undefined ? { cwd: server.cwd } : {}),
     ...(server.env !== undefined ? { env: { ...server.env } } : {}),
     ...(server.url !== undefined ? { url: server.url } : {}),
     ...(server.url !== undefined && server.remoteTransport !== undefined ? { transport: server.remoteTransport } : {}),
     ...(server.authTokenEnv !== undefined ? { authTokenEnv: server.authTokenEnv } : {}),
     ...(server.authHeader !== undefined ? { authHeader: server.authHeader } : {}),
     ...(server.authPrefix !== undefined ? { authPrefix: server.authPrefix } : {}),
-    ...(server.headers !== undefined ? { headers: { ...server.headers } } : {})
+    ...(server.headers !== undefined ? { headers: { ...server.headers } } : {}),
+    ...(server.enabledTools !== undefined ? { enabledTools: [...server.enabledTools] } : {}),
+    ...(server.disabledTools !== undefined ? { disabledTools: [...server.disabledTools] } : {}),
+    ...(server.deferLoading !== undefined ? { deferLoading: server.deferLoading } : {})
   };
 }
 

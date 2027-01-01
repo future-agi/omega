@@ -187,6 +187,13 @@ export interface ChatCompletionSourceInput {
    * mentions (byte-identical with the prior file-only behavior).
    */
   readonly skillMentionNames?: readonly string[];
+  /**
+   * Bare `@agent` mention tokens for Society agents/subagents (no leading `@`). Offered in the unified
+   * `@`-mention dropdown alongside skills and workspace files.
+   */
+  readonly agentMentionNames?: readonly string[];
+  /** Optional frecency scorer (`score = freq / (1 + ageDays)`) used to rank `@` candidates. */
+  readonly frecencyScore?: (candidate: string) => number;
 }
 
 export function createChatCompletionSource(input: ChatCompletionSourceInput): ChatCompletionSource {
@@ -214,13 +221,26 @@ export function createChatCompletionSource(input: ChatCompletionSourceInput): Ch
     } else {
       fileResult = [[], line];
     }
-    if (input.skillMentionNames === undefined || input.skillMentionNames.length === 0) {
+    const hasSkills = input.skillMentionNames !== undefined && input.skillMentionNames.length > 0;
+    const hasAgents = input.agentMentionNames !== undefined && input.agentMentionNames.length > 0;
+    if (!hasSkills && !hasAgents && input.frecencyScore === undefined) {
       return fileResult;
     }
-    const skillResult = completeSkillMentions(line, input.skillMentionNames);
-    const merged = uniqueCompletionCandidates([...skillResult[0], ...fileResult[0]]);
-    return merged.length > 0 ? [merged, skillResult[1]] : fileResult;
+    const skillResult = hasSkills ? completeSkillMentions(line, input.skillMentionNames!) : ([[], fileResult[1]] as ChatCompletionResult);
+    const agentResult = hasAgents ? completeAgentMentions(line, input.agentMentionNames!) : ([[], fileResult[1]] as ChatCompletionResult);
+    const merged = uniqueCompletionCandidates([...skillResult[0], ...agentResult[0], ...fileResult[0]]);
+    const ranked = input.frecencyScore === undefined ? merged : rankCandidatesByFrecency(merged, input.frecencyScore);
+    const replaceToken = skillResult[0].length > 0 ? skillResult[1] : agentResult[0].length > 0 ? agentResult[1] : fileResult[1];
+    return ranked.length > 0 ? [ranked, replaceToken] : fileResult;
   };
+}
+
+/**
+ * Candidate `@agent` completions for the active mention token (Society agents & subagents).
+ * Same single-segment rules as {@link completeSkillMentions}: no `/`, no `:line-range`, not quoted.
+ */
+export function completeAgentMentions(input: string, agentMentionNames: readonly string[]): ChatCompletionResult {
+  return completeNamedMentions(input, agentMentionNames);
 }
 
 /**
@@ -230,6 +250,10 @@ export function createChatCompletionSource(input: ChatCompletionSourceInput): Ch
  * token to replace. Pure — the caller merges these with file-path candidates.
  */
 export function completeSkillMentions(input: string, skillMentionNames: readonly string[]): ChatCompletionResult {
+  return completeNamedMentions(input, skillMentionNames);
+}
+
+function completeNamedMentions(input: string, names: readonly string[]): ChatCompletionResult {
   const mention = activeMentionToken(input);
   if (mention === undefined) {
     return [[], input];
@@ -239,12 +263,19 @@ export function completeSkillMentions(input: string, skillMentionNames: readonly
   }
   const base = mention.path.toLowerCase();
   const hits = uniqueCompletionCandidates(
-    skillMentionNames
+    names
       .filter((name) => name.length > 0 && name.toLowerCase().startsWith(base))
       .sort((left, right) => left.localeCompare(right))
       .map((name) => `@${name}`)
   );
   return [hits, mention.token];
+}
+
+function rankCandidatesByFrecency(candidates: readonly string[], scoreOf: (candidate: string) => number): string[] {
+  return candidates
+    .map((candidate, index) => ({ candidate, index, score: scoreOf(candidate) }))
+    .sort((left, right) => (right.score !== left.score ? right.score - left.score : left.index - right.index))
+    .map((item) => item.candidate);
 }
 
 export function completeSlashCommand(input: string, commandNames: readonly string[]): ChatCompletionResult {
@@ -585,14 +616,17 @@ function isMeant({ name, isLast, changedAt }: ChatCompletionPathEntry, typed: st
 export type MentionRows = readonly string[] & { readonly offers?: number };
 
 /**
- * First what is letter by letter what was typed, then files and folders, then skills. What git leaves out and what fits only without its
+ * First what is letter by letter what was typed, then files and folders, then skills and agents (ranked
+ * by frecency when `frecencyScore` is provided). What git leaves out and what fits only without its
  * dash stands behind them.
  */
 export function mentionRows(
   mention: ActiveMentionToken,
   listing: { readonly dir: string; readonly entries: readonly ChatCompletionPathEntry[] } | undefined,
   found: readonly ChatCompletionPathEntry[],
-  skills: readonly string[]
+  skills: readonly string[],
+  agents: readonly string[] = [],
+  frecencyScore?: (candidate: string) => number
 ): MentionRows {
   // The list of the folder can still be the one of the folder before.
   const folder = listing?.dir === splitMentionPath(mention.path).dir ? listing.entries : [];
@@ -602,9 +636,123 @@ export function mentionRows(
     ...rowsOfFolder(mention, folder, ({ isLast }) => isLast === true)[0],
     ...rowsOfFound(mention, offered.filter(({ isLast }) => isLast === true))
   ];
-  const meant = [...completeMentionPathEntries(mention, folder)[0], ...completeFoundPaths(mention, found), ...skills];
+  const rawMeant = [...completeMentionPathEntries(mention, folder)[0], ...completeFoundPaths(mention, found), ...skills, ...agents];
+  const meant = frecencyScore === undefined ? rawMeant : rankCandidatesByFrecency(rawMeant, frecencyScore);
   const first = new Set([...[...meant, ...behind].filter((row) => row === mention.token), ...meant]);
   return Object.assign([...new Set([...first, ...behind])], { offers: first.size });
+}
+
+export type UnifiedMentionKind = "skill" | "agent" | "file";
+
+export interface UnifiedMentionItem {
+  readonly candidate: string;
+  readonly kind: UnifiedMentionKind;
+  readonly badge: UnifiedMentionKind;
+  readonly score: number;
+  readonly isOffered?: boolean;
+  readonly why?: string;
+}
+
+/**
+ * Unified `@` mention projection combining skills, Society agents/subagents, and frecency-ranked
+ * workspace files into a single typed list with `skill` / `agent` / `file` badges.
+ */
+export function unifiedMentionItems(input: {
+  readonly mention: ActiveMentionToken;
+  readonly listing?: { readonly dir: string; readonly entries: readonly ChatCompletionPathEntry[] } | undefined;
+  readonly found?: readonly ChatCompletionPathEntry[];
+  readonly skills?: readonly string[];
+  readonly agents?: readonly string[];
+  readonly frecencyScore?: (candidate: string) => number;
+}): readonly UnifiedMentionItem[] {
+  const { mention, listing, found = [], skills = [], agents = [], frecencyScore } = input;
+  const skillCandidates = skills.map((name) => (name.startsWith("@") ? name : `@${name}`));
+  const agentCandidates = agents.map((name) => (name.startsWith("@") ? name : `@${name}`));
+  const skillSet = new Set(skillCandidates.map((item) => item.toLowerCase()));
+  const agentSet = new Set(agentCandidates.map((item) => item.toLowerCase()));
+  const rows = mentionRows(mention, listing, found, skillCandidates, agentCandidates, frecencyScore);
+  const folder = listing?.dir === splitMentionPath(mention.path).dir ? listing.entries : [];
+  const why = whyInRows(mention, folder, found);
+  const offersFrom = rows.offers ?? rows.length;
+  return rows.map((candidate, index): UnifiedMentionItem => {
+    const lower = candidate.toLowerCase();
+    const kind: UnifiedMentionKind = skillSet.has(lower)
+      ? "skill"
+      : agentSet.has(lower)
+        ? "agent"
+        : "file";
+    const detail = why.get(candidate);
+    const score = frecencyScore?.(candidate) ?? 0;
+    return {
+      candidate,
+      kind,
+      badge: kind,
+      score,
+      ...(index >= offersFrom ? { isOffered: true } : {}),
+      ...(detail !== undefined ? { why: detail } : {})
+    };
+  });
+}
+
+/**
+ * Extract directly-typed `@skill-id` tokens from a submitted message even when the user typed and
+ * submitted faster than the `@` popup could open (adopted from OpenCode PR `#71331`).
+ * Ignores emails (`user@host.com`), quoted file paths (`@"..."`), and strips trailing sentence punctuation.
+ */
+export function extractDirectSkillMentions(
+  message: string,
+  knownSkillNames: readonly string[]
+): readonly string[] {
+  return extractDirectNamedMentions(message, knownSkillNames);
+}
+
+/** Extract directly-typed `@agent-id` tokens from a submitted message (same rules as skills). */
+export function extractDirectAgentMentions(
+  message: string,
+  knownAgentNames: readonly string[]
+): readonly string[] {
+  return extractDirectNamedMentions(message, knownAgentNames);
+}
+
+/** Extract both directly-typed `@skill-id` and `@agent-id` tokens in one pass. */
+export function extractDirectMentions(
+  message: string,
+  options: { readonly skills?: readonly string[]; readonly agents?: readonly string[] }
+): { readonly skills: readonly string[]; readonly agents: readonly string[] } {
+  return {
+    skills: options.skills === undefined ? [] : extractDirectNamedMentions(message, options.skills),
+    agents: options.agents === undefined ? [] : extractDirectNamedMentions(message, options.agents)
+  };
+}
+
+function extractDirectNamedMentions(message: string, knownNames: readonly string[]): readonly string[] {
+  if (message.length === 0 || knownNames.length === 0 || !message.includes("@")) {
+    return [];
+  }
+  const canonical = new Map<string, string>();
+  for (const raw of knownNames) {
+    const clean = raw.trim().replace(/^@+/u, "");
+    if (clean.length > 0 && !canonical.has(clean.toLowerCase())) {
+      canonical.set(clean.toLowerCase(), clean);
+    }
+  }
+  if (canonical.size === 0) {
+    return [];
+  }
+  const found: string[] = [];
+  const seen = new Set<string>();
+  // Match `@token` preceded by start-of-string or non-word/non-`@` delimiter (skips emails and `@"quoted"`).
+  const pattern = /(?:^|[\s([{"'`])@([A-Za-z0-9][A-Za-z0-9._-]*)/gu;
+  for (const match of message.matchAll(pattern)) {
+    const rawToken = (match[1] ?? "").replace(/[.,:;!?)}\]]+$/u, "");
+    if (rawToken.length === 0) continue;
+    const hit = canonical.get(rawToken.toLowerCase());
+    if (hit !== undefined && !seen.has(hit)) {
+      seen.add(hit);
+      found.push(hit);
+    }
+  }
+  return found;
 }
 
 /**

@@ -338,7 +338,7 @@ describe("a list over the chat", { timeout: 40_000 }, () => {
       app.cleanup();
       window.terminal.dispose();
     });
-    await vi.waitFor(() => expect(window.shows("What should we do?")).toBe(true), { timeout: 8_000 });
+    await vi.waitFor(() => expect(window.shows("Ask anything")).toBe(true), { timeout: 8_000 });
     for (const key of ["/", BACKSPACE, "/", ESC]) {
       keys.press(key);
       await pause(250);

@@ -12,10 +12,10 @@ import { cellWidth } from "../cell-width.js";
  * here with the same answers, so the picture does not change between them. The first screen loads this file: nothing heavy here.
  */
 
-/** `arrives`: the whole motion, on a person's first start and once after each update. `stands`: the star is there at once. */
+/** `arrives`: a person's first start, and the first one after each update. `stands`: any other. The star moves on both. */
 export type StartShow = "arrives" | "stands";
 
-/** The whole motion on the very first start and once after each update; at any other start the star simply stands there. */
+/** Whether something is new to this person at this start. */
 export function showFor(startedVersion: string | undefined, version: string): StartShow {
   return startedVersion === version ? "stands" : "arrives";
 }
@@ -107,8 +107,8 @@ export function startMoves(
 }
 
 const STAR_ROWS: Readonly<Record<StarSize, number>> = { large: 21, small: 13 };
-/** Rows that the start needs below the star: the hint of a first start, the line, the box, and what may be done. */
-const rowsBelow = (rows: number): number => (isLowWindow(rows) ? 8 : 10); // the box has two empty rows more in a high window
+/** Rows that the start needs below the star: an empty one, the line over the box, the box between its hairlines, and what may be done. */
+const ROWS_BELOW = 8;
 /** Rows that a menu over the message box needs: only with so much room below it the star stays there until the first message. */
 export const ROWS_OF_A_MENU = 12;
 /** Columns between the star and the words. */
@@ -119,23 +119,32 @@ export const STAR_GAP = 3;
  * row out of it with every picture.
  */
 export const hasRoomBelow = (size: StarSize, rows: number, more: number): boolean =>
-  rows > STAR_ROWS[size] + rowsBelow(rows) + more;
+  rows > STAR_ROWS[size] + ROWS_BELOW + more;
 
 /** A window with room for the whole start: the large star, the facts and the last chats beside it, and a question below them. */
 export const hasStartPage = (columns: number, rows: number): boolean =>
   columns >= 150 && rows >= 40;
 
+/** Rows that a question or a list needs below the star, so that both stay. */
+const ROWS_OF_A_CARD = 18;
+/** And the longest list of commands with the box and the row below it. */
+const ROWS_OF_THE_LONGEST_LIST = ROWS_OF_A_CARD + 1;
+
 /**
- * So many rows stay empty above the start in the full-screen chat. It comes from the window alone, so the first screen, the question about
- * the folder, the list of models and the chat all have the start in the same place.
+ * So many rows stay empty above the start in the full-screen chat: the star hangs in the middle of what is free above the message box, a
+ * little higher where the list of commands would need the rows. It comes from the window alone, so the first screen, the question about the folder,
+ * the list of models and the chat all have the start in the same place.
  */
-export function rowsAboveStart(_size: StarSize | undefined, _columns: number, rows: number): number {
-  return isLowWindow(rows) ? 0 : 1; // as every chat
+export function rowsAboveStart(size: StarSize | undefined, _columns: number, rows: number): number {
+  const least = isLowWindow(rows) ? 0 : 1; // as every chat
+  if (size === undefined) return least;
+  const free = rows - STAR_ROWS[size];
+  return Math.max(rows < 24 ? 0 : 1, Math.min((free - ROWS_BELOW) >> 1, free - ROWS_OF_THE_LONGEST_LIST));
 }
 
 /** Rows for the start in the full-screen chat, down to what stands over the message box. */
 export const rowsOfStart = (size: StarSize | undefined, columns: number, rows: number): number =>
-  rows - rowsAboveStart(size, columns, rows) - rowsBelow(rows);
+  rows - rowsAboveStart(size, columns, rows) - ROWS_BELOW;
 
 /** So many rows the list of commands gives away, so that the whole star stays above it. */
 export const RowsForStar = createContext(0);
@@ -143,19 +152,13 @@ export const rowsForStar = (rows: number): number => Math.min(2, Math.max(0, 52 
 
 /** Whether a question or a list has room below the star, so that both stay. */
 export const cardFitsBelow = (size: StarSize, columns: number, rows: number): boolean =>
-  rows - rowsAboveStart(size, columns, rows) - STAR_ROWS[size] >= 18;
+  rows - rowsAboveStart(size, columns, rows) - STAR_ROWS[size] >= ROWS_OF_A_CARD;
 
-/**
- * The large star only where something new stands beside it, or where the window has room for the whole start; under 60 columns or 21 rows,
- * where the chat takes a row less, there is none.
- */
-export function starSize(
-  show: StartShow,
-  columns: number,
-  rows: number,
-  isOwnScreen = false,
-): StarSize | undefined {
-  if (isOwnScreen && hasStartPage(columns, rows)) return "large";
-  if (show === "arrives" && columns >= 100 && hasRoomBelow("large", rows, 0)) return "large";
-  return columns >= 60 && rows >= STAR_ROWS.small + rowsBelow(rows) ? "small" : undefined;
+/** Rows that stay free round the large star, or it would look pressed into the window. */
+const AIR_ROUND_THE_LARGE = 4;
+
+/** The large star wherever the window has room for it and for the words beside it, else the small one; under 60 columns or 21 rows none. */
+export function starSize(columns: number, rows: number): StarSize | undefined {
+  if (columns >= 100 && hasRoomBelow("large", rows, AIR_ROUND_THE_LARGE)) return "large";
+  return columns >= 60 && rows >= STAR_ROWS.small + ROWS_BELOW ? "small" : undefined;
 }

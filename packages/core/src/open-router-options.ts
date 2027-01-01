@@ -92,8 +92,8 @@ function isOpenRouterHost(baseUrl: string): boolean {
   return baseUrl.replace(/\/$/, "") === "https://openrouter.ai/api/v1";
 }
 
-/** The app OpenRouter credits by default (`HTTP-Referer` and `X-Title`): Omega's public documentation and its name. */
-export const OPENROUTER_APP_ATTRIBUTION_DEFAULTS: { readonly url: string; readonly title: string } = Object.freeze({ url: OMEGA_PUBLISHED_DOCS_URL, title: "Omega" });
+/** The app OpenRouter credits by default (`HTTP-Referer`, `X-OpenRouter-Title`, `X-Title`, `X-OpenRouter-Categories`). */
+export const OPENROUTER_APP_ATTRIBUTION_DEFAULTS: { readonly url: string; readonly title: string; readonly categories: string } = Object.freeze({ url: `${OMEGA_PUBLISHED_DOCS_URL}docs/omega`, title: "Omega", categories: "cli-agent,programming-app" });
 
 /** The environment switch that turns the default app attribution headers off: `off`, `0` or `false`. */
 export const OPENROUTER_APP_ATTRIBUTION_ENV = "OMEGA_OPENROUTER_APP_ATTRIBUTION";
@@ -101,19 +101,19 @@ export const OPENROUTER_APP_ATTRIBUTION_ENV = "OMEGA_OPENROUTER_APP_ATTRIBUTION"
 /** True when `env` turns the default OpenRouter app attribution headers off. */
 export function openRouterAppAttributionEnvOff(env: Record<string, string | undefined>): boolean {
   const value = Object.hasOwn(env, OPENROUTER_APP_ATTRIBUTION_ENV) ? env[OPENROUTER_APP_ATTRIBUTION_ENV] : undefined;
-  return /^(off|0|false)$/i.test(typeof value === "string" ? value.trim() : "");
+  return isAttributionOffValue(value) || isAttributionOffValue(Object.hasOwn(env, OPENROUTER_ATTRIBUTION_ENV) ? env[OPENROUTER_ATTRIBUTION_ENV] : undefined);
 }
 
 /**
- * OpenRouter's app attribution headers for https://openrouter.ai/api/v1, and none for any other base URL. They carry
- * only the configured app url and title, so OpenRouter credits the app in its rankings and dashboard. `appAttribution:
- * false`, or `OMEGA_OPENROUTER_APP_ATTRIBUTION=off` when the option is absent, sends neither. An object replaces the
- * defaults field by field: `url` is an http(s) URL without userinfo (a username or password) of at most 512 printable
- * ASCII characters, `title` at most 128 printable ASCII characters. A bad value is a TypeError that names the field and
- * not the value.
+ * OpenRouter's app attribution headers for openrouter.ai (and *.openrouter.ai), and none for any other host. They carry
+ * only the configured app url, title and categories, so OpenRouter credits the app in its rankings and dashboard.
+ * `appAttribution: false`, or `OMEGA_OPENROUTER_ATTRIBUTION=0` / `OMEGA_OPENROUTER_APP_ATTRIBUTION=off` when absent,
+ * sends none. An object replaces the defaults field by field: `url` is an http(s) URL without userinfo of at most 512
+ * printable ASCII characters, `title` at most 128 printable ASCII characters. A bad value throws a TypeError naming the
+ * field and not the value.
  */
 export function openRouterAppHeaders(baseUrl: string, input: unknown, env: Record<string, string | undefined>): Record<string, string> {
-  if (!isOpenRouterHost(baseUrl)) return {};
+  if (!isOpenRouterAttributionHost(baseUrl)) return {};
   const routing: Record<string, unknown> = input === undefined ? {} : object(input, "openRouter");
   const setting = option(routing, "appAttribution");
   if (setting === false) return {};
@@ -129,10 +129,10 @@ export function openRouterAppHeaders(baseUrl: string, input: unknown, env: Recor
   if (title !== undefined && (typeof title !== "string" || title.trim().length === 0 || title.length > 128 || !/^[\x20-\x7E]+$/.test(title))) {
     throw new TypeError(`${path}.title must be a non-empty string of at most 128 printable ASCII characters.`);
   }
-  return {
-    "HTTP-Referer": (url as string | undefined) ?? OPENROUTER_APP_ATTRIBUTION_DEFAULTS.url,
-    "X-Title": (title as string | undefined) ?? OPENROUTER_APP_ATTRIBUTION_DEFAULTS.title
-  };
+  return buildOpenRouterAppHeaders(
+    url as string | undefined, title as string | undefined,
+    env
+  );
 }
 
 function appUrl(value: unknown): boolean {
@@ -382,4 +382,93 @@ export function openRouterBody(baseUrl: string, input: unknown, request?: ModelR
   }
   body.provider = provider;
   return body;
+}
+
+// Kept last so the lines above keep the numbers the docs cite.
+/** Short opt-out switch for OpenRouter app attribution headers: `0`, `false` or `off`. */
+export const OPENROUTER_ATTRIBUTION_ENV = "OMEGA_OPENROUTER_ATTRIBUTION";
+/** Environment override for OpenRouter `HTTP-Referer`. */
+export const OPENROUTER_REFERER_ENV = "OMEGA_OPENROUTER_REFERER";
+/** Environment override for OpenRouter `X-OpenRouter-Title` and `X-Title`. */
+export const OPENROUTER_TITLE_ENV = "OMEGA_OPENROUTER_TITLE";
+/** Environment override for OpenRouter `X-OpenRouter-Categories`. */
+export const OPENROUTER_CATEGORIES_ENV = "OMEGA_OPENROUTER_CATEGORIES";
+
+function isAttributionOffValue(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized === "off" || normalized === "0" || normalized === "false";
+}
+
+function isValidDnsLabel(label: string): boolean {
+  if (label.length === 0) return false;
+  for (let i = 0; i < label.length; i += 1) {
+    const code = label.charCodeAt(i);
+    const isAlphaNum = (code >= 97 && code <= 122) || (code >= 48 && code <= 57);
+    if (isAlphaNum) continue;
+    if (code === 45 && i > 0 && i < label.length - 1) continue;
+    return false;
+  }
+  return true;
+}
+
+/** True when `baseUrl` targets `openrouter.ai` or `*.openrouter.ai` (case-insensitive, trailing-dot normalized). */
+export function isOpenRouterAttributionHost(baseUrl: string): boolean {
+  if (typeof baseUrl !== "string") return false;
+  const trimmed = baseUrl.trim();
+  if (trimmed.length === 0) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+  let host = parsed.hostname.toLowerCase();
+  while (host.endsWith(".")) host = host.slice(0, -1);
+  if (host === "openrouter.ai") return true;
+  if (!host.endsWith(".openrouter.ai")) return false;
+  const prefix = host.slice(0, -".openrouter.ai".length);
+  return prefix.length > 0 && prefix.split(".").every(isValidDnsLabel);
+}
+
+function validOpenRouterHeaderText(value: string, maxLength: number): boolean {
+  if (value.length === 0 || value.length > maxLength) return false;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code > 0x7e) return false;
+  }
+  return true;
+}
+
+function readOpenRouterHeaderEnv(env: Record<string, string | undefined>, name: string): string | undefined {
+  if (!Object.hasOwn(env, name)) return undefined;
+  const raw = env[name];
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function buildOpenRouterAppHeaders(
+  url: string | undefined,
+  title: string | undefined,
+  env: Record<string, string | undefined>
+): Record<string, string> {
+  const envReferer = readOpenRouterHeaderEnv(env, OPENROUTER_REFERER_ENV);
+  const envTitle = readOpenRouterHeaderEnv(env, OPENROUTER_TITLE_ENV);
+  const envCategories = readOpenRouterHeaderEnv(env, OPENROUTER_CATEGORIES_ENV);
+  const referer =
+    url ?? (envReferer !== undefined && appUrl(envReferer) ? envReferer : OPENROUTER_APP_ATTRIBUTION_DEFAULTS.url);
+  const resolvedTitle =
+    title ?? (envTitle !== undefined && validOpenRouterHeaderText(envTitle, 128) ? envTitle : OPENROUTER_APP_ATTRIBUTION_DEFAULTS.title);
+  const categories =
+    envCategories !== undefined && validOpenRouterHeaderText(envCategories, 256)
+      ? envCategories
+      : OPENROUTER_APP_ATTRIBUTION_DEFAULTS.categories;
+  return {
+    "HTTP-Referer": referer,
+    "X-OpenRouter-Title": resolvedTitle,
+    "X-Title": resolvedTitle,
+    "X-OpenRouter-Categories": categories
+  };
 }

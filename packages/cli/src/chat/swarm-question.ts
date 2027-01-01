@@ -221,6 +221,7 @@ export function swarmQuestion(
   request: ToolApprovalRequest,
   swarm: SwarmOfChat | undefined,
   requested: boolean | undefined = false,
+  trusted = false,
 ): SwarmQuestion | undefined {
   if (swarm === undefined) return undefined;
   const call = agentsOfCall(request, swarm.widthOf);
@@ -240,11 +241,17 @@ export function swarmQuestion(
     return undefined;
   }
   const isAsked = swarm.isAskedFor(inAll, requested);
+  const readOnlyMcp =
+    builtInToolCallName(request) === "delegate_to_society"
+      ? swarm.readOnlyMcpSummary(trusted)
+      : undefined;
+  const baseWarns = writers?.do ?? ONLY_READ;
+  const warnsText = readOnlyMcp === undefined ? baseWarns : `${baseWarns} Admits ${readOnlyMcp}.`;
   if (agents <= FEW_AGENTS)
     return aboutSomeMore(isMost || isBackgroundTask(request) ? undefined : agents, inAll, swarm, {
       isAsked,
       writes: writers !== undefined,
-      does: isMost || isBackgroundTask(request) ? undefined : { warns: writers?.do ?? ONLY_READ },
+      does: isMost || isBackgroundTask(request) ? undefined : { warns: warnsText },
     });
   const what = `${plainNumber(agents)} ${swarm.begun > 0 ? "more " : ""}${AGENT}s`;
   return {
@@ -256,7 +263,7 @@ export function swarmQuestion(
       title: `start ${what} for this${paceOf(agents, atOnce)}`,
       about: "task",
       because: costReason(agents, swarm.price, swarm.usedByOne),
-      warns: writers?.do ?? ONLY_READ,
+      warns: warnsText,
       once: `start ${what}`,
       ...(agents >= OFFER_ONLY_SOME_FROM ? { onlySome: `start with ${FEW_AGENTS} first` } : {}),
       inBothChats: true,
@@ -364,13 +371,21 @@ export function countCall(
 export async function askBeforeMany(
   request: ToolApprovalRequest,
   swarm: SwarmOfChat,
-  { requested, isLook }: { readonly requested: boolean | undefined; readonly isLook: boolean },
+  {
+    requested,
+    isLook,
+    trusted = false,
+  }: {
+    readonly requested: boolean | undefined;
+    readonly isLook: boolean;
+    readonly trusted?: boolean;
+  },
   ask: (question: SwarmQuestion) => Promise<ToolApprovalDecision>,
 ): Promise<ToolApprovalDecision | undefined> {
   while (!isLook && swarm.question !== undefined) await swarm.question;
   const none = noneAfterANo(request, swarm);
   if (none !== undefined) return { approved: false, reason: none };
-  const question = swarmQuestion(request, swarm, requested);
+  const question = swarmQuestion(request, swarm, requested, trusted);
   if (question === undefined) return undefined;
   if (isLook) return ask(question);
   const isOver = swarm.asksNow();

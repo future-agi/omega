@@ -125,7 +125,7 @@ describe("a folder without an answer", () => {
   it("is asked about on the first screen, in place of the box", async () => {
     const { type, app, frame, unmount } = await start("shop");
     expect(frame()).toContain("Do you trust the folder shop?");
-    expect(frame()).not.toContain("What should we do?");
+    expect(frame()).not.toContain("Ask anything");
     expect(frame()).not.toContain("❯");
     await type("fix the l", "ogin page");
     expect(frame()).toContain("› fix the login page▍");
@@ -141,13 +141,13 @@ describe("a folder without an answer", () => {
     const { type, app, frame, unmount } = await start("shop", "--fullscreen");
     const rows = frame().split("\n");
     expect(rows.length).toBe(24); // all of the window, which has no size in a test
-    expect(rows.findIndex((row) => row.includes("Omega"))).toBeLessThan(4);
+    expect(rows.findIndex((row) => row.includes("Omega"))).toBeLessThan(6);
     const title = rows.findIndex((row) => row.includes("Do you trust the folder shop?"));
     expect(title).toBeGreaterThan(8);
     expect(rows.findIndex((row) => row.includes("Omega is still starting"))).toBeGreaterThan(title);
-    expect(frame()).not.toContain("What should we do?");
+    expect(frame()).not.toContain("Ask anything");
     await type("\u001b");
-    expect(frame()).toContain("What should we do?"); // Esc answers later, and the box comes
+    expect(frame()).toContain("Ask anything"); // Esc answers later, and the box comes
     expect((await app()).folderBegun).toMatchObject({ choice: { kind: "later" } });
     unmount();
   });
@@ -225,7 +225,7 @@ describe("a folder without an answer", () => {
     const { type, app, frame, unmount } = await start("shop");
     await type("fix it", "\r");
     expect(frame()).not.toContain("Do you trust the folder");
-    expect(frame()).toContain("What should we do?");
+    expect(frame()).toContain("Ask anything");
     const props = await app();
     expect(props.initialSubmits?.map(({ text }) => text)).toEqual(["fix it"]);
     expect(props.initialDraft).toBeUndefined();
@@ -236,7 +236,7 @@ describe("a folder without an answer", () => {
   it("Esc answers it, and exit leaves", async () => {
     const { type, app, frame, unmount } = await start("shop");
     await type("\u001b");
-    expect(frame()).toContain("What should we do?");
+    expect(frame()).toContain("Ask anything");
     expect((await app()).folderBegun?.choice).toEqual({ kind: "later" });
     unmount();
     const other = await start("shop");
@@ -256,7 +256,7 @@ it("a folder with an answer has the box at once", async () => {
       env,
     });
     const { app, frame, unmount } = await start(decision);
-    expect(frame()).toContain("What should we do?");
+    expect(frame()).toContain("Ask anything");
     expect(seen.behindCore).toBeUndefined(); // nothing is read or loaded for it
     expect((await app()).folderBegun).toBeUndefined();
     unmount();

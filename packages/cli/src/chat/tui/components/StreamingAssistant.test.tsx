@@ -233,7 +233,8 @@ describe("StreamingAssistant JSON hold + fence hold (no dumps, no flicker)", () 
     const frame = lastFrame() ?? "";
     expect(frame).toContain("Here is the fix:");
     expect(frame).not.toContain("```");
-    expect(frame).toMatch(/Here is the fix:\n\n +const x = 1 {3,}TypeScript *$/u); // as in the finished answer, and no row for a line that has not begun
+    // As in the finished answer, and no row for a line that has not begun.
+    expect(frame).toMatch(/Here is the fix:\n\n +▄+\n +▕ {2}TypeScript\n +▕ {2}const x = 1\n +▀+$/u);
     unmount();
   });
 
@@ -246,10 +247,10 @@ describe("StreamingAssistant JSON hold + fence hold (no dumps, no flicker)", () 
       return frame;
     });
     for (const frame of frames) expect(frame).not.toMatch(/[|]|--/u);
-    expect(frames[text.indexOf("| Ada") - 1]).toContain("Name   Role");
-    expect(frames[text.indexOf("| Bob") - 1]).toContain("Ada    eng");
+    expect(frames[text.indexOf("| Ada") - 1]).toContain("│ Name │ Role │");
+    expect(frames[text.indexOf("| Bob") - 1]).toContain("│ Ada  │ eng  │");
     expect(frames[text.indexOf("| Bob") + 5]).not.toContain("Bob");
-    expect(frames.at(-1)).toContain("Bob    ops");
+    expect(frames.at(-1)).toContain("│ Bob  │ ops  │");
   });
 });
 
@@ -437,10 +438,11 @@ describe("the answer while it is written", () => {
     let most = 0;
     for (let end = 1; end <= ANSWER.length; end += 1) {
       const rows = shown(ANSWER.slice(0, end), columns);
-      // The first row of all grows by whole words, and the head of a table waits for its first row of numbers.
+      // The first row of all grows by whole words, and the head of a table waits for its first row of numbers: it gets wider with it.
+      const squeezed = (one: string | undefined): string => (one ?? "").trim().replace(/ +/gu, " ").replace(/─+/gu, "─");
       rows.forEach((row, k) => {
-        if (k === rows.length - 1 && /^ *▀+$/u.test(row)) return; // a block of code that is not finished ends here
-        if (rows.length <= 2 || /^ *Where +Time$/u.test(row)) expect(whole[k]?.replace(/ +/gu, " ")).toContain(row.trim().replace(/ +/gu, " "));
+        if (k === rows.length - 1 && /^ *(?:▀+|└[─┴]+┘)$/u.test(row)) return; // a block of code or a table that is not finished ends here
+        if (rows.length <= 2 || /^ *(?:│ Where +│ Time +│|[┌├][─┬┼]+[┐┤])$/u.test(row)) expect(squeezed(whole[k])).toContain(squeezed(row));
         else expect({ end, k, row }).toEqual({ end, k, row: whole[k] });
       });
       expect(rows.length).toBeGreaterThanOrEqual(most);

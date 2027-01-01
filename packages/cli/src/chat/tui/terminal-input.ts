@@ -61,6 +61,12 @@ export type TerminalInputEvent =
    */
   | { readonly kind: "newline" }
   /**
+   * Terminal focus-in (`\x1b[I`) or focus-out (`\x1b[O`) report from DEC mode 1004 (`\x1b[?1004h`).
+   * Consumed cleanly without leaking `[I`/`[O` into composer text (feeds OSC-11 live theme re-probe).
+   */
+  | { readonly kind: "focus-in" }
+  | { readonly kind: "focus-out" }
+  /**
    * Not paste-related — hand the ORIGINAL chunk and key to the normal reducer. Emitted only when the
    * decoder consumed nothing from the chunk, so it is always the sole event for that chunk; anything
    * else would replay bytes (markers, payload) the decoder already turned into other events.
@@ -228,9 +234,21 @@ function textEvent(text: string): readonly TerminalInputEvent[] {
   return clean.length > 0 ? [{ kind: "text", text: clean }] : [];
 }
 
-function decodePlainRun(run: string, nextToMarker: boolean): readonly TerminalInputEvent[] {
+function decodePlainRun(
+  run: string,
+  nextToMarker: boolean,
+  focusHooks?: {
+    readonly onFocusIn?: () => void;
+    readonly onFocusOut?: () => void;
+    readonly emitFocusEvents?: boolean;
+  },
+): readonly TerminalInputEvent[] {
   if (run.length === 0 || isKittyKeyReleaseSequence(run)) {
     return [];
+  }
+  const focusEvents = splitFocusEvents(run, nextToMarker, focusHooks);
+  if (focusEvents !== undefined) {
+    return focusEvents;
   }
   // Before submit-disambiguation: `\x1b\r` normalizes to `\x1b\n` and would otherwise become
   // "text + submit", which is how advertised ⌥⏎ sent the draft on a real PTY.
@@ -326,9 +344,17 @@ export interface TerminalReplyFilter {
  *
  * Pure state machine; `now` is injectable for tests.
  */
-export function createTerminalReplyFilter(options: { readonly windowMs?: number; readonly now?: () => number } = {}): TerminalReplyFilter {
+export function createTerminalReplyFilter(options: {
+  readonly windowMs?: number;
+  readonly now?: () => number;
+  /** Fired whenever DEC 1004 focus-in (`\x1b[I`) arrives on stdin (consumed cleanly, never leaked). */
+  readonly onFocusIn?: () => void;
+  /** Fired whenever DEC 1004 focus-out (`\x1b[O`) arrives on stdin (consumed cleanly, never leaked). */
+  readonly onFocusOut?: () => void;
+} = {}): TerminalReplyFilter {
   const now = options.now ?? (() => Date.now());
   const closesAt = now() + (options.windowMs ?? TERMINAL_REPLY_WINDOW_MS);
+  const { onFocusIn, onFocusOut } = options;
   /** `open`: `ESC ]` seen, payload not yet; `body`: inside the payload; `esc`: a lone ESC inside it. */
   let state: "idle" | "open" | "body" | "esc" = "idle";
   let swallowed = 0;
@@ -362,6 +388,13 @@ export function createTerminalReplyFilter(options: { readonly windowMs?: number;
 
   return {
     filter(event) {
+      if (event.includes(FOCUS_IN_SEQUENCE) || event.includes(FOCUS_OUT_SEQUENCE)) {
+        const cleaned = consumeFocusSequences(event, onFocusIn, onFocusOut);
+        if (cleaned === "") {
+          return undefined;
+        }
+        event = cleaned;
+      }
       if (DA1_REPLY_EVENT.test(event)) {
         return undefined;
       }
@@ -401,7 +434,20 @@ export function createTerminalReplyFilter(options: { readonly windowMs?: number;
   };
 }
 
-export function createPasteDecoder(): PasteDecoder {
+export interface CreatePasteDecoderOptions {
+  /** Fired whenever DEC 1004 focus-in (`\x1b[I`) is parsed outside a bracketed paste. */
+  readonly onFocusIn?: () => void;
+  /** Fired whenever DEC 1004 focus-out (`\x1b[O`) is parsed outside a bracketed paste. */
+  readonly onFocusOut?: () => void;
+  /**
+   * When true, also emit `{ kind: "focus-in" }` / `{ kind: "focus-out" }` in the returned event list.
+   * Defaults to false so legacy `Composer.tsx` switch/else handlers that treat unknown kinds as submit
+   * drop focus reports cleanly without submitting or leaking `[I`/`[O`.
+   */
+  readonly emitFocusEvents?: boolean;
+}
+
+export function createPasteDecoder(options: CreatePasteDecoderOptions = {}): PasteDecoder {
   let pasting = false;
   let buffer = "";
 
@@ -426,18 +472,18 @@ export function createPasteDecoder(): PasteDecoder {
         const strayEnd = PASTE_END.exec(rest);
         if (strayEnd !== null && (start === null || strayEnd.index < start.index)) {
           // A marker FOLLOWS this run in the same chunk, so the run is not the whole chunk: `true`.
-          events.push(...decodePlainRun(rest.slice(0, strayEnd.index), true));
+          events.push(...decodePlainRun(rest.slice(0, strayEnd.index), true, options));
           sawMarker = true;
           rest = rest.slice(strayEnd.index + strayEnd[0].length);
           continue;
         }
         if (start === null) {
-          events.push(...decodePlainRun(rest, sawMarker));
+          events.push(...decodePlainRun(rest, sawMarker, options));
           rest = "";
           break;
         }
         // Same here: the start marker follows this run inside the same chunk.
-        events.push(...decodePlainRun(rest.slice(0, start.index), true));
+        events.push(...decodePlainRun(rest.slice(0, start.index), true, options));
         pasting = true;
         buffer = "";
         sawMarker = true;
@@ -1167,6 +1213,300 @@ export function withoutAnswers(event: string, giveLater: (key: string) => void):
   if (answers === undefined) return [event];
   giveOn = giveLater;
   return answers.take(event);
+}
+
+// ── Terminal Focus Reporting (DECSET 1004: `\x1b[I` / `\x1b[O`) ──────────────────────────────────
+
+export const FOCUS_REPORTING_ENABLE = "\x1b[?1004h";
+export const FOCUS_REPORTING_DISABLE = "\x1b[?1004l";
+export const FOCUS_IN_SEQUENCE = "\x1b[I";
+export const FOCUS_OUT_SEQUENCE = "\x1b[O";
+const FOCUS_SEQUENCE_PATTERN = /\x1b\[([IO])/g;
+
+/** Parse an exact terminal focus report (`\x1b[I` or `\x1b[O`); returns undefined for all other chunks. */
+export function parseTerminalFocusEvent(chunk: string): "focus-in" | "focus-out" | undefined {
+  if (chunk === FOCUS_IN_SEQUENCE) return "focus-in";
+  if (chunk === FOCUS_OUT_SEQUENCE) return "focus-out";
+  return undefined;
+}
+
+function consumeFocusSequences(
+  event: string,
+  onFocusIn?: () => void,
+  onFocusOut?: () => void,
+): string {
+  return event.replace(FOCUS_SEQUENCE_PATTERN, (_match, code: string) => {
+    if (code === "I") onFocusIn?.();
+    else onFocusOut?.();
+    return "";
+  });
+}
+
+function splitFocusEvents(
+  run: string,
+  nextToMarker: boolean,
+  focusHooks?: {
+    readonly onFocusIn?: () => void;
+    readonly onFocusOut?: () => void;
+    readonly emitFocusEvents?: boolean;
+  },
+): readonly TerminalInputEvent[] | undefined {
+  if (!run.includes(FOCUS_IN_SEQUENCE) && !run.includes(FOCUS_OUT_SEQUENCE)) {
+    return undefined;
+  }
+  const events: TerminalInputEvent[] = [];
+  let cursor = 0;
+  for (const match of run.matchAll(FOCUS_SEQUENCE_PATTERN)) {
+    const start = match.index ?? 0;
+    if (start > cursor) {
+      events.push(...decodePlainRun(run.slice(cursor, start), true, focusHooks));
+    }
+    const kind = match[1] === "I" ? "focus-in" : "focus-out";
+    if (kind === "focus-in") focusHooks?.onFocusIn?.();
+    else focusHooks?.onFocusOut?.();
+    if (focusHooks?.emitFocusEvents === true) {
+      events.push({ kind });
+    }
+    cursor = start + match[0].length;
+  }
+  if (cursor < run.length) {
+    events.push(...decodePlainRun(run.slice(cursor), nextToMarker || true, focusHooks));
+  }
+  return events;
+}
+
+export function enableFocusReporting(output: TtyControlStream): void {
+  writeTtyControlSequence(output, FOCUS_REPORTING_ENABLE);
+}
+
+export function disableFocusReporting(output: TtyControlStream): void {
+  writeTtyControlSequence(output, FOCUS_REPORTING_DISABLE);
+}
+
+// ── Unbracketed PasteBurst Timing State Machine (adopted from Codex `paste_burst.rs`) ────────────
+
+/** Max inter-character interval (ms) considered part of an unbracketed rapid paste burst. */
+export const PASTE_BURST_CHAR_INTERVAL_MS = 18;
+/** Idle timeout (ms) after the last burst character before flushing the assembled paste. */
+export const PASTE_BURST_ACTIVE_IDLE_MS = 80;
+/** Enter-suppression window (ms) after rapid burst activity so `\r` never submits prematurely. */
+export const PASTE_BURST_ENTER_SUPPRESS_MS = 120;
+/** Minimum rapid consecutive characters required to transition from tentative hold into active burst. */
+export const PASTE_BURST_MIN_FAST_CHARS = 3;
+
+export type PasteBurstDecision =
+  | { readonly kind: "hold" }
+  | { readonly kind: "passthrough"; readonly text: string }
+  | { readonly kind: "paste"; readonly text: string; readonly unmarked: true }
+  | { readonly kind: "newline" }
+  | { readonly kind: "submit" };
+
+export interface PasteBurstOptions {
+  readonly now?: () => number;
+  readonly charIntervalMs?: number;
+  readonly activeIdleMs?: number;
+  readonly enterSuppressMs?: number;
+  readonly minFastChars?: number;
+}
+
+export interface PasteBurstStateMachine {
+  /** Feed a printable character or chunk arriving outside bracketed paste markers. */
+  onChar(chunk: string, atMs?: number): readonly PasteBurstDecision[];
+  /** Feed an Enter (`\r`/`\n`) keystroke; suppresses submit while a burst or post-burst window is active. */
+  onEnter(atMs?: number): readonly PasteBurstDecision[];
+  /** Flush any due tentative char or active burst buffer if its timeout has elapsed. */
+  flushIfDue(atMs?: number): readonly PasteBurstDecision[];
+  /** Immediately flush any buffered tentative char or active burst. */
+  flushNow(): readonly PasteBurstDecision[];
+  /** True while buffering a burst or inside the post-burst Enter-suppression window. */
+  isActive(atMs?: number): boolean;
+  /** True while Enter must be treated as a newline rather than submitting the composer. */
+  shouldSuppressEnter(atMs?: number): boolean;
+  /** Reset all internal state. */
+  reset(): void;
+}
+
+function isPlainAsciiSingleChar(text: string): boolean {
+  if (text.length !== 1) return false;
+  const code = text.charCodeAt(0);
+  return code >= 0x20 && code <= 0x7e;
+}
+
+/**
+ * Pure timing state machine for rapid unbracketed multi-line pastes over SSH/Windows/broken
+ * multiplexers (adopted from Codex `bottom_pane/paste_burst.rs`).
+ *
+ * - Holds tentative single ASCII characters briefly when arriving faster than human typing.
+ * - Non-ASCII / IME characters pass through without hold so IME composition is never delayed.
+ * - Once rapid characters cross {@link PASTE_BURST_MIN_FAST_CHARS} (or an Enter arrives within
+ *   {@link PASTE_BURST_CHAR_INTERVAL_MS} of rapid characters), activates burst buffering and opens
+ *   a {@link PASTE_BURST_ENTER_SUPPRESS_MS} Enter-suppression window so the first `\r` NEVER submits.
+ */
+export function createPasteBurstStateMachine(options: PasteBurstOptions = {}): PasteBurstStateMachine {
+  const now = options.now ?? (() => Date.now());
+  const charIntervalMs = Math.max(1, options.charIntervalMs ?? PASTE_BURST_CHAR_INTERVAL_MS);
+  const activeIdleMs = Math.max(charIntervalMs, options.activeIdleMs ?? PASTE_BURST_ACTIVE_IDLE_MS);
+  const enterSuppressMs = Math.max(activeIdleMs, options.enterSuppressMs ?? PASTE_BURST_ENTER_SUPPRESS_MS);
+  const minFastChars = Math.max(2, Math.floor(options.minFastChars ?? PASTE_BURST_MIN_FAST_CHARS));
+
+  let active = false;
+  let buffer = "";
+  let fastCount = 0;
+  let lastCharAt = Number.NEGATIVE_INFINITY;
+  let burstWindowUntil = Number.NEGATIVE_INFINITY;
+
+  const flushBuffered = (): readonly PasteBurstDecision[] => {
+    if (buffer.length === 0) {
+      active = false;
+      fastCount = 0;
+      return [];
+    }
+    const text = sanitizePastedText(normalizeNewlines(buffer));
+    const wasActive = active || buffer.includes("\n");
+    buffer = "";
+    active = false;
+    fastCount = 0;
+    if (text.length === 0) {
+      return [];
+    }
+    return wasActive
+      ? [{ kind: "paste", text, unmarked: true }]
+      : [{ kind: "passthrough", text }];
+  };
+
+  return {
+    onChar(chunk, atMs = now()) {
+      if (chunk.length === 0) {
+        return [];
+      }
+      const events: PasteBurstDecision[] = [];
+      const delta = atMs - lastCharAt;
+      const isRapid = delta >= 0 && delta <= charIntervalMs;
+      const normalized = normalizeNewlines(chunk);
+
+      // Flush stale tentative buffer if a human pause elapsed before this character.
+      if (!active && buffer.length > 0 && !isRapid) {
+        events.push(...flushBuffered());
+      } else if (active && delta > activeIdleMs) {
+        events.push(...flushBuffered());
+      }
+
+      lastCharAt = atMs;
+
+      // Multi-char chunk with embedded newlines immediately enters/flushes as burst content.
+      if (normalized.includes("\n")) {
+        active = true;
+        buffer += normalized;
+        fastCount = Math.max(fastCount + normalized.length, minFastChars);
+        burstWindowUntil = atMs + enterSuppressMs;
+        return [...events, { kind: "hold" }];
+      }
+
+      if (active) {
+        buffer += normalized;
+        fastCount += normalized.length;
+        burstWindowUntil = atMs + enterSuppressMs;
+        return [...events, { kind: "hold" }];
+      }
+
+      // Multi-char printable burst delivered in one read without newlines.
+      if (normalized.length >= minFastChars) {
+        active = true;
+        buffer += normalized;
+        fastCount += normalized.length;
+        burstWindowUntil = atMs + enterSuppressMs;
+        return [...events, { kind: "hold" }];
+      }
+
+      if (isRapid) {
+        buffer += normalized;
+        fastCount += normalized.length;
+        if (fastCount >= minFastChars) {
+          active = true;
+          burstWindowUntil = atMs + enterSuppressMs;
+        }
+        return [...events, { kind: "hold" }];
+      }
+
+      // First character after idle: tentatively hold single ASCII char; pass through non-ASCII/IME immediately.
+      if (isPlainAsciiSingleChar(normalized)) {
+        buffer = normalized;
+        fastCount = 1;
+        return [...events, { kind: "hold" }];
+      }
+      fastCount = 1;
+      return [...events, { kind: "passthrough", text: sanitizePastedText(normalized) }];
+    },
+
+    onEnter(atMs = now()) {
+      const delta = atMs - lastCharAt;
+      const isRapid = delta >= 0 && delta <= charIntervalMs;
+
+      // Active burst (or rapid arrival right after buffered chars): absorb newline, never submit!
+      if (active && delta <= activeIdleMs) {
+        buffer += "\n";
+        lastCharAt = atMs;
+        burstWindowUntil = atMs + enterSuppressMs;
+        return [{ kind: "hold" }];
+      }
+      if (!active && buffer.length > 0 && isRapid && fastCount >= 2) {
+        active = true;
+        buffer += "\n";
+        lastCharAt = atMs;
+        burstWindowUntil = atMs + enterSuppressMs;
+        return [{ kind: "hold" }];
+      }
+
+      const events: PasteBurstDecision[] = [];
+      if (buffer.length > 0) {
+        events.push(...flushBuffered());
+      }
+
+      // Inside the post-burst Enter-suppression window: convert `\r` to newline, never submit!
+      if (atMs < burstWindowUntil) {
+        burstWindowUntil = atMs + enterSuppressMs;
+        lastCharAt = atMs;
+        return [...events, { kind: "newline" }];
+      }
+
+      lastCharAt = atMs;
+      return [...events, { kind: "submit" }];
+    },
+
+    flushIfDue(atMs = now()) {
+      if (buffer.length === 0) {
+        return [];
+      }
+      const threshold = active ? activeIdleMs : charIntervalMs;
+      if (atMs - lastCharAt >= threshold) {
+        return flushBuffered();
+      }
+      return [];
+    },
+
+    flushNow() {
+      return flushBuffered();
+    },
+
+    isActive(atMs = now()) {
+      return active || atMs < burstWindowUntil;
+    },
+
+    shouldSuppressEnter(atMs = now()) {
+      const delta = atMs - lastCharAt;
+      if (active && delta <= activeIdleMs) return true;
+      if (!active && buffer.length > 0 && delta >= 0 && delta <= charIntervalMs && fastCount >= 2) return true;
+      return atMs < burstWindowUntil;
+    },
+
+    reset() {
+      active = false;
+      buffer = "";
+      fastCount = 0;
+      lastCharAt = Number.NEGATIVE_INFINITY;
+      burstWindowUntil = Number.NEGATIVE_INFINITY;
+    },
+  };
 }
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.

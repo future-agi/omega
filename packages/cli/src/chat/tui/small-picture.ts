@@ -210,6 +210,8 @@ export type Colour = readonly [red: number, green: number, blue: number];
 export interface SmallPicture extends Points {
   /** A PNG without anything but its points. */
   readonly png: Buffer;
+  /** Raw 24-bit RGB pixels (`width * height * 3`), populated when `includeRgb` is requested. */
+  readonly rgb?: Buffer;
 }
 
 export interface SmallPictureOptions {
@@ -222,6 +224,8 @@ export interface SmallPictureOptions {
   readonly tools?: readonly Tool[];
   /** The file as somebody has looked at it. Is it another one now, it is not read: it can have another size. */
   readonly stamp?: string;
+  /** Also return the decoded 24-bit RGB pixel buffer (used by Sixel and half-block renderers). */
+  readonly includeRgb?: boolean;
 }
 
 /** The picture in at most `most` points, with its own proportions and never larger than it is. Settles always, and never fails. */
@@ -277,8 +281,8 @@ async function makeSmall(
     const png = await pngOf(rgb, size);
     const mostBytes = options.mostBytes ?? MOST_SENT;
     return png.length <= mostBytes
-      ? { ...size, png }
-      : await smallerStill(rgb, size, mostBytes / png.length);
+      ? { ...size, png, ...(options.includeRgb === true ? { rgb } : {}) }
+      : await smallerStill(rgb, size, mostBytes / png.length, options.includeRgb === true);
   } catch {
     return stop.aborted ? "slow" : "broken";
   }
@@ -335,7 +339,12 @@ const ROWS_AT_ONCE = 48;
 const others = (): Promise<void> => new Promise((go) => setImmediate(go));
 
 /** The same points once more, with so much less of them that `part` of the bytes are left. */
-async function smallerStill(rgb: Buffer, from: Points, part: number): Promise<SmallPicture> {
+async function smallerStill(
+  rgb: Buffer,
+  from: Points,
+  part: number,
+  includeRgb = false,
+): Promise<SmallPicture> {
   // Fewer points are less alike, so a little less than the root of it.
   const scale = Math.sqrt(part) * 0.94;
   const size = {
@@ -347,7 +356,33 @@ async function smallerStill(rgb: Buffer, from: Points, part: number): Promise<Sm
     for (let x = 0; x < from.width; x += 1)
       for (let to = mean.row[y]! + mean.column[x]!, colour = 0; colour < 3; colour += 1, at += 1)
         mean.sums[to + colour]! += rgb[at]!;
-  return { ...size, png: await pngOf(await mean.rgb(), size) };
+  const nextRgb = await mean.rgb();
+  return { ...size, png: await pngOf(nextRgb, size), ...(includeRgb ? { rgb: nextRgb } : {}) };
+}
+
+/** Decode an in-memory PNG buffer into a target RGB grid (used when a custom image producer only returns PNG bytes). */
+export async function decodePngRgb(
+  png: Uint8Array,
+  to: Points,
+  ground: Colour,
+): Promise<{ readonly width: number; readonly height: number; readonly rgb: Buffer } | undefined> {
+  try {
+    const target = {
+      width: Math.max(1, Math.floor(to.width)),
+      height: Math.max(1, Math.floor(to.height)),
+    };
+    const mean = await readPng(
+      Readable.from([Buffer.from(png.buffer, png.byteOffset, png.byteLength)]),
+      target,
+      ground,
+      1,
+      new AbortController().signal,
+    );
+    if (typeof mean === "string") return undefined;
+    return { ...target, rgb: await mean.rgb() };
+  } catch {
+    return undefined;
+  }
 }
 
 // ── PNG, read in pieces ───────────────────────────────────────────────────────────────────────────

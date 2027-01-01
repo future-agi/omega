@@ -299,7 +299,7 @@ describe("ChatApp (Ink integration)", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toMatch(/^ *Omega in \S/u);      // the first line of a chat
     expect(frame).toContain("Opus 4.8");          // the model, as people say it
-    expect(frame).toContain("What should we do?");       // composer placeholder
+    expect(frame).toContain("Ask anything");       // composer placeholder
   });
 
   it("shows ONE plain settled line for a routed turn, with /verbose too", async () => {
@@ -319,7 +319,7 @@ describe("ChatApp (Ink integration)", () => {
     expect(frame).not.toContain("classifier");
 
     // No box of routes and receipts comes in its place: what ran stands in the rows below the message box.
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/verbose on");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("output mode: verbose"));
     expect(lastFrame() ?? "").not.toContain("how this ran");
@@ -341,7 +341,7 @@ describe("ChatApp (Ink integration)", () => {
     await pause(60);
     handlers!.onMessage({ id: "sys-1", role: "system", text: "Message failed.\n[TUI-TURN-001]" });
     handlers!.onStatus({ busy: false, statusLabel: "failed" });
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     expect(lastFrame() ?? "").toContain("This message broke off, and Omega does not know why");
     expect(lastFrame() ?? "").not.toContain("the plan is not finished yet");
   });
@@ -358,7 +358,7 @@ describe("ChatApp (Ink integration)", () => {
       resolveApproval() {},
     };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     handlers!.onMessage({ id: "gate-1", role: "system", text: "Completion gate: first workspace edit recorded", verboseOnly: true });
     handlers!.onMessage({ id: "note-1", role: "system", text: "plain operator notice" });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("plain operator notice"));
@@ -382,7 +382,7 @@ describe("ChatApp (Ink integration)", () => {
       resolveApproval() {},
     };
     const { lastFrame, frames } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     handlers!.onStatus({ busy: true, statusLabel: "thinking" });
     await pause(60);
     const before = frames.length;
@@ -427,7 +427,7 @@ describe("ChatApp (Ink integration)", () => {
     );
     // Default (non-verbose): no panel and no settled line for a plain answer.
     expect(lastFrame() ?? "").not.toContain("◇ how this ran");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/verbose on");
     // Even after opting into verbose, a plain turn stays silent — no run panel.
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("verbose"));
@@ -437,7 +437,7 @@ describe("ChatApp (Ink integration)", () => {
   it("flags an unknown /model <name> before opening the picker", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/model gpt-9");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("\"gpt-9\" isn't a known model"));
   });
@@ -446,7 +446,7 @@ describe("ChatApp (Ink integration)", () => {
     await allSlashCommandEntries();
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     await submitSlashLine(stdin, lastFrame, "/help");
     await vi.waitFor(() => {
@@ -467,7 +467,7 @@ describe("ChatApp (Ink integration)", () => {
   it("renders the workflow route guide from the live slash path", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={120} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     await submitSlashLine(stdin, lastFrame, "/workflow");
 
@@ -490,7 +490,7 @@ describe("ChatApp (Ink integration)", () => {
         columns={130}
       />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     await submitSlashLine(stdin, lastFrame, "/overview");
 
@@ -508,7 +508,7 @@ describe("ChatApp (Ink integration)", () => {
     await allSlashCommandEntries();
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     stdin.write("\x10"); // Ctrl-P opens the command palette.
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Commands +1 to \d+ of \d+/u));
@@ -524,7 +524,7 @@ describe("ChatApp (Ink integration)", () => {
 
     await vi.waitFor(() => {
       const frame = lastFrame() ?? "";
-      expect(frame).toMatch(/^[ │]*(?:You +)?\/review /mu);
+      expect(frame).toMatch(/^[ │]*(?:❯ )?\/review /mu);
       expect(frame).toContain("Enter sends · Esc back"); // the command is filled in, not sent
       expect(frame).not.toContain("streamed");
     });
@@ -668,7 +668,7 @@ describe("ChatApp (Ink integration)", () => {
     await vi.waitFor(() => expect(first.lastFrame() ?? "").toContain("❯ API key"));
     await waysReadable();
     first.stdin.write("\u001b"); // and the message box
-    await vi.waitFor(() => expect(first.lastFrame() ?? "").toMatch(/What should we do\?|First connect a model/u));
+    await vi.waitFor(() => expect(first.lastFrame() ?? "").toMatch(/Ask anything|First connect a model/u));
     expect(first.frames.join("\n")).not.toContain(pasted);
     first.unmount();
 
@@ -933,7 +933,7 @@ describe("ChatApp (Ink integration)", () => {
         <ChatApp controller={controller} initialStatus={STATUS} columns={100}
           workspaceRoot={dir} env={{ OMEGA_HOME: path.join(blocker, "home") } as NodeJS.ProcessEnv} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       await submitSlashLine(stdin, lastFrame, "/theme nebula");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("theme → nebula (couldn't save — session only)"));
       expect(lastFrame() ?? "").not.toContain("(saved)");
@@ -951,7 +951,7 @@ describe("ChatApp (Ink integration)", () => {
         <ChatApp controller={controller} initialStatus={STATUS} columns={100}
           workspaceRoot={dir} env={{ OMEGA_HOME: path.join(dir, "omega-home") } as NodeJS.ProcessEnv} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       await submitSlashLine(stdin, lastFrame, "/theme nebula");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("theme → nebula (saved)"));
       // The receipt is TRUE: the next launch's store sees the theme.
@@ -973,18 +973,18 @@ describe("ChatApp (Ink integration)", () => {
         <ChatApp controller={controller} initialStatus={STATUS} columns={100}
           workspaceRoot={dir} env={{ OMEGA_HOME: path.join(dir, "omega-home") } as NodeJS.ProcessEnv} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       await submitSlashLine(stdin, lastFrame, "/theme");
       await vi.waitFor(() => {
         const f = lastFrame() ?? "";
-        expect(f).toContain("Colours");
-        expect(f).toContain("The screen shows each one while you look.");
+        expect(f).toContain("Select Syntax Theme");
+        expect(f).toMatch(/❯ auto \(current\)/u);
       });
       stdin.write("\r"); // Enter keeps the highlighted (current) theme: `auto`, a fresh install's default (X02)
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("theme → auto (saved)"));
       const raw = JSON.parse(readFileSync(path.join(dir, "omega-home", "tui-preferences.json"), "utf8")) as { theme?: string };
       expect(raw.theme).toBe("auto");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?")); // composer back (overlay closed)
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything")); // composer back (overlay closed)
       unmount();
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -1000,12 +1000,12 @@ describe("ChatApp (Ink integration)", () => {
         <ChatApp controller={controller} initialStatus={STATUS} columns={100}
           workspaceRoot={dir} env={{ OMEGA_HOME: path.join(dir, "omega-home") } as NodeJS.ProcessEnv} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       await submitSlashLine(stdin, lastFrame, "/theme");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("The screen shows each one while you look."));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Select Syntax Theme"));
       await new Promise((r) => setTimeout(r, 80)); // let the overlay's useInput settle before the Esc key
       stdin.write(String.fromCharCode(27)); // Esc → restore
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       expect(lastFrame() ?? "").not.toContain("unchanged");
       expect(lastFrame() ?? "").not.toContain("(saved)");
       // Nothing was persisted — the prefs file has no theme key (or none at all).
@@ -1014,7 +1014,7 @@ describe("ChatApp (Ink integration)", () => {
         const raw = JSON.parse(readFileSync(prefsPath, "utf8")) as { theme?: string };
         expect(raw.theme).toBeUndefined();
       }
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?")); // composer back
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything")); // composer back
       unmount();
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -1025,7 +1025,7 @@ describe("ChatApp (Ink integration)", () => {
     // Immediate scheduler so the scripted stream resolves synchronously on the microtask queue.
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?")); // Ink ready
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything")); // Ink ready
     stdin.write("hello there");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello there")); // typed into the composer
     stdin.write("\r"); // submit → App local-echoes the line into the transcript, then runs the turn
@@ -1045,7 +1045,7 @@ describe("ChatApp (Ink integration)", () => {
       }
     });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/new");
     await vi.waitFor(() => {
       expect(controller.dispatched).toContain("/new"); // the real session reset, not just a wiped screen
@@ -1056,7 +1056,7 @@ describe("ChatApp (Ink integration)", () => {
   it("/new without a backend bridge falls back to a local clear with an honest note", async () => {
     const controller = createBackendSlashProbeController(); // no dispatchSlash
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/new");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("new chat started — transcript cleared (memory stays)."));
   });
@@ -1064,7 +1064,7 @@ describe("ChatApp (Ink integration)", () => {
   it("/clear wipes the screen AND leaves a receipt (a bare wipe read as a lost session)", async () => {
     const controller = createBackendSlashProbeController(); // no dispatchSlash
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/clear");
     // OMEGA-QA-045 — the old receipt said "transcript cleared — the conversation continues; /new
     // starts a fresh chat." The privacy screen pointed users here to DELETE stored history, and this
@@ -1098,7 +1098,7 @@ describe("ChatApp (Ink integration)", () => {
       }
     });
     const { lastFrame, stdin, stdout } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/status");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("ran /status"));
     const framesBeforeCls = stdout.frames.length;
@@ -1119,7 +1119,7 @@ describe("ChatApp (Ink integration)", () => {
     // (App.model-binds.test.tsx); this one cannot, so the controller's own refusal is what is shown.
     const { loginApiKey: _loginApiKey, ...controller } = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
     await settleInkInput();
@@ -1150,7 +1150,7 @@ describe("ChatApp — society mode (Phase F)", () => {
       ...controller
     } = base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     await submitSlashLine(stdin, lastFrame, "/society-mode");
 
@@ -1162,7 +1162,7 @@ describe("ChatApp — society mode (Phase F)", () => {
   it("/society-mode toggles routing on and confirms it in the transcript", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?")); // Ink ready
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything")); // Ink ready
     // Drive the App's REAL slash routing — the bare `/society` would hit the backend registry; `/society-mode`
     // is the TUI-native toggle. (Robust input via state-transition waits, not fixed sleeps.)
     await submitSlashLine(stdin, lastFrame, "/society-mode");
@@ -1173,7 +1173,7 @@ describe("ChatApp — society mode (Phase F)", () => {
   it("/society-mode auto enables the L4 dual-process gate (routing active, per-turn decision)", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/society-mode auto");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega decides for each message"));
     expect(controller.societyMode?.()).toBe(true); // routing active (gate decides per turn)
@@ -1182,7 +1182,7 @@ describe("ChatApp — society mode (Phase F)", () => {
   it("/society-mode elastic points at workflow elastic and task-tree proof", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={120} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     await submitSlashLine(stdin, lastFrame, "/society-mode elastic");
 
@@ -1197,7 +1197,7 @@ describe("ChatApp — society mode (Phase F)", () => {
       societyConfig: () => ({ depth: 2, maxAgents: 6 }),
     };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={120} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     await submitSlashLine(stdin, lastFrame, "/society-mode elastic");
     await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("with more agents for more parts"));
@@ -1229,7 +1229,7 @@ describe("ChatApp — society mode (Phase F)", () => {
       if (TEAM_WORKS.test(mid)) break;
     }
     expect(mid).toMatch(TEAM_WORKS); // the team is one of the running rows
-    expect(mid).toMatch(/◆ .* · Esc/u);
+    expect(mid).toMatch(/✦ .* · Esc/u);
     // Now run the remaining events → the single answer settles and the (turn-scoped) tree clears.
     while (queue.length > 0) { queue.shift()!(); }
     await tick();
@@ -1258,7 +1258,7 @@ describe("ChatApp — society mode (Phase F)", () => {
     await vi.waitFor(() => expect(withSoc.lastFrame() ?? "").toMatch(TEAM_WORKS)); // the team is one of the running rows
     expect(withSoc.lastFrame()).not.toMatch(/esc to interrupt|Thinking/u); // standalone spinner suppressed
     const noSoc = render(<ChatApp controller={mk(false)} initialStatus={{ ...STATUS, busy: true }} columns={100} />);
-    await vi.waitFor(() => expect(noSoc.lastFrame() ?? "").toMatch(/◆ +Waiting for .*Esc stops/u)); // ...but a normal busy turn still shows it
+    await vi.waitFor(() => expect(noSoc.lastFrame() ?? "").toMatch(/✦ +Waiting for .*Esc stops/u)); // ...but a normal busy turn still shows it
   });
 });
 
@@ -1268,7 +1268,7 @@ describe("ChatApp — address control (Phase G: /talk, 1-in/1-out)", () => {
   it("/talk <role> sets the addressee pill + enables society routing", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?")); // Ink ready
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything")); // Ink ready
     await submitSlashLine(stdin, lastFrame, "/talk researcher");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/talking to researcher/i));
     expect(controller.addressee?.()).toBe("researcher"); // routed to the controller
@@ -1281,7 +1281,7 @@ describe("ChatApp — address control (Phase G: /talk, 1-in/1-out)", () => {
     const submit = controller.submit.bind(controller);
     controller.submit = (text: string) => { submitted.push(text); submit(text); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/talk researcher what is a bloom filter");
     await vi.waitFor(() => expect(submitted).toEqual(["what is a bloom filter"]));
     expect(controller.addressee?.()).toBe("researcher");
@@ -1293,7 +1293,7 @@ describe("ChatApp — address control (Phase G: /talk, 1-in/1-out)", () => {
     const submit = controller.submit.bind(controller);
     controller.submit = (text: string) => { submitted.push(text); submit(text); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("/talk researcher ");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/talk researcher"));
     await settleInkInput();
@@ -1320,7 +1320,7 @@ describe("ChatApp — address control (Phase G: /talk, 1-in/1-out)", () => {
     const submit = controller.submit.bind(controller);
     controller.submit = (text: string) => { submitted.push(text); submit(text); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/talk what is a bloom filter");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/isn't a team role, so nothing was sent/));
     expect(submitted).toEqual([]);
@@ -1360,7 +1360,7 @@ describe("ChatApp — Escape (Phase R)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await tick();
     controller.submit("do a long thing");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/◆ +Waiting for .*Esc stops/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/✦ +Waiting for .*Esc stops/u));
     await submitSlashLine(stdin, lastFrame, "/stop");
     await vi.waitFor(() => expect(interruptSpy).toHaveBeenCalled());
   });
@@ -1384,7 +1384,7 @@ describe("ChatApp — Escape (Phase R)", () => {
     const origInterrupt = controller.interrupt.bind(controller);
     controller.interrupt = () => { interruptSpy(); origInterrupt(); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     // First press: NO exit — the on-screen hint says a second press is what exits.
     stdin.write("\x03");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ctrl+C again leaves"));
@@ -1402,7 +1402,7 @@ describe("ChatApp — Escape (Phase R)", () => {
     const origStop = controller.stop.bind(controller);
     controller.stop = () => { stopSpy(); origStop(); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     const nowSpy = vi.spyOn(Date, "now");
     try {
       nowSpy.mockReturnValue(1_000_000);
@@ -1433,7 +1433,7 @@ describe("ChatApp — Escape (Phase R)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await tick();
     controller.submit("do a long thing");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/◆ +Waiting for .*Esc stops/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/✦ +Waiting for .*Esc stops/u));
     stdin.write("\x03");
     await vi.waitFor(() => expect(interruptSpy).toHaveBeenCalled());
     expect(stopSpy).not.toHaveBeenCalled();
@@ -1453,7 +1453,7 @@ describe("ChatApp — Escape (Phase R)", () => {
       resolveApproval() {},
     };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     handlers!.onStatus({ busy: true, statusLabel: "running /delegate" });
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Running \/delegate/u));
     stdin.write("\x03");
@@ -1475,7 +1475,7 @@ describe("ChatApp — Escape (Phase R)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} dispatchBackend={dispatchBackend} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/status");
     await vi.waitFor(() => expect(dispatchBackend).toHaveBeenCalledWith("/status", expect.any(AbortSignal)));
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Running \/status/u));
@@ -1498,7 +1498,7 @@ describe("ChatApp — Escape (Phase R)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={110} dispatchBackend={dispatchBackend} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/status");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Running \/status/u));
     stdin.write(ESC);
@@ -1520,9 +1520,9 @@ describe("ChatApp — Escape (Phase R)", () => {
       resolveApproval() {},
     };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     handlers!.onStatus({ busy: true, statusLabel: "thinking" });
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/◆ +Waiting for .*Esc stops/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/✦ +Waiting for .*Esc stops/u));
     stdin.write("\x03\x03"); // both presses in one chunk: the second reads the pre-rerender closure
     await pause(400);
     expect(stop).not.toHaveBeenCalled();
@@ -1539,7 +1539,7 @@ describe("ChatApp — Escape (Phase R)", () => {
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
     await tick();
     controller.submit("do a long thing"); // onStatus({busy:true}) fires synchronously; the rest is queued
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/◆ +Waiting for .*Esc stops/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/✦ +Waiting for .*Esc stops/u));
     stdin.write(ESC);
     await vi.waitFor(() => expect(interruptSpy).toHaveBeenCalled());
   });
@@ -1547,20 +1547,20 @@ describe("ChatApp — Escape (Phase R)", () => {
   it("the second Esc clears the composer draft when idle", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("draft xyzzy");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("draft xyzzy"));
     stdin.write(ESC);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Esc again clears it"));
     stdin.write(ESC);
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("draft xyzzy"));
-    expect(lastFrame() ?? "").toContain("What should we do?"); // placeholder back → composer empty
+    expect(lastFrame() ?? "").toContain("Ask anything"); // placeholder back → composer empty
   });
 
   it("double-Esc rewinds the previous message into the composer for editing", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("alpha beta gamma");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("alpha beta gamma"));
     stdin.write("\r"); // submit → user echo into transcript, composer clears, history records it
@@ -1578,7 +1578,7 @@ describe("ChatApp — permission mode cycling (Phase W / Y)", () => {
   it("Shift+Tab cycles the permission mode and confirms it in the transcript", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("[Z"); // Shift+Tab
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Omega now (?:asks first|edits without asking|only plans)\./));
     expect(controller.permissionMode?.()).toBe("auto-edit"); // default → auto-edit (first cycle step)
@@ -1587,7 +1587,7 @@ describe("ChatApp — permission mode cycling (Phase W / Y)", () => {
   it("/login opens the accounts, and behind the first row the ways to connect a model", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/login");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Accounts[^]*❯ Add an account or a key/u)); // one is connected
     await new Promise((resolve) => setTimeout(resolve, 650)); // right behind the Enter that opened it, the next one takes nothing
@@ -1599,7 +1599,7 @@ describe("ChatApp — permission mode cycling (Phase W / Y)", () => {
   it("/login → 'API key' opens the field that shows no key", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/login");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Accounts[^]*❯ Add an account or a key/u)); // one is connected
     await new Promise((resolve) => setTimeout(resolve, 650)); // right behind the Enter that opened it, the next one takes nothing
@@ -1613,7 +1613,7 @@ describe("ChatApp — permission mode cycling (Phase W / Y)", () => {
   it("/mode <name> sets the posture via the controller", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/mode plan");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Omega now only plans."));
     expect(controller.permissionMode?.()).toBe("plan");
@@ -1622,7 +1622,7 @@ describe("ChatApp — permission mode cycling (Phase W / Y)", () => {
   it("/mode yolo does not grant full-access — /yolo is a receipt, not a weaken alias", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/mode yolo");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/yolo does not turn off approvals"));
     expect(controller.permissionMode?.()).toBe("default");
@@ -1638,7 +1638,7 @@ describe("ChatApp — permission mode cycling (Phase W / Y)", () => {
     const dispatchSlash = controller.dispatchSlash?.bind(controller);
     controller.dispatchSlash = (line: string) => { dispatched.push(line); dispatchSlash?.(line); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/permission-mode yolo");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/yolo does not turn off approvals"));
     expect(controller.permissionMode?.()).toBe("default");
@@ -1654,7 +1654,7 @@ describe("ChatApp — queued tasks while busy (parity with Claude/Codex)", () =>
     const queue: Array<() => void> = [];
     const controller = createMockTuiController({ schedule: (fn) => { queue.push(fn); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     // First task → the mock controller flips busy:true synchronously (reply is queued in the scheduler).
     stdin.write("first task");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first task"));
@@ -1709,7 +1709,7 @@ describe("ChatApp — queue by default, explicit steer now, Esc flushes", () => 
     const turnQueue = createTuiTurnQueue();
     const { controller, submitted } = createSteeringController(turnQueue);
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
     stdin.write("\r");
@@ -1727,7 +1727,7 @@ describe("ChatApp — queue by default, explicit steer now, Esc flushes", () => 
     const turnQueue = createTuiTurnQueue();
     const { controller, submitted } = createSteeringController(turnQueue);
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
     stdin.write("\r");
@@ -1744,7 +1744,7 @@ describe("ChatApp — queue by default, explicit steer now, Esc flushes", () => 
     const turnQueue = createTuiTurnQueue();
     const { controller, pendingSteers } = createSteeringController(turnQueue);
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
     stdin.write("\r");
@@ -1760,7 +1760,7 @@ describe("ChatApp — queue by default, explicit steer now, Esc flushes", () => 
     const turnQueue = createTuiTurnQueue();
     const { controller, pendingSteers } = createSteeringController(turnQueue);
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("first job\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(EMPTY_WHILE_IT_WORKS));
     stdin.write("queued correction\r");
@@ -1774,7 +1774,7 @@ describe("ChatApp — queue by default, explicit steer now, Esc flushes", () => 
     const turnQueue = createTuiTurnQueue();
     const { controller } = createSteeringController(turnQueue);
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
     stdin.write("\r");
@@ -1811,7 +1811,7 @@ describe("ChatApp — a start of somebody who has used Omega before", () => {
     const { lastFrame } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} workspaceRoot={home} env={{ OMEGA_HOME: home, HOME: home }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     // The header waits above the message box for the safety line, which is printed right under it.
     expect((lastFrame() ?? "").split("\n").slice(0, 2).map((row) => row.trim())).toEqual([expect.stringMatching(/^Omega in omega-returning-\S+, main$/u), ""]);
     expect(lastFrame() ?? "").not.toMatch(/Try: |tip ·|tip: /u);
@@ -1907,7 +1907,7 @@ describe("ChatApp — /mcp add (Phase MCP: the REAL wired path App→parser→co
       }
     };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/mcp add demo npx -y pkg");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/added .*demo.*gated/i));
     expect(lastFrame() ?? "").toMatch(/next start/i);
@@ -1921,7 +1921,7 @@ describe("ChatApp — /mcp add (Phase MCP: the REAL wired path App→parser→co
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
     const controller = { ...base, addMcpServer: () => { called = true; return { ok: true }; } };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/mcp add lonely"); // a stdio server with no command
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/command|required|usage/i));
     expect(called).toBe(false);
@@ -1940,7 +1940,7 @@ describe("ChatApp — /schedule (Phase V: the wired path App→parser→controll
       }
     } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/schedule in 5m water the plants");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/scheduled sch_test1/i));
     expect(created).toHaveLength(1);
@@ -1954,7 +1954,7 @@ describe("ChatApp — /schedule (Phase V: the wired path App→parser→controll
       scheduleTask: () => Promise.reject(new Error("not scheduled: Sandbox command is denied by policy: rm"))
     } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/schedule when rm -rf build then tell me");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/not scheduled: Sandbox command is denied by policy: rm/));
     expect(lastFrame() ?? "").not.toMatch(/[⏰◇] scheduled/);
@@ -1967,7 +1967,7 @@ describe("ChatApp — /schedule (Phase V: the wired path App→parser→controll
       listScheduledTasks: () => { throw new Error("the scheduled tasks can not be read: EACCES: permission denied"); }
     } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/schedule list");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("the scheduled tasks can not be read: EACCES"));
     expect(lastFrame() ?? "").not.toContain("no scheduled tasks.");
@@ -1980,7 +1980,7 @@ describe("ChatApp — /schedule (Phase V: the wired path App→parser→controll
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
     const controller = { ...base, scheduleTask: () => { created += 1; return Promise.resolve({ id: "x", prompt: "", trigger: { kind: "once", at: 0 }, status: "pending" as const, createdAt: 0, fireCount: 0 }); } } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/schedule in 5q nope"); // bad duration
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/bad duration|usage/i));
     expect(created).toBe(0);
@@ -1999,7 +1999,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     // Only the async list: the panel must sample host resources on that path too.
     delete (controller as { listProcesses?: unknown }).listProcesses;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/ps");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("sleep 30"));
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/main · CPU .* · RSS \d/u));
@@ -2016,7 +2016,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
       ]
     } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/processes");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("scheduled"));
     expect(lastFrame() ?? "").not.toContain(secret);
@@ -2036,7 +2036,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
       interrupt: () => { interrupted += 1; }
     } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/processes");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("nightly")); // the panel (with the row) is mounted
     await stopMarked(stdin, lastFrame); // the selected (scheduled) row
@@ -2052,7 +2052,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
       cancelScheduledTask: () => { throw new Error("the scheduled tasks can not be read: EACCES: permission denied"); }
     } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/processes");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("nightly"));
     await stopMarked(stdin, lastFrame);
@@ -2067,7 +2067,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
       listProcesses: () => [{ id: "bg-1", kind: "background-task" as const, label: "build the report", status: "running" as const }]
     } as typeof base;
     const { lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     const text = readTuiExitEpilogue(controller);
     expect(text).toContain("Stopped with this chat: the task “build the report”.");
     expect(text).toContain("What the task did so far is kept: open the chat again, and /tasks shows how to go on with it.");
@@ -2086,7 +2086,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
       interrupt: () => { interrupted += 1; }
     } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/processes");
     // The background tray names a running row too, so wait for the panel's own header before pressing Enter.
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Running work[\s\S]*build the report/));
@@ -2111,7 +2111,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
       interrupt: () => { interrupted += 1; }
     } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/processes");
     // The background tray names a running shell too, so wait for the panel's own header before pressing Enter.
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Running work[\s\S]*pnpm test/));
@@ -2128,7 +2128,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
     const controller = { ...base, listProcesses: () => rows } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/processes");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Nothing runs right now."));
     rows = [{ id: "qs-1", kind: "shell", label: "sleep 6", status: "running", detail: "! shell" }];
@@ -2163,7 +2163,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
       interrupt: () => { interrupted += 1; }
     } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/processes");
     await vi.waitFor(() => expect(selectedRowLine(lastFrame() ?? "")).toContain("coder lane"));
     stdin.write("\u001B[B"); // Down → the user picks `sleep 6`
@@ -2191,7 +2191,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
       cancelBackgroundTask: (id: string) => { cancelledBg.push(id); }
     } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/processes");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Nothing runs right now."));
     rows = [{ id: "bg-1", kind: "background-task", label: "coder lane", status: "running" }];
@@ -2223,7 +2223,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
       cancelScheduledTask: (id: string) => { cancelledSched.push(id); return true; }
     } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/processes");
     await vi.waitFor(() => expect(selectedRowLine(lastFrame() ?? "")).toContain("coder lane"));
     stdin.write("\u001B[B"); // Down → the user picks the scheduled row
@@ -2251,7 +2251,7 @@ describe("ChatApp — process panel per-row cancel (Phase V.4)", () => {
       interrupt: () => { interrupted += 1; }
     } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/processes");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("notion"));
     await stopMarked(stdin, lastFrame);
@@ -2270,7 +2270,7 @@ describe("ChatApp — focus view", () => {
     writeFileSync(path.join(home, "tui-preferences.json"), JSON.stringify(saved));
     const { lastFrame, unmount } = render(<ChatApp controller={createMockTuiController({ schedule: () => {} })} initialStatus={STATUS} columns={100} rows={30} fullscreen fullscreenByFlag={fullscreenByFlag} workspaceRoot={home} env={{ OMEGA_HOME: home, HOME: home }} />);
     try {
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       expect((lastFrame() ?? "").includes("focus · latest turn")).toBe(applies);
     } finally {
       unmount();
@@ -2283,7 +2283,7 @@ describe("ChatApp — focus view", () => {
     const base = createMockTuiController({ schedule: () => {} });
     const controller = { ...base, start(h: TuiEventHandlers) { handlers = h; base.start(h); } };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     handlers!.onMessage({ id: "focus-history", role: "assistant", text: "an earlier settled answer" });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("an earlier settled answer"));
     await submitSlashLine(stdin, lastFrame, "/focus on");
@@ -2302,9 +2302,9 @@ describe("ChatApp — resize awareness (Phase RESIZE)", () => {
   // while separately asserting that resize neither rewrites nor duplicates settled scrollback.
   const idleRegions = (frame: string): { scrollback: string; live: string } => {
     const lines = frame.replace(/\x1b\[[0-9;]*m/g, "").split("\n");
-    const prompt = lines.findIndex((line) => line.includes("What should we d")); // the narrowest one cuts the last letters
+    const prompt = lines.findIndex((line) => line.includes("Ask anything"));
     expect(prompt, frame).toBeGreaterThan(0);
-    expect(lines[prompt - 1]).toMatch(/^ *▄+ *$/u);
+    expect(lines[prompt - 1]).toMatch(/^ *─+ *$/u);
     return { scrollback: lines.slice(0, prompt - 1).join("\n"), live: lines.slice(prompt - 1).join("\n") };
   };
   /** What was said, without the margin, which a narrow window gives away. */
@@ -2318,7 +2318,7 @@ describe("ChatApp — resize awareness (Phase RESIZE)", () => {
     const controller = createMockTuiController({ schedule: () => {} });
     // NO `columns` prop → the App tracks the (fake) stdout's live width + resize events.
     const { lastFrame, stdout } = render(<ChatApp controller={controller} initialStatus={STATUS} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     const before = idleRegions(lastFrame() ?? "");
     const wide = widest(before.live);
     expect(wide).toBe(surfaceEdge(100) + surfaceWidth(100)); // the box ends where every surface does
@@ -2344,7 +2344,7 @@ describe("ChatApp — resize awareness (Phase RESIZE)", () => {
   it("an explicit columns prop (tests) wins and ignores resize events", async () => {
     const controller = createMockTuiController({ schedule: () => {} });
     const { lastFrame, stdout } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={70} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     const before = widest(idleRegions(lastFrame() ?? "").live);
     expect(before).toBe(surfaceEdge(70) + surfaceWidth(70));
     resize(stdout, 20);
@@ -2357,7 +2357,7 @@ describe("ChatApp — resize awareness (Phase RESIZE)", () => {
     const base = createMockTuiController({ schedule: () => {} });
     const controller = { ...base, start(h: TuiEventHandlers) { handlers = h; base.start(h); } };
     const { lastFrame, stdout } = render(<ChatApp controller={controller} initialStatus={STATUS} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     const history = said((lastFrame() ?? "").split("\n")[0]!);
     resize(stdout, 32);
     await vi.waitFor(() => expect(widest(idleRegions(lastFrame() ?? "").live)).toBe(32));
@@ -2382,7 +2382,7 @@ describe("ChatApp — /mcp key (Phase MCP 3b: masked secret entry, never echoed)
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
     const controller = { ...base, storeMcpSecret: (name: string, value: string) => { stored.push({ name, value }); } } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/mcp key NOTION_TOKEN");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Paste the value of NOTION_TOKEN"));
     stdin.write("sk-supersecret-123"); // typed into the masked field
@@ -2404,7 +2404,7 @@ describe("ChatApp — /secret says where the value is", () => {
     const base = createMockTuiController({ schedule: (fn) => { fn(); } });
     const controller = { ...base, storeMcpSecret: (name: string) => { stored.push(name); }, addChatSecret: () => shell } as typeof base;
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={200} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/secret MY_TOKEN");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Paste the value of MY_TOKEN"));
     stdin.write("made-up-value-1234");
@@ -2421,7 +2421,7 @@ describe("ChatApp — /import (Phase IMPORT: read-only preview)", () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     // env points HOME at a dir with no .hermes/.openclaw → both report 'not found' (no crash, no secrets)
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} env={{ HOME: "/tmp/omega-no-such-home-xyz" }} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/import");
     await vi.waitFor(() => {
       const f = lastFrame() ?? "";
@@ -2450,7 +2450,7 @@ describe("ChatApp — full-screen app mode (R3)", () => {
     expect(frame.split("\n")).toHaveLength(24);
     expect(frame.match(/Omega in /gu)).toHaveLength(1);  // the first words are the beginning of the chat
     expect(frame).toContain("build the retry wrapper");  // the transcript in the bounded region
-    expect(frame).toContain("What should we do?");              // pinned composer
+    expect(frame).toContain("Ask anything");              // pinned composer
     expect(frame).toContain("Opus 4.8");                // pinned calm status bar (essential-only model label)
   });
 
@@ -2498,7 +2498,7 @@ describe("ChatApp — I3 Ctrl-G $EDITOR round-trip", () => {
     );
     await tick();
     controller.submit("do a long thing");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/◆ +Waiting for .*Esc stops/u));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/✦ +Waiting for .*Esc stops/u));
     stdin.write("\x07");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("the editor opens once this turn finishes"));
     expect(editInEditor).not.toHaveBeenCalled();
@@ -2550,7 +2550,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
     const pending: Array<() => void> = [];
     const controller = createMockTuiController({ schedule: (fn) => { pending.push(fn); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await queueWhileBusy(stdin, lastFrame, ["second task"]);
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/goes out next {3}second task/u));
     // Only what works now: this controller takes no words in between, so Ctrl+S is not named (box-words.test.ts has the others).
@@ -2562,7 +2562,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
     const base = createMockTuiController({ schedule: () => {} });
     const controller = { ...base, start: (given: TuiEventHandlers) => { h = given; base.start(given); } };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={80} rows={24} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await queueWhileBusy(stdin, lastFrame, ["second task", "third task"]);
     h!.onApproval({ id: "a1", command: "npm test", risk: "high", allowedDecisions: ["deny", "once"], workspaceContained: true, fromLocalGate: true });
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("2 messages wait · Next: second task"));
@@ -2576,7 +2576,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
     const pending: Array<() => void> = [];
     const controller = createMockTuiController({ schedule: (fn) => { pending.push(fn); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await queueWhileBusy(stdin, lastFrame, ["second task", "third task"]);
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/then {3,}third task/u));
     stdin.write("\u001B[1;3A"); // alt+↑
@@ -2607,7 +2607,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
       stop() {}
     };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
     stdin.write("\r");
@@ -2654,7 +2654,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
       stop() {}
     };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("first job");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
     stdin.write("\r");
@@ -2681,7 +2681,7 @@ describe("ChatApp — W1-03 one queue (alt+↑ pop-to-edit, honest footer, contr
     const origSubmit = controller.submit.bind(controller);
     controller.submit = (text) => { submitted.push(text); origSubmit(text); };
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("first task");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first task"));
     stdin.write("\r");
@@ -2890,31 +2890,31 @@ describe("ChatApp — transcript pager + /copy + /raw (W2-03)", () => {
   it("Ctrl-T opens the pager over the composer and q closes it", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("\x14"); // Ctrl-T
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("transcript · 0 entries"));
     expect(lastFrame() ?? "").toContain("nothing here yet — say something first.");
     expect(lastFrame() ?? "").toContain("nothing in the saved record yet"); // demo run — no record claim
     stdin.write("q");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     expect(lastFrame() ?? "").not.toContain("transcript · 0 entries");
   });
 
   it("Ctrl-T then ONE Esc closes the pager (the footer's promise holds for Esc too)", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("\x14"); // Ctrl-T
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Esc closes"));
     stdin.write("\u001b");
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     expect(lastFrame() ?? "").not.toContain("Esc closes");
   });
 
   it("Ctrl-T after a turn shows the numbered conversation entries", async () => {
     const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("hello there");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello there"));
     stdin.write("\r");
@@ -2932,7 +2932,7 @@ describe("ChatApp — transcript pager + /copy + /raw (W2-03)", () => {
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         copyToClipboard={(text) => { copied.push(text); return "clipboard"; }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("hello there");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello there"));
     stdin.write("\r");
@@ -2951,7 +2951,7 @@ describe("ChatApp — transcript pager + /copy + /raw (W2-03)", () => {
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         copyToClipboard={(text) => { copied.push(text); return "clipboard"; }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/copy");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("nothing to copy yet — no assistant reply"));
     expect(copied).toHaveLength(0);
@@ -2967,7 +2967,7 @@ describe("ChatApp — transcript pager + /copy + /raw (W2-03)", () => {
       <ChatApp controller={controller} initialStatus={STATUS} columns={100}
         copyToClipboard={(text) => { copied.push(text); return "clipboard"; }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     controller.fire((h) => h.onMessage({ id: "u1", role: "user", text: "[2 pasted lines]" }));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("[2 pasted lines"));
     await submitSlashLine(stdin, lastFrame, "/copy 1");
@@ -2982,7 +2982,7 @@ describe("ChatApp — transcript pager + /copy + /raw (W2-03)", () => {
   it("/raw toggles raw-source mode with a receipt scoped to the pager", async () => {
     const controller = createBackendSlashProbeController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/raw");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("raw mode ON — the transcript pager (Ctrl-T)"));
     await submitSlashLine(stdin, lastFrame, "/raw off");
@@ -2992,7 +2992,7 @@ describe("ChatApp — transcript pager + /copy + /raw (W2-03)", () => {
   it("/raw --json reports without flipping, and an unknown /raw argument changes nothing (f0009)", async () => {
     const controller = createBackendSlashProbeController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/raw --json");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain('"changed":false'));
     expect(lastFrame() ?? "").toContain('"on":false');
@@ -3014,7 +3014,7 @@ describe("ChatApp — transcript pager + /copy + /raw (W2-03)", () => {
       <ChatApp controller={controller} initialStatus={STATUS} columns={200}
         copyToClipboard={(text) => { copied.push(text); return "clipboard"; }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("hello there");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("hello there"));
     stdin.write("\r");
@@ -3058,7 +3058,7 @@ describe("ChatApp — W2-06 probe-first /mcp add (bridge-now offer)", () => {
   it("probes BEFORE saving, renders the bridge-now offer, and 'y' bridges via the existing reconnect", async () => {
     const { controller, probed, reconnected } = makeProbeController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/mcp add demo npx -y pkg");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Use them in this chat?"));
     expect(lastFrame() ?? "").toContain('Connecting to "demo"…');
@@ -3074,7 +3074,7 @@ describe("ChatApp — W2-06 probe-first /mcp add (bridge-now offer)", () => {
   it("'select' lists the probed tools and re-asks; a non-answer input dismisses the offer", async () => {
     const { controller, reconnected } = makeProbeController();
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/mcp add demo npx -y pkg");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Use them in this chat?"));
     stdin.write("select");
@@ -3114,7 +3114,7 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
       await promptTakesEnter(); // an answer that is saved counts once it was on the screen
       stdin.write("\r");
       // Waiting on the FRAME closing waits for the render flush (the store write is synchronous).
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?")); // the start's safety line says the rest
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything")); // the start's safety line says the rest
       expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i); // ceremony closed
       // The decision is persisted with a verifying receipt → full posture on the next resolve.
       const res = resolveDirectoryTrust({ workspaceRoot: ws, env });
@@ -3173,7 +3173,7 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
       await promptTakesEnter();
       stdin.write("\x1b"); // Esc → decide later (never a blank accept, never a saved decision)
       await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i)); // ceremony closed
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       const res = resolveDirectoryTrust({ workspaceRoot: ws, env });
       expect(res).toMatchObject({ decision: "reduced", posture: "reduced", inHand: true });
       expect(existsSync(path.join(env.OMEGA_HOME!, "directory-trust", "decisions.json"))).toBe(false);

@@ -25,9 +25,12 @@ export const MOUSE_ENABLE = "\x1b[?1000h\x1b[?1006h";
  */
 export const MOUSE_DISABLE = "\x1b[?1006l\x1b[?1000l";
 
-/** The full-screen chat also wants the moves of a held button (`1002`), for marking text. Lists and pages do not. */
-export const MARKING_ENABLE = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
-export const MARKING_DISABLE = "\x1b[?1006l\x1b[?1002l\x1b[?1000l";
+/**
+ * The full-screen chat also wants the moves of a held button (`1002`), for marking text, and those without one (`1003`), so that a row that
+ * opens lights up under the pointer. A terminal that does not know the last one stays with the one before. Lists and pages want neither.
+ */
+export const MARKING_ENABLE = "\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h";
+export const MARKING_DISABLE = "\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l";
 
 export type MouseButton = "left" | "middle" | "right";
 
@@ -142,6 +145,21 @@ export class ReportPieces {
     const behind = text.slice(whole[0].length);
     return [...(isInTime ? [] : typed), `\x1b[${whole[1]!}`, ...(behind === "" ? [] : [behind])];
   }
+}
+
+/** The column of a mouse report, counted from 1, whichever button or wheel it is of. */
+export function mouseColumn(seq: string): number | undefined {
+  const at = SGR_MOUSE_RE.exec(seq);
+  return at === null ? undefined : Number(at[2]);
+}
+
+/** Where the pointer is while no button is held; undefined for every other report. Counted from 1. */
+export function parseMouseMove(seq: string | undefined): { readonly col: number; readonly row: number } | undefined {
+  const match = SGR_MOUSE_RE.exec(seq ?? "");
+  if (match === null) return undefined;
+  const code = Number(match[1]);
+  const isMove = (code & WHEEL_BIT) === 0 && (code & MOTION_BIT) !== 0 && (code & BUTTON_MASK) === 3;
+  return isMove ? { col: Number(match[2]), row: Number(match[3]) } : undefined;
 }
 
 /** A button that goes down, moves while held, or comes up. */

@@ -57,7 +57,7 @@ async function twoChanges() {
     <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={40} />,
   );
   const frame = (): string => lastFrame() ?? "";
-  await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
   handlers!.onApproval(change("one"));
   handlers!.onApproval(change("two"));
   await vi.waitFor(() => expect(frame()).toContain("one.js"));

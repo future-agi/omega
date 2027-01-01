@@ -57,7 +57,7 @@ describe("the session list of a remote chat", () => {
     ["Ctrl-X", "\x18"],
   ])("%s lists the sessions of the server", async (_name, keys) => {
     const { requests, lastFrame, stdin } = openRemoteChat();
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write(keys);
     if (keys.startsWith("/")) {
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain(`❯ ${keys} `));

@@ -93,6 +93,11 @@ export interface PickerInputOptions {
    */
   readonly onText?: ((text: string, isPaste: boolean) => void) | undefined;
   /**
+   * For a list whose only field is its filter: a paste comes here whole, with its lines, and no part of it is a key. What to do with it, look
+   * for it or keep it for the message, the list decides.
+   */
+  readonly onPaste?: ((text: string) => void) | undefined;
+  /**
    * Letters that are keys of such a page all the same. They act when they are pressed; the first other letter right behind them says
    * that a word was meant, and they go to `onText` with it. So never one that changes or deletes something.
    */
@@ -126,11 +131,15 @@ function useTextForMessage(options: PickerInputOptions): {
       clearTimeout(paste.current.pause);
       const text = pastedText(paste.current.text);
       paste.current = { text: "" };
-      if (text.trim() !== "") give(text, true);
+      if (text.trim() === "") return;
+      if (latest.current.onPaste !== undefined) latest.current.onPaste(text);
+      else give(text, true);
     };
     const takes = (text: string, key: Key, pasted: boolean): true | "drop" | undefined => {
-      const { onText, letters: keys = "", breaksAreText } = latest.current;
-      if (onText === undefined || breaksAreText?.() === true) return undefined;
+      const { onText, onPaste, letters: keys = "", breaksAreText } = latest.current;
+      const isPage = onText !== undefined && breaksAreText?.() !== true;
+      if (!isPage && (onPaste === undefined || (!pasted && paste.current.text === "")))
+        return undefined;
       if (pasted) {
         clearTimeout(paste.current.pause);
         paste.current = {
@@ -140,6 +149,7 @@ function useTextForMessage(options: PickerInputOptions): {
         return true;
       }
       if (paste.current.text !== "") endPaste();
+      if (!isPage) return undefined;
       const before = letters.current;
       letters.current = { typed: "", at: Number.NEGATIVE_INFINITY };
       if (key.upArrow || key.downArrow) isLost.current = false;
@@ -200,7 +210,7 @@ export function usePickerInput(
   breaksAreText.current = options.breaksAreText;
   const { takes, endPaste } = useTextForMessage(options);
   const isPage = useRef(false);
-  isPage.current = options.onText !== undefined;
+  isPage.current = options.onText !== undefined || options.onPaste !== undefined;
   const blockEnd = useRef<NodeJS.Timeout | undefined>(undefined);
   useEffect(() => () => clearTimeout(blockEnd.current), []);
   const enterComesAlone = options.enterComesAlone === true;

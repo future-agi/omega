@@ -100,6 +100,9 @@ export type TuiSlashAction =
   | { readonly kind: "migrate"; readonly argv: readonly string[] }
   | { readonly kind: "tools"; readonly query?: string }
   | { readonly kind: "mcpAdd"; readonly argv: readonly string[] }
+  | { readonly kind: "mcpDiscover"; readonly source?: string }
+  | { readonly kind: "mcpImport"; readonly argv: readonly string[] }
+  | { readonly kind: "mcpBridge"; readonly target: string; readonly allowSecrets: boolean }
   | { readonly kind: "mcpReconnect"; readonly target?: string }
   | { readonly kind: "mcpTools"; readonly target: string }
   | { readonly kind: "mcpTrust"; readonly target: string }
@@ -1095,6 +1098,19 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
       if (parts[1]?.toLowerCase() === "add") {
         return { kind: "mcpAdd", argv: parts.slice(2) };
       }
+      if (parts[1]?.toLowerCase() === "discover" && !hasReceiptFlag(trimmed)) {
+        const source = parts.slice(2).find((part) => !part.startsWith("--"))?.trim();
+        return source !== undefined && source.length > 0 ? { kind: "mcpDiscover", source } : { kind: "mcpDiscover" };
+      }
+      if (parts[1]?.toLowerCase() === "import" && !hasReceiptFlag(trimmed)) {
+        return { kind: "mcpImport", argv: parts.slice(2) };
+      }
+      if (parts[1]?.toLowerCase() === "bridge" && !hasReceiptFlag(trimmed)) {
+        const target = parts.slice(2).find((part) => !part.startsWith("--"))?.trim();
+        if (target !== undefined && target.length > 0) {
+          return { kind: "mcpBridge", target, allowSecrets: parts.includes("--allow-secrets") };
+        }
+      }
       // `/mcp key <ENV_VAR>` — open the masked secret overlay to store that server credential (3b).
       if (parts[1]?.toLowerCase() === "key" && parts[2] !== undefined && parts[2].length > 0) {
         return { kind: "mcpKey", envVar: parts[2] };
@@ -1330,6 +1346,12 @@ export interface TuiSubmitHandlers {
   readonly modelRegistry?: (argv: readonly string[]) => void;
   /** Phase MCP — `/mcp add …`: parse the args + write a real (gated) MCP server config. */
   readonly mcpAdd: (argv: readonly string[]) => void;
+  /** Read-only discovery of external MCP configs (Hermes / Claude Code / Codex). */
+  readonly mcpDiscover?: (source: string | undefined) => void;
+  /** Explicitly-consented import + hot-connect of external MCP servers. */
+  readonly mcpImport?: (argv: readonly string[]) => void;
+  /** Explicitly-consented single-server import + hot-connect from Hermes / Claude Code / Codex. */
+  readonly mcpBridge?: (target: string, allowSecrets: boolean) => void;
   /** MCP.4 — `/mcp reconnect [name]`: load a configured server's tools into THIS session (no restart). */
   readonly mcpReconnect: (target: string | undefined) => void;
   /** Open the per-tool MCP selection checklist for one configured server. */
@@ -1457,6 +1479,9 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "tools": handlers.tools?.(action.query); return "tools";
     case "modelRegistry": if (handlers.modelRegistry !== undefined) { handlers.modelRegistry(action.argv); } else { handlers.backendSlash(`/${action.argv[0] === "models" ? "model" : "provider"} ${action.argv.slice(1).join(" ")}`); } return "modelRegistry";
     case "mcpAdd": handlers.mcpAdd(action.argv); return "mcpAdd";
+    case "mcpDiscover": if (handlers.mcpDiscover !== undefined) handlers.mcpDiscover(action.source); else handlers.backendSlash(`/mcp discover${action.source !== undefined ? ` ${action.source}` : ""}`); return "mcpDiscover";
+    case "mcpImport": if (handlers.mcpImport !== undefined) handlers.mcpImport(action.argv); else handlers.backendSlash(`/mcp import${action.argv.length > 0 ? ` ${action.argv.join(" ")}` : ""}`); return "mcpImport";
+    case "mcpBridge": if (handlers.mcpBridge !== undefined) handlers.mcpBridge(action.target, action.allowSecrets); else handlers.backendSlash(`/mcp bridge ${action.target}${action.allowSecrets ? " --allow-secrets" : ""}`); return "mcpBridge";
     case "mcpReconnect": handlers.mcpReconnect(action.target); return "mcpReconnect";
     case "mcpTools": if (handlers.mcpTools !== undefined) handlers.mcpTools(action.target); else handlers.backendSlash(`/mcp tools ${action.target}`); return "mcpTools";
     case "mcpTrust": handlers.mcpTrust?.(action.target); return "mcpTrust";
@@ -1836,7 +1861,7 @@ function tuiNativeUsage(name: string): string {
     case "/hardware-cursor":
       return "/ime on | off | status";
     case "/mcp":
-      return "/mcp add <name> <command...> | /mcp tools <name> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp trust <name>|--reset | /mcp enable|disable <name>";
+      return "/mcp discover | /mcp import [hermes|claude|codex|all] | /mcp bridge <name> | /mcp add <name> <command...> | /mcp tools <name> | /mcp key <ENV_VAR> | /mcp reconnect [name] | /mcp trust <name>|--reset | /mcp enable|disable <name>";
     case "/secret":
       return "/secret <ENV_VAR>";
     case "/schedule":

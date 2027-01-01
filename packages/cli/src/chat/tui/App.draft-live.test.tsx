@@ -95,7 +95,7 @@ async function goBusy(
   stdin: { write: (data: string) => void },
   lastFrame: () => string | undefined,
 ): Promise<void> {
-  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+  await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
   burst(stdin, "first job");
   await vi.waitFor(() => expect(lastFrame() ?? "").toContain("first job"));
   stdin.write("\r");
@@ -210,7 +210,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     const { lastFrame, stdin } = render(
       <ChatApp controller={createSteeringController(turnQueue)} initialStatus={STATUS} columns={100} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     burst(stdin, "abc");
     stdin.write("\u001B"); // Esc, while "abc" is still uncommitted in App's mirror
@@ -228,7 +228,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     const { lastFrame, stdin } = render(
       <ChatApp controller={createSteeringController(turnQueue)} initialStatus={STATUS} columns={100} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     burst(stdin, "日本語");
     stdin.write("\u001B");
@@ -244,7 +244,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     const { lastFrame, stdin } = render(
       <ChatApp controller={createSteeringController(turnQueue)} initialStatus={STATUS} columns={100} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     burst(stdin, "omega-alt-a");
     stdin.write("\u001B");
@@ -270,7 +270,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
         editInEditor={(line) => { opened.push(line); return line; }}
       />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
 
     burst(stdin, "fix the flaky test");
     stdin.write("\u0007"); // Ctrl-G — the default `editor` binding
@@ -294,7 +294,7 @@ describe("ChatApp — T7 · App consumes the LIVE draft, never its render-lagged
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} initialStatus={STATUS} columns={100} editInEditor={(line) => { opened.push(line); return line; }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     stdin.write("ask @bo");
     await asked();
     await settle();

@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { Box, Text } from "ink";
 import type { WithTheme } from "../types.js";
-import { TUI_SPINNER_FRAMES } from "../theme.js";
+import { FUTURE_AGI_STAR_SPINNER, TUI_SPINNER_FRAMES } from "../theme.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import {
   ACTIVITY_SPINNER_MS,
@@ -22,7 +22,7 @@ export interface WorkingIndicatorProps extends WithTheme {
   /** Spinner frame set (ST7); defaults to the star. */
   readonly frames?: readonly string[];
   /** W2-12 — motion level; `off` shows a still `●` and a calm clock, `reduced` slows both. Default: full. */
-  readonly motion?: MotionLevel;
+  readonly motion?: MotionLevel | "still";
   /**
    * The live turn: read at every render and every tick, so elapsed time, retry countdowns and "no data
    * for N s" come from real timestamps. Without it the line shows {@link label} and its own elapsed time.
@@ -53,17 +53,19 @@ interface Clock {
  * counting with motion off (calmly, an `essential` clock). Frame 0 and the mount time on the first
  * synchronous render keep it deterministic for tests.
  */
-export const WorkingIndicator = memo(function WorkingIndicator({ theme, label = "working", frames = TUI_SPINNER_FRAMES, motion = DEFAULT_MOTION_LEVEL, activity, columns = 80 }: WorkingIndicatorProps) {
+export const WorkingIndicator = memo(function WorkingIndicator({ theme, label = "working", frames = FUTURE_AGI_STAR_SPINNER, motion = DEFAULT_MOTION_LEVEL, activity, columns = 80 }: WorkingIndicatorProps) {
   const mountAtRef = useRef<number>(Date.now());
   const [clock, setClock] = useState<Clock>({ frame: 0, now: mountAtRef.current });
-  const cels = frames.length > 0 ? frames : TUI_SPINNER_FRAMES;
+  const effectiveMotion: MotionLevel = motion === "still" ? "off" : motion;
+  const cels = frames.length > 0 ? frames : FUTURE_AGI_STAR_SPINNER;
+  const usesStarSpinner = cels === FUTURE_AGI_STAR_SPINNER || cels[0] === "✧";
   useEffect(
-    () => subscribeMotion({ level: motion, baseMs: ACTIVITY_SPINNER_MS, onTick: () => setClock((c) => ({ frame: (c.frame + 1) % cels.length, now: Date.now() })) }),
-    [motion, cels.length],
+    () => subscribeMotion({ level: effectiveMotion, baseMs: ACTIVITY_SPINNER_MS, onTick: () => setClock((c) => ({ frame: (c.frame + 1) % cels.length, now: Date.now() })) }),
+    [effectiveMotion, cels.length],
   );
   useEffect(
-    () => subscribeMotion({ level: motion, baseMs: 1000, essential: true, onTick: () => setClock((c) => ({ ...c, now: Date.now() })) }),
-    [motion],
+    () => subscribeMotion({ level: effectiveMotion, baseMs: 1000, essential: true, onTick: () => setClock((c) => ({ ...c, now: Date.now() })) }),
+    [effectiveMotion],
   );
   const source: LiveActivitySource = activity !== undefined
     ? activity()
@@ -82,8 +84,8 @@ export const WorkingIndicator = memo(function WorkingIndicator({ theme, label = 
     ? "!"
     : view.tone === "retry" && /^(?:retrying|reconnecting|trying again)/u.test(view.phase)
       ? "↻"
-      : motion === "off" || view.rests === true
-        ? STILL_ACTIVITY_GLYPH
+      : effectiveMotion === "off" || view.rests === true
+        ? (usesStarSpinner ? "✦" : STILL_ACTIVITY_GLYPH)
         : cels[clock.frame % cels.length] ?? "";
   return (
     <Box marginTop={1}>

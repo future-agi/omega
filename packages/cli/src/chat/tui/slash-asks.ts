@@ -11,7 +11,7 @@ const ASKS: Readonly<Record<string, string>> = {
   "/audit": "Type the id of the fact, then Enter. /memory shows the ids.",
   "/background": "Type what the agent should do, then Enter.",
   "/branch": "Type a name for the branch, then Enter.",
-  "/btw": "Type your question, then Enter. The answer stays out of the chat.",
+  "/btw": "Type your question, then Enter. The answer comes beside the chat.",
   "/bug": "Type what went wrong, then Enter. Nothing is sent from here.",
   "/build": "Type what the agent should be able to do, then Enter.",
   "/cancel-task": "Type the id of the task, such as bg-1, then Enter. /tasks shows them.",
@@ -67,3 +67,13 @@ export function slashAsks(entry: Asking): string | undefined {
 
 /** The commands with a sentence here, for the test that none is missing. */
 export const SLASH_ASKS_NAMES: readonly string[] = Object.keys(ASKS);
+
+/**
+ * What a `/btw` line asks beside the chat; "" for the bare command, which opens the panel again. Undefined for every other line, and for one
+ * with `--json`: its receipt goes into the chat, as in line mode.
+ */
+export function sideQuestionIn(line: string): string | undefined {
+  const question = /^\/btw(?:\s+([^]*))?$/iu.exec(line.trim())?.[1]?.trim();
+  if (question === undefined) return /^\/btw$/iu.test(line.trim()) ? "" : undefined;
+  return /(?:^|\s)--json(?:\s|$)/u.test(question) ? undefined : question;
+}

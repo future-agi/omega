@@ -97,7 +97,7 @@ async function open(extra: Partial<ChatTuiController>) {
     stdin.write(key);
     if (what !== undefined) await shows(what);
   };
-  await shows("What should we do?");
+  await shows("Ask anything");
   await press("/login");
   await press(ENTER, /Accounts[^]*❯ Add an account or a key/u); // the gateway is connected already
   await settled();

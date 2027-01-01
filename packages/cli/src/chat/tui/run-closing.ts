@@ -40,6 +40,7 @@ import {
 import { nameAsTyped, stepName, stepPhrase } from "./step-names.js";
 import { HIDDEN_PATH } from "../sensitive-text-redaction.js";
 import { wrapWords } from "./components/approval-card-text.js";
+import type { WorkFacts } from "./work-flow.js";
 
 /** `fault`: the work ended because of a failure. `stopped`: the person stopped it or wrote something else while it paused. */
 export type RunEnd = "done" | "fault" | "stopped";
@@ -107,6 +108,98 @@ export function closingRows(
   ];
   const rows = [...lines, ...replacedRows(run, room)].filter((row) => row !== "");
   return [...(rows.length === 0 ? [] : [fitted(rows)]), ...gone, ...why].join("\n");
+}
+
+/**
+ * The same end in numbers, for the card above the answer (work-flow.ts). `text` is what {@link closingRows} says: where the work did not simply
+ * end, or nothing ran at all, that is the better sentence, and the card begins with it.
+ */
+export function workFacts(
+  state: RunState,
+  run: Run,
+  now: number,
+  end?: {
+    readonly how: RunEnd;
+    readonly text: string;
+    readonly beside?: string | undefined;
+    readonly leftAs?: ((files: readonly string[]) => string | undefined) | undefined;
+    readonly changes?: readonly { readonly added: number; readonly removed: number }[] | undefined;
+  },
+  agents = 0,
+): WorkFacts {
+  const { times } = run;
+  const base = { run: run.id, since: run.startedAt, ms: elapsed(run, now) };
+  const some = (name: keyof WorkFacts, n: number): Partial<WorkFacts> => (n > 0 ? { [name]: n } : {});
+  const counts: Partial<WorkFacts> = {
+    ...some("reads", times.read),
+    ...some("commands", times.run),
+    ...some("searches", times.search),
+    ...some("pages", times.open),
+    ...some("lists", times.list),
+    ...some("tools", times.use),
+    ...some("agents", agents),
+    ...some("failed", run.failedInWork),
+    ...some("unsolved", run.leftOpen.counts().failed),
+  };
+  if (end === undefined) return { ...base, ...counts };
+  const { how, text, beside, leftAs, changes = [] } = end;
+  const ended = { ...base, until: now, ...counts };
+  const [first = "", ...below] = text.split("\n");
+  const isSimple = how === "done" && run.ownStop === undefined && run.notFinished === undefined;
+  if (!isSimple || notRunRow(state, run, Infinity) !== undefined)
+    return {
+      ...ended,
+      lead: first.replace(/^[✓✗■–] /u, ""),
+      ...(below.length === 0 ? {} : { notes: joinedRows(below) }),
+    };
+
+  const tested = testedWords(run);
+  const before = asBefore(run, leftAs);
+  const still = openFailure(run, tested, before?.paths);
+  const cut = leftCutOff(run, LONG_ROW);
+  const failures = [still?.isUnclear === true ? undefined : still?.text, cut].filter((part) => part !== undefined);
+  const testsFail = tested?.failed === true ? (failedTestsRow(run) ?? tested.text) : undefined;
+  const why = cut !== undefined ? undefined : still === undefined ? tested?.why : still.why;
+  const open = [testsFail, ...failures].filter((part) => part !== undefined).join(" · ");
+  // What is as it was before needs no test: only one that ran is told.
+  const isProof = tested?.failed !== true && failures.length === 0 && (run.proof.tests !== undefined || before === undefined);
+  const files = before?.whole ?? inWords(fileNames(run, NAMED_FILES, LONG_ROW) ?? (run.files.size > 0 ? run.files.counts() : undefined));
+  const [only] = run.named;
+  const isOnly = run.steps - run.ownSteps === 1 && only?.end.state === "ok" && files === undefined && agents === 0;
+  const sum = (which: "added" | "removed"): number =>
+    before === undefined ? changes.reduce((all, one) => all + one[which], 0) : 0;
+  const held = run.leftOpen.counts().notRun;
+  const refused = run.lastRefused ?? run.lastNotRun;
+  const notes = [
+    ...(held > 0 && refused !== undefined ? [`${notRunWords(refused, LONG_ROW)}${held > 1 ? ` and ${plural(held - 1, "other step")}` : ""}`] : []),
+    ...(still?.isUnclear === true ? [capital(still.text)] : []),
+    ...(times.answer === 0 ? [] : [`Answered ${FROM_THE_MODEL}`]),
+    ...replacedRows(run, LONG_ROW).map((row) => row.trim()),
+    ...[beside, run.whyNotRun].filter((part) => part !== undefined),
+  ];
+  return {
+    ...ended,
+    ...(isOnly ? { only: stepPhrase(only, "ok").join(" ") } : {}),
+    ...(files === undefined ? {} : { files }),
+    ...some("added", sum("added")),
+    ...some("removed", sum("removed")),
+    ...(isProof && tested !== undefined ? { proof: tested.text } : {}),
+    ...(open === "" ? {} : { open: why === undefined ? open : `${open}: ${why}` }),
+    ...(notes.length === 0 ? {} : { notes }),
+  };
+}
+
+/** For words that the card fits to its own width. */
+const LONG_ROW = 400;
+
+/** Rows that were broken to the width of a window, as sentences again: a new one begins with a capital letter. */
+function joinedRows(rows: readonly string[]): readonly string[] {
+  const out: string[] = [];
+  for (const row of rows.map((one) => one.trim()).filter((one) => one !== "")) {
+    if (out.length > 0 && !/^[\p{Lu}⚠]/u.test(row)) out[out.length - 1] = `${out.at(-1)!} ${row}`;
+    else out.push(row);
+  }
+  return out;
 }
 
 /**

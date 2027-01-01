@@ -95,6 +95,10 @@ export interface TuiMessage {
   readonly files?: readonly { readonly name: string; readonly path: string }[];
   /** On the row that closes a message: what it changed in its files, and the rows that this may take in the chat. */
   readonly changes?: { readonly files: readonly ChangedNow[]; readonly most: number };
+  /** On the same row: what was done, in numbers. With them it is drawn as a card that opens (work-flow.ts). */
+  readonly work?: import("./work-flow.js").WorkFacts;
+  /** The work goes on: the row stands where it will stay, and says how far it is. It is only on the screen, in no list of messages. */
+  readonly isAtWork?: true;
   readonly id: string;
   /**
    * This is a new version of the row with the same id, so it replaces that row in place. Without it a
@@ -908,6 +912,12 @@ export interface ChatTuiController {
   listPathEntries?: ChatCompletionListPathEntries;
   /** Files anywhere in the project whose path holds the letters typed after `@`, the best first. */
   findPaths?: ProjectFiles["find"];
+  /**
+   * A question beside the conversation, for the panel of `/btw`: one model turn without tools on a copy of the chat and of `thread`, what was
+   * asked and answered there before. Nothing of it is added to the chat. Rejects with why there is no answer. Without it `/btw` answers in
+   * the chat, as in line mode.
+   */
+  askBeside?(question: string, options: { readonly thread: readonly SideThreadTurn[]; readonly signal?: AbortSignal }): Promise<string>;
   /** Estimate newly attached @file or /load content without sending it. */
   previewInputCost?: (input: string) => Promise<ChatInputCostPreview | undefined>;
   /** Toggle society mode (Phase F): when on, a turn runs through the multi-agent society + live tree. */
@@ -1234,3 +1244,4 @@ import type { WaitingWork } from "../waiting-work.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import type { TeamWatchEvent, WatchedHelper } from "../../society/member-watch.js";
 import type { Trouble } from "../trouble.js";
+import type { SideThreadTurn } from "../side-question-surface.js";

@@ -569,3 +569,210 @@ export function replacedChangeNotice(content: unknown, surface: "card" | "line" 
   const rest = removed.length > REPLACED_LINES_SHOWN || diff.at(-1) === "… (cut)" ? ["  …"] : [];
   return [`${said} These lines are gone:`, ...removed.slice(0, REPLACED_LINES_SHOWN).map((line) => `  ${line.slice(0, 200)}`), ...rest].join("\n  ");
 }
+
+// ── Tail-first shell output collapsing & bounded \r-aware live shell buffer ──────────────────────────────────────────
+
+/** Full-buffer cap before transitioning live shell streaming to bounded head + tail mode (1 MiB). */
+export const LIVE_SHELL_FULL_BYTES = 1_048_576;
+export const LIVE_SHELL_HEAD_LINES = 50;
+export const LIVE_SHELL_TAIL_LINES = 50;
+/** Hard cap on a single newline-free PendingLine (4 KiB) so runaway progress output never locks the UI. */
+export const LIVE_PENDING_MAX_BYTES = 4_096;
+
+export interface TailFirstShellCollapseOptions {
+  /** Leading lines to keep (e.g. command header/banner). Default 2. */
+  readonly headLines?: number;
+  /** Trailing lines to keep (where test failures & stack traces live). Default 8. */
+  readonly tailLines?: number;
+  /** Optional character ceiling on each kept line. Default 240. */
+  readonly maxLineChars?: number;
+}
+
+/**
+ * Tail-first shell output collapser (OpenCode/Codex pattern):
+ * Preserves the first `headLines` (default 2) + `(N earlier lines)` + the TAIL of stdout/stderr so
+ * test failures and stack traces at the bottom are never lost behind head-only truncation.
+ */
+export function collapseShellOutputTailFirst(
+  text: string,
+  options: TailFirstShellCollapseOptions = {},
+): string {
+  const headCount = Math.max(0, Math.floor(options.headLines ?? 2));
+  const tailCount = Math.max(1, Math.floor(options.tailLines ?? 8));
+  const maxLineChars = Math.max(20, Math.floor(options.maxLineChars ?? 240));
+  const normalized = sanitizeExternalTerminalText(text).replace(/\r\n/gu, "\n");
+  if (normalized.length === 0) return "";
+  const rawLines = normalized.split("\n");
+  // Drop a single trailing empty line produced by final newline without eating blank separator lines.
+  const lines = rawLines.length > 1 && rawLines.at(-1) === "" ? rawLines.slice(0, -1) : rawLines;
+  const clip = (line: string): string =>
+    line.length > maxLineChars ? `${line.slice(0, maxLineChars - 1)}…` : line;
+
+  if (lines.length <= headCount + tailCount) {
+    return lines.map(clip).join("\n");
+  }
+  const head = lines.slice(0, headCount).map(clip);
+  const tail = lines.slice(-tailCount).map(clip);
+  const omitted = lines.length - head.length - tail.length;
+  return [
+    ...head,
+    `(${omitted} earlier ${omitted === 1 ? "line" : "lines"})`,
+    ...tail,
+  ].join("\n");
+}
+
+/**
+ * `\r`-aware pending line for live running shell commands (npm / pytest / cargo / curl progress bars).
+ * Keeps overwrite semantics on carriage return while clamping runaway newline-free chunks to 4 KiB.
+ */
+export class PendingLine {
+  private buf = "";
+
+  public append(chunk: string): void {
+    if (chunk.length === 0) return;
+    const parts = chunk.split("\r");
+    // Any `\r` resets to column 0 (keeping the newest non-empty overwrite segment, or clearing if trailing `\r`).
+    if (parts.length > 1) {
+      const last = parts.at(-1)!;
+      if (last.length > 0) {
+        this.buf = last;
+      } else {
+        // Trailing `\r` right before the next update: keep the most recent non-empty frame so the row never flashes blank.
+        const prev = [...parts].reverse().find((part) => part.length > 0);
+        if (prev !== undefined) this.buf = prev;
+      }
+    } else {
+      this.buf += chunk;
+    }
+    if (this.buf.length > LIVE_PENDING_MAX_BYTES) {
+      this.buf = this.buf.slice(-LIVE_PENDING_MAX_BYTES);
+    }
+  }
+
+  public value(): string {
+    return sanitizeExternalTerminalText(this.buf);
+  }
+
+  public clear(): void {
+    this.buf = "";
+  }
+}
+
+export interface LiveShellSnapshot {
+  readonly bounded: boolean;
+  readonly lines: readonly string[];
+  readonly omittedLines: number;
+  readonly pendingLine: string;
+  readonly totalBytes: number;
+}
+
+/**
+ * Bounded head+tail `\r`-aware live shell output buffer:
+ *  - Buffers full completed lines up to `maxFullBytes` (default 1 MiB)
+ *  - Once exceeded, transitions cleanly to keeping `headLines` (50) + `tailLines` (50) + `omittedLines`
+ *  - Maintains a `\r`-aware `PendingLine` for live single-line progress bars
+ */
+export class LiveShellOutputBuffer {
+  private readonly maxFullBytes: number;
+  private readonly headLimit: number;
+  private readonly tailLimit: number;
+  private fullLines: string[] = [];
+  private head: string[] = [];
+  private tail: string[] = [];
+  private bounded = false;
+  private omittedLines = 0;
+  private totalBytes = 0;
+  private readonly pending = new PendingLine();
+
+  public constructor(options?: {
+    readonly maxFullBytes?: number;
+    readonly headLines?: number;
+    readonly tailLines?: number;
+  }) {
+    this.maxFullBytes = Math.max(1024, Math.floor(options?.maxFullBytes ?? LIVE_SHELL_FULL_BYTES));
+    this.headLimit = Math.max(1, Math.floor(options?.headLines ?? LIVE_SHELL_HEAD_LINES));
+    this.tailLimit = Math.max(1, Math.floor(options?.tailLines ?? LIVE_SHELL_TAIL_LINES));
+  }
+
+  public push(chunk: string): void {
+    if (chunk.length === 0) return;
+    this.totalBytes += Buffer.byteLength(chunk, "utf8");
+    const normalized = chunk.replace(/\r\n/gu, "\n");
+    const segments = normalized.split("\n");
+    for (let i = 0; i < segments.length - 1; i += 1) {
+      this.pending.append(segments[i]!);
+      this.commitLine(this.pending.value());
+      this.pending.clear();
+    }
+    this.pending.append(segments.at(-1)!);
+    if (!this.bounded && this.totalBytes > this.maxFullBytes) {
+      this.transitionToBounded();
+    }
+  }
+
+  private commitLine(line: string): void {
+    if (!this.bounded) {
+      this.fullLines.push(line);
+      return;
+    }
+    if (this.head.length < this.headLimit) {
+      this.head.push(line);
+      return;
+    }
+    this.tail.push(line);
+    if (this.tail.length > this.tailLimit) {
+      this.tail.shift();
+      this.omittedLines += 1;
+    }
+  }
+
+  private transitionToBounded(): void {
+    this.bounded = true;
+    const total = this.fullLines.length;
+    if (total <= this.headLimit + this.tailLimit) {
+      this.head = this.fullLines.slice(0, this.headLimit);
+      this.tail = this.fullLines.slice(this.headLimit);
+      this.omittedLines = 0;
+    } else {
+      this.head = this.fullLines.slice(0, this.headLimit);
+      this.tail = this.fullLines.slice(-this.tailLimit);
+      this.omittedLines = total - this.head.length - this.tail.length;
+    }
+    this.fullLines = [];
+  }
+
+  public snapshot(): LiveShellSnapshot {
+    const pendingLine = this.pending.value();
+    if (!this.bounded) {
+      return {
+        bounded: false,
+        lines: [...this.fullLines],
+        omittedLines: 0,
+        pendingLine,
+        totalBytes: this.totalBytes,
+      };
+    }
+    const lines =
+      this.omittedLines > 0
+        ? [
+            ...this.head,
+            `(${this.omittedLines} earlier ${this.omittedLines === 1 ? "line" : "lines"})`,
+            ...this.tail,
+          ]
+        : [...this.head, ...this.tail];
+    return {
+      bounded: true,
+      lines,
+      omittedLines: this.omittedLines,
+      pendingLine,
+      totalBytes: this.totalBytes,
+    };
+  }
+
+  public render(options?: TailFirstShellCollapseOptions): string {
+    const snap = this.snapshot();
+    const combined =
+      snap.pendingLine.length > 0 ? [...snap.lines, snap.pendingLine] : [...snap.lines];
+    return collapseShellOutputTailFirst(combined.join("\n"), options);
+  }
+}

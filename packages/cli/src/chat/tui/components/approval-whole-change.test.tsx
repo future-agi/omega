@@ -211,7 +211,7 @@ describe.each(Object.entries(KINDS))("%s", (_name, { request, mark, answer, wait
       expect(opened.length).toBeLessThan(frames.length);
       for (const frame of opened) {
         expect(frame).not.toContain("The first");
-        expect(frame).toMatch(/^ *(?:◆ +)?Omega wants to (?:change src\/a\.ts|write src\/new\.ts) /u);
+        expect(frame).toMatch(/^ *(?:✦ +)?Omega wants to (?:change src\/a\.ts|write src\/new\.ts) /u);
       }
     },
   );

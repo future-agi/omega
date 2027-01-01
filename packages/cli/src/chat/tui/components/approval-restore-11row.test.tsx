@@ -40,12 +40,12 @@ const plain = (frame: string) => withoutFrame(frame.split(new RegExp(`${String.f
 /** The rows that the first line of the choices says are not here, or none when there is no such line. */
 const saidHidden = (frame: string): number => Number(/Show the rest first, (\d+) more lines?/u.exec(frame)?.[1] ?? 0);
 /** A yes stands on the card, marked or not. */
-const hasYes = (frame: string): boolean => /^\s*(?:You +)?(?:❯ )?Yes\b/mu.test(frame);
+const hasYes = (frame: string): boolean => /^\s*(?:❯ )?Yes\b/mu.test(frame);
 
 // The protected ruling-226 fixture is deliberately independent of planner-derived expectations: in a window of 100 columns
 // a row holds 89 cells, so its 4,100 bytes are rows of fourteen words, and a last one: 49 rows, two of them on the question.
 describe("approval preview restores the protected notice slot", () => {
-  it("AS11-R226: two source rows plus the line that counts the other 47 in the place of every yes, not three source rows", async () => {
+  it("AS11-R226: two source rows plus the line that counts the other 44 in the place of every yes, not three source rows", async () => {
     const command = commandOf(4_100);
     const plans = vi.spyOn(questions, "planQuestion");
     const onDecide = vi.fn();
@@ -56,14 +56,14 @@ describe("approval preview restores the protected notice slot", () => {
       const plan = lastPlan(plans);
       const frame = plain(view.lastFrame() ?? "");
       expect(Buffer.byteLength(command, "utf8")).toBe(4_100);
-      expect(plan.hiddenRows).toBe(47);
+      expect(plan.hiddenRows).toBe(44);
       const source = frame.split("\n").filter((row) => /w\d{4}/u.test(row)).map((row) => row.trim());
       expect(source).toHaveLength(2);
       expect(plan.body.map((row) => row.text.trim())).toEqual(source);
       expect(command.startsWith(source.join(" "))).toBe(true);
-      expect(frame).toContain("w0026");
-      expect(frame).not.toContain("w0027");
-      expect(frame.split("\n").filter((row) => row.replace(/^ *(?:You +)?/u, "").trimEnd() === "Show the rest first, 47 more lines")).toHaveLength(1);
+      expect(frame).toContain("w0027");
+      expect(frame).not.toContain("w0028");
+      expect(frame.split("\n").filter((row) => row.replace(/^ *(?:❯ )?/u, "").trimEnd() === "Show the rest first, 44 more lines")).toHaveLength(1);
       expect(hasYes(frame)).toBe(false);
       expect(plan.fits).toBe(true);
       expect((view.lastFrame() ?? "").split("\n").length).toBeLessThanOrEqual(38);

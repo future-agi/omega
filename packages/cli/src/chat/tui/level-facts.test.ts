@@ -57,7 +57,7 @@ it("a missing check stands in the row instead of a level that does not hold", ()
       ],
     });
   expect(levelPart({ mode: "plan", folderTrusted: true, checkMissing: true }).forms[0]?.[0]).toBe(
-    "only plans",
+    "plan mode",
   );
 });
 

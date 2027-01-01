@@ -20,6 +20,7 @@ import { nodeScanFs } from "./scan-fs.js";
 import { readClaudeCodeImportables } from "./claude-code-reader.js";
 import { readCodexImportables } from "./codex-reader.js";
 import { readGeminiImportables } from "./gemini-reader.js";
+import { readHermesImportables } from "./hermes-reader.js";
 import { readCursorImportables } from "./cursor-reader.js";
 import { readClaudeDesktopImportables, readOpenCodeImportables, readVsCodeImportables, readWindsurfImportables } from "./editor-readers.js";
 import type { AgentImportables, LocalAgentScan, LocalAgentScanEntry } from "./types.js";
@@ -58,7 +59,8 @@ export function collectLocalAgentImportables(options: ScanLocalAgentsOptions = {
     safeRead(() => readClaudeDesktopImportables(editor), "claude-desktop", "Claude Desktop", home),
     safeRead(() => readVsCodeImportables(editor), "vscode", "VS Code", home),
     safeRead(() => readWindsurfImportables(editor), "windsurf", "Windsurf", `${home}/.codeium/windsurf`),
-    safeRead(() => readOpenCodeImportables(editor), "opencode", "OpenCode", `${home}/.config/opencode`)
+    safeRead(() => readOpenCodeImportables(editor), "opencode", "OpenCode", `${home}/.config/opencode`),
+    safeRead(() => readHermesImportables({ home, fs, env, homeExplicit, ...folder }), "hermes", "Hermes", `${home}/.hermes`)
   ];
 }
 

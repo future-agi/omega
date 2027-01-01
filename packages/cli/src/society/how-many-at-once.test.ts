@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { atOnceSet, howManyAtOnce, MOST_AT_ONCE, usuallyAtOnce } from "./how-many-at-once.js";
+import {
+  atOnceSet,
+  autoFanOutPartCount,
+  howManyAtOnce,
+  MIN_AUTO_FAN_OUT_PARTS,
+  MOST_AT_ONCE,
+  usuallyAtOnce,
+} from "./how-many-at-once.js";
 
 const SET = "OMEGA_SOCIETY_FAN_OUT_CONCURRENCY";
 
@@ -47,4 +54,21 @@ it("holds to a width that was set before the chat, and refuses one that is none"
   expect(atOnceSet({ [SET]: " " })).toBeUndefined();
   expect(() => atOnceSet({ [SET]: "5000" })).toThrow(/must be an integer between 1 and 32/u);
   expect(usuallyAtOnce({ [SET]: "wide" })).toEqual({ atOnce: 16, why: "usual" });
+});
+
+it("sizes auto-decomposed multi-agent fan-out to at least 4 parts and scales smoothly with targets, requests, and concurrency", () => {
+  expect(MIN_AUTO_FAN_OUT_PARTS).toBe(4);
+  expect(autoFanOutPartCount({}, {})).toBe(4);
+  expect(autoFanOutPartCount({ requested: 2 }, {})).toBe(4);
+  expect(autoFanOutPartCount({ requested: 6 }, {})).toBe(6);
+  expect(autoFanOutPartCount({ requested: 12 }, {})).toBe(12);
+  expect(autoFanOutPartCount({ requested: 12 }, { [SET]: "4" })).toBe(12);
+  expect(autoFanOutPartCount({ requested: 100 }, {})).toBe(MOST_AT_ONCE);
+  expect(autoFanOutPartCount({ requested: 100, hasMoneyLimit: true }, {})).toBe(4);
+  expect(autoFanOutPartCount({ requested: 100 }, { [SET]: "8" })).toBe(8);
+  expect(autoFanOutPartCount({ requested: 100 }, { [SET]: "2" })).toBe(4);
+  expect(autoFanOutPartCount({ extractedTargets: 7 }, {})).toBe(7);
+  expect(autoFanOutPartCount({ extractedTargets: 250, maxParts: 10_000 }, {})).toBe(250);
+  expect(autoFanOutPartCount({ extractedTargets: 250, maxParts: 100 }, {})).toBe(100);
+  expect(autoFanOutPartCount({ mcpServers: 5 }, {})).toBe(6);
 });

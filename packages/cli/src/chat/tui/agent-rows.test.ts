@@ -79,11 +79,11 @@ describe("how many rows are kept", () => {
 describe("the words of the rows", () => {
   it("says two swarms, a workflow and a command as the picture for 120x34 does", () => {
     expect(draw(scene("two swarms").jobs, 120, 34)).toEqual([
-      "checkout             swarm of 5      4 working    make the checkout fast and safe                1 of 5 done",
-      "  search                             working      Searching for fetch(                                   46s",
-      "languages            swarm of 12     8 working    german: Reading src/text/de.json              1 of 12 done",
-      "release check        workflow        1 working    tests: Running npm test                  2 of 5 steps done",
-      "npm start            command         running      localhost:3000                                         35m",
+      "checkout             swarm of 5      4 working    make the checkout fast and safe                    1 of 5 done",
+      "  search                             working      Searching for fetch(                                       46s",
+      "languages            swarm of 12     8 working    german: Reading src/text/de.json                  1 of 12 done",
+      "release check        workflow        1 working    tests: Running npm test                      2 of 5 steps done",
+      "npm start            command         running      localhost:3000                                             35m",
     ]);
   });
 
@@ -97,11 +97,11 @@ describe("the words of the rows", () => {
 
   it("shows whom it can of a large swarm: who needs you by name, then its parts", () => {
     expect(draw(scene("300").jobs, 120, 34)).toEqual([
-      "whole shop           swarm of 300    31 working   look at every part of the shop   187 of 300 done, 3 failed",
-      "  rates                              needs you    Wants to open ecb.europa.eu/rates                      41s",
+      "whole shop           swarm of 300    31 working   look at every part of the shop       187 of 300 done, 3 failed",
+      "  rates                              needs you    Wants to open ecb.europa.eu/rates                          41s",
       "  safety                             9 working    58 of 80 done",
       "  speed                              8 working    45 of 70 done",
-      "npm start            command         running      localhost:3000                                         35m",
+      "npm start            command         running      localhost:3000                                             35m",
     ]);
     expect(draw(scene("300").jobs, 80, 24)).toEqual([
       "whole shop       31 working                    187 of 300 done, 3 failed",
@@ -112,8 +112,8 @@ describe("the words of the rows", () => {
 
   it("shows the step of a plan that runs and the next ones", () => {
     expect(draw(scene("plan").jobs, 120, 34)).toEqual([
-      "create the game      plan            1 working    five steps, one after the other          2 of 5 steps done",
-      "  Write the game                     working      Reading src/map.js                                     28s",
+      "create the game      plan            1 working    five steps, one after the other              2 of 5 steps done",
+      "  Write the game                     working      Reading src/map.js                                         28s",
       "  Check it                           waiting",
       "  Bring it together                  waiting",
     ]);
@@ -121,9 +121,9 @@ describe("the words of the rows", () => {
 
   it("says after the end how each ended, and who failed and why", () => {
     expect(draw(scene("all done").jobs, 120, 34)).toEqual([
-      "checkout             swarm of 5      done         tax: The table never changes                   5 of 5 done",
-      "languages            swarm of 12     1 failed     greek failed: No answer from Anthropic       11 of 12 done",
-      "release check        workflow        done         publish: Version 2.4.0 is ready          5 of 5 steps done",
+      "checkout             swarm of 5      done         tax: The table never changes                       5 of 5 done",
+      "languages            swarm of 12     1 failed     greek failed: No answer from Anthropic           11 of 12 done",
+      "release check        workflow        done         publish: Version 2.4.0 is ready              5 of 5 steps done",
     ]);
   });
 

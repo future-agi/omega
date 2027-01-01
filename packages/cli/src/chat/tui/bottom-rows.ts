@@ -1,10 +1,10 @@
 /**
- * The row at the bottom of the chat: what Omega may do and what runs, and at the right where the chat works, the model, the money
- * and how much context is left. No commands stand in it, and one key only: how the list behind it opens, until the person knows
- * it. With `/verbose`, whose figures need the room, there are two. This file finds the words and what gives way in a narrow
- * window; StatusBar.tsx draws them, on the first screen and in the chat.
+ * The row at the bottom of the chat: at the left what Omega may do, what runs and where the chat works, at the right the model with its
+ * effort, how much context is left and the money. No commands stand in it, and one key: the one that changes what Omega may do. With
+ * `/verbose`, whose figures need the room, there are two rows. This file finds the words and what gives way in a narrow window;
+ * StatusBar.tsx draws them, on the first screen and in the chat.
  *
- *   asks first · npm run dev, 12m · Down: more      shop, main · Opus 5.6 · effort high · $1.84 · 62% of context left
+ *   asks first (shift+tab) · npm run dev, 12m · shop · main              Opus 5.6 · high  62% left ━━━━━━────  $1.84
  */
 import { LEVEL_NAMES } from "../plain-mode-words.js";
 import { cellWidth, cutToCells } from "../cell-width.js";
@@ -61,7 +61,7 @@ export const TWO_ROWS_FROM = 22;
 /** In fewer columns one row has no room for the level, what runs, the model and the context together. */
 export const ONE_ROW_FROM_COLUMNS = 60;
 
-/** So many rows stand at the bottom. */
+/** So many rows stand at the bottom: one, and a second one for the figures of `/verbose` and in a window too narrow for all of it. */
 export const bottomRowCount = (rows: number | undefined, columns: number, details = false): 1 | 2 =>
   (details || columns < ONE_ROW_FROM_COLUMNS) && (rows === undefined || rows >= TWO_ROWS_FROM) ? 2 : 1;
 
@@ -71,19 +71,24 @@ export const leftThenRight = (parts: readonly BottomPart[]): readonly BottomPart
   ...parts.filter(({ right }) => right === true),
 ];
 
+/** Between the three things at the right end: the model, the context, the money. Inside each of them stands the dot. */
+const APART = "  ";
 /** The bar beside the context left, shorter where the row has less room. StatusBar.tsx fills it. */
-const BAR_CELLS = [20, 8] as const;
+const BAR_CELLS = [10, 6] as const;
 export const CONTEXT_BAR: BottomPart = {
   id: "bar",
   tone: "context",
-  before: "  ",
+  before: " ",
   right: true,
-  forms: [[" ".repeat(BAR_CELLS[0]), -3], [" ".repeat(BAR_CELLS[1]), -2]],
+  forms: [[" ".repeat(BAR_CELLS[0]), -3], [" ".repeat(BAR_CELLS[1]), 1.5]],
 };
+
+/** Behind the level, until the row needs the cells: how one changes it. */
+const LEVEL_KEY: BottomPart = { id: "level-key", tone: "quiet", before: " ", forms: [["(shift+tab)", 1]] };
 
 /**
  * When a part of the second row gives way where both share one: before anything that the first one says of what Omega may do, what runs and
- * what has just ended. How the list opens goes first, then the words around the number of the context, then the folder, which the first row
+ * what has just ended. How the level changes goes first, then how the list opens, the bar of the context, the folder, which the first row
  * of the chat says too, the effort, the branch and the money. The model is the last.
  */
 const GIVES_WAY_IN_ONE: Readonly<Record<string, readonly number[]>> = {
@@ -100,8 +105,9 @@ const GIVES_WAY_IN_ONE: Readonly<Record<string, readonly number[]>> = {
 const LEAST_OF_MODEL = 16;
 /** These stand at the left, behind what runs; the others of the second row at the right, before the context. */
 const LEFT_IN_ONE: ReadonlySet<string> = new Set(["sentence", "label", "settle"]);
+const PLACE: ReadonlySet<string> = new Set(["folder", "branch"]);
 
-/** The folder and the branch as one part, `shop, main`: when the folder gives way the branch stands alone, and not behind what is before it. */
+/** The folder and the branch as one part, `shop · main`: when the folder gives way the branch stands alone, and not behind what is before it. */
 function withPlace(parts: readonly BottomPart[]): readonly BottomPart[] {
   const [folder, branch] = ["folder", "branch"].map((name) => parts.find(({ id }) => id === name)?.forms[0]?.[0]);
   if (folder === undefined || branch === undefined) return parts;
@@ -109,7 +115,7 @@ function withPlace(parts: readonly BottomPart[]): readonly BottomPart[] {
     part.id === "branch"
       ? []
       : part.id === "folder"
-        ? [{ ...part, id: "place", forms: [[`${folder}, ${branch}`, 0], [branch, 0]] }]
+        ? [{ ...part, id: "place", forms: [[`${folder}${BETWEEN}${branch}`, 0], [branch, 0]] }]
         : [part],
   );
 }
@@ -130,13 +136,19 @@ export function inOneRow(
     // The last form has the last number.
     return { ...part, forms: all.map((text, at) => [text, goes[Math.max(0, goes.length - all.length + at)]!] as const) };
   };
-  const isLast = ({ id }: BottomPart): boolean => id === "context" || id === "bar";
+  const isContext = ({ id }: BottomPart): boolean => id === "context" || id === "bar";
+  const isMoney = ({ id }: BottomPart): boolean => id === "money";
+  const atRight = second.filter(({ id }) => !LEFT_IN_ONE.has(id) && !PLACE.has(id));
   return [
-    ...first.filter((part) => !isLast(part)),
+    ...first.filter((part) => !isContext(part)),
     ...second.filter(({ id }) => LEFT_IN_ONE.has(id)),
+    ...withPlace(second.filter(({ id }) => PLACE.has(id))).map(own),
     ...last.map(own),
-    ...withPlace(second.filter(({ id }) => !LEFT_IN_ONE.has(id))).map((part) => ({ ...own(part), right: true })),
-    ...first.filter(isLast).map((part) => (part.id === "bar" ? part : own(part))),
+    ...[
+      ...atRight.filter((part) => !isMoney(part)).map(own),
+      ...first.filter(isContext).map((part) => (part.id === "bar" ? part : own(part))),
+      ...atRight.filter(isMoney).map((part) => ({ ...own(part), before: APART })),
+    ].map((part) => ({ ...part, right: true })),
   ];
 }
 
@@ -149,17 +161,26 @@ export interface FittedPart {
   readonly text: string;
 }
 
+/** At least so many free columns between the left end and the right one: two groups, never one sentence. */
+const ENDS_APART = 4;
+
 /** What of the parts stands in a row of this many columns, in their order. */
 export function fitBottomRow(parts: readonly BottomPart[], columns: number): readonly FittedPart[] {
   const at = parts.map(() => 0);
   const text = (index: number): string | undefined => parts[index]!.forms[at[index]!]?.[0];
-  const width = (): number =>
-    parts.reduce((sum, part, index) => {
+  const width = (): number => {
+    let sum = 0;
+    let isLeft = true;
+    for (const [index, part] of parts.entries()) {
       const words = text(index);
-      return words === undefined
-        ? sum
-        : sum + (sum === 0 ? 0 : cellWidth(part.before ?? BETWEEN)) + cellWidth(words);
-    }, 0);
+      if (words === undefined) continue;
+      const isFirstRight = isLeft && part.right === true;
+      if (sum > 0) sum += Math.max(cellWidth(part.before ?? BETWEEN), isFirstRight ? ENDS_APART : 0);
+      if (isFirstRight) isLeft = false;
+      sum += cellWidth(words);
+    }
+    return sum;
+  };
   while (width() > columns) {
     let next = -1;
     let lowest = STAYS;
@@ -174,7 +195,7 @@ export function fitBottomRow(parts: readonly BottomPart[], columns: number): rea
     at[next]! += 1;
   }
   // What is free in the row stands before the first part of the right end.
-  const gap = " ".repeat(Math.max(0, columns - width()));
+  const gap = Math.max(0, columns - width());
   const atRight = parts.findIndex((part, index) => part.right === true && text(index) !== undefined);
   let first = true;
   return parts.flatMap(({ id, tone, bold, before }, index) => {
@@ -183,32 +204,36 @@ export function fitBottomRow(parts: readonly BottomPart[], columns: number): rea
     const isFirst = first;
     first = false;
     const between = before ?? BETWEEN;
-    const isFar = index === atRight && gap !== "";
+    const isFar = index === atRight && (gap > 0 || !isFirst);
     return [
       {
         id,
         tone,
         bold: bold === true,
-        before: isFar ? (isFirst ? gap : gap + " ".repeat(cellWidth(between))) : isFirst ? "" : between,
+        before: isFar
+          ? " ".repeat(gap + (isFirst ? 0 : Math.max(cellWidth(between), ENDS_APART)))
+          : isFirst ? "" : between,
         text: words,
       },
     ];
   });
 }
 
-/** A permission level in plain words: with room, and in a narrow window. */
-const LEVELS: Readonly<Record<string, readonly [long: string, short: string, tone: BottomTone]>> = {
-  default: [LEVEL_NAMES.default, LEVEL_NAMES.default, "good"],
-  "on-request": [LEVEL_NAMES.default, LEVEL_NAMES.default, "good"],
-  "auto-edit": [LEVEL_NAMES["auto-edit"], "edits freely", "strong"],
-  plan: [LEVEL_NAMES.plan, LEVEL_NAMES.plan, "good"],
-  "read-only": ["read only", "read only", "good"],
-  "full-access": [LEVEL_NAMES["full-access"], LEVEL_NAMES["full-access"], "danger"],
+/** A permission level as the row says it, in the colour that `❯` and the hairlines of the box have (WriteBox.tsx). */
+const LEVELS: Readonly<Record<string, readonly [words: string, tone: BottomTone]>> = {
+  default: [LEVEL_NAMES.default, "good"],
+  "on-request": [LEVEL_NAMES.default, "good"],
+  "auto-edit": ["⏵⏵ accept edits", "runs"],
+  plan: ["plan mode", "warn"],
+  "read-only": ["read only", "warn"],
+  "full-access": [`⏵⏵ ${LEVEL_NAMES["full-access"]}`, "danger"],
 };
 
 /** The words of a level, for a sentence. */
 export function levelWords(mode: string): string {
-  return LEVELS[mode]?.[0] ?? mode;
+  return Object.hasOwn(LEVEL_NAMES, mode)
+    ? LEVEL_NAMES[mode as keyof typeof LEVEL_NAMES]
+    : mode === "on-request" ? LEVEL_NAMES.default : mode === "read-only" ? "read only" : mode;
 }
 
 /** Said when the level was changed. The highest one names what goes without a question: a file can be gone by it. */
@@ -279,7 +304,8 @@ export function levelPart({
   const part = (tone: BottomTone, forms: BottomPart["forms"]): BottomPart => ({
     id: "level",
     tone,
-    bold: tone !== "quiet",
+    // Also without colours it is seen that Omega asks nearly nothing.
+    bold: tone === "danger",
     forms,
   });
   if (checkMissing === true && mode !== undefined && mode !== "plan")
@@ -290,7 +316,7 @@ export function levelPart({
     ]);
   if (task !== undefined) {
     const now = levelWords(task.mode);
-    return part(LEVELS[task.mode]?.[2] === "danger" ? "danger" : "warn", [
+    return part(LEVELS[task.mode]?.[1] === "danger" ? "danger" : "warn", [
       [`${now} for this task, then ${levelWords(task.restoreTo)}`, 60],
       [now, STAYS],
     ]);
@@ -315,14 +341,13 @@ export function levelPart({
               ["still starting", STAYS],
             ],
     );
-  const level = LEVELS[mode] ?? ([mode, mode, "strong"] as const);
-  const editsAnyway = editsAllowed === true && level[0] === "asks first";
-  const [long, short, tone] = editsAnyway
-    ? (["asks before commands", "edits freely", "strong"] as const)
-    : level;
+  const level = LEVELS[mode] ?? ([mode, "strong"] as const);
+  const editsAnyway = editsAllowed === true && level[0] === LEVEL_NAMES.default;
+  const [long, short] = editsAnyway ? (["asks before commands", "edits freely"] as const) : ([level[0], level[0]] as const);
+  const tone = editsAnyway ? "runs" : level[1];
   if (tone === "danger") return part(tone, [[long, STAYS]]);
   // The level alone would say too much once something was allowed; Enter on it lists each yes. The words of the level stay longer.
-  const others = level[0] === "asks first" ? allowedInChat - (editsAnyway ? 1 : 0) : 0;
+  const others = level[0] === LEVEL_NAMES.default ? allowedInChat - (editsAnyway ? 1 : 0) : 0;
   // Who has not said yes to the folder is asked about more than the level says.
   if (folderTrusted === false)
     return part("warn", [
@@ -537,8 +562,13 @@ export interface FirstRow extends LevelFacts {
 
 /** What Omega may do, what runs, and how much context is left. */
 export function firstBottomRow(facts: FirstRow): readonly BottomPart[] {
+  const runs = runningParts(facts.running, facts.now);
+  // How the level changes is said in a quiet row only: not beside what runs or waits, nor where the level itself has more to say.
+  const saysKey = facts.mode !== undefined && LEVELS[facts.mode] !== undefined && runs.length === 0 && facts.signIn === undefined &&
+    facts.goesOnAt === undefined && facts.temporaryPermissionMode === undefined && facts.folderTrusted !== false && facts.checkMissing !== true;
   return [
     levelPart(facts),
+    ...(saysKey ? [LEVEL_KEY] : []),
     ...(facts.signIn === undefined
       ? []
       : [
@@ -560,7 +590,7 @@ export function firstBottomRow(facts: FirstRow): readonly BottomPart[] {
             forms: [[goesOnRow(facts.goesOnAt, facts.now), STAYS]],
           } satisfies BottomPart,
         ]),
-    ...runningParts(facts.running, facts.now),
+    ...runs,
     ...(facts.context === undefined ? [] : [facts.context]),
   ];
 }
@@ -574,8 +604,9 @@ type ContextStatus = Pick<
 >;
 
 export interface ContextNow {
-  /** `62% of context left`, or why there is no number. */
+  /** `62% of context left`, or why there is no number: for a sentence. */
   readonly words: string;
+  /** `62% left`, for the row. */
   readonly short: string;
   readonly spent: number;
   readonly max: number;
@@ -646,6 +677,7 @@ export function contextPart(now: ContextNow, figures: boolean): BottomPart {
   return {
     id: "context",
     tone: "context",
+    before: APART,
     right: true,
     forms: [
       ...(figures && counted
@@ -656,7 +688,8 @@ export function contextPart(now: ContextNow, figures: boolean): BottomPart {
             ] as const,
           ]
         : []),
-      [words, 62],
+      // The bar beside it says of what. Without a number there is no bar, and then the words say it.
+      ...(counted ? [] : [[words, 62] as const]),
       [short, STAYS],
     ],
   };

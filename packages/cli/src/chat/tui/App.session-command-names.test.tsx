@@ -139,7 +139,7 @@ async function openChat({ asksForTrust = false, starts = true } = {}) {
   }
   if (starts)
     await vi.waitFor(() => expect(live?.answersSlash?.("/status")).toBe(true), { timeout: 30_000 });
-  await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
   /** Type a line; the menu marks what Enter takes, and nothing (`undefined`) where Enter sends what is typed. */
   const type = async (line: string, marked: string | undefined): Promise<void> => {
     stdin.write(line);

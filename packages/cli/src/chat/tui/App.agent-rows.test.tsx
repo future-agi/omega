@@ -238,13 +238,15 @@ async function open({ columns = 120, rows = 34, verbose = true, more = {} }: Ope
   /** The rows between the message box and the bottom rows. */
   const below = (): string[] => {
     const all = screen();
-    const box = lastAt(all, (line) => /^ *▀{20,} *$/u.test(line));
+    const box = lastAt(all, (line) => /^ *─{20,} *$/u.test(line));
     return all.slice(
       box + 1,
       lastAt(all, (line) => /asks first/u.test(line)),
     );
   };
-  await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+  /** The row of an agent that the keys are on. */
+  const markedRow = (): string | undefined => below().find((line) => /^ *❯ +\S/u.test(line));
+  await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
   if (verbose) {
     await say("/verbose on");
     await pause(100);
@@ -292,6 +294,7 @@ async function open({ columns = 120, rows = 34, verbose = true, more = {} }: Ope
     ask,
     click,
     below,
+    markedRow,
     work,
     rowsAreThere,
     submitted,
@@ -323,7 +326,7 @@ describe("the rows of the agents below the message box", () => {
     await rowsAreThere();
     const rows = below().join("\n");
     expect(rows.match(/swarm of \d/gu)).toEqual(["swarm of 5", "swarm of 3"]);
-    expect(rows).toMatch(/^ +(?:◆ +)?\S.* agent +working/mu);
+    expect(rows).toMatch(/^ +(?:✦ +)?\S.* agent +working/mu);
     // Four, three and one: the rows and the sum below them.
     const jobs = [...rows.matchAll(/ (?:swarm of \d|agent) +(?:(\d+) )?working/gu)].map(
       ([, many]) => Number(many ?? 1),
@@ -338,7 +341,7 @@ describe("the rows of the agents below the message box", () => {
   });
 
   it("Down marks the first row and Up leads back, also with half a sentence in the box and while Omega works", async () => {
-    const { work, rowsAreThere, frame, key, answer } = await open();
+    const { work, rowsAreThere, frame, key, answer, markedRow } = await open();
     await work();
     await rowsAreThere();
     for (const words of ["", "and the ma"]) {
@@ -347,10 +350,10 @@ describe("the rows of the agents below the message box", () => {
       expect(frame()).toMatch(/❯ \S.*swarm of 5/u);
       await key(DOWN, 80);
       expect(frame()).not.toMatch(/❯ \S.*swarm of 5/u);
-      expect(frame()).toContain("❯");
+      expect(markedRow(), `${words}\n${frame()}`).toBeDefined();
       await key(UP, 80);
       await key(UP, 80);
-      expect(frame()).not.toContain("❯");
+      expect(markedRow()).toBeUndefined();
       if (words !== "") expect(messageBoxText(frame())).toBe(words);
       answer();
       await pause(150);
@@ -358,12 +361,12 @@ describe("the rows of the agents below the message box", () => {
   });
 
   it("Esc on a marked row stops nothing and asks nothing", async () => {
-    const { work, rowsAreThere, frame, key, interrupt } = await open();
+    const { work, rowsAreThere, frame, key, interrupt, markedRow } = await open();
     await work();
     await rowsAreThere();
     await key(DOWN);
     await key(ESC, 300);
-    expect(frame()).not.toContain("❯");
+    expect(markedRow()).toBeUndefined();
     expect(frame()).not.toMatch(/Stop (?:all|it)/u);
     expect(interrupt).not.toHaveBeenCalled();
     // The next Esc is the one of the chat: it asks first, where the person looks.
@@ -375,15 +378,15 @@ describe("the rows of the agents below the message box", () => {
   });
 
   it("what is typed on a marked row goes into the message, and Enter sends it whole", async () => {
-    const { work, rowsAreThere, frame, key, submitted, answer } = await open();
+    const { work, rowsAreThere, frame, key, submitted, answer, markedRow } = await open();
     await work();
     answer();
     await rowsAreThere();
     for (const letter of "and the ma") await key(letter, 3);
     await key(DOWN);
-    expect(frame()).toContain("❯");
+    expect(markedRow()).toBeDefined();
     for (const letter of "il?") await key(letter, 3);
-    expect(frame()).not.toContain("❯");
+    expect(markedRow()).toBeUndefined();
     await key(ENTER, 100);
     expect(submitted.at(-1)).toBe("and the mail?");
   });
@@ -393,7 +396,7 @@ describe("the rows of the agents below the message box", () => {
     await work();
     await rowsAreThere();
     await key("/", 150);
-    const marked = (): string => /❯ (\S+)/u.exec(frame())?.[1] ?? "";
+    const marked = (): string => /^ *❯ (\/\S+)/mu.exec(frame())?.[1] ?? "";
     const first = marked();
     await key(DOWN, 150);
     expect(marked()).toMatch(/^\//u);
@@ -434,11 +437,11 @@ describe("the rows of the agents below the message box", () => {
     const box = messageBoxAt(screen());
     const names = below()
       .filter((line) => / (?:swarm of \d|agent) /u.test(line))
-      .map((line) => line.replace(/^[ ◆]+/u, "").split(/ {2,}/u)[0]!);
+      .map((line) => line.replace(/^[ ✦]+/u, "").split(/ {2,}/u)[0]!);
     expect(names).toHaveLength(3);
     for (const name of names) {
       await click(
-        screen().findIndex((line, at) => at > box && line.replace(/^[ ◆]+/u, "").startsWith(name)),
+        screen().findIndex((line, at) => at > box && line.replace(/^[ ✦]+/u, "").startsWith(name)),
       );
       await vi.waitFor(() => expect(frame()).toContain("you are here"));
       expect(below().find((line) => line.includes("you are here"))).toContain(name);
@@ -451,30 +454,21 @@ describe("the rows of the agents below the message box", () => {
   });
 
   it("Enter opens the marked row in the place of the chat, and Esc comes back to the same row", async () => {
-    const { work, rowsAreThere, screen, frame, key, answer } = await open();
+    const { work, rowsAreThere, screen, frame, key, answer, markedRow } = await open();
     await work();
     answer();
     await rowsAreThere();
     const box = messageBoxAt(screen());
     await key(DOWN);
     await key(DOWN);
-    const marked = screen()
-      .find((line) => line.includes("❯"))!
-      .trim();
+    const marked = markedRow()!.trim();
     await key(ENTER, 300);
     expect(frame()).toContain("Esc");
     expect(messageBoxAt(screen())).toBe(box);
     for (let at = 0; at < 3 && frame().includes("you are here"); at += 1) await key(ESC, 250);
-    await vi.waitFor(() =>
-      expect(
-        screen()
-          .find((line) => line.includes("❯"))
-          ?.trim()
-          .slice(0, 12),
-      ).toBe(marked.slice(0, 12)),
-    );
+    await vi.waitFor(() => expect(markedRow()?.trim().slice(0, 12)).toBe(marked.slice(0, 12)));
     await key(ESC, 200);
-    expect(frame()).not.toContain("❯");
+    expect(markedRow()).toBeUndefined();
   });
 
   it("behind the last row stands today's list with the steps, the files and the model", async () => {

@@ -46,7 +46,7 @@ async function chatWithCard(draft: string) {
   );
   const frame = () => lastFrame() ?? "";
   const shows = (text: string) => vi.waitFor(() => expect(frame()).toContain(text), 5_000);
-  await shows("What should we do?");
+  await shows("Ask anything");
   if (draft !== "") {
     stdin.write(draft);
     await shows(draft);

@@ -43,7 +43,7 @@ async function chat(diff: string) {
   );
   stop = app.unmount;
   const frame = (): string => app.lastFrame() ?? "";
-  await vi.waitFor(() => expect(frame()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(frame()).toContain("Ask anything"));
   app.stdin.write("/diff");
   await vi.waitFor(() => expect(frame()).toContain("❯ /diff"));
   app.stdin.write("\r");
@@ -70,6 +70,6 @@ describe("/diff in the chat", () => {
     stdin.write("\u001b");
     await vi.waitFor(() => expect(frame()).not.toContain(" of 80"));
     expect(frame()).toContain("1 file changed since the last commit, +80");
-    expect(frame()).toContain("What should we do?");
+    expect(frame()).toContain("Ask anything");
   });
 });

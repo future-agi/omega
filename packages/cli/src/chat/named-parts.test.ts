@@ -9,6 +9,11 @@ import {
   answersByPart,
   askedAtOnce,
   atOnceOfCall,
+  autoDecomposeFanOutCall,
+  detectFanOutIntent,
+  extractFanOutTargets,
+  manyAgentsInWords,
+  theyRead,
   whatItIsFor,
   withoutGoodLists,
   withWholeParts,
@@ -218,4 +223,102 @@ it("names only parts that have answered, and says what they are for only when th
   expect(answersByPart({ task: "x" }, new Map([["a", "b"]]))).toBeUndefined();
   expect(whatItIsFor({ children: [{ goal: "Look at A" }, { goal: "Look at B" }] })).toBeUndefined();
   expect(whatItIsFor({ task: "Both", children: [{ goal: "A" }, { goal: "B" }] })).toBe("Both");
+});
+
+it("recognizes natural multi-agent fan-out phrases and minor typos without false positives", () => {
+  for (const phrase of [
+    "use 100s of agents to check everything",
+    "spin up 100s of thme across inbox and docs",
+    "run 100s on this",
+    "launch swarms on the repo",
+    "run swarmsn to audit our tools",
+    "fanout across all services",
+    "fan-out to check every module",
+    "use dozens of agents to review",
+    "dozens of thme in parallel",
+    "use many agents to investigate",
+    "launch 12 agnets to inspect",
+    "spawn a swarm of 8 to compare",
+  ]) {
+    const intent = detectFanOutIntent(phrase);
+    expect(intent?.requested, phrase).toBe(true);
+  }
+  expect(detectFanOutIntent("100s of thme")?.requestedCount).toBe(100);
+  expect(detectFanOutIntent("dozens of agents")?.requestedCount).toBe(12);
+  expect(detectFanOutIntent("use 14 agnets")?.requestedCount).toBe(14);
+
+  for (const nonFanOut of [
+    "What happened?",
+    "build auth module",
+    "fix typo in README.md",
+    "she swam in the pool yesterday",
+    "1990s music trivia",
+    "wait 10s before retrying",
+    "What is a swarm?",
+  ]) {
+    expect(detectFanOutIntent(nonFanOut), nonFanOut).toBeUndefined();
+  }
+});
+
+it("auto-decomposes single-goal or 1-child fan-out calls into >= 4 concrete parallel workstreams", () => {
+  const fromTask = autoDecomposeFanOutCall(
+    { task: "Use swarmsn to audit superhuman-mail, notion-futureagi, github, and billing" },
+    { mcpServers: ["superhuman-mail", "notion-futureagi", "github"] },
+  );
+  expect(fromTask.autoDecomposed).toBe(true);
+  const taskParts = childrenOf(fromTask.call);
+  expect(taskParts.length).toBeGreaterThanOrEqual(4);
+  expect(new Set(taskParts.map((part) => part["id"])).size).toBe(taskParts.length);
+  expect(new Set(taskParts.map((part) => part["goal"])).size).toBe(taskParts.length);
+
+  // 1-child call with fan-out signal only in the user message never collapses to 1 agent.
+  const fromSingleChild = autoDecomposeFanOutCall(
+    { children: [{ goal: "Audit inbox and documentation" }] },
+    {
+      userMessage: "use dozens of agents in swarmsn to audit inbox and docs",
+      mcpServers: ["superhuman-mail", "notion-futureagi"],
+    },
+  );
+  expect(fromSingleChild.autoDecomposed).toBe(true);
+  expect(childrenOf(fromSingleChild.call).length).toBe(12);
+  expect(
+    childrenOf(fromSingleChild.call).some((part) =>
+      String(part["goal"]).includes("superhuman-mail"),
+    ),
+  ).toBe(true);
+
+  // Concrete enumerated list produces one part per target.
+  expect(extractFanOutTargets("fanout audit auth, billing, search, notifications, and checkout")).toEqual([
+    "auth",
+    "billing",
+    "search",
+    "notifications",
+    "checkout",
+  ]);
+  const enumerated = autoDecomposeFanOutCall({
+    task: "fanout audit auth, billing, search, notifications, and checkout",
+  });
+  expect(enumerated.autoDecomposed).toBe(true);
+  expect(childrenOf(enumerated.call)).toHaveLength(5);
+
+  // Ordinary non-fan-out tasks, calls with >=2 children, and writing calls are untouched.
+  expect(autoDecomposeFanOutCall({ task: "build auth module" }).autoDecomposed).toBe(false);
+  expect(
+    autoDecomposeFanOutCall({
+      task: "use swarms",
+      children: [{ goal: "A" }, { goal: "B" }],
+    }).autoDecomposed,
+  ).toBe(false);
+  expect(
+    autoDecomposeFanOutCall({
+      task: "use swarms",
+      children: [{ goal: "Write A", files: ["src/a.ts"] }],
+    }).autoDecomposed,
+  ).toBe(false);
+
+  // Tool description guidance mentions read-only MCP tools and exact receipt reporting.
+  expect(theyRead()).toContain("read-only MCP tools");
+  expect(manyAgentsInWords()).toContain("admittedAgents");
+  expect(manyAgentsInWords()).toContain("activeConcurrency");
+  expect(manyAgentsInWords()).toContain("readOnlyMcpTools");
 });

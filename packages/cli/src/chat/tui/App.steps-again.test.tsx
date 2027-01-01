@@ -74,7 +74,7 @@ function open(folder: string, newest = { number: 1, text: "repair the cart" }) {
   return { screen, press, close: () => view.unmount(), handlers: () => handlers! };
 }
 
-it("shows the steps and the rows below the answers of a chat that was opened again", async () => {
+it("shows the steps and the rows above the answers of a chat that was opened again", async () => {
   home = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-steps-again-")));
   const folder = path.join(home, "tool-output", "chat-one");
   bindLiveChatSession({}, { sessionId: "chat-one", recordId: "record-one" });
@@ -91,7 +91,7 @@ it("shows the steps and the rows below the answers of a chat that was opened aga
   }
   h.onMessage({ id: "a-final-1", role: "assistant", text: "The cart works." });
   h.onStatus({ busy: false, statusLabel: "ready" });
-  await vi.waitFor(() => expect(first.screen()).toMatch(/The cart works\.\n *Ran 2 commands · tests pass/u));
+  await vi.waitFor(() => expect(first.screen()).toMatch(/Ran 2 commands · tests pass[^\n]*\n\s*(?:✦ )?The cart works\./u));
   // Only this message has steps, and still the list opens and not one step.
   await first.press(DOWN, ENTER);
   await vi.waitFor(() => expect(first.screen()).toMatch(/All steps +2.*\n[^]*❯ +2 .*npm test/u));
@@ -113,7 +113,7 @@ it("shows the steps and the rows below the answers of a chat that was opened aga
   await vi.waitFor(() => expect(again.screen()).toContain("One note after them."));
   const rows = again.screen();
   expect(rows).toMatch(
-    /The cart works\.\n *Ran 2 commands · tests pass[^]*thanks[^]*You are welcome\.[^]*One note/u,
+    /Ran 2 commands · tests pass[^\n]*\n\s*(?:✦ )?The cart works\.[^]*thanks[^]*You are welcome\.[^]*One note/u,
   );
   await again.press(DOWN, ENTER);
   await vi.waitFor(() => expect(again.screen()).toMatch(/All steps +2.*\n[^]*❯ +2 .*npm test/u));
@@ -212,7 +212,7 @@ it("shows a long pasted message short when its chat is opened again, with the ro
   h.onMessage({ id: "a-final-1", role: "assistant", text: "The disk was full." });
   h.onStatus({ busy: false, statusLabel: "ready" });
   await vi.waitFor(() =>
-    expect(first.screen()).toMatch(/The disk was full\.\n\s*Ran 2 commands.*tests pass/u),
+    expect(first.screen()).toMatch(/Ran 2 commands.*tests pass[^\n]*\n\s*(?:✦ )?The disk was full\./u),
   );
   first.close();
   await vi.waitFor(() => expect(existsSync(folder) && readdirSync(folder)).toHaveLength(2));
@@ -223,7 +223,7 @@ it("shows a long pasted message short when its chat is opened again, with the ro
   again.handlers().onMessage({ id: "resumed-2", role: "assistant", text: "The disk was full." });
   await vi.waitFor(() => expect(again.screen()).toContain("The disk was full."));
   expect(again.screen()).toMatch(
-    /log row 1\s*\n\s*log row 2\s*\n\s*\[297 more lines — sent in full\]\s*\n\s*Why does it stop\?[^]*The disk was full\.\n\s*Ran 2 commands.*tests pass/u,
+    /log row 1\s*\n\s*log row 2\s*\n\s*\[297 more lines — sent in full\]\s*\n\s*Why does it stop\?[^]*Ran 2 commands.*tests pass[^\n]*\n\s*(?:✦ )?The disk was full\./u,
   );
   expect(again.screen()).not.toContain("log row 150");
 });

@@ -20,7 +20,7 @@ export const cardRows = (frame: string | undefined, columns: number): string[] =
         .replace(NUMBERED, "$1$2")
         .trimEnd(),
     )
-    .map((row) => (/^\s*(?:▄+|▀+)$/u.test(row) ? "" : row.replace(/^(\s*)◆ /u, "$1  ")));
+    .map((row) => (/^\s*(?:▄+|▀+)$/u.test(row) ? "" : row.replace(/^(\s*)✦ /u, "$1  ")));
 
 export const cardText = (frame: string | undefined, columns: number): string =>
   cardRows(frame, columns).join("\n");

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { TeamWatchEvent } from "../society/member-watch.js";
 import type { FixedSocietyMemberRunner } from "../society/tool-member-runner.js";
 import { type LiveSwarm, SwarmLiveBus } from "./swarm-live-bus.js";
+import { createSocietyBoard, TO_ALL } from "../society/society-board.js";
 import { SwarmInHand } from "./swarm-live-run.js";
 
 type Input = Parameters<FixedSocietyMemberRunner>[0];
@@ -239,5 +240,52 @@ describe("a swarm that ends while agents join it", () => {
       "ended",
     );
     expect(isRun).toBe(false);
+  });
+
+  it("streams board.finding and board.message events on tell() with monotonic sequence numbers and unbinds on ends()", async () => {
+    const board = createSocietyBoard({ parts: ["p1", "p2"], clock: () => 55 });
+    const { hand, told } = open(async () => "ok", { board });
+    hand.passes(event(0, "agent.society.expanded"));
+
+    board.postFinding?.("p1", {
+      topic: "cache",
+      text: "Redis TTL is 300s",
+      citations: ["src/cache.ts:12"],
+    });
+    board.send("p1", TO_ALL, "Use Redis key prefix v2:");
+
+    expect(told.map(({ kind, sequence, metadata }) => ({ kind, sequence, metadata }))).toEqual([
+      {
+        kind: "board.finding",
+        sequence: 1,
+        metadata: {
+          from: "p1",
+          to: "all",
+          text: "Redis TTL is 300s",
+          citations: ["src/cache.ts:12"],
+          topic: "cache",
+          findingId: "f1",
+          at: 55,
+        },
+      },
+      {
+        kind: "board.message",
+        sequence: 2,
+        metadata: {
+          from: "p1",
+          to: "all",
+          text: "Use Redis key prefix v2:",
+          at: 55,
+        },
+      },
+    ]);
+    // Engine sequence continues monotonically behind board events
+    expect(
+      hand.passes(event(1, "agent.task.delegated", { memberId: "m1", subtaskId: "p1" })).sequence,
+    ).toBe(3);
+
+    await hand.ends();
+    board.send("p2", "p1", "after close");
+    expect(told).toHaveLength(2);
   });
 });

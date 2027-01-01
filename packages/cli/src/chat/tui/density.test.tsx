@@ -118,19 +118,19 @@ describe.each(SIZES)("a window of %i x %i", (columns, rows) => {
     const seen = rowsOf(turn(columns, rows), columns).map((row) => row.trim());
     expect(seen).toEqual([
       "",
-      expect.stringMatching(/^You +why does the login loop\?$/u),
+      "❯ why does the login loop?",
       "",
-      expect.stringMatching(
-        /^◆ +(?:Omega +)?The loop comes from two cookies with the same name\.$/u,
-      ),
+      "✦ The loop comes from two cookies with the same name.",
       "",
       "What happens",
-      "1  The sign-in handler writes the cookie.",
-      "2  The refresh handler writes it again.",
+      "1. The sign-in handler writes the cookie.",
+      "2. The refresh handler writes it again.",
       "",
-      "src/login.ts",
-      "export const name = 1;",
-      "export const more = 2;",
+      expect.stringMatching(/^▄+$/u),
+      expect.stringMatching(/^▕ {2}src\/login\.ts · TypeScript$/u),
+      "▕  export const name = 1;",
+      "▕  export const more = 2;",
+      expect.stringMatching(/^▀+$/u),
       "",
       "Run the tests to check it.",
       "Read 3 files in 9s",
@@ -160,11 +160,9 @@ describe.each(SIZES)("a window of %i x %i", (columns, rows) => {
         news={["A swarm has one row for each agent", "Another line", "A third one"]}
         picture={{
           look: "drawing",
-          show: "arrives",
           phase: "printed",
           version: "1.16.0",
           rows,
-          isOwnScreen: true,
         }}
         columns={columns}
       />,
@@ -174,7 +172,7 @@ describe.each(SIZES)("a window of %i x %i", (columns, rows) => {
     expect(rendered.length).toBeLessThanOrEqual(rows);
     for (const row of rendered) expect(cellWidth(row)).toBeLessThanOrEqual(columns);
     expect(rendered.some((row) => /[⡀-⣿]/u.test(row))).toBe(true);
-    expect(joined).toContain("Omega 1.16.0");
+    expect(joined).toContain("Omega v1.16.0");
     expect(joined).toContain("Opus 5.6");
     expect(joined).toContain("A swarm has one row for each agent");
   });
@@ -226,14 +224,25 @@ describe("the row at the bottom", () => {
         columns,
       )[0]!.trim();
     expect(row(120)).toMatch(
-      /^asks first · Down: more {2,}shop, main · Opus 5\.6 · effort high · \$0\.44 · 90% of context left {2}━+$/u,
+      /^asks first \(shift\+tab\) · shop · main {4,}Opus 5\.6 · high {2}90% left ━{9}─ {2}\$0\.44$/u,
     );
-    expect(row(80)).toMatch(
-      /^asks first {2,}shop, main · Opus 5\.6 · effort high · \$0\.44 · 90% left$/u,
-    );
+    // First goes how the level changes; the money, the model and how much context is left stay.
+    expect(row(80)).toMatch(/^asks first · shop · main {4,}Opus 5\.6 · high {2}90% left ━{5}─ {2}\$0\.44$/u);
     expect(row(80, { running: SWARM })).toMatch(
-      /^asks first · 1 swarm, 4 agents working {2,}Opus 5\.6 · \$0\.44 · 90% left$/u,
+      /^asks first · 1 swarm, 4 agents working {4,}Opus 5\.6.* {2}90% left.* {2}\$0\.44$/u,
     );
+  });
+
+  it("keeps its two ends apart at every width, also when there is no room for all of it", () => {
+    for (let columns = 60; columns <= 160; columns += 1)
+      for (const running of [NOTHING_RUNS, SWARM])
+        expect(
+          rowsOf(
+            <StatusBar theme={theme} status={status()} columns={columns} rows={30} running={running} more />,
+            columns,
+          )[0],
+          `${columns} columns`,
+        ).toMatch(/\S {4,}Opus 5\.6/u);
   });
 
   it("says what has just happened before where the chat works", () => {
@@ -250,7 +259,7 @@ describe("the row at the bottom", () => {
       80,
     )[0]!;
     expect(row).toContain("npm run build ended after 12m");
-    expect(row).toMatch(/Opus 5\.6 · .*90% (?:of context )?left$/u);
+    expect(row).toMatch(/Opus 5\.6.* {2}90% left.* {2}\$0\.44$/u);
   });
 
   it("keeps the model, also one with a long name, from 60 columns on", () => {
@@ -271,7 +280,7 @@ describe("the row at the bottom", () => {
         expect(row[0]).toMatch(
           columns < 80
             ? /asks first · .*4 (?:agents )?working .*(?:Opus 5\.6|a-very-long-na).*90% (?:of context )?left/u
-            : /asks first · 1 swarm, 4 agents working {2,}.*(?:Opus 5\.6|a-very-long-na).*90% (?:of context )?left/u,
+            : /asks first · 1 swarm, 4 agents working .*(?:Opus 5\.6|a-very-long-na).*90% left/u,
         );
       }
     expect(
@@ -290,7 +299,7 @@ describe("the row at the bottom", () => {
         columns,
       )[0]!;
       expect(row).not.toMatch(/working, /u);
-      seen.add(/shop, main/u.test(row) ? "both" : / {2,}main · /u.test(row) ? "branch" : "none");
+      seen.add(/ · shop · main {2,}/u.test(row) ? "both" : / · main {2,}/u.test(row) ? "branch" : "none");
     }
     expect(seen).toEqual(new Set(["both", "branch", "none"]));
   });

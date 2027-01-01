@@ -80,7 +80,7 @@ async function chat(
     );
     await press("\r");
   };
-  await shows("What should we do?");
+  await shows("Ask anything");
   const option = (vendor: string, isStored: boolean) => ({
     vendor,
     label: vendor,

@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { keyBehindEnter, mentionEnterSends, mentionEnterWaits, mentionMenuAction } from "./mention-menu.js";
+import {
+  activeMentionToken,
+  completeAgentMentions,
+  extractDirectMentions,
+  extractDirectSkillMentions,
+  unifiedMentionItems,
+} from "../../input-completion.js";
+import { createMentionFrecencyStore } from "../mention-frecency.js";
+import {
+  formatUnifiedMentionMenu,
+  formatUnifiedMentionRow,
+  keyBehindEnter,
+  mentionEnterSends,
+  mentionEnterWaits,
+  mentionMenuAction,
+} from "./mention-menu.js";
 import type { SlashMenuKey } from "./SlashMenu.js";
 
 const k = (partial: Partial<SlashMenuKey> = {}): SlashMenuKey => ({ ...partial });
@@ -105,5 +120,70 @@ describe("mentionEnterSends", () => {
   it("applies (does not send) for a prefix, or for a directory, which drills in", () => {
     expect(mentionEnterSends("@READ", "@README.md")).toBe(false);
     expect(mentionEnterSends("@src/", "@src/")).toBe(false);
+  });
+});
+
+describe("Unified @ picker (skills + agents + frecency files) & fast direct @skill-id parsing", () => {
+  it("combines skills, Society agents, and frecency-ranked files with right-aligned badges", () => {
+    const now = 1_700_000_000_000;
+    const frecency = createMentionFrecencyStore({ memoryOnly: true, now: () => now });
+    frecency.record("src/cart.ts", "file", now);
+    frecency.record("src/cart.ts", "file", now);
+    frecency.record("architect", "agent", now);
+
+    const mention = activeMentionToken("check @")!;
+    const items = unifiedMentionItems({
+      mention,
+      listing: {
+        dir: ".",
+        entries: [
+          { name: "README.md", kind: "file" },
+          { name: "src/cart.ts", kind: "file" },
+        ],
+      },
+      skills: ["code-review"],
+      agents: ["architect", "researcher"],
+      frecencyScore: (candidate) => frecency.score(candidate, now),
+    });
+
+    expect(items[0]).toMatchObject({ candidate: "@src/cart.ts", badge: "file" });
+    expect(items.find((item) => item.candidate === "@architect")?.badge).toBe("agent");
+    expect(items.find((item) => item.candidate === "@code-review")?.badge).toBe("skill");
+    // Higher frecency agent ranks ahead of zero-frecency skill/file
+    const cartIdx = items.findIndex((item) => item.candidate === "@src/cart.ts");
+    const archIdx = items.findIndex((item) => item.candidate === "@architect");
+    const readmeIdx = items.findIndex((item) => item.candidate === "@README.md");
+    expect(cartIdx).toBeLessThan(archIdx);
+    expect(archIdx).toBeLessThan(readmeIdx);
+
+    const formatted = formatUnifiedMentionMenu(items, 56, 0);
+    expect(formatted[0]!.line.startsWith("❯ @src/cart.ts")).toBe(true);
+    expect(formatted[0]!.line.endsWith("file")).toBe(true);
+    expect(formatted[0]!.line.length).toBe(56);
+
+    const skillRow = formatUnifiedMentionRow({ candidate: "@code-review", badge: "skill", why: "signed" }, 50, false);
+    expect(skillRow.line.endsWith("skill")).toBe(true);
+    expect(skillRow.line.length).toBe(50);
+  });
+
+  it("completes @agent tokens and extracts fast-typed @skill-id / @agent-id tokens on submit", () => {
+    expect(completeAgentMentions("ask @ar", ["architect", "reviewer"])).toEqual([["@architect"], "@ar"]);
+    expect(
+      extractDirectSkillMentions("run @code-review, then @Deploy-Check! Ignore foo@code-review.com", [
+        "code-review",
+        "deploy-check",
+        "unused",
+      ]),
+    ).toEqual(["code-review", "deploy-check"]);
+
+    expect(
+      extractDirectMentions("Ask @architect to apply @code-review on src/app.ts", {
+        skills: ["code-review"],
+        agents: ["architect", "researcher"],
+      }),
+    ).toEqual({
+      skills: ["code-review"],
+      agents: ["architect"],
+    });
   });
 });

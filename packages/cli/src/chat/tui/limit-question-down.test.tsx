@@ -91,7 +91,7 @@ async function open(voice?: VoiceUnderLimit, limited = true) {
   /** A question takes no answer in its first moment. */
   const seen = () =>
     new Promise((resolve) => setTimeout(resolve, QUESTION_NEW_MS + TYPING_PAUSE_MS + 50));
-  await vi.waitFor(() => expect(screen()).toContain("62% of context left"));
+  await vi.waitFor(() => expect(screen()).toContain("62% left"));
   await press(DOWN);
   await vi.waitFor(() => expect(screen()).toContain("All steps of this chat"));
   return {

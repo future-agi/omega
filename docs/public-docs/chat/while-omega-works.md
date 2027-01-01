@@ -21,7 +21,22 @@ The rows above the input say what Omega is doing, for how long, what it has reac
 - A stop and a pause stand in the same place: `Stopped by you`, `Paused after 40 steps, the limit for one go`, with how it goes on below. What Omega says at a pause stays in the chat, because it may be a question. A command or change that was cut off by a stop is named there, because it may have done a part of its work. When you stop it while it still checks an answer that you can read already, the row says `the answer is not checked`.
 - After 10, 20, 40, 80 … minutes one row with the time and the numbers stays in the chat.
 
-When the work is done one row stays in the chat: how long it took, what was changed, and whether it is tested, such as `✓ 2m 10s · changed login.ts, session.ts · tests pass`. New, deleted and moved files have their own words there: `added 1 file, changed 4, deleted 1`.
+## The work above the answer
+
+What was done for a message stands between the message and the answer, as one row: how long it took, what was done, what was changed, and whether it is tested. While Omega works the row is there already, and says `Working` in place of `Worked for`.
+
+```text
+▸ Worked for 2m 10s · 5 reads · 4 commands · 3 agents · changed login.ts, +12 −3 · tests pass
+```
+
+With the message box at the bottom the row opens in its place, and nothing above it moves:
+
+- Click it, and it lists the steps in the order in which they happened. Steps of one kind that came right after each other are one row, such as `Read 5 files`; a step that failed always has a row of its own.
+- Click a step to see the command with the end of what it printed, the beginning of a file, or the lines that were changed. `Ctrl+O` shows all of it.
+- Click an agent to see its task, its newest steps and what it told the others. `Open the whole thread` leads to its page on the team board.
+- With the keys: `F4` marks the newest row on the screen, `Up` and `Down` go on, `Enter` opens and closes, and `Esc` leads back to the message.
+
+In a chat that the terminal scrolls the row is one sentence above the answer, such as `Changed login.ts and session.ts in 2m 10s · tests pass`, and does not open. New, deleted and moved files have their own words in both: `added 1 file, changed 4, deleted 1`.
 
 What the row says of the tests comes from the commands that ran and from the numbers that the test program printed, never from what the model says:
 
@@ -40,7 +55,7 @@ What the row says of the tests comes from the commands that ran and from the num
 
 Of a question, a letter, a picture or a web page it says nothing about tests. Omega knows the test commands of the usual programs, such as `npm test`, `vitest`, `pytest`, `go test` and `cargo test`.
 
-A step that failed and was done right later is not in the row. What still fails at the end is named, with `✗` in front: `✗ npm test failed · 2 of 14 tests`, or `✗ 40s · changed login.ts · npm run build failed: Cannot find module './cart'`, with the reason when the output names one and there is room for it; so is a command that was cut off and did not run again. A look that finds nothing, such as a search without a hit, is no failure, and neither is what Omega tried by itself, such as opening a new page where there is no browser. The output and every other step stand in the list of steps.
+A step that failed and was done right later is only counted in the row that opens, as a quiet `1 failed`. What still fails at the end is named in red: `npm test failed · 2 of 14 tests`, or `changed login.ts · npm run build failed: Cannot find module './cart'`, with the reason when the output names one and there is room for it; so is a command that was cut off and did not run again. A look that finds nothing, such as a search without a hit, is no failure, and neither is what Omega tried by itself, such as opening a new page where there is no browser. The output and every other step stand in the list of steps.
 
 When a step did not run, the row says how many did not, and how many failed: `✓ Took 3s · tests pass · 3 steps not run, 1 failed · Ctrl+O shows them`. A step counts each time it was left out. What was done later in the same message does not count, and neither does what Omega held back by itself, such as a change of a file that had changed meanwhile and that it then made on the new text. `you said no` stands only at a step that Omega asked you about. After a change of a file that did not happen, Omega can leave out other commands too, until your next message and without a question, when it cannot be sure that they leave the file alone; [for some it asks you](what-a-yes-covers.md). Such a step says `because of your no to cart.js`, or `because changing cart.js was not allowed` when it was no answer of yours, for example a rule. If you want it after all, say so in your next message.
 

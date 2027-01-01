@@ -58,7 +58,7 @@ it("keeps the words that stand in the message box", async () => {
       await new Promise((resolve) => setTimeout(resolve, 80));
     }
   };
-  await vi.waitFor(() => expect(screen()).toContain("What should we do?"));
+  await vi.waitFor(() => expect(screen()).toContain("Ask anything"));
   await press("please also change b.txt");
   await press(DOWN);
   await vi.waitFor(() => expect(screen()).toContain("❯ Save a copy elsewhere"));

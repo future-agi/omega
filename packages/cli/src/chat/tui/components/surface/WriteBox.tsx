@@ -1,23 +1,23 @@
 /**
- * Where the person writes: the lightest surface of the page with their name beside it, the messages that wait and their words. The one thing
- * that is useful now stands at the right end of their last row, so the box keeps its height when it begins to say something; only where the
- * words need that room it has a row of its own. Where no surface can be drawn the box is the one frame of the screen while it has the keys,
- * and a plain row behind the name of the person while a list or a question has them.
+ * Where the person writes: `❯` and their words between two hairlines, open at both sides. It stands on the page itself, with no surface and no
+ * name, so nothing frames the words but the lines above and below. The one thing that is useful now stands at the right end of their last
+ * row, so the box keeps its height when it begins to say something; only where the words need that room it has a row of its own.
  */
 import { Box, Text } from "ink";
-import type { ReactNode } from "react";
-import { cellWidth } from "../../../cell-width.js";
+import { useSyncExternalStore, type ReactNode } from "react";
+import { cellWidth, frameSigns } from "../../../cell-width.js";
+import type { LineRow } from "../../drawn-text.js";
 import { splitPastePlaceholders } from "../../paste-collapse.js";
-import { FROM_COLUMNS, insideMargins, namesHang } from "../../page.js";
+import { insideMargins, surfacePad } from "../../page.js";
 import { rolesOf, type TuiTheme } from "../../theme.js";
 import type { WithTheme } from "../../types.js";
-import { CardFrame } from "./CardFrame.js";
 import { foldWords } from "./fold.js";
-import { InMargin, YOU } from "./InMargin.js";
+import { PERSON_MARK } from "./marks.js";
 import { InWords, usePlace } from "./place.js";
-import { Surface } from "./Surface.js";
+import { SIGN_BEFORE } from "./Row.js";
 import {
   asWords,
+  mixed,
   toneColour,
   WordRun,
   wordsWidth,
@@ -26,23 +26,20 @@ import {
   type Wording,
 } from "./Words.js";
 
-/** The first row in the frame, where the name alone would not say what it is for. */
-const YOU_WRITE = "You, write here";
-/** The room of the name before the words, where it has none in the margin; below this width of the window the words need it. */
-const [NAME_BEFORE, NAME_FROM] = [cellWidth(YOU) + 2, FROM_COLUMNS.nameInBox] as const;
 /** Between when a message goes out and its words. */
 const BESIDE_WHEN = 3;
 /** Between the words and what is said at the right end of their row; the cursor needs one of these cells. */
 const NOTE_APART = 3;
+/** The rows that the box adds to the words: a hairline above and one below. */
+export const WRITE_BOX_EDGES = 2;
+const NOT_COPIED: LineRow = { notCopied: true };
 
-/** The cells that a row of the person's words has in a window of so many columns. The box and whoever breaks the words ask here, with the same `isNamed`. */
-export function roomToWrite(theme: TuiTheme, columns: number, isNamed = false): number {
-  const room = insideMargins(columns);
-  const isFramed = rolesOf(theme).surface === undefined;
-  // Where the window has no margins the two sides of the frame take cells of the words.
-  if (isFramed) return room === columns ? room - 2 : room;
-  return !isNamed || namesHang(columns) || columns < NAME_FROM ? room : room - NAME_BEFORE;
-}
+/** The cells that `❯` takes from the words, where no column before them is free. */
+const markCells = (columns: number): number => (surfacePad(columns) >= SIGN_BEFORE ? 0 : SIGN_BEFORE);
+
+/** The cells that a row of the person's words has in a window of so many columns. The box and whoever breaks the words ask here. */
+export const roomToWrite = (columns: number): number =>
+  Math.max(1, insideMargins(columns) - markCells(columns));
 
 /** A message that waits: when it goes out, and its words in one line. */
 export interface KeptMessage {
@@ -82,7 +79,7 @@ export function WithPieces({ theme, words }: WithTheme & { readonly words: strin
             {pieceWords(text, raised !== undefined)}
           </Text>
         ) : (
-          <Text key={index} color={toneColour(theme, "text", "surface")}>
+          <Text key={index} color={toneColour(theme, "text", undefined)}>
             {text}
           </Text>
         ),
@@ -100,7 +97,7 @@ function Kept({ theme, kept }: WithTheme & { readonly kept: readonly KeptMessage
     <>
       {kept.map(({ when, words }, index) => (
         <Text key={index} wrap="truncate-end">
-          <Text color={toneColour(theme, "muted", "surface")}>
+          <Text color={toneColour(theme, "muted", undefined)}>
             {when}
             {" ".repeat(words === "" ? 0 : beside - cellWidth(when))}
           </Text>
@@ -111,15 +108,59 @@ function Kept({ theme, kept }: WithTheme & { readonly kept: readonly KeptMessage
   );
 }
 
+/** What Omega may do now, as the row below the box says it: `❯` and the hairlines have its colour. */
+let liveComposerMode: string | undefined;
+const modeListeners = new Set<() => void>();
+
+export function setLiveComposerMode(mode: string | undefined): void {
+  if (liveComposerMode === mode) return;
+  liveComposerMode = mode;
+  for (const listener of modeListeners) listener();
+}
+
+function subscribeLiveComposerMode(listener: () => void): () => void {
+  modeListeners.add(listener);
+  return () => {
+    modeListeners.delete(listener);
+  };
+}
+
+const useLiveComposerMode = (): string | undefined =>
+  useSyncExternalStore(subscribeLiveComposerMode, () => liveComposerMode, () => liveComposerMode);
+
+/** The colour of a level: the accent where Omega asks first, amber where it changes nothing, green where it edits by itself, red where it asks nearly nothing. */
+export function composerModeTone(mode: string | undefined): Tone {
+  switch (mode) {
+    case "plan":
+    case "read-only":
+      return "waits";
+    case "auto-edit":
+      return "good";
+    case "full-access":
+      return "bad";
+    default:
+      return "accent";
+  }
+}
+
+/** How much of the colour of a level its hairlines have: enough to be seen beside the words, too little to be read before them. */
+const TINT = 0.55;
+
+/** The hairlines are quiet; at another level than the usual one they have a breath of its colour. Without colours they are never faint. */
+export function hairlineColour(theme: TuiTheme, tone: Tone): string {
+  const rest = rolesOf(theme).hasColour ? toneColour(theme, "rest", undefined) : theme.text;
+  return tone === "accent" || tone === "rest"
+    ? rest
+    : mixed(rest, toneColour(theme, tone, undefined), TINT);
+}
+
 export interface WriteBoxProps extends WithTheme {
   /** Of the window. */
   readonly columns?: number | undefined;
-  /** A window with few rows: no empty rows inside. */
+  /** A window with few rows: no empty row between the messages that wait and the words. */
   readonly isLow?: boolean;
   readonly kept?: readonly KeptMessage[];
-  /** Where the names have no margin the one of the person stands before the words, `You  why is ...`. */
-  readonly isNamed?: boolean;
-  /** False while a list, a page or a question has the keys: then the box has no frame where no surface can be drawn. */
+  /** False while a list, a page or a question has the keys: then the box has no colour. */
   readonly hasKeys?: boolean;
   /** What has just happened, in place of the note: {@link justDone}. */
   readonly said?: Wording | undefined;
@@ -130,6 +171,8 @@ export interface WriteBoxProps extends WithTheme {
   readonly right?: string | undefined;
   /** The cells that the last row of the words takes. */
   readonly lastCells?: number;
+  /** The level (`default`, `plan`, `auto-edit`, `full-access`); without it the one that the row below the box shows. */
+  readonly mode?: string | undefined;
   /** The rows with the words. */
   readonly children?: ReactNode;
 }
@@ -148,7 +191,6 @@ export function WriteBox({
   theme,
   columns,
   isLow = false,
-  isNamed: wantsName = false,
   hasKeys = true,
   kept = [],
   said: done,
@@ -156,21 +198,17 @@ export function WriteBox({
   noteTone = "dim",
   right,
   lastCells = 0,
+  mode,
   children,
 }: WriteBoxProps) {
   const place = usePlace(columns);
-  const hasSurface = rolesOf(theme).surface !== undefined;
-  const isFramed = !hasSurface && hasKeys;
-  /** The name stands before the words. */
-  const isNamed =
-    !isFramed && place.columns >= NAME_FROM && (!hasSurface || (wantsName && !place.hangs));
-  const whole = hasSurface || !isFramed ? place.room : roomToWrite(theme, place.columns);
-  const room = Math.max(1, whole - (isNamed ? NAME_BEFORE : 0));
+  const liveMode = useLiveComposerMode();
+  const tone = hasKeys ? composerModeTone(mode ?? liveMode) : "rest";
+  const room = roomToWrite(place.columns);
   const words =
     done !== undefined
       ? ""
       : wholeParts(note, right === undefined ? room : room - cellWidth(right) - 2);
-  const waiting = kept.length === 0 ? null : <Kept theme={theme} kept={kept} />;
   const says: readonly Word[] = [
     ...(done === undefined ? [] : asWords(done)),
     ...(words === "" ? [] : [{ text: words, tone: noteTone }]),
@@ -185,79 +223,63 @@ export function WriteBox({
   ];
   const cells = wordsWidth(says);
   const isBeside = cells > 0 && lastCells + NOTE_APART + cells <= room;
-  const saying =
-    cells === 0 ? null : (
-      <Text wrap="truncate-end">
-        <WordRun theme={theme} words={says} on="box" />
-      </Text>
-    );
-  const inside = (
-    <>
-      {waiting}
-      {waiting === null || isLow ? null : <Text> </Text>}
-      <Box flexDirection="column">
-        {children}
-        {isBeside ? (
-          <Box
-            position="absolute"
-            width={room}
-            height="100%"
-            flexDirection="column"
-            justifyContent="flex-end"
-            alignItems="flex-end"
-          >
-            <Box width={cells}>{saying}</Box>
-          </Box>
-        ) : null}
-      </Box>
-      {isBeside || cells === 0
-        ? null
-        : cells <= room
-          ? saying
-          : // Whole, also where it takes two rows for a moment.
-            foldWords(says, room).map((row, at) => (
-              <Text key={at} wrap="truncate-end">
-                <WordRun theme={theme} words={row} on="box" />
-              </Text>
-            ))}
-    </>
+  const saying = (row: readonly Word[], key?: number) => (
+    <Text key={key} wrap="truncate-end">
+      <WordRun theme={theme} words={row} on={undefined} />
+    </Text>
   );
-  if (isFramed)
-    return (
-      <Box flexDirection="column" width="100%" overflowX="hidden">
-        <CardFrame theme={theme} columns={place.columns} title={YOU_WRITE}>
-          {inside}
-        </CardFrame>
-      </Box>
-    );
-  const named = isNamed ? (
-    <Box flexShrink={0}>
-      <Box flexShrink={0} width={NAME_BEFORE}>
-        <Text wrap="truncate-end" bold color={toneColour(theme, "you", "box")}>
-          {YOU}
-        </Text>
-      </Box>
-      <Box flexDirection="column" flexShrink={0} width={room}>
-        {inside}
-      </Box>
+  const hairline = (
+    <Box marginLeft={place.left} width={place.width} flexShrink={0} {...NOT_COPIED}>
+      <Text
+        wrap="truncate-end"
+        color={hairlineColour(theme, tone)}
+      >
+        {frameSigns("─".repeat(place.width))}
+      </Text>
     </Box>
-  ) : (
-    <InMargin theme={theme} words={YOU} tone="you">
-      {inside}
-    </InMargin>
   );
   return (
     // A window that has just become narrower shows this for one picture before it is laid out anew: cut, not wrapped.
     <Box flexDirection="column" width="100%" overflowX="hidden">
-      {hasSurface ? (
-        <Surface theme={theme} columns={columns} fill="box" isTight={isLow} hasEdges>
-          {named}
-        </Surface>
-      ) : (
-        <Box marginLeft={place.left + place.pad} width={whole}>
-          <InWords columns={place.columns}>{named}</InWords>
-        </Box>
-      )}
+      {hairline}
+      <Box
+        flexDirection="column"
+        flexShrink={0}
+        marginLeft={place.left + place.pad + markCells(place.columns)}
+        width={room}
+      >
+        <InWords columns={place.columns}>
+          {kept.length === 0 ? null : <Kept theme={theme} kept={kept} />}
+          {kept.length === 0 || isLow ? null : <Text> </Text>}
+          <Box flexDirection="column">
+            <Box position="absolute" marginLeft={-SIGN_BEFORE} width={1} {...NOT_COPIED}>
+              <Text bold={hasKeys} color={toneColour(theme, tone, undefined)}>
+                {PERSON_MARK}
+              </Text>
+            </Box>
+            {children}
+            {isBeside ? (
+              <Box
+                position="absolute"
+                width={room}
+                height="100%"
+                flexDirection="column"
+                justifyContent="flex-end"
+                alignItems="flex-end"
+              >
+                <Box width={cells}>{saying(says)}</Box>
+              </Box>
+            ) : null}
+          </Box>
+          {isBeside || cells === 0
+            ? null
+            : cells <= room
+              ? saying(says)
+              : // Whole, also where it takes two rows for a moment.
+                foldWords(says, room).map((row, at) => saying(row, at))}
+        </InWords>
+      </Box>
+      {hairline}
     </Box>
   );
 }

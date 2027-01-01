@@ -9,8 +9,24 @@
  * that it is another one. Its answers come through the keyboard: the input guard takes them out (withoutAnswers in terminal-input.ts).
  */
 import { randomInt } from "node:crypto";
+import path from "node:path";
 import { execFile } from "../../own-programs.js";
-import { type Colour, type NotShown, type PictureHead, smallPicture } from "./small-picture.js";
+import {
+  type Colour,
+  decodePngRgb,
+  type NotShown,
+  type PictureHead,
+  smallPicture,
+} from "./small-picture.js";
+import {
+  encodeIterm2Image,
+  encodeSixelImage,
+  fitImageCells,
+  renderHalfBlockRows,
+  resampleRgb,
+  type TerminalImageProtocol,
+  wrapTmuxPassthrough,
+} from "./terminal-images.js";
 import { terminalGuard } from "./terminal-guard.js";
 import {
   awaitAnswers,
@@ -39,6 +55,10 @@ export interface PicturesHere {
   readonly isInTmux: boolean;
   /** Its name and version, as it says them. */
   readonly terminal: string;
+  /** Active image protocol (defaults to Kitty Unicode placeholders for backwards compatibility). */
+  readonly protocol?: Exclude<TerminalImageProtocol, "none">;
+  /** Color depth used by ANSI half-block fallback rendering. */
+  readonly depth?: "truecolor" | "ansi256";
 }
 
 /** Why it does not. `tmux` draws them once `allow-passthrough` is on: that is for `/doctor`, not for the chat. */
@@ -226,8 +246,11 @@ const BETWEEN = 2;
  * This is the one place that knows how large a picture may be.
  */
 export function roomForPicture(window: Cells, inside: number, count = 1): Cells | undefined {
-  if (window.rows < 24 || window.columns < 60 || count < 1 || count > 2) return undefined;
-  const rows = Math.min(MOST.rows, Math.floor(window.rows / 3));
+  if (window.rows <= 24 || window.columns < 60 || count < 1 || count > 2) return undefined;
+  const rows =
+    window.rows <= 26
+      ? Math.max(3, Math.min(4, Math.floor(window.rows * 0.2)))
+      : Math.min(MOST.rows, Math.floor(window.rows / 3));
   const each = count === 1 ? inside : Math.floor((inside - BETWEEN) / 2);
   if (count === 2 && each < BESIDE_COLUMNS) return undefined;
   return each < 1 ? undefined : { columns: Math.min(MOST.columns, each), rows };
@@ -236,18 +259,7 @@ export function roomForPicture(window: Cells, inside: number, count = 1): Cells 
 /** The cells a picture takes in `room`: never larger than it is, and with its own proportions. */
 export function cellsOf(picture: Points, room: Cells, cell: Points): Cells {
   // Every row needs a mark of its own.
-  const most = Math.min(room.rows, MOST_PLACE_ROWS);
-  const scale = Math.min(
-    1,
-    (room.columns * cell.width) / picture.width,
-    (most * cell.height) / picture.height,
-  );
-  const count = (points: number, size: number, atMost: number): number =>
-    Math.max(1, Math.min(atMost, Math.round((points * scale) / size)));
-  return {
-    columns: count(picture.width, cell.width, room.columns),
-    rows: count(picture.height, cell.height, most),
-  };
+  return fitImageCells(picture, room, cell, MOST_PLACE_ROWS);
 }
 
 // ── The signs that a picture is drawn over ────────────────────────────────────────────────────────
@@ -269,8 +281,11 @@ export const MOST_PLACE_ROWS = MARKS.length;
 /**
  * Row `row` of a picture as text. The first sign says its row, its column and the upper part of the number; those behind it go on by themselves.
  */
-export const placeRow = (row: number, columns: number): string =>
-  PLACE + markOf(row) + markOf(0) + markOf(0) + PLACE.repeat(columns - 1);
+export const placeRow = (row: number, columns: number): string => {
+  const safeRow = Math.max(0, Math.min(MARKS.length - 1, Number.isFinite(row) ? Math.floor(row) : 0));
+  const safeCols = Math.max(1, Number.isFinite(columns) ? Math.floor(columns) : 1);
+  return PLACE + markOf(safeRow) + markOf(0) + markOf(0) + PLACE.repeat(safeCols - 1);
+};
 
 /** The colour that names a picture to the terminal. */
 export const colourOf = (id: number): string => `#${id.toString(16).padStart(6, "0")}`;
@@ -304,8 +319,7 @@ export interface PictureHand {
 }
 
 /** tmux passes on what is wrapped so. */
-const throughTmux = (order: string): string =>
-  `${ESC}Ptmux;${order.replaceAll(ESC, ESC + ESC)}${END}`;
+const throughTmux = wrapTmuxPassthrough;
 
 export function createPictureHand(
   output: PictureOutput,
@@ -415,8 +429,8 @@ export function createPictureHand(
 export type PictureState =
   /** Its rows are free and it is on its way. */
   | { readonly kind: "coming" }
-  /** The terminal has it, under this number. */
-  | { readonly kind: "there"; readonly id: number }
+  /** The terminal has it, under this number (plus optional pre-rendered SGR half-block rows or emitted sequence). */
+  | { readonly kind: "there"; readonly id: number; readonly rows?: readonly string[]; readonly sequence?: string }
   | { readonly kind: "not"; readonly why: NotShown };
 
 /** One place on the screen that shows a picture. */
@@ -470,7 +484,9 @@ export function createPictures(options: {
   readonly make?: typeof smallPicture;
 }): Pictures {
   const { here, ground, make = smallPicture } = options;
+  const protocol = here.protocol ?? "kitty";
   const hand = createPictureHand(options.output, here.isInTmux);
+  let nextInlineId = 1;
   /** The ones used last stand at the end. */
   const shown = new Set<Shown>();
   const failed = new Map<string, { stamp: string; why: NotShown; until: number }>();
@@ -483,7 +499,7 @@ export function createPictures(options: {
   };
   const forget = (one: Shown): void => {
     shown.delete(one);
-    if (one.id !== undefined) hand.takeBack(one.id);
+    if (protocol === "kitty" && one.id !== undefined) hand.takeBack(one.id);
   };
   const letGo = (): void => {
     const unseen = [...shown].filter(({ places }) => places.size === 0);
@@ -491,14 +507,21 @@ export function createPictures(options: {
   };
   const bring = async (one: Shown, head: PictureHead): Promise<void> => {
     if (isEnded || !shown.has(one)) return;
-    const cells = cellsOf(head, one.upTo, here.cell);
-    const points = {
-      width: cells.columns * here.cell.width,
-      height: cells.rows * here.cell.height,
-    };
-    const small = await make(one.file, points, { ground: ground(), stamp: one.stamp }).catch(
-      () => "broken" as const,
-    );
+    const isHalfBlock = protocol === "halfblock";
+    const cells = protocol === "kitty" ? cellsOf(head, one.upTo, here.cell) : one.cells;
+    const points = isHalfBlock
+      ? { width: Math.max(1, cells.columns), height: Math.max(2, cells.rows * 2) }
+      : {
+          width: Math.max(1, cells.columns * here.cell.width),
+          height: Math.max(1, cells.rows * here.cell.height),
+        };
+    const needRgb = protocol === "halfblock" || protocol === "sixel";
+    const currentGround = ground();
+    const small = await make(one.file, points, {
+      ground: currentGround,
+      stamp: one.stamp,
+      ...(needRgb ? { includeRgb: true } : {}),
+    }).catch(() => "broken" as const);
     if (isEnded || !shown.has(one)) return;
     if (typeof small === "string") {
       one.state = { kind: "not", why: small };
@@ -506,11 +529,62 @@ export function createPictures(options: {
         small === "slow" ? performance.now() + SLOW_COUNTS_MS : Number.POSITIVE_INFINITY;
       failed.set(one.file, { stamp: one.stamp, why: small, until });
       shown.delete(one); // nobody is shown it again; the places that have it keep its state
-    } else {
+    } else if (protocol === "kitty") {
       const { id, there } = hand.give(small.png, one.cells);
       one.id = id;
       if (!(await there) || isEnded || !shown.has(one)) return;
       one.state = { kind: "there", id };
+    } else if (protocol === "iterm2") {
+      const seq = encodeIterm2Image(small.png, {
+        columns: one.cells.columns,
+        rows: one.cells.rows,
+        name: path.basename(one.file),
+        isInTmux: here.isInTmux,
+      });
+      if (seq === "") {
+        one.state = { kind: "not", why: "broken" };
+      } else {
+        await new Promise<void>((done) => options.output.write(seq, done));
+        if (isEnded || !shown.has(one)) return;
+        const id = one.id ?? nextInlineId++;
+        one.id = id;
+        const rows = Array.from({ length: Math.max(1, one.cells.rows) }, () => " ");
+        one.state = { kind: "there", id, rows, sequence: seq };
+      }
+    } else {
+      const decoded =
+        small.rgb !== undefined
+          ? { width: small.width, height: small.height, rgb: small.rgb }
+          : await decodePngRgb(small.png, points, currentGround);
+      if (isEnded || !shown.has(one)) return;
+      if (decoded === undefined) {
+        one.state = { kind: "not", why: "broken" };
+      } else if (protocol === "sixel") {
+        const seq = encodeSixelImage(decoded.rgb, decoded.width, decoded.height, {
+          isInTmux: here.isInTmux,
+        });
+        if (seq === "") {
+          one.state = { kind: "not", why: "broken" };
+        } else {
+          await new Promise<void>((done) => options.output.write(seq, done));
+          if (isEnded || !shown.has(one)) return;
+          const id = one.id ?? nextInlineId++;
+          one.id = id;
+          const rows = Array.from({ length: Math.max(1, one.cells.rows) }, () => " ");
+          one.state = { kind: "there", id, rows, sequence: seq };
+        }
+      } else {
+        const targetW = Math.max(1, one.cells.columns);
+        const targetH = Math.max(2, one.cells.rows * 2);
+        const gridRgb = resampleRgb(decoded.rgb, decoded.width, decoded.height, targetW, targetH);
+        const rows = renderHalfBlockRows(gridRgb, targetW, targetH, {
+          depth: here.depth ?? "truecolor",
+          ground: currentGround,
+        });
+        const id = one.id ?? nextInlineId++;
+        one.id = id;
+        one.state = { kind: "there", id, rows };
+      }
     }
     tell(one);
   };
@@ -544,7 +618,11 @@ export function createPictures(options: {
       const resize = (next: Cells): void => {
         if (next.columns === place.cells.columns && next.rows === place.cells.rows) return;
         place.cells = next;
-        if (place.id !== undefined) hand.resize(place.id, next);
+        if (protocol === "kitty") {
+          if (place.id !== undefined) hand.resize(place.id, next);
+        } else {
+          reading = reading.then(() => bring(place, head)).catch(() => {});
+        }
       };
       resize(cells);
       shown.delete(place);
@@ -566,6 +644,7 @@ export function createPictures(options: {
       return known?.stamp === stamp && performance.now() < known.until ? known.why : undefined;
     },
     mayHoldFrames: () =>
+      protocol !== "kitty" ||
       !dropsPicturesInFrames(here) ||
       ![...shown].some(({ id, places }) => id !== undefined && places.size > 0),
     end() {

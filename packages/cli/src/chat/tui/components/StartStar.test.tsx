@@ -20,7 +20,6 @@ const NEWS = [
 const SAFETY = "It asks before it edits files or runs a risky command.";
 const picture = (more: Partial<StartPicture> = {}): StartPicture => ({
   look: LOOK,
-  show: "arrives",
   phase: "moves",
   version: "1.14.2",
   rows: 24,
@@ -70,7 +69,7 @@ describe("the star beside the first words", () => {
   it("that rests leaves its words as they are while a card needs its rows, also in the tree that comes after the first screen", async () => {
     const named = (frame: string | undefined): string | undefined =>
       /(?:\u001b\[[\d;]*m)*Omega/u.exec(frame ?? "")?.[0];
-    const resting = { show: "stands", phase: "printed", isOwnScreen: true } as const;
+    const resting = { phase: "printed" } as const;
     const ui = render(start(resting));
     await settle();
     const awake = named(ui.lastFrame());
@@ -87,8 +86,8 @@ describe("the star beside the first words", () => {
     const ui = render(start({}, { safety: SAFETY }));
     const first = words(ui.frames[0]);
     expect(first.filter((row) => row !== "")).toEqual([
-      "Omega 1.14.2",
-      "in shop, main",
+      "Omega v1.14.2 · Future AGI",
+      "shop (main)",
       "It asks before it edits files or runs a",
       "risky command.",
       "New",
@@ -112,24 +111,19 @@ describe("the star beside the first words", () => {
     expect(after.join("\n")).toContain("It asks before it edits files");
   });
 
-  it("keeps every word in its place when the sentence about usage data comes, or moves them by one row where the news fill the place", async () => {
+  it("keeps every word in its place when the sentence about usage data comes, and is no higher with it", async () => {
     const notice =
       "It sends usage and crash data, no text or files.\nTo stop that, in a terminal: omega telemetry off";
-    for (const [news, moved] of [
-      [[], 0],
-      [NEWS, 1],
-    ] as const) {
+    for (const news of [[], NEWS]) {
       forgetStar();
       const ui = render(start({}, { safety: SAFETY, news }));
-      const at = (): number => words(ui.lastFrame()).indexOf("Omega 1.14.2");
+      const at = (): number => words(ui.lastFrame()).findIndex((row) => row.startsWith("Omega v1.14.2"));
       const before = at();
       ui.rerender(start({}, { safety: SAFETY, news, notice }));
       await tick(10);
-      expect(before - at()).toBe(moved);
+      expect(at()).toBe(before);
       expect(rowsOf(ui.lastFrame())).toHaveLength(STAR_CELLS.small.rows);
-      expect(words(ui.lastFrame()).slice(-2)).toEqual(
-        news.length > 0 ? notice.split("\n") : ["", ""],
-      );
+      expect(words(ui.lastFrame()).slice(-2)).toEqual(notice.split("\n"));
       ui.unmount();
     }
   });
@@ -171,6 +165,28 @@ describe("the star beside the first words", () => {
     await tick(60_000);
     expect(ui.frames).toHaveLength(count);
     expect(star(ui.lastFrame())).toBe(rest);
+  });
+
+  it("leaves out the pictures that a busy terminal has no time for and moves on, and rests where one stays behind", async () => {
+    const ui = render(start());
+    let behind = 0;
+    Object.defineProperty(ui.stdout, "writableLength", { get: () => behind });
+    await tick(1000);
+    const before = star(ui.lastFrame());
+    behind = 5_000;
+    await tick(500);
+    expect(star(ui.lastFrame()), "nothing piles up").toBe(before);
+    behind = 0;
+    await tick(1000);
+    const later = star(ui.lastFrame());
+    expect(later).not.toBe(before);
+    await tick(500);
+    expect(star(ui.lastFrame()), "it still moves").not.toBe(later);
+    behind = 5_000;
+    await tick(1500);
+    behind = 0;
+    await settle();
+    expect(vi.getTimerCount(), "a second behind: too slow for a star that moves").toBe(0);
   });
 
   it("stands still at once when a key is pressed, in its place of rest", async () => {

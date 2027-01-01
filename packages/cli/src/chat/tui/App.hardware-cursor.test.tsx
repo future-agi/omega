@@ -145,7 +145,7 @@ async function mount(columns: number, rows: number) {
     instance.cleanup();
     terminal.dispose();
   });
-  await vi.waitFor(() => expect(viewportRows(terminal).join("\n")).toContain("What should we do?"));
+  await vi.waitFor(() => expect(viewportRows(terminal).join("\n")).toContain("Ask anything"));
   return { terminal, stdout, stdin, handlers: () => handlers! };
 }
 

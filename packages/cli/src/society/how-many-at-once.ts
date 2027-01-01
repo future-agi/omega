@@ -100,3 +100,71 @@ function atOnceSetUpToMost(env: Env): number | undefined {
   const set = Number(env[OMEGA_SOCIETY_FAN_OUT_CONCURRENCY_ENV]);
   return Number.isSafeInteger(set) && set > MOST_AT_ONCE ? MOST_AT_ONCE : atOnceSet(env);
 }
+
+/** Minimum number of distinct parallel workstreams created when auto-decomposing a requested multi-agent fan-out. */
+export const MIN_AUTO_FAN_OUT_PARTS = 4;
+
+export interface AutoFanOutSizing {
+  /** Requested scale parsed from natural fan-out phrasing (e.g. 12 for "dozens", 100 for "100s", or an explicit count). */
+  readonly requested?: number | undefined;
+  /** Explicit `atOnce` argument supplied on the tool call, if any. */
+  readonly explicitAtOnce?: number | undefined;
+  /** Number of concrete targets extracted from the coarse task text. */
+  readonly extractedTargets?: number;
+  /** Number of connected read-only MCP servers available to inspect. */
+  readonly mcpServers?: number;
+  /** Hard upper bound on queued parts (`PARTS_AT_MOST`). */
+  readonly maxParts?: number;
+  readonly hasMoneyLimit?: boolean;
+  readonly isOnThisComputer?: boolean;
+}
+
+/**
+ * Computes how many parallel workstreams auto-decomposition should emit for a requested multi-agent swarm/fan-out:
+ * always at least {@link MIN_AUTO_FAN_OUT_PARTS} (4), scaling smoothly with extracted targets, requested counts,
+ * and the active concurrency window from {@link howManyAtOnce} up to `maxParts`.
+ */
+export function autoFanOutPartCount(sizing: AutoFanOutSizing, env: Env = process.env): number {
+  const maxParts = Math.max(MIN_AUTO_FAN_OUT_PARTS, Math.floor(sizing.maxParts ?? 10_000));
+  const extracted = Math.max(0, Math.floor(sizing.extractedTargets ?? 0));
+  const mcp = Math.max(0, Math.floor(sizing.mcpServers ?? 0));
+  const requested =
+    typeof sizing.requested === "number" && Number.isFinite(sizing.requested) && sizing.requested >= 2
+      ? Math.floor(sizing.requested)
+      : undefined;
+  const explicitAtOnce =
+    typeof sizing.explicitAtOnce === "number" &&
+    Number.isFinite(sizing.explicitAtOnce) &&
+    sizing.explicitAtOnce >= 2
+      ? Math.floor(sizing.explicitAtOnce)
+      : undefined;
+
+  if (extracted >= MIN_AUTO_FAN_OUT_PARTS) {
+    return Math.min(maxParts, extracted);
+  }
+
+  const wanted = requested ?? explicitAtOnce;
+  if (wanted !== undefined) {
+    if (wanted <= MOST_AT_ONCE) {
+      return Math.min(maxParts, Math.max(MIN_AUTO_FAN_OUT_PARTS, wanted));
+    }
+    const concurrency = howManyAtOnce(
+      {
+        parts: wanted,
+        asked: explicitAtOnce ?? wanted,
+        ...(sizing.hasMoneyLimit !== undefined ? { hasMoneyLimit: sizing.hasMoneyLimit } : {}),
+        ...(sizing.isOnThisComputer !== undefined
+          ? { isOnThisComputer: sizing.isOnThisComputer }
+          : {}),
+      },
+      env,
+    ).atOnce;
+    return Math.min(maxParts, Math.max(MIN_AUTO_FAN_OUT_PARTS, concurrency));
+  }
+
+  const baseline = Math.max(
+    MIN_AUTO_FAN_OUT_PARTS,
+    mcp > 0 ? Math.min(mcp + 1, USUAL_AT_ONCE) : MIN_AUTO_FAN_OUT_PARTS,
+  );
+  return Math.min(maxParts, baseline);
+}

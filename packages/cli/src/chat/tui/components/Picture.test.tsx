@@ -145,12 +145,12 @@ describe("a picture in the chat", async () => {
     go();
     await vi.waitFor(() => expect(orders).toHaveLength(1));
     screen.rerender(
-      <Answer pictures={pictures} looks={looks} window={{ columns: 100, rows: 24 }} />,
+      <Answer pictures={pictures} looks={looks} window={{ columns: 100, rows: 26 }} />,
     );
     await vi.waitFor(() => expect(orders).toHaveLength(2));
-    expect(orders[1]).toMatch(/^a=p,.*c=32,r=8$/u);
+    expect(orders[1]).toMatch(/^a=p,.*c=16,r=4$/u);
     expect(rowsIn(screen.lastFrame())).toHaveLength(
-      2 + counted(looks, pictures, { columns: 100, rows: 24 }),
+      2 + counted(looks, pictures, { columns: 100, rows: 26 }),
     );
     screen.unmount();
   });
@@ -161,7 +161,7 @@ describe("a picture in the chat", async () => {
     expect(rowsIn(plain.lastFrame())).toEqual(["before", row, "after"]);
     expect(counted(await looked(undefined), undefined)).toBe(1);
     const { pictures } = terminal();
-    const window = { columns: 100, rows: 20 };
+    const window = { columns: 80, rows: 24 };
     const low = render(
       <Answer pictures={pictures} looks={await looked(pictures)} window={window} />,
     );

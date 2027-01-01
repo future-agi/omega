@@ -9,6 +9,7 @@ import path from "node:path";
 import {
   chatPromptArgument,
   expandBackendModelArgument,
+  normalizeChatShortFlags,
   separateFlagValues,
   splitAtPromptText,
   withContinueFlag,
@@ -48,7 +49,7 @@ export async function chatStart(
   env: NodeJS.ProcessEnv = process.env,
   stdinIsTty: boolean = process.stdin.isTTY === true,
 ): Promise<ChatStart> {
-  const { flags: rawArgs, promptText } = splitAtPromptText(separateFlagValues(typedArgs));
+  const { flags: rawArgs, promptText } = splitAtPromptText(separateFlagValues(normalizeChatShortFlags(typedArgs)));
   if (promptText.length > 0) return OTHER; // a prompt is one turn, which chatCommand runs
   if (rawArgs.includes("--help") || rawArgs.includes("-h")) return OTHER;
   if (!shouldRouteToChatTui(rawArgs, {}, stdinIsTty)) return OTHER;

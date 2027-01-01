@@ -168,7 +168,7 @@ describe("resolveTuiTheme", () => {
   });
 
   it("EVERY theme defines ALL TuiTheme tokens (no missing token → no blank render); only text/brand/userPrefix are the terminal default", () => {
-    const optional = new Set(["raised", "messageBand", "diffAdded", "diffRemoved", "signature", "codeKeyword", "codeCall", "codeString", "codeNumber", "codePunctuation"]); // without them another token does their work
+    const optional = new Set(["raised", "messageBand", "diffAdded", "diffRemoved", "signature", "codeKeyword", "codeCall", "codeString", "codeNumber", "codeType", "codePunctuation", "thinkingCode"]); // without them another token does their work
     const tokens = (Object.keys(defaultTuiTheme) as (keyof typeof defaultTuiTheme)[]).filter((token) => !optional.has(token));
     const terminalDefault = new Set(["text", "brand", "userPrefix"]);
     for (const t of [nebulaTuiTheme, matrixTuiTheme, iceTuiTheme]) {

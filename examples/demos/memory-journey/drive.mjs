@@ -19,7 +19,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(here, "../../..");
 const BRIDGE = path.join(REPO, "packages/cli/scripts/tui-e2e/pty_bridge.py");
 const OMEGA_BIN = path.join(REPO, "packages/cli/bin/omega.mjs");
-const COMPOSER_IDLE = "What should we do?";
+const COMPOSER_IDLE = "Ask anything";
 
 // ---- arguments ----
 const argv = process.argv.slice(2);
@@ -249,7 +249,7 @@ async function typeLine(text) {
       return;
     } catch {
       const screen = await stage.screen();
-      if (!/❯ ▍?What should we do\?/.test(screen)) return; // something is in the composer: do not type over it
+      if (!/❯ ▍?Ask anything/.test(screen)) return; // something is in the composer: do not type over it
       await program.quiet(800, 5000);
     }
   }

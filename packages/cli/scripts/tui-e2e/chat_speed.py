@@ -176,7 +176,7 @@ def settle(home, times=2, **more):
 med = lambda xs: sorted(xs)[len(xs) // 2] if xs else None
 def pct(xs, p): return sorted(xs)[min(len(xs) - 1, int(len(xs) * p))] if xs else None
 
-PLACE = "What should we do?"
+PLACE = "Ask anything"
 LETTERS = "the quick brown fox jumps over the lazy dog and then it goes home to sleep for a very long time indeed until morning comes"
 def startup(home, args=("chat",), type_for=3.0, **more):
     """types a letter every 33 ms from the first picture of the box on, and says when each stood on the screen"""

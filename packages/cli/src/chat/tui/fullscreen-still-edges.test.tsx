@@ -1,6 +1,6 @@
 /**
  * While somebody reads further up, only the text moves. Every picture is read from a real terminal screen and compared with the same chat
- * drawn at once in a window that holds all of it, which says what stands in which row and who said it.
+ * drawn at once in a window that holds all of it, which says what stands in which row.
  */
 import { EventEmitter } from "node:events";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +20,6 @@ import { Terminal } from "@xterm/headless";
 import { Box, render, Text, type DOMElement } from "ink";
 import { useRef } from "react";
 import { FullscreenTranscript } from "./components/FullscreenTranscript.js";
-import { namesHang } from "./page.js";
 import type { WaysDown } from "./scroll-rows.js";
 import { defaultTuiTheme } from "./theme.js";
 import type { TuiMessage } from "./types.js";
@@ -206,21 +205,10 @@ type Opened = Awaited<ReturnType<typeof open>>;
 interface Whole {
   readonly rows: Picture;
   readonly at: ReadonlyMap<string, number>;
-  /** Whether Omega said what stands in this row. */
-  readonly isOmegas: (row: number) => boolean;
 }
 
-/** A name in the margin, or alone in its row; the star alone is Omega's. */
-const NAME = /^ *(?:(?:◆ )?(Omega|You)(?= {2}|$)|◆(?= |$))/u;
-const nameIn = (row: string): string | undefined => {
-  const found = NAME.exec(row);
-  return found === null ? undefined : (found[1] ?? "Omega");
-};
-const words = (row: string): string =>
-  row
-    .replace(NAME, "")
-    .replace(/^ *begins further up$/u, "")
-    .trim();
+/** The own message that stays at the top while one reads further up. */
+const OWN = /^\s*❯\s+/u;
 
 async function wholeOf(
   messages: readonly TuiMessage[],
@@ -234,15 +222,7 @@ async function wholeOf(
   const at = new Map(
     rows.flatMap((row, place) => (MARK.test(row) ? [[MARK.exec(row)![0], place] as const] : [])),
   );
-  const speakers: (string | undefined)[] = [];
-  let speaker: string | undefined;
-  rows.forEach((row, place) => {
-    speaker = nameIn(row) ?? speaker;
-    speakers[place] = speaker;
-    // The edge above the words of the person belongs to them.
-    if (speaker === "You" && /▄{2}/u.test(rows[place - 1] ?? "")) speakers[place - 1] = "You";
-  });
-  return { rows, at, isOmegas: (row) => speakers[row] === "Omega" };
+  return { rows, at };
 }
 
 /** The row of the chat that stands at the top of a picture. The first two rows do not count: the own message can stand there. */
@@ -255,30 +235,19 @@ function topOf(picture: Picture, whole: Whole): number | undefined {
   return [...votes].sort((one, other) => other[1] - one[1])[0]?.[0];
 }
 
-/** What is wrong in a picture further up: a row that is not the text of the chat, a name in a wrong row or at words that are not its own. */
-function wrongIn(picture: Picture, whole: Whole, hangs: boolean): readonly string[] {
+/** What is wrong in a picture further up: a row that is not the row of the chat, its sign included. */
+function wrongIn(picture: Picture, whole: Whole): readonly string[] {
   const top = topOf(picture, whole);
   if (top === undefined) return ["no row of the chat is there"];
   if (!isUp(picture)) return ["no scroll bar"];
   const wrong: string[] = [];
-  const hasOwn = /^\s*You\s+/u.test(picture[0]!);
+  const hasOwn = OWN.test(picture[0]!);
   // The own message and the empty row below it, unless the next one begins right there.
-  const from = !hasOwn ? 0 : words(picture[1]!) === "" ? 2 : 1;
-  /** The one row in which a name may stand that the chat itself does not have there. */
-  const stands = hasOwn && hangs ? from : -1;
+  const from = !hasOwn ? 0 : picture[1]!.trim() === "" ? 2 : 1;
   for (let at = hasOwn ? 1 : 0; at < picture.length; at += 1) {
-    const row = picture[at]!;
     const inChat = at < from ? "" : (whole.rows[top + at] ?? "");
-    if (words(row) !== words(inChat)) wrong.push(`row ${at}: "${row}" for "${inChat}"`);
-    const [name, itsOwn] = [nameIn(row), nameIn(inChat)];
-    if (name === itsOwn) continue;
-    if (at !== stands || name !== "Omega") wrong.push(`row ${at}: the name ${name}, not ${itsOwn}`);
-    else if (!whole.isOmegas(top + from)) wrong.push(`row ${at}: Omega at words of the person`);
+    if (picture[at] !== inChat) wrong.push(`row ${at}: "${picture[at]}" for "${inChat}"`);
   }
-  // It does not go before the last word of the answer has: who speaks is always said.
-  const isAnswer = whole.isOmegas(top + from) && words(whole.rows[top + from] ?? "") !== "";
-  if (stands >= 0 && isAnswer && ![1, 2, 3].some((at) => nameIn(picture[at]!) === "Omega"))
-    wrong.push("nothing says that Omega speaks");
   return wrong;
 }
 
@@ -306,7 +275,6 @@ describe.each([
   it("each row up moves the text by one row and nothing else, down to the last row of the window", async () => {
     const messages = turns(5);
     const whole = await wholeOf(messages, columns, rows);
-    const hangs = namesHang(columns);
     const chat = await open(messages, columns, rows);
     await drawnOnce(chat, whole);
     chat.api.now!.scrollBy(1);
@@ -319,7 +287,7 @@ describe.each([
       const next = await chat.until(isAt(top - by, whole), `${by} from ${top}`);
       for (const picture of chat.pictures.splice(0, Infinity))
         wrong.push(
-          ...wrongIn(picture, whole, hangs).map((one) => `${topOf(picture, whole)}, ${one}`),
+          ...wrongIn(picture, whole).map((one) => `${topOf(picture, whole)}, ${one}`),
         );
       chat.pictures.push(next);
       top -= by;
@@ -347,7 +315,8 @@ it.each([
     ] as const) {
       const seen = new Set<string>();
       for (let picture = chat.pictures.at(-1)!; ; ) {
-        for (const row of picture.slice(/^\s*You\s+/u.test(picture[0]!) ? 1 : 0))
+        // At the first row of the chat the own message stands in its own place.
+        for (const row of picture.slice(OWN.test(picture[0]!) && topOf(picture, whole) !== 0 ? 1 : 0))
           if (MARK.test(row)) seen.add(MARK.exec(row)![0]);
         if (isThere(picture)) break;
         const was = place(picture);
@@ -363,11 +332,9 @@ it.each([
   60_000,
 );
 
-it("a button that is pressed at the newest line leaves the name of Omega where it stands", async () => {
+it("a button that is pressed at the newest line moves nothing in the chat", async () => {
   const chat = await open(turns(3), 120, 34);
-  const nameRow = (picture: Picture): number =>
-    picture.findIndex((row) => nameIn(row) === "Omega");
-  const before = await chat.until((picture) => nameRow(picture) > 0, "the name at the top");
+  const before = chat.pictures.at(-1)!;
   chat.pictures.length = 0;
   const { selection } = chat.api.now!;
   selection.mouse({ kind: "press", button: "left", col: 20, row: 12 });
@@ -375,6 +342,5 @@ it("a button that is pressed at the newest line leaves the name of Omega where i
   selection.mouse({ kind: "release", button: "left", col: 30, row: 14 });
   chat.api.now!.scrollBy(1);
   await chat.until(isUp, "the end is left");
-  for (const picture of chat.pictures.filter((one) => !isUp(one)))
-    expect(nameRow(picture), picture.join("\n")).toBe(nameRow(before));
+  for (const picture of chat.pictures.filter((one) => !isUp(one))) expect(picture).toEqual(before);
 });

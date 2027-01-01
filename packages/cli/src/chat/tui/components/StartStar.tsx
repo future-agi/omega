@@ -32,8 +32,6 @@ export interface StartStarProps {
   readonly wordRows: number;
   /** Rows of words that come a moment later, below the others: those stay where they are, as long as there is room. */
   readonly laterRows?: number;
-  /** The words begin beside the first row of the star; else they stand at its middle. */
-  readonly isAtTop?: boolean;
   /** Free columns between the star and the words. */
   readonly gap?: number;
   /** Called when the motion is over: by itself, for a key, or because the terminal is too slow. */
@@ -43,6 +41,8 @@ export interface StartStarProps {
 const FRAME_MS = 80;
 /** After a pause of the program the motion goes on where it was, and does not jump. */
 const LONGEST_STEP_S = 0.1;
+/** So many moments in a row the terminal has not taken the last picture: about a second. One late picture is only a busy computer. */
+const TOO_SLOW_AFTER = 12;
 
 /** The star of this start. The first screen and the chat are two trees: what one has drawn the other goes on with. */
 const shared: {
@@ -98,7 +98,7 @@ export function drawWholeStarOnly(roomBelow: (box: DOMElement) => number): boole
 /** Whether the star of this start rests already, also when it was the first screen that a key was pressed on. */
 export const starIsStill = (): boolean => shared.isStill;
 
-/** For tests: as if no star had been drawn in this process. */
+/** The next star begins anew, as if none had been drawn in this process: after `/new` and `/clear`. */
 export function forgetStar(): void {
   onScreen.star = "none";
   Object.assign(shared, {
@@ -184,7 +184,6 @@ export function StartStar({
   words,
   wordRows,
   laterRows = 0,
-  isAtTop = false,
   gap = STAR_GAP,
   onRest,
 }: StartStarProps) {
@@ -254,12 +253,18 @@ export function StartStar({
   useEffect(() => {
     if (phase !== "moves" || isStill) return;
     let before = performance.now();
+    let late = 0;
     return subscribeMotion({
       level: "full",
       baseMs: FRAME_MS,
       onTick: () => {
-        // The last picture is still on its way: this connection is too slow for one that moves.
-        if ((stdout?.writableLength ?? 0) > 0) return rest();
+        // The last picture is still on its way: this moment has none, so nothing piles up. A connection that stays behind is too slow.
+        if ((stdout?.writableLength ?? 0) > 0) {
+          late += 1;
+          if (late >= TOO_SLOW_AFTER) rest();
+          return;
+        }
+        late = 0;
         // The window can have another size already, and the program hears of it only after this timer.
         (stdout as { _refreshSize?: () => void } | undefined)?._refreshSize?.();
         if (shared.isStill) return;
@@ -289,17 +294,10 @@ export function StartStar({
         flexDirection="column"
         flexGrow={1}
         flexShrink={1}
-        marginTop={
-          isAtTop
-            ? 0
-            : Math.max(
-                0,
-                Math.min(
-                  Math.floor((cells.rows - wordRows) / 2),
-                  cells.rows - wordRows - laterRows,
-                ),
-              )
-        }
+        marginTop={Math.max(
+          0,
+          Math.min(Math.floor((cells.rows - wordRows) / 2), cells.rows - wordRows - laterRows),
+        )}
       >
         {words(seconds)}
       </Box>

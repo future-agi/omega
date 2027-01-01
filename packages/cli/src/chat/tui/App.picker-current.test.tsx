@@ -95,7 +95,7 @@ describe("/model opens on the model in use; Enter keeps it (F31)", () => {
         <ChatApp controller={controller} columns={110} workspaceRoot={workspaceRoot} env={env}
           initialStatus={{ ...STATUS, model: "claude-sonnet-4-6", providerId: "claude-sonnet-4-6", vendor: "anthropic" }} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       await submitSlashLine(stdin, lastFrame, "/model");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
       expect(highlighted(lastFrame() ?? "")).toMatch(/Sonnet 4\.6 .*now/u);
@@ -105,7 +105,7 @@ describe("/model opens on the model in use; Enter keeps it (F31)", () => {
       expect(lastFrame() ?? "").not.toContain("✓ model →");
       expect(JSON.parse(readFileSync(path.join(workspaceRoot, ".omega", "chat.config.json"), "utf8")))
         .toMatchObject({ backend: "anthropic", model: "claude-sonnet-4-6" });
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?")); // picker closed
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything")); // picker closed
     });
   });
 
@@ -119,7 +119,7 @@ describe("/model opens on the model in use; Enter keeps it (F31)", () => {
         <ChatApp controller={controller} columns={110} rows={50} workspaceRoot={workspaceRoot} env={env}
           initialStatus={{ ...STATUS, model: "anthropic/claude-opus-5-6", providerId: "anthropic", vendor: "anthropic", effort: "high", effortLevels: ["low", "high"] }} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       await submitSlashLine(stdin, lastFrame, "/model");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
       const list = (lastFrame() ?? "").split("Choose a model").at(-1)!;
@@ -138,7 +138,7 @@ describe("/model opens on the model in use; Enter keeps it (F31)", () => {
       <ChatApp controller={{ ...controller, dispatchSlash: vi.fn() }} columns={110} rows={50}
         initialStatus={{ ...STATUS, model: "anthropic/claude-opus-5-6", vendor: "anthropic", effort: "high", effortLevels: ["low", "high"] }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/effort");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("How much Opus 5.6 thinks before it answers."));
   });
@@ -154,7 +154,7 @@ describe("/model opens on the model in use; Enter keeps it (F31)", () => {
       <ChatApp controller={controller} columns={110}
         initialStatus={{ ...STATUS, model: "gpt-4.1", providerId: "gpt-4.1", vendor: "openai" }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
     expect(highlighted(lastFrame() ?? "")).toContain("GPT 4.1");
@@ -171,12 +171,12 @@ describe("/model opens on the model in use; Enter keeps it (F31)", () => {
         <ChatApp controller={controller} columns={110} workspaceRoot={workspaceRoot} env={env}
           initialStatus={{ ...STATUS, model: "claude-sonnet-4-6", vendor: "anthropic" }} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       await submitSlashLine(stdin, lastFrame, "/model");
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
       await new Promise((r) => setTimeout(r, 60));
       stdin.write(String.fromCharCode(27));
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       expect(lastFrame() ?? "").not.toMatch(/unchanged|saved for|Choose a model/u);
       expect(controller.switchModel).not.toHaveBeenCalled();
       expect(existsSync(path.join(workspaceRoot, ".omega", "chat.config.json"))).toBe(false);
@@ -188,7 +188,7 @@ describe("/model opens on the model in use; Enter keeps it (F31)", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} columns={110} initialStatus={{ ...STATUS, model: "claude-sonnet-4-6", vendor: "anthropic" }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Connect another account or service"));
     stdin.write("\x1b[A"); // from the first line to the last one
@@ -222,7 +222,7 @@ describe("/model opens on the model in use; Enter keeps it (F31)", () => {
       <ChatApp controller={controller} columns={110}
         initialStatus={{ ...STATUS, model: "claude-sonnet-4-6", vendor: "anthropic" }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     await submitSlashLine(stdin, lastFrame, "/model");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
     stdin.write("claude-opus-4-8");
@@ -252,7 +252,7 @@ describe("/model <id> on the gateway looks in the gateway's list first", () => {
     const { lastFrame, stdin } = render(
       <ChatApp controller={controller} columns={160} rows={40} env={env} initialStatus={{ ...STATUS, model: "model-in-use", providerId: "gateway", vendor: "gateway" }} />
     );
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
     return { controller, asked, stdin, lastFrame, type: (line: string) => submitSlashLine(stdin, lastFrame, line) };
   }
   const closers: (() => void)[] = [];
@@ -308,11 +308,11 @@ describe("the App tells the controller which display settings it uses, so /statu
       const { lastFrame, stdin } = render(
         <ChatApp controller={controller} initialStatus={STATUS} columns={110} workspaceRoot={workspaceRoot} env={env} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       // A fresh install opens on `auto` (X02), so the picker opens on it.
       await vi.waitFor(() => expect(controller.synced.at(-1)).toEqual({ theme: "auto", vim: false, verbose: false, raw: false }));
       await submitSlashLine(stdin, lastFrame, "/theme");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("The screen shows each one while you look."));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Select Syntax Theme"));
       await new Promise((r) => setTimeout(r, 60));
       stdin.write("\x1b[B"); // the look on the terminal's own background comes first
       await vi.waitFor(() => expect(highlighted(lastFrame() ?? "")).toMatch(/\bterminal\b/u));
@@ -330,7 +330,7 @@ describe("the App tells the controller which display settings it uses, so /statu
       const { lastFrame, stdin } = render(
         <ChatApp controller={controller} initialStatus={STATUS} columns={110} workspaceRoot={workspaceRoot} env={env} />
       );
-      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Ask anything"));
       await submitSlashLine(stdin, lastFrame, "/verbose verbose");
       await vi.waitFor(() => expect(controller.synced.at(-1)?.verbose).toBe(true));
       await submitSlashLine(stdin, lastFrame, "/raw on");

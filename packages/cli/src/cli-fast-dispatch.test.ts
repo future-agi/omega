@@ -86,7 +86,7 @@ function runBuiltCliInPty(
     };
     const onData = (chunk: Buffer): void => {
       output += Buffer.from(chunk).toString("utf8");
-      if (!exitSent && (options.until !== undefined ? output.includes(options.until) : output.includes("What should we do?") || output.includes("/help"))) {
+      if (!exitSent && (options.until !== undefined ? output.includes(options.until) : output.includes("Ask anything") || output.includes("/help"))) {
         sendExit();
       }
     };

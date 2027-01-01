@@ -25,9 +25,12 @@ import { Answers, QuestionCard } from "./surface/QuestionCard.js";
 import { useQuestionKeys } from "./use-question-keys.js";
 import { usePaintAtOnce } from "./use-shown-ms.js";
 
-/** `anyway`: also the files that changed since. `message`: no answer, the person began a message. `picked`: user selectively undid individual files. */
-export type UndoAnswer = "take" | "anyway" | "leave" | "message" | "picked";
-type Choice = "take" | "anyway" | "leave" | "pick";
+/** `anyway`: also the files that changed since. `keep-files`: revert conversation only and keep file changes (OpenCode PR #76246). `message`: no answer, the person began a message. `picked`: user selectively undid individual files. */
+export type UndoAnswer = "take" | "anyway" | "keep-files" | "leave" | "message" | "picked";
+type Choice = "take" | "anyway" | "keep-files" | "leave" | "pick";
+
+export const UNDO_RESTORE_FILES_LABEL = "Revert chat & restore files";
+export const UNDO_KEEP_FILES_LABEL = "Revert chat, keep file changes";
 
 export interface UndoFileActionResult {
   readonly ok: boolean;
@@ -46,6 +49,15 @@ export interface UndoQuestionProps extends WithTheme {
   readonly onUndoFile?: ((filePath: string, force: boolean) => UndoFileActionResult) | undefined;
   /** Bring back a file that was just undone inside the per-file picker. */
   readonly onRedoFile?: ((filePath: string) => UndoFileActionResult) | undefined;
+  /**
+   * When true, surfaces the explicit "Revert chat & restore files" vs "Revert chat, keep file changes"
+   * choices (OpenCode PR #76246). Default false preserves the concise legacy Yes/No wording.
+   */
+  readonly allowKeepFiles?: boolean;
+  /** Reverted user prompt text to pass back to {@link onRestorePrompt} when an undo/revert is confirmed. */
+  readonly revertedPrompt?: string;
+  /** Called with {@link revertedPrompt} when the user confirms reverting ("take", "anyway", or "keep-files"). */
+  readonly onRestorePrompt?: (promptText: string) => void;
   /** Of the window; without them the terminal is asked. */
   readonly columns?: number;
   readonly rows?: number;
@@ -60,16 +72,19 @@ const HINT = "Enter chooses · Esc no";
 const choicesOf = (
   { takes, anyway, files }: UndoPlan,
   canPick: boolean,
+  allowKeepFiles = false,
 ): readonly (readonly [Choice, string])[] => {
   const no = ["leave", "No"] as const;
+  const keepFiles = allowKeepFiles ? ([["keep-files", UNDO_KEEP_FILES_LABEL]] as const) : ([] as const);
+  const yesLabel = allowKeepFiles ? UNDO_RESTORE_FILES_LABEL : "Yes";
   const pick =
     canPick && files !== undefined && files.length >= 2
       ? ([["pick", `Choose specific files (${files.length})`]] as const)
       : ([] as const);
-  if (anyway === undefined) return takes ? [["take", "Yes"], no, ...pick] : [no, ...pick];
+  if (anyway === undefined) return takes ? [["take", yesLabel], ...keepFiles, no, ...pick] : [...keepFiles, no, ...pick];
   return takes
-    ? [["take", "Yes"], no, ["anyway", `Yes, ${anyway}`], ...pick]
-    : [["anyway", `Y${anyway.slice(1)}`], no, ...pick];
+    ? [["take", yesLabel], ...keepFiles, no, ["anyway", `Yes, ${anyway}`], ...pick]
+    : [["anyway", `Y${anyway.slice(1)}`], ...keepFiles, no, ...pick];
 };
 
 /**
@@ -105,9 +120,12 @@ function UndoAsk({
   onStrayInput,
   draft,
   onUndoFile,
+  allowKeepFiles = false,
+  revertedPrompt,
+  onRestorePrompt,
   onPick,
 }: UndoQuestionProps & { readonly onPick: () => void }) {
-  const choices = choicesOf(plan, onUndoFile !== undefined);
+  const choices = choicesOf(plan, onUndoFile !== undefined, allowKeepFiles);
   const yes: Choice = plan.takes ? "take" : "anyway";
   const [mark, setMark] = useState<Choice>(
     plan.takes && plan.passesOver !== true ? "take" : "leave",
@@ -138,6 +156,12 @@ function UndoAsk({
       return true;
     }
     onAnswer(what);
+    if (
+      revertedPrompt !== undefined &&
+      (what === "take" || what === "anyway" || what === "keep-files")
+    ) {
+      onRestorePrompt?.(revertedPrompt);
+    }
     return true;
   };
   /** Its keys were no answer to a question, so an Enter behind them sends the message. */

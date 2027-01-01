@@ -138,7 +138,7 @@ describe("the colours of an answer", () => {
       [surface, added, removed].every((fill) => screen.flat().some((cell) => cell.fill === fill)),
     ).toBe(true);
     const faint = screen.flat().flatMap(({ sign, colour, fill }) => {
-      if (sign === "▄" || sign === "▀") return []; // the edge of a surface, no letter
+      if (/[▄▀▕▎\u2500-\u257f]/u.test(sign)) return []; // the edge or the rail of a surface, the lines of a table: no letters
       if (sign === " " || colour === undefined)
         return sign === " " || fill === undefined
           ? []
@@ -153,8 +153,8 @@ describe("the colours of an answer", () => {
     const screen = await shown(defaultTuiTheme);
     const roles = rolesOf(defaultTuiTheme);
     const code = rowWith(screen, "items.map(");
-    expect(new Set(code.map(({ fill }) => fill))).toEqual(new Set([roles.surface]));
-    const change = rowWith(screen, "many more of them");
+    expect(new Set(code.slice(1).map(({ fill }) => fill))).toEqual(new Set([roles.surface])); // behind the rail
+    const change = rowWith(screen, "many more of them").slice(1); // behind the rail
     // All of these words are new, so they are lit; what stands before and behind them has the fill of the row.
     const isWord = change.map(({ sign }) => sign !== " ");
     const [from, to] = [isWord.indexOf(true), isWord.lastIndexOf(true) + 1];
@@ -164,7 +164,7 @@ describe("the colours of an answer", () => {
     const link = rowWith(screen, "long/name/in/it)");
     expect(link.find(({ sign }) => sign === "/")!.colour).toBe(roles.muted);
     const quote = rowWith(screen, "of sixty columns");
-    expect(quote.find(({ sign }) => sign !== " ")!.colour).toBe(roles.muted);
+    expect(quote.find(({ sign }) => /\w/u.test(sign))!.colour).toBe(roles.muted);
   });
 
   it("a link in a later row of a quotation, a heading or a list stands there once", async () => {

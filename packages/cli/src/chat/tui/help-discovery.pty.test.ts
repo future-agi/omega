@@ -61,7 +61,7 @@ function freshMachine(): { readonly env: Record<string, string>; readonly work: 
 type Step = readonly [string, ...(string | number)[]];
 
 /** The composer is up: the trust and setup screens are answered by flags, so this is the first screen. */
-const READY: readonly Step[] = [["wait", "What should we do?", 150], ["quiet", 1.5, 20]];
+const READY: readonly Step[] = [["wait", "Ask anything", 150], ["quiet", 1.5, 20]];
 
 /** Type a slash command into the composer and run it (the menu that opens on "/" needs a beat to settle). */
 function run(command: string, until: string): Step[] {
@@ -167,10 +167,10 @@ describe("finding a command in the full-screen chat (real PTY, scripted offline 
     expect(capture.failedWait).toBeNull();
     const { history } = await screenAt(capture, 80, 24);
     // Beside the first row of what Omega says stands its star.
-    const withoutStar = (line: string): string => line.replace(/^ *◆ (?:Omega)? */u, "").trim();
-    const now = history.findIndex((line) => /^ *(?:▸ )?You +\/now *$/u.test(line)); // in the block of the person
+    const withoutStar = (line: string): string => line.replace(/^ *✦ (?:Omega)? */u, "").trim();
+    const now = history.findIndex((line) => /^ *❯ \/now *$/u.test(line)); // in the block of the person
     expect(now, history.join("\n")).toBeGreaterThan(-1);
-    expect(history.slice(now + 1).map(withoutStar).filter((line) => line.length > 0 && !/^└─+┘$|^◆ Omega$/u.test(line)).slice(0, 3)).toEqual([
+    expect(history.slice(now + 1).map(withoutStar).filter((line) => line.length > 0 && !/^└─+┘$|^✦ Omega$/u.test(line)).slice(0, 3)).toEqual([
       "model    echo, the offline stand-in (no real model answers)",
       "next     /getstarted — connect a model, then type a task",
       "running  nothing",

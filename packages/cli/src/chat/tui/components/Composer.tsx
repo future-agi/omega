@@ -11,8 +11,10 @@ import {
   carriesPasteMarker,
   COMPOSER_ALT_ENTER_MS,
   isUnambiguousEscape,
+  createPasteBurstStateMachine,
   createPasteDecoder,
   isComposerCtrlEnterSequence,
+  PASTE_BURST_CHAR_INTERVAL_MS,
   isComposerNewlineSequence,
   isKittyKeyReleaseSequence,
   PASTE_FLUSH_MS,
@@ -38,7 +40,7 @@ import {
   slashMenuAction,
   type SlashMenuEntry
 } from "./SlashMenu.js";
-import { MENTION_READ_LIMIT_MS, keyBehindEnter, mentionEnterSends, mentionEnterWaits, mentionMenuAction } from "./mention-menu.js";
+import { MENTION_READ_LIMIT_MS, keyBehindEnter, mentionBadgeLabel, mentionEnterSends, mentionEnterWaits, mentionMenuAction } from "./mention-menu.js";
 import {
   slashArgChoices,
   slashArgDigitsPick,
@@ -52,14 +54,14 @@ import { upLines } from "../up-lines.js";
 import { slashCommandRequiresArgument } from "../slash-command-preview.js";
 import { historySearchAction, type HistorySearchState } from "../history-search.js"; import { HistoryMenu } from "./HistoryMenu.js"; import { TYPE_TO_SEARCH } from "./found-words.js";
 import { applyVimKey, vimModeHint, VIM_INSERT, type VimState } from "../vim-mode.js";
-import { clipboardEmptyMessage, type TuiClipboardContent, type TuiClipboardReader } from "../clipboard.js";
+import { clipboardEmptyMessage, type TuiClipboardContent, type TuiClipboardReader } from "../clipboard-types.js";
 import { bindingMatches, type KeyBindingSpec } from "../keymap.js";
 import { boxHasKeys, mayHandOnNow } from "../keys-at-once.js"; import { usePaintedCursor } from "../painted-cursor.js"; import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "../motion.js";
 import {
   activeMentionToken,
   completeMentionPathEntries,
   markedMention, mentionRows, type MentionRows, whyInRows,
-  completeSkillMentions, mentionInMessage,
+  completeSkillMentions, mentionInMessage, unifiedMentionItems, type UnifiedMentionItem,
   searchedPath,
   splitMentionPath,
   type ChatCompletionFolder,
@@ -69,6 +71,7 @@ import {
 import type { ChatInputCostPreview } from "../../input-cost-preview.js"; import { formatInputCostPreview } from "../../input-cost-text.js";
 import {
   collapsePasteAtCursor,
+  continueBlockquotePaste,
   expandPasteAtCursor,
   expandPastePlaceholders,
   pasteInsert,
@@ -445,13 +448,18 @@ const NOOP_SUBSCRIBE = (): (() => void) => () => {};
 const EMPTY_STRING_SNAPSHOT = (): string => "";
 const EMPTY_SLASH_ENTRIES: readonly SlashMenuEntry[] = [];
 
+/** The cursor of an empty box: over the first of the grey words, so that they begin where the person's own will. */
 const ComposerCaret = memo(function ComposerCaret({
   color,
+  letter,
+  letterColor,
   blinking,
   lastEditAtRef,
   wakeRef,
 }: {
   readonly color: string;
+  readonly letter: string;
+  readonly letterColor: string;
   readonly blinking: boolean;
   readonly lastEditAtRef: { current: number };
   readonly wakeRef: { current: (() => void) | undefined };
@@ -492,7 +500,10 @@ const ComposerCaret = memo(function ComposerCaret({
     };
   }, [blinking, armCount, lastEditAtRef]);
 
-  return <Text color={color}>{cursorOn ? CURSOR_GLYPH : " "}</Text>;
+  // Where nothing can be drawn reversed the cursor is a sign of its own before them.
+  if (!INK_INVERSE_SUPPORTED || letter === "")
+    return <><Text color={color}>{cursorOn ? CURSOR_GLYPH : " "}</Text><Text color={letterColor}>{letter}</Text></>;
+  return cursorOn ? <Text color={color} inverse>{letter}</Text> : <Text color={letterColor}>{letter}</Text>;
 });
 
 export interface ComposerProps extends WithTheme {
@@ -550,6 +561,10 @@ export interface ComposerProps extends WithTheme {
   readonly findPaths?: ProjectFiles["find"];
   /** Bare, slash-safe skill names to offer beside file paths in the `@`-mention menu. */
   readonly skillMentionNames?: readonly string[];
+  /** Known agent names surfaced in the unified `@` mention popup (`agent` badge). */
+  readonly agentMentionNames?: readonly string[];
+  /** Optional frecency scorer for `@` mention ranking (higher ranks earlier). */
+  readonly mentionFrecencyScore?: (candidate: string) => number;
   /** Whether this controller can accept local file attachments. Defaults to true for local TUI mounts. */
   readonly attachmentsEnabled?: boolean;
   /** Estimates newly attached @file or /load content while the draft is pending. */
@@ -594,6 +609,8 @@ export interface ComposerProps extends WithTheme {
   readonly readClipboard?: TuiClipboardReader;
   /** K2 — vim mode (`/vim`). Esc → NORMAL (motions/operators), i/a/… → back to INSERT. */
   readonly vimEnabled?: boolean;
+  /** Optional permission/agent mode (`default`, `plan`, `auto-edit`, `full-access`) to tint the composer rail. */
+  readonly mode?: string | undefined;
   /** K1 — rebindable chord for reverse history search (default ctrl+r). */
   readonly historySearchBinding?: KeyBindingSpec;
   /** K1 — rebindable chord for the clipboard paste (default ctrl+v). */
@@ -1050,9 +1067,12 @@ function applyComposerKeyStep(
   } = {}
 ): ComposerKeyResult {
   const { value, historyIndex } = state;
-  const inserted = (text: string): PasteInsert => options.collapsePastes === true
-    ? pasteInsert(text, value, options.isCommand ?? ((name) => commands.includes(name)))
-    : { text };
+  const inserted = (text: string): PasteInsert => {
+    const quoted = continueBlockquotePaste(text, value, clampCursor(value, state.cursor));
+    return options.collapsePastes === true
+      ? pasteInsert(quoted, value, options.isCommand ?? ((name) => commands.includes(name)))
+      : { text: quoted };
+  };
   const newlineBinding = options.newlineBinding ?? DEFAULT_NEWLINE_BINDING;
   const submitBinding = options.submitBinding ?? DEFAULT_SUBMIT_BINDING;
   const rowWidth = options.rowWidth !== undefined && options.rowWidth > 0 ? options.rowWidth : Infinity;
@@ -1306,6 +1326,8 @@ export const Composer = memo(function Composer({
   listPathEntries,
   findPaths,
   skillMentionNames = [],
+  agentMentionNames = [],
+  mentionFrecencyScore,
   columns,
   rows,
   isReturned = false,
@@ -1317,6 +1339,7 @@ export const Composer = memo(function Composer({
   onMenuActiveChange,
   readClipboard,
   vimEnabled = false,
+  mode,
   historySearchBinding = DEFAULT_SEARCH_BINDING,
   clipboardBinding = DEFAULT_CLIPBOARD_BINDING,
   newlineBinding = DEFAULT_NEWLINE_BINDING,
@@ -1594,7 +1617,7 @@ export const Composer = memo(function Composer({
   // I4 `@`-mention completion. Detect the active `@…` token at the CURSOR (not end-of-value, so a mid-line
   // mention works after the I8 cursor moves). The directory is the fetch key; the base is filtered in-memory.
   const mentionAt = (text: string, cursor: number): ReturnType<typeof activeMentionToken> =>
-    (listPathEntries !== undefined || skillMentionNames.length > 0) && text.includes("@")
+    (listPathEntries !== undefined || skillMentionNames.length > 0 || agentMentionNames.length > 0) && text.includes("@")
       ? activeMentionToken(text.slice(0, cursor))
       : undefined;
   const mention = mentionAt(value, curCursor);
@@ -1787,20 +1810,46 @@ export const Composer = memo(function Composer({
     completeMentionPathEntries(active, listing !== undefined && active.completable && splitMentionPath(active.path).dir === listing.dir
       ? listing.entries
       : [])[0];
-  const mentionMatchesFor = (active: typeof mention, dismissed: boolean, text: string, cursor: number, listing: typeof pathListing): MentionRows => {
+  const unifiedMentionItemsFor = (active: typeof mention, dismissed: boolean, text: string, cursor: number, listing: typeof pathListing): readonly UnifiedMentionItem[] => {
     if (active === undefined || dismissed) { return []; }
-    // At the next letter the rows found before stay, as far as they still fit, until the new ones are there.
     const asked = findPaths === undefined ? undefined : searchedPath(active);
     const foundPaths = liveFoundPaths();
     const found = asked === undefined || foundPaths === undefined ? []
       : foundPaths.asked === asked ? foundPaths.entries
       : matchPaths!(foundPaths.entries.map((entry) => ({ ...entry, path: entry.name })), asked, foundPaths.entries.length);
-    return mentionRows(active, listing, found, completeSkillMentions(text.slice(0, cursor), skillMentionNames)[0]);
+    const skills = completeSkillMentions(text.slice(0, cursor), skillMentionNames)[0];
+    const agents = agentMentionNames.length > 0 ? completeSkillMentions(text.slice(0, cursor), agentMentionNames)[0] : [];
+    return unifiedMentionItems({
+      mention: active,
+      listing,
+      found,
+      skills,
+      agents,
+      ...(mentionFrecencyScore !== undefined ? { frecencyScore: mentionFrecencyScore } : {}),
+    });
+  };
+  const mentionMatchesFor = (active: typeof mention, dismissed: boolean, text: string, cursor: number, listing: typeof pathListing): MentionRows => {
+    const items = unifiedMentionItemsFor(active, dismissed, text, cursor, listing);
+    const rows = items.map((item) => item.candidate) as string[] & { offers?: number };
+    const firstOffered = items.findIndex((item) => item.isOffered === true);
+    if (firstOffered >= 0) rows.offers = firstOffered;
+    return rows;
   };
   /** Is the folder of this `@path` still to be read? */
   const mentionUnreadIn = (active: typeof mention): boolean =>
     listPathEntries !== undefined && startToAsk(active, livePathListing()) !== undefined;
-  const mentionMatches = mentionMatchesFor(mention, mentionDismissed, value, curCursor, pathListing);
+  const unifiedMentions = unifiedMentionItemsFor(mention, mentionDismissed, value, curCursor, pathListing);
+  const mentionMatches = useMemo((): MentionRows => {
+    const rows = unifiedMentions.map((item) => item.candidate) as string[] & { offers?: number };
+    const firstOffered = unifiedMentions.findIndex((item) => item.isOffered === true);
+    if (firstOffered >= 0) rows.offers = firstOffered;
+    return rows;
+  }, [unifiedMentions]);
+  const mentionBadgeByCandidate = useMemo(() => {
+    const map = new Map<string, "skill" | "agent" | "file">();
+    for (const item of unifiedMentions) map.set(item.candidate, mentionBadgeLabel(item.badge));
+    return map;
+  }, [unifiedMentions]);
   const mentionIndex = markedMention(mention?.token, mentionMatches, mentionSel);
 
   // A single discriminated menu mode keeps the one `useInput` owner from double-handling keys. Precedence:
@@ -1843,7 +1892,11 @@ export const Composer = memo(function Composer({
     // paste decoder, so without it ⌃V is the one paste route that can still put escape bytes into
     // the draft — and into the message that reaches the model.
     const clipText = content.kind === "text"
-      ? sanitizePastedText(content.text.replace(/\r\n/g, "\n").replace(/\r/g, "\n"))
+      ? continueBlockquotePaste(
+          sanitizePastedText(content.text.replace(/\r\n/g, "\n").replace(/\r/g, "\n")),
+          value,
+          curCursor,
+        )
       : undefined;
     // W1-13 — a big clipboard paste collapses to an atomic token, exactly like a terminal paste
     // (only when a ledger listener exists — otherwise the payload would have nowhere to live).
@@ -2505,6 +2558,8 @@ export const Composer = memo(function Composer({
   // unset. The decoder spans those events and resolves both before any key logic runs; see
   // `terminal-input.ts` for the full rationale and the reference model (crossterm's `Event::Paste`).
   const decoder = useRef(createPasteDecoder());
+  const pasteBurst = useRef(createPasteBurstStateMachine({ activeIdleMs: PASTE_BURST_CHAR_INTERVAL_MS, enterSuppressMs: PASTE_BURST_CHAR_INTERVAL_MS })); // Only an Enter in the same breath as pasted lines is one of them. Pressed once they stand in the box, by a person or by a program that drives the chat, it sends them.
+  const pasteBurstTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // A chunk that carried a Tab inside typed text (`/mo⇥` from a fast typist) is replayed piece by piece,
   // each Tab as the completion key it was — see `slashTabPieces`.
@@ -2550,6 +2605,7 @@ export const Composer = memo(function Composer({
   };
   useEffect(() => () => {
     if (flushTimer.current !== undefined) { clearTimeout(flushTimer.current); }
+    if (pasteBurstTimer.current !== undefined) { clearTimeout(pasteBurstTimer.current); }
   }, []);
   // After the flush timer closed a paste with no end marker, later chunks of that paste arrive as
   // plain runs, and a trailing `line\r` chunk decodes to text + SUBMIT — half a paste was sent to the
@@ -2631,6 +2687,22 @@ export const Composer = memo(function Composer({
       // On a slow connection ⌃J arrives in one read with the letters before it. It is still ⌃J. Only a whole line into
       // an empty draft is sent: a program that drives the chat writes it like that.
       events = events.map((event) => (event.kind === "submit" ? { kind: "newline" } : event));
+    } else if (!decoder.current.isPasting() && !carriesPasteMarker(input)) {
+      const hasUnmarkedPaste = events.some((event) => event.kind === "paste" && event.unmarked === true);
+      if (hasUnmarkedPaste) {
+        // Seed the burst state machine so a trailing CR from an unbracketed SSH/Windows paste becomes a newline.
+        pasteBurst.current.onChar(input);
+        if (pasteBurstTimer.current !== undefined) clearTimeout(pasteBurstTimer.current);
+        pasteBurstTimer.current = setTimeout(() => {
+          pasteBurstTimer.current = undefined;
+          pasteBurst.current.reset();
+        }, PASTE_BURST_CHAR_INTERVAL_MS);
+      } else if (pasteBurst.current.shouldSuppressEnter() && (key.return || input === "\r")) {
+        const decision = pasteBurst.current.onEnter();
+        if (decision.some((item) => item.kind === "newline" || item.kind === "hold")) {
+          events = [{ kind: "newline" }];
+        }
+      }
     }
     applyEvents(events, input, key);
     // A terminal that opens a paste and never closes it must not swallow the user's typing forever:
@@ -2689,7 +2761,7 @@ export const Composer = memo(function Composer({
   // One cursor: where the terminal shows its own, its cell stays empty here.
   const drawsCursor = !hardwareCursor;
   const cursorGlyph = cursorOn && drawsCursor ? CURSOR_GLYPH : " ";
-  const inBox = (tone: Tone): string => toneColour(theme, tone, "surface");
+  const inBox = (tone: Tone): string => toneColour(theme, tone, undefined);
   const blockColor = inBox("accent");
   const empty = value.length === 0;
   // A message that came back stands there like marked text, because the first letter takes its place.
@@ -2732,7 +2804,7 @@ export const Composer = memo(function Composer({
     : columns;
   // last letter; `0` when no `columns` → no soft-wrap (one visual line per logical line, as before).
   const page = effectiveColumns === undefined ? undefined : Math.max(1, Math.floor(effectiveColumns));
-  const textWidth = page !== undefined ? Math.max(8, roomToWrite(theme, page) - 1) : 0;
+  const textWidth = page !== undefined ? Math.max(8, roomToWrite(page) - 1) : 0;
   rowWidthRef.current = textWidth > 0 ? textWidth : Infinity;
   const hidden = useMemo(() => keysHidden(value, curCursor), [value, curCursor]);
   const visualLines = useMemo(() => composerVisualLines(draftOnScreen(hidden?.text ?? value), hidden?.cursor ?? curCursor, textWidth), [value, hidden, curCursor, textWidth]);
@@ -2844,7 +2916,14 @@ export const Composer = memo(function Composer({
       ) : mentionOpen ? (
         <SlashMenu
           theme={theme}
-          entries={mentionMatches.map((c) => ({ name: nameOnScreen(c), summary: whyHere?.get(c) ?? "" }))}
+          entries={mentionMatches.map((c) => {
+            const badge = mentionBadgeByCandidate.get(c);
+            return {
+              name: nameOnScreen(c),
+              summary: whyHere?.get(c) ?? "",
+              ...(badge !== undefined ? { right: badge } : {}),
+            };
+          })}
           {...(foundPaths?.isCut === true && foundPaths.asked === searched ? { title: `Files · more than ${foundPaths.entries.length.toLocaleString("en-US")} fit` } : {})}
           typed={mention === undefined ? "" : regExpReplace(mention.token, /^@"?/u, "")}
           selected={mentionIndex}
@@ -2878,6 +2957,7 @@ export const Composer = memo(function Composer({
         lastCells={shownRows.end < visualLines.length ? textWidth : displayWidth(empty ? placeholder : (visualLines.at(-1)?.text ?? "")) + 1 + (keyNoteFits ? displayWidth(LOOKS_LIKE_A_KEY) + 3 : 0)}
         {...(said !== undefined && isSaidStrongly ? { noteTone: "waits" as const } : {})}
         {...(vimEnabled ? { right: vimModeHint(vim) } : {})}
+        {...(mode !== undefined ? { mode } : {})}
       >
         <Box ref={wordsRef} flexDirection="column">
         {historySearch !== undefined ? (
@@ -2892,11 +2972,15 @@ export const Composer = memo(function Composer({
           const index = shownRows.start + at;
           const isFirst = index === 0;
           if (empty && isFirst) {
+            const words = page === undefined ? placeholder : placeholderIn(placeholder, textWidth);
+            const isDrawn = drawsCursor && !isAside;
+            const letter = isDrawn ? words.slice(0, graphemeSpanAt(words, 0).end) : "";
+            const color = inBox(isAsked ? "waits" : "dim");
             return (
               <Box key={index}>
                 <Text wrap="truncate-end">
-                  {drawsCursor && !isAside ? <ComposerCaret color={blockColor} blinking={blinking} lastEditAtRef={lastEditAtRef} wakeRef={wakeCaretRef} /> : " "}
-                  <Text color={inBox(isAsked ? "waits" : "dim")} bold={isAsked}>{page === undefined ? placeholder : placeholderIn(placeholder, textWidth)}</Text>
+                  {isDrawn ? <ComposerCaret color={blockColor} letter={letter} letterColor={color} blinking={blinking} lastEditAtRef={lastEditAtRef} wakeRef={wakeCaretRef} /> : null}
+                  <Text color={color} bold={isAsked}>{words.slice(letter.length)}</Text>
                 </Text>
               </Box>
             );

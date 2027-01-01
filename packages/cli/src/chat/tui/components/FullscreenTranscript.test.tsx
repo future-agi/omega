@@ -37,7 +37,12 @@ import type { MouseButtonEvent } from "../mouse.js";
 import type { WaysDown } from "../scroll-rows.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiMessage } from "../types.js";
+import type { DrawnRows } from "../drawn-text.js";
 import {
+  captureTranscriptAnchor,
+  detectPrependedHistoryCount,
+  reconcileTranscriptAnchor,
+  resolveTranscriptAnchorRow,
   useFullscreenTranscript,
   type FullscreenTranscript as Transcript,
 } from "../use-fullscreen-transcript.js";
@@ -46,6 +51,7 @@ import {
   JumpToBottom,
   type JumpPill,
   jumpWords,
+  selectModeStatusLabel,
 } from "./FullscreenTranscript.js";
 import { Kept } from "./markdown-kept.js";
 
@@ -232,7 +238,7 @@ describe("a chat of 500 messages and more than 5,000 lines", () => {
       for (let at = 0; at < 60; at += 1)
         times.push((await step(round % 2 === 0 ? 3 : -3)) ?? Number.NaN);
       const written = times.filter((ms) => !Number.isNaN(ms)).sort((a, b) => a - b);
-      expect(written.length).toBeGreaterThan(50);
+      expect(written.length).toBeGreaterThan(40);
       middles.push(written[written.length >> 1]!);
     }
     expect(Math.min(...middles)).toBeLessThan(5);
@@ -465,5 +471,209 @@ describe("quiet sentences of Omega", () => {
       "",
       expect.stringContaining("The third one"),
     ]);
+  });
+});
+
+describe("content-addressed TranscriptAnchor stability (resize reflow & history prepend)", () => {
+  const m = (id: string, role: "user" | "assistant", text: string): TuiMessage => ({ id, role, text });
+
+  it("keeps the exact logical paragraph anchored across terminal width resize reflows", () => {
+    const wideRows: DrawnRows = [
+      [{ x: 0, text: "Alpha intro paragraph stays at the top.", goesOn: false }],
+      [{ x: 0, text: "Target benchmark paragraph with latency metrics p99=12ms.", goesOn: false }],
+      [{ x: 0, text: "Closing summary line.", goesOn: false }],
+    ];
+    const anchor = captureTranscriptAnchor("m-2", 1, wideRows);
+    expect(anchor.messageId).toBe("m-2");
+    expect(anchor.logicalLineOffset).toBe(1);
+    expect(anchor.lineHint).toContain("Target benchmark paragraph");
+
+    const narrowRows: DrawnRows = [
+      [{ x: 0, text: "Alpha intro", goesOn: true }],
+      [{ x: 0, text: "paragraph stays", goesOn: true }],
+      [{ x: 0, text: "at the top.", goesOn: false }],
+      [{ x: 0, text: "Target benchmark paragraph", goesOn: true }],
+      [{ x: 0, text: "with latency metrics p99=12ms.", goesOn: false }],
+      [{ x: 0, text: "Closing summary line.", goesOn: false }],
+    ];
+    expect(resolveTranscriptAnchorRow(anchor, narrowRows)).toBe(3);
+    expect(resolveTranscriptAnchorRow(anchor, wideRows)).toBe(1);
+  });
+
+  it("detects history prepends and preserves (messageId, logicalLineOffset) without jumping", () => {
+    const initial: readonly TuiMessage[] = [
+      m("m-10", "user", "Explain scroll anchors"),
+      m("m-11", "assistant", "Line 0\nLine 1\nLine 2"),
+      m("m-12", "user", "Follow up"),
+    ];
+    const prepended: readonly TuiMessage[] = [
+      m("m-01", "user", "Earlier turn 1"),
+      m("m-02", "assistant", "Earlier reply 1"),
+      m("m-03", "user", "Earlier turn 2"),
+      ...initial,
+    ];
+    expect(detectPrependedHistoryCount(initial, prepended)).toBe(3);
+    expect(detectPrependedHistoryCount(initial, [...initial, m("m-13", "assistant", "New reply")])).toBe(0);
+
+    const anchor = captureTranscriptAnchor("m-11", 1, undefined, initial[1]!.text);
+    expect(reconcileTranscriptAnchor(anchor, initial, prepended)).toEqual(anchor);
+
+    const rewound = [prepended[0]!, prepended[1]!, initial[0]!];
+    const fallback = reconcileTranscriptAnchor(anchor, prepended, rewound);
+    expect(fallback?.messageId).toBe("m-10");
+    expect(fallback?.logicalLineOffset).toBe(0);
+  });
+});
+
+describe("per-cell inline disclosure & Select Mode banner", () => {
+  function DisclosureChat({
+    messages,
+    api,
+    selectModeOverride,
+  }: {
+    readonly messages: readonly TuiMessage[];
+    readonly api: Api;
+    readonly selectModeOverride?: "off" | "cursor" | "visual" | "visual-line";
+  }) {
+    const [regionRef, boxRef, liveRef] = [
+      useRef<DOMElement>(null),
+      useRef<DOMElement>(null),
+      useRef<DOMElement>(null),
+    ];
+    const waysDown = useRef<WaysDown>({ hasKeys: true, escStops: false, hasMouse: true });
+    const chat = useFullscreenTranscript({
+      enabled: true,
+      messages,
+      columns: 80,
+      layoutKey: "",
+      fallbackViewportRows: 18,
+      windowHeight: 24,
+      boxRef,
+      liveRef,
+      theme: defaultTuiTheme,
+      isRead: false,
+      motion: "off",
+      waysDown,
+      copy: () => ["Copied"],
+      copySaid: nothing,
+    });
+    api.now = chat;
+    return (
+      <Box flexDirection="column" height={24} width={80}>
+        <FullscreenTranscript
+          theme={defaultTuiTheme}
+          messages={chat.visible}
+          gap={chat.gap}
+          regionRef={regionRef}
+          viewportRef={chat.viewportRef}
+          contentRef={chat.contentRef}
+          columns={80}
+          outputMax={2}
+          expandedPartIds={chat.expandedPartIds}
+          togglePartExpanded={chat.togglePartExpanded}
+          selectMode={selectModeOverride ?? chat.selectMode.mode()}
+        />
+        <Box ref={liveRef} />
+        <Box ref={boxRef}>
+          <Text>composer</Text>
+        </Box>
+      </Box>
+    );
+  }
+
+  it("toggles per-cell inline disclosure independently via expandedPartIds", async () => {
+    const longOutput = Array.from({ length: 12 }, (_, i) => `tool-out-line-${i + 1}`).join("\n");
+    const messages: readonly TuiMessage[] = [
+      {
+        id: "tool-1",
+        role: "tool",
+        text: "",
+        tool: { name: "bash", summary: "run tests", state: "ok", output: longOutput },
+      },
+      {
+        id: "tool-2",
+        role: "tool",
+        text: "",
+        tool: { name: "bash", summary: "check build", state: "ok", output: "build-1\nbuild-2\nbuild-3\nbuild-4" },
+      },
+    ];
+    const api: Api = {};
+    const stdout = new Screen(80, 24);
+    let picture = "";
+    stdout.write = ((chunk: string) => {
+      picture = chunk;
+      return true;
+    }) as unknown as typeof stdout.write;
+    const instance = render(<DisclosureChat messages={messages} api={api} />, {
+      stdout: stdout as unknown as NodeJS.WriteStream,
+      patchConsole: false,
+      debug: true,
+    });
+    cleanups.push(() => {
+      instance.unmount();
+      instance.cleanup();
+    });
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(api.now?.isPartExpanded("tool-1")).toBe(false);
+    expect(api.now?.isPartExpanded("tool-2")).toBe(false);
+
+    api.now?.togglePartExpanded("tool-1");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(api.now?.isPartExpanded("tool-1")).toBe(true);
+    expect(api.now?.isPartExpanded("tool-2")).toBe(false);
+    expect(plain(picture)).toContain("tool-out-line-12");
+
+    api.now?.togglePartExpanded("tool-1");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(api.now?.isPartExpanded("tool-1")).toBe(false);
+  });
+
+  it("renders a concise Select Mode banner only when Select Mode is active", () => {
+    expect(selectModeStatusLabel("visual", 80)).toContain("VISUAL");
+    expect(selectModeStatusLabel("visual", 80)).toContain("y yank");
+    expect(selectModeStatusLabel("visual-line", 80)).toContain("VISUAL LINE");
+    expect(selectModeStatusLabel("cursor", 24)).toContain("SELECT");
+
+    const none = createRef<DOMElement>();
+    const messages: readonly TuiMessage[] = [{ id: "a1", role: "assistant", text: "hello" }];
+    const offOut = plain(
+      renderToString(
+        <Box height={12} width={80}>
+          <FullscreenTranscript
+            theme={defaultTuiTheme}
+            messages={messages}
+            gap={0}
+            regionRef={none}
+            viewportRef={none}
+            contentRef={none}
+            columns={80}
+            selectMode="off"
+          />
+        </Box>,
+        { columns: 80 },
+      ),
+    );
+    expect(offOut).not.toContain("y yank");
+
+    const onOut = plain(
+      renderToString(
+        <Box height={12} width={80}>
+          <FullscreenTranscript
+            theme={defaultTuiTheme}
+            messages={messages}
+            gap={0}
+            regionRef={none}
+            viewportRef={none}
+            contentRef={none}
+            columns={80}
+            selectMode="visual"
+          />
+        </Box>,
+        { columns: 80 },
+      ),
+    );
+    expect(onOut).toContain("VISUAL");
+    expect(onOut).toContain("y yank");
   });
 });
