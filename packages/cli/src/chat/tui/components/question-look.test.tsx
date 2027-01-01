@@ -273,14 +273,15 @@ describe.each([
     await wait(READY);
     card.stdin.write("use pnpm");
     await vi.waitFor(
-      async () => expect(rowWith(await card.screen(), "❯ use pnpm")).toBeDefined(),
+      async () => expect(rowWith(await card.screen(), "› use pnpm")).toBeDefined(),
       5_000,
     );
     const written = await card.screen();
     expect(written.flat().some(({ fill }) => fill === roles.plate)).toBe(false);
     // The one sign that is left stands before the own words, and no choice has it.
-    expect(written.map(wordsOf).filter((row) => row.includes("❯"))).toEqual([
-      wordsOf(rowWith(written, "❯ use pnpm")),
+    expect(written.map(wordsOf).filter((row) => row.includes("❯"))).toEqual([]);
+    expect(written.map(wordsOf).filter((row) => row.includes("›"))).toEqual([
+      wordsOf(rowWith(written, "› use pnpm")),
     ]);
     expect(written).toHaveLength(early.length);
   });
