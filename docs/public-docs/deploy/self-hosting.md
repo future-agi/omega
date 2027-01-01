@@ -27,7 +27,7 @@ See [When not to use](self-hosting-check-and-network.md#when-not-to-use).
 
 ## Before you start
 
-- A host meeting [What you need on the host](#what-you-need-on-the-host) with the `omega` CLI installed (`npm install -g @future-agi/omega` or `install.sh`; see [Installation](../get-started/installation.md)). In a source checkout you can also invoke it as `node packages/cli/dist/index.js`.
+- A host with the published CLI: `npm install -g @future-agi/omega` ([Installation](../get-started/installation.md)). A source checkout is for Omega development.
 - [What you can run](#what-you-can-run) lists open-source processes; no Omega runtime API server is provided.
 
 ## Steps
@@ -138,7 +138,7 @@ For an unattended assistant, run `omega gateway` [under a supervisor](gateway-bo
 | --- | --- |
 | Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | The SQLite stores use `node:sqlite`. CI tests on this major |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json`, for the build |
-| A built checkout, for CLI use and repository examples | Follow [Installation](../get-started/installation.md#clone-and-build) to clone, install dependencies and build |
+| The published CLI, `@future-agi/omega` | Install it with `npm install -g @future-agi/omega` |
 | `psql`, for the memory event log's Postgres store, and as a fallback for the harness Postgres stores | The memory event log runs one `psql` per statement. The harness stores (leases, work queue, society, process kernel, promotion ledger, node registry) keep one connection in a worker thread and run `psql` only with `OMEGA_POSTGRES_BRIDGE=psql`, a `psqlCommand`, or a connection the worker cannot open |
 
 <details><summary>Source</summary>
@@ -158,6 +158,7 @@ The SQLite stores load `node:sqlite` and refuse to open without it, as the core 
 | `~/.omega/update-check.json`, `~/.omega/models-dev.json`, `~/.omega/compile-cache/` | the update check, full-screen `omega chat` | Caches |
 | `~/.omega/gateway.json`, `gateway-pairing.json`, `gateway-identity.json`, `gateway-salt` | `omega gateway connect \| approve`, the pairing gate | Secrets for the gateway server: bot tokens, webhook secrets, pairing records. Each is mode `0600`. The local Telegram bot does not read them |
 | `~/.omega/gateway-dedupe.json` | `omega gateway` (the local Telegram bot) | State: the ids of the last 4096 messages the bot answered or is answering, so one Telegram sends again after a restart is not answered twice, and one without a reply is run again. Mode `0600` |
+| `~/.omega/gateway-replies.json` | `omega gateway` (the local Telegram bot) | State: each reply on its way out, until it is delivered, so a restart sends the parts that are left and none twice. Mode `0600` |
 
 See [Encrypted stores](encrypted-stores.md).
 
@@ -167,7 +168,7 @@ On servers, log in with an API key or its environment variable. Without a termin
 
 <details><summary>Source</summary>
 
-Credential file modes: `packages/cli/src/connect/store.ts:142-143`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-22`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:180-211`. The refusal without a terminal: `packages/cli/src/auth-command.ts:2985-2989`.
+Credential file modes: `packages/cli/src/connect/store.ts:142-143`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-23`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:180-211`. The refusal without a terminal: `packages/cli/src/auth-command.ts:2985-2989`.
 
 </details>
 
@@ -201,7 +202,7 @@ See [Network](self-hosting-check-and-network.md#network-what-omega-contacts-on-i
 > - Open-source servers need a token beyond loopback but speak plain HTTP: put your own TLS in front of anything you expose. [Details](../help/known-issues.md#some-open-source-servers-listen-over-plain-http)
 > - Workers, bots and nodes are plain processes: supervise and restart them yourself.
 > - Run stores use JSON or SQLite files: workers sharing a store share one host. SQLite lease stores likewise serve one host.
-> - Use the [source-checkout installation](../get-started/installation.md#clone-and-build) for the CLI and repository examples; the CLI does not provision infrastructure.
+> - The published CLI runs these commands; a source checkout is for repository examples or CLI development. The CLI does not provision infrastructure.
 
 ## Related
 

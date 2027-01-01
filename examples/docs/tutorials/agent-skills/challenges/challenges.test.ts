@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { withReplay } from "@omega/core/testing";
+import { withReplay } from "@future-agi/omega-core/testing";
 import { readSkill } from "../01-read-the-skill.ts";
 import { ANSWERS, INSTRUCTIONS, ORDERS_QUESTION, REVENUE_QUESTION, SQL, askOnce, baseline } from "../replies.ts";
 import { createShop } from "../shop.ts";

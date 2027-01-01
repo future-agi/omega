@@ -2060,7 +2060,7 @@ Fields: `limit`.
 
 Import from `@future-agi/omega-gateway`; declared in `packages/gateway/src/delivery.ts`; reached from `deliverStreaming(options) (@future-agi/omega-gateway API imported by a docs example)`.
 
-Fields: `adapter`, `runner`, `event`, `progress`, `retry`.
+Fields: `adapter`, `runner`, `event`, `progress`, `retry`, `resume`.
 
 ## DeployedAgentInput
 
@@ -6154,12 +6154,6 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/
 
 Fields: `kind`, `title`, `prompt`, `options`.
 
-## PatternGuardrailCheckOptions
-
-Import from `@future-agi/omega-core`; declared in `packages/core/src/guardrails.ts`; reached from `patternCheck(options) (@future-agi/omega-core API imported by a docs example)`.
-
-Fields: `replacement`, `reason`, `action (from BuiltInGuardrailCheckOptions)`.
-
 ## PdfConnectorOptions
 
 Import from `(not exported)`; declared in `packages/memory/src/ingest/connector-pdf.ts`; reached from `pdfConnector(options)`.
@@ -8535,12 +8529,6 @@ Fields: `apiKey`, `projectId`, `spaceId`, `model`, `baseUrl`, `apiVersion`, `iam
 Import from `@future-agi/omega-core`; declared in `packages/core/src/document-loaders.ts`; reached from `crawlWebSite(options) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `maxPages`, `maxDepth`, `sameOrigin`, `allowHosts`, `delayMs`, `respectRobots`, `maxDelayMs`, `fetch (from WebPageOptions)`, `timeoutMs (from WebPageOptions)`, `maxBytes (from WebPageOptions)`, `maxChars (from WebPageOptions)`, `userAgent (from WebPageOptions)`.
-
-## WebFetchToolOptions
-
-Import from `@future-agi/omega-core`; declared in `packages/core/src/web-research.ts`; reached from `createWebFetchTool(opts) (@future-agi/omega-core API imported by a docs example)`.
-
-Fields: `deadlineMs`, `approveArtifactWrite`.
 
 ## WebflowToolsOptions
 

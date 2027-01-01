@@ -36,7 +36,7 @@
       "packages/cli/src/serve-token-command.ts:127-156": [{ "text": "/** Prints the token file's digest (0), or why it could not (1, on standard error); the token itself is not printed. */", "sha": "fd0e009a5518" }],
       "packages/cli/src/serve-token-command.ts:15-47": [{ "text": "/** Where `omega serve token` keeps the bearer token, relative to the current directory, unless --file names another. */", "sha": "8e1c638b79f9" }],
       "packages/cli/src/society-run-command.ts:1-24": [{ "text": "/**", "sha": "77c26b9fc6c2" }],
-      "packages/cli/src/society-run-command.ts:248-392": [{ "text": "export async function runSocietyRunSubcommand(args: readonly string[], io: SocietyRunIo): Promise<number> {", "sha": "dcc925b620c4" }],
+      "packages/cli/src/society-run-command.ts:248-392": [{ "text": "export async function runSocietyRunSubcommand(args: readonly string[], io: SocietyRunIo): Promise<number> {", "sha": "731436df4575" }],
       "packages/cli/src/society-run-command.ts:47-56": [{ "text": "export const SOCIETY_RUN_FLAGS = Object.freeze({", "sha": "843f85446028" }],
       "packages/core/src/a2a-client.ts:1617-1625": [{ "text": "private async v1Context(options: A2AClientRequestOptions, signal: AbortSignal, streaming = false): Promise<{", "sha": "38d7159aaf1c" }],
       "packages/core/src/a2a-client.ts:1645-1646": [{ "text": "const declared = declaredA2aExtensions(options.extensions ?? this.options.extensions);", "sha": "8c137570059a" }],

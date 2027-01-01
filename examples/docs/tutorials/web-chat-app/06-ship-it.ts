@@ -1,7 +1,7 @@
 // Tutorial "Build a web chat app", step 6: the finished server. A health check that reads the
 // database, the bind address and port from the environment, and a clean stop on SIGTERM that
 // refuses the approvals no answer can reach any more.
-import { createProviderFromModel, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
 import { chatRoute } from "./01-stream-a-turn.ts";
 import { pageRoutes } from "./02-show-the-page.ts";
 import { openThreads, threadRoute, type Threads } from "./03-keep-threads.ts";

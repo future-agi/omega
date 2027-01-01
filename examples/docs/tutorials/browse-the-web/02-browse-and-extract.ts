@@ -1,6 +1,6 @@
 // Tutorial "Browse the web inside an allow-list", step 2: read a table, follow a link, and answer
 // from the page it leads to. The agent is step 1's.
-import { createProviderFromModel, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
 import { createShopBrowser, outcome } from "./01-allow-one-site.ts";
 
 export async function main(

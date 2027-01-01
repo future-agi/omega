@@ -10055,3 +10055,208 @@ export async function prepareSandboxProbes(workspace?: string): Promise<void> {
   }));
   if (workspace !== undefined) await lookForLinuxSocketsAhead(workspace);
 }
+
+// A sandbox on another machine over ssh. Declared last so the lines above keep their numbers.
+
+/**
+ * The policy of {@link createSshSandbox}: what a remote sandbox can keep. The folder is the target's. A field that asks for
+ * something only this computer could enforce, such as `network: "none"`, is refused and not ignored.
+ */
+export type SshSandboxPolicy = Pick<
+  LocalSandboxPolicy,
+  | "env" | "timeoutMs" | "maxOutputBytes" | "outputEncoding" | "commandAllowlist" | "commandDenylist" | "trustedCommandLines"
+  | "antiLeak" | "commandApproval" | "commandApprover"
+>;
+
+/** What nobody can hold on a machine that is only reached, by the field that asks for it. {@link RemoteSandbox} refuses more. */
+const SSH_REFUSED_FIELDS = [
+  "root", "inheritEnv", "secretEnv", "network", "egressAllowlist", "image", "containerWorkspaceRoot", "dockerNetwork", "dockerSocket"
+] as const satisfies readonly (keyof SandboxPolicy)[];
+
+/**
+ * A sandbox whose commands and files are on another machine, reached with the `ssh` of this computer and the person's own
+ * keys and configuration. Every command passes the checks of a remote sandbox first ({@link RemoteSandbox}): the allow and
+ * deny lists for each program of the line, `antiLeak` and `commandApproval`. A refused one opens no connection.
+ *
+ * The machine needs a POSIX system (Linux, macOS, WSL with an ssh server); it is the boundary of what a command can reach
+ * there. ssh asks nothing: sign in with a key or an agent, and connect once by hand so that the machine's key is known.
+ * A stopped command is ended there too, through a second connection; when that fails, its error output says so.
+ *
+ * @param target - `ssh://[user@]host[:port][/folder]`, or its parts.
+ * @param policy - Limits for the commands. `env` reaches the command through ssh's standard input, never as an argument.
+ * @throws When the target is no such address, or the policy asks for a protection that cannot be given there.
+ */
+export function createSshSandbox(target: string | SshShellTarget, policy: SshSandboxPolicy = {}): RemoteSandbox {
+  const place = typeof target === "string" ? parseSshShellTarget(target) : checkedSshTarget(target);
+  for (const field of SSH_REFUSED_FIELDS) {
+    if (ownField(policy as SandboxPolicy, field) !== undefined) {
+      throw new Error(`An ssh sandbox cannot keep the policy's ${field}: the other machine is only reached, not set up. Remove ${field} from the policy.`);
+    }
+  }
+  return new RemoteSandbox(
+    { ...policy, mode: "remote", provider: "ssh" } as SandboxPolicy,
+    () => new SshSandbox(place, policy),
+    assertSandboxCommandAllowed,
+    assertRemoteCommandLinePolicy
+  );
+}
+
+/** What ssh itself needs from this process. Nothing else, so a `SendEnv` in the person's configuration has nothing to send. */
+const SSH_ENVIRONMENT = [
+  "HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "SSH_AUTH_SOCK", "KRB5CCNAME",
+  "SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "ProgramData", "TEMP", "TMP"
+];
+/** The second connection, which ends a stopped command: connecting, then up to four rounds of a second. */
+const SSH_END_TIMEOUT_MS = 20_000;
+/** For that connection when the first one never told that the command had started: most likely the machine is not there. */
+const SSH_SHORT_CONNECT_SECONDS = 3;
+const SSH_FILE_TIMEOUT_MS = 60_000;
+
+/** Room for the line of {@link sshStartedLine} beside the output that was asked for. */
+const SSH_STARTED_LINE_BYTES = 64;
+type SshOptions = Pick<SpawnOptions, "timeoutMs"> & Partial<SpawnOptions>;
+
+/** The files' scripts, run by `/bin/sh` there. The path is `$1`, always in full or with `./` in front. */
+const SSH_READ = 'cat <"$1"';
+const SSH_READ_BYTES = 'if [ "$2" = all ]; then base64 <"$1"; else head -c "$2" <"$1" | base64; fi';
+/** The text goes beside the file first and is counted, so a connection that breaks leaves the old one. `cat` keeps its mode. */
+const SSH_WRITE = [
+  'mkdir -p "$(dirname "$1")" || exit 1', 't=$(mktemp "$1.XXXXXX") || exit 1', 'trap \'rm -f "$t"\' EXIT', 'cat >"$t" || exit 1',
+  'if [ "$(($(wc -c <"$t")))" -ne "$2" ]; then echo "the connection broke before the whole file had arrived" >&2; exit 1; fi', 'cat "$t" >"$1"'
+].join("\n");
+const SSH_LIST = 'if [ ! -d "$1" ]; then if [ -e "$1" ]; then echo "Not a directory"; else echo "No such file or directory"; fi >&2; exit 1; fi; cd "$1" && for f in * .[!.]* ..?*; do if [ -e "$f" ] || [ -L "$f" ]; then printf "%s\\000" "$f"; fi; done';
+
+/** The other machine itself, without the checks: only {@link createSshSandbox} makes one, behind a {@link RemoteSandbox}. */
+class SshSandbox implements Sandbox {
+  readonly mode = "remote" as const;
+  private readonly over = new AbortController();
+  private readonly running = new Set<Promise<unknown>>();
+
+  constructor(private readonly target: SshShellTarget, private readonly policy: SshSandboxPolicy) {}
+
+  async run(given: SandboxRunCommand): Promise<SandboxCommandResult> {
+    const command = ownRunCommand(given), token = newSandboxCommandToken();
+    const header = sshCommandHeader({
+      argv: [command.command, ...(command.args ?? [])], cwd: this.pathOf(command.cwd ?? "."),
+      env: { ...ownField(this.policy, "env"), ...command.env, [SANDBOX_COMMAND_TOKEN_ENV]: token }, token
+    });
+    const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 30_000);
+    const signal = command.signal === undefined ? this.over.signal : AbortSignal.any([command.signal, this.over.signal]);
+    const isSent = !signal.aborted;
+    const work = this.start(token, `${header}${command.stdin ?? ""}`, {
+      timeoutMs, signal, maxOutputBytes: effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes")),
+      outputEncoding: effectiveSandboxOutputEncoding(command.outputEncoding, ownField(this.policy, "outputEncoding")),
+      ...(command.onStdoutChunk !== undefined ? { onStdoutChunk: command.onStdoutChunk } : {}),
+      ...(command.onStderrChunk !== undefined ? { onStderrChunk: command.onStderrChunk } : {})
+    }).then(async ({ result, pid }) => {
+      const { host } = this.target;
+      if (isSent && (result.timedOut || result.cancelled === true)) {
+        // The end of ssh here does not end the command there. It may have started although its first line is still on the way.
+        const ended = await this.ssh(SSH_END_COMMAND, `${SANDBOX_COMMAND_TOKEN_ENV}=${token}\n${pid ?? ""}\n`, { timeoutMs: SSH_END_TIMEOUT_MS }, pid === undefined ? SSH_SHORT_CONNECT_SECONDS : undefined).catch(() => undefined);
+        return ended?.exitCode === 0 ? result : withSshNote(result, `The command may still run on ${host}: Omega could not end it there.`);
+      }
+      if (result.exitCode !== 255) return result;
+      return withSshNote(result, pid === undefined ? `The connection to ${host} failed. Nothing ran there.` : `The connection to ${host} broke and the command may still run there, or the command itself ended with 255.`);
+    });
+    this.running.add(work);
+    try {
+      return await work;
+    } finally {
+      this.running.delete(work);
+    }
+  }
+
+  async readFile(filePath: string): Promise<string> {
+    return this.onFile(SSH_READ, filePath);
+  }
+
+  async readFileBytes(filePath: string, maxBytes?: number): Promise<Uint8Array> {
+    return new Uint8Array(Buffer.from(await this.onFile(SSH_READ_BYTES, filePath, [maxBytes === undefined ? "all" : String(Math.max(0, Math.floor(maxBytes)))]), "base64"));
+  }
+
+  async writeFile(filePath: string, content: string): Promise<void> {
+    await this.onFile(SSH_WRITE, filePath, [String(Buffer.byteLength(content, "utf8"))], content);
+  }
+
+  async listFiles(folder: string): Promise<string[]> {
+    return (await this.onFile(SSH_LIST, folder)).split("\0").slice(0, -1).sort();
+  }
+
+  async deleteFile(filePath: string): Promise<void> {
+    await this.onFile('rm "$1"', filePath);
+  }
+
+  /** Ends what still runs, there too. What a command left behind on purpose runs on, as after a login. */
+  async dispose(): Promise<void> {
+    this.over.abort();
+    await Promise.allSettled([...this.running]);
+  }
+
+  /** `given` in the target's folder, in full, or from the home folder with `./` in front. */
+  private pathOf(given: string): string {
+    const { root } = this.target;
+    const whole = root === undefined ? path.posix.normalize(given) : path.posix.resolve(root, given);
+    const isInside = root === undefined
+      ? !path.posix.isAbsolute(whole) && whole !== ".." && !whole.startsWith("../")
+      : root === "/" || whole === root || whole.startsWith(`${root}/`);
+    if (!isInside || given.includes("\0")) throw sandboxRefusal(`Sandbox path escapes root: ${given}`);
+    return root === undefined ? `./${whole}` : whole;
+  }
+
+  private async onFile(script: string, filePath: string, args: readonly string[] = [], stdin = ""): Promise<string> {
+    const at = this.pathOf(filePath);
+    for (const entry of ownFieldOf(ownField(this.policy, "antiLeak"), "forbiddenPaths") ?? []) {
+      if (entry === "") continue;
+      const closed = path.posix.normalize(path.posix.isAbsolute(entry) || this.target.root === undefined ? entry : path.posix.resolve(this.target.root, entry)).replace(/\/+$/u, "");
+      const asked = this.target.root === undefined && !path.posix.isAbsolute(entry) ? path.posix.normalize(at) : at;
+      if (asked === closed || asked.startsWith(`${closed}/`)) throw sandboxRefusal(`Sandbox anti-leak policy forbids access to protected path: ${filePath}`);
+    }
+    const token = newSandboxCommandToken(), header = sshCommandHeader({ argv: ["/bin/sh", "-c", script, "sh", at, ...args], cwd: "./", token });
+    const { result } = await this.start(token, `${header}${stdin}`, { timeoutMs: SSH_FILE_TIMEOUT_MS, signal: this.over.signal, maxOutputBytes: SANDBOX_MAX_OUTPUT_BYTES_LIMIT });
+    if (result.exitCode !== 0) throw new Error(`${filePath} on ${this.target.host}: ${result.stderr.trim() || `ended with ${result.exitCode}`}`);
+    if (result.truncated === true) throw new Error(`${filePath} on ${this.target.host} is too large to read at once.`);
+    return result.stdout;
+  }
+
+  /** Starts a command there. `pid`: its number on the other machine, once that has said that it runs; the line that says it is taken out. */
+  private async start(token: string, stdin: string, options: SshOptions): Promise<{ readonly result: SandboxCommandResult; readonly pid?: string }> {
+    const started = sshStartedLine(token), { onStderrChunk } = options;
+    let pid: string | undefined, held = "";
+    const result = await this.ssh(SSH_RUN_COMMAND, stdin, {
+      ...options, maxOutputBytes: Math.min(SANDBOX_MAX_OUTPUT_BYTES_LIMIT, (options.maxOutputBytes ?? DEFAULT_SANDBOX_MAX_OUTPUT_BYTES) + SSH_STARTED_LINE_BYTES),
+      onStderrChunk: (chunk: string) => {
+        if (pid !== undefined) return onStderrChunk?.(chunk);
+        held += chunk;
+        pid = started.exec(held)?.[1];
+        const text = pid === undefined ? "" : held.replace(started, "");
+        return text === "" ? undefined : onStderrChunk?.(text);
+      }
+    });
+    if (pid === undefined && held !== "") await onStderrChunk?.(held);
+    const { stderrTotalBytes } = result, line = started.exec(result.stderr)?.[0].length ?? 0;
+    return { result: { ...result, stderr: result.stderr.replace(started, ""), ...(stderrTotalBytes === undefined ? {} : { stderrTotalBytes: stderrTotalBytes - line }) }, ...(pid === undefined ? {} : { pid }) };
+  }
+
+  private async ssh(remoteCommand: string, stdin: string, options: SshOptions, connectSeconds?: number): Promise<SandboxCommandResult> {
+    const env: NodeJS.ProcessEnv = {};
+    for (const name of SSH_ENVIRONMENT) {
+      const value = process.env[name];
+      if (value !== undefined) env[name] = value;
+    }
+    // Omega's own helper: never an `ssh` that lies in the project.
+    const cwd = homedir(), PATH = pathOutsideProject(process.env, process.cwd());
+    if (PATH !== undefined) env.PATH = PATH;
+    return runSpawnedCommand(ownCopy<SpawnOptions>({
+      maxOutputBytes: 64 * 1024, outputEncoding: "utf8", ...options,
+      command: programFile("ssh", env, process.cwd()) ?? "ssh", args: sshShellArgv(this.target, remoteCommand, connectSeconds), cwd, env, stdin
+    }));
+  }
+}
+
+/** `result` with one more line of error output, said by Omega. */
+function withSshNote(result: SandboxCommandResult, note: string): SandboxCommandResult {
+  return { ...result, stderr: `${result.stderr}${result.stderr === "" || result.stderr.endsWith("\n") ? "" : "\n"}${note}\n` };
+}
+import { homedir } from "node:os";
+import { pathOutsideProject } from "./own-programs.js"; import { RemoteSandbox } from "./sandbox-remote.js"; import { DEFAULT_SANDBOX_MAX_OUTPUT_BYTES, SANDBOX_MAX_OUTPUT_BYTES_LIMIT } from "./sandbox-output-capture.js";
+import { checkedSshTarget, parseSshShellTarget, SSH_END_COMMAND, SSH_RUN_COMMAND, sshCommandHeader, sshShellArgv, sshStartedLine, type SshShellTarget } from "./terminal-exec-command.js";

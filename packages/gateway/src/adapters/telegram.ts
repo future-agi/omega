@@ -11,7 +11,7 @@
 import { retryAfterMs, telegramRetryAfterMs, transientStatus } from "./send-failure.js";
 import { verifySecretToken } from "../signature.js";
 import { deliverStreaming, type DeliveryResult } from "../delivery.js";
-import { telegramPlainText, toTelegramHtml } from "../format/markdown.js";
+import { telegramPlainText, toTelegramHtml } from "../format/markdown.js"; import { noAnswer } from "../send-retry.js";
 import type { GatewayRunner } from "../runner.js";
 import type { HeaderAccessor } from "../webhook-registry.js";
 import type { MessageEvent, PlatformAdapter, SendOptions, SendResult } from "../types.js";
@@ -150,15 +150,15 @@ export function createTelegramAdapter(options: TelegramAdapterOptions): Platform
     captionMaxLength: 1024,
     ...(markdown ? { formatMessage: toTelegramHtml } : {}),
     async send(chatId, content, replyTo, sendOptions): Promise<SendResult> {
-      const { url, body } = buildSendMessageRequest(options.botToken, chatId, content, replyTo, sendOptions);
+      const { url, body } = buildSendMessageRequest(options.botToken, chatId, content, replyTo, sendOptions); let answered = false;
       try {
-        const { res, json } = await post(url, body, content);
+        const { res, json } = await post(url, body, content); answered = true;
         if (json.ok === true) {
           return { success: true, ...(json.result?.message_id !== undefined ? { messageId: String(json.result.message_id) } : {}) };
         }
         return { success: false, ...(json.description !== undefined ? { error: json.description } : {}), ...failure(res, json) };
       } catch (error) {
-        return { success: false, error: scrubToken(error, options.botToken), retryable: true };
+        return { success: false, error: scrubToken(error, options.botToken), ...(answered ? { retryable: true } : noAnswer(error)) };
       }
     },
     /**
@@ -200,16 +200,16 @@ export function createTelegramAdapter(options: TelegramAdapterOptions): Platform
         return { success: false, error: scrubToken(error, options.botToken), retryable: true };
       }
     },
-    async edit(chatId, messageId, content): Promise<SendResult> {
+    async edit(chatId, messageId, content): Promise<SendResult> { let answered = false;
       try {
-        const { res, json } = await post(api("editMessageText"), { chat_id: chatId, message_id: Number(messageId), text: content }, content);
+        const { res, json } = await post(api("editMessageText"), { chat_id: chatId, message_id: Number(messageId), text: content }, content); answered = true;
         // "message is not modified" is a benign no-op (identical text) — treat as success.
         if (json.ok === true || (json.description ?? "").includes("not modified")) {
           return { success: true, messageId };
         }
         return { success: false, ...(json.description !== undefined ? { error: json.description } : {}), ...failure(res, json) };
       } catch (error) {
-        return { success: false, error: scrubToken(error, options.botToken), retryable: true };
+        return { success: false, error: scrubToken(error, options.botToken), ...(answered ? { retryable: true } : noAnswer(error)) };
       }
     },
     async delete(chatId, messageId): Promise<SendResult> {

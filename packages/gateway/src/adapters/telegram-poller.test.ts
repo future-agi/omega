@@ -348,12 +348,13 @@ describe("telegram long-poll ingress: concurrent dispatch", () => {
     return { api, record, events, lost, poller };
   };
   const closed = (): never => { throw new TypeError("fetch failed", { cause: new Error("other side closed") }); };
+  const notReached = (): never => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }) }); };
 
-  it("concurrentDispatch: a reply whose connection was closed is sent again, and is recorded and reported once it is accepted", async () => {
+  it("concurrentDispatch: a reply whose connection was never made is sent again, and is recorded and reported once it is accepted", async () => {
     let tries = 0;
     const { api, record, events, lost, poller } = await sending([dm("one", 1)], () => {
       expect([record, events]).toEqual([[], []]);
-      return (tries += 1) === 1 ? closed() : undefined;
+      return (tries += 1) === 1 ? notReached() : undefined;
     });
     await expect.poll(() => api.sent, { timeout: 5_000 }).toEqual(["re:one"]);
     await expect.poll(() => Math.max(...api.polls)).toBe(2);
@@ -361,15 +362,24 @@ describe("telegram long-poll ingress: concurrent dispatch", () => {
     await poller.stop();
   });
 
+  it("concurrentDispatch: a reply whose connection was closed may have arrived, so it is not sent again and one line says so", async () => {
+    let tries = 0;
+    const { api, record, events, lost, poller } = await sending([dm("one", 1)], () => (tries += 1) === 1 ? closed() : undefined);
+    await expect.poll(() => record, { timeout: 5_000 }).toEqual(["finish telegram:555:10"]);
+    expect(api.sent).toEqual([expect.stringContaining("My answer may not have arrived")]);
+    expect([tries, events, lost]).toEqual([2, ["replied"], []]);
+    await poller.stop();
+  });
+
   it("concurrentDispatch: a reply that cannot be delivered is given up, with a line and without `replied`", async () => {
     const tries: string[] = [];
     const { api, record, events, lost, poller } = await sending([dm("refused", 1), dm("lost", 2)], (text) => {
       tries.push(text);
-      return text === "re:lost" ? closed() : { ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" };
+      return text === "re:lost" ? notReached() : { ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" };
     });
     await expect.poll(() => record, { timeout: 8_000 }).toEqual(["give up telegram:555:10", "give up telegram:555:20"]);
     expect(tries).toEqual(["re:refused", "re:lost", "re:lost", "re:lost"]); // a refusal is final
-    const why = ["Forbidden: bot was blocked by the user", "fetch failed: other side closed"];
+    const why = ["Forbidden: bot was blocked by the user", "fetch failed: connect ECONNREFUSED"];
     expect(events).toEqual([1, 2].map((id) => `gave up on message telegram:555:${id}0: its reply could not be delivered: ${why[id - 1]}`));
     expect(lost).toEqual([`refused: the reply could not be delivered: ${why[0]}`, `lost: the reply could not be delivered: ${why[1]}`]);
     await expect.poll(() => Math.max(...api.polls)).toBe(3); // it holds nothing up

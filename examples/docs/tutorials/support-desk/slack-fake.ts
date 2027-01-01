@@ -1,8 +1,8 @@
 // Test plumbing for step 5: a stand-in for the Slack Web API, and a client that signs requests the
 // way Slack does. Nothing here reaches slack.com.
-import { hmacSha256Hex, SLACK_SIGNATURE_HEADER, SLACK_TIMESTAMP_HEADER } from "@omega/gateway";
+import { hmacSha256Hex, SLACK_SIGNATURE_HEADER, SLACK_TIMESTAMP_HEADER } from "@future-agi/omega-gateway";
 
-import { markTestFetch } from "@omega/core/testing";
+import { markTestFetch } from "@future-agi/omega-core/testing";
 /** One `chat.postMessage` call the desk made. */
 export interface SlackPost {
   readonly authorization: string | undefined;

@@ -6,7 +6,7 @@ import {
   runVerifiedTaskTree,
   type ModelProvider,
   type NodeSolver
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { GOAL, writerAgent } from "./01-fixed-plan.ts";
 import { certify, logRelease, WRITER_ID } from "./02-check-each-answer.ts";
 

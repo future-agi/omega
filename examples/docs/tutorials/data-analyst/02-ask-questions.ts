@@ -8,7 +8,7 @@ import {
   type JsonValue,
   type ModelProvider,
   type RunOutput
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { loadSales, type ImportedTable } from "./01-load-the-csv.ts";
 
 export const MAX_ROWS = 50;

@@ -19,7 +19,7 @@
       "packages/core/src/models.ts:6868-6970": [{ "text": "timeoutMs", "sha": "d7164d14c6b1" }],
       "packages/core/src/models.ts:6911-6916": [{ "text": "responseContentLength: 0,", "sha": "7d360a180c03" }],
       "packages/core/src/models.ts:6977-6987": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
-      "packages/core/src/models.ts:7192-7285": [{ "text": "}", "sha": "77aabed6ae66" }],
+      "packages/core/src/models.ts:7192-7285": [{ "text": "}", "sha": "42ca5fc23470" }],
       "packages/core/src/models.ts:7230-7245": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-6-luna\"` and no `providers`", "sha": "c24da8250a25" }],
       "packages/core/src/models.ts:7516-7619": [{ "text": "uri: options.uri,", "sha": "4cd59f7b968d" }],
       "packages/core/src/models.ts:7665-7675": [{ "text": "status,", "sha": "050deebe2075" }],

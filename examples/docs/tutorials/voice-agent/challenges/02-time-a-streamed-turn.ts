@@ -4,7 +4,7 @@ import {
   createRealtimeLatencyGovernor,
   streamOmegaVoiceTurn,
   type VoiceStageSample
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { answer } from "../branch-desk.ts";
 import { BUDGET } from "../latency.ts";
 import { HEAR, SPEAK, createSpeech } from "../voice-turn.ts";

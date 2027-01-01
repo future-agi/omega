@@ -19,7 +19,7 @@ import {
   type ModelProvider,
   type OmegaSkillArtifact,
   type SkillManifest
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { readSkill, SALES_ANALYTICS } from "./01-read-the-skill.ts";
 import { analyst, runSql } from "./02-give-it-to-an-agent.ts";
 import { createShop } from "./shop.ts";

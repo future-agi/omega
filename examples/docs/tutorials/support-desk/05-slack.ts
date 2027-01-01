@@ -5,7 +5,7 @@ import { EventEmitter, once } from "node:events";
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname } from "node:path";
-import { createProviderFromModel, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
 import {
   SLACK_PLATFORM,
   createGatewayRunner,
@@ -16,7 +16,7 @@ import {
   verifySlackSignature,
   type GatewayLogEvent,
   type GatewayWebhookRegistry
-} from "@omega/gateway";
+} from "@future-agi/omega-gateway";
 import { createSupportDesk } from "./04-remember.ts";
 
 export interface SlackDeskOptions {

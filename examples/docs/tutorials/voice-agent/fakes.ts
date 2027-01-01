@@ -3,7 +3,7 @@
  *
  * - `withAudioApi` answers OpenAI's two audio endpoints (`/audio/transcriptions`, `/audio/speech`) on
  *   any host, and passes every other request to the `fetch` installed before it: the model replay of
- *   `withReplay` from `@omega/core/testing`. Its "audio" is the UTF-8 bytes of the words, so a transcription returns
+ *   `withReplay` from `@future-agi/omega-core/testing`. Its "audio" is the UTF-8 bytes of the words, so a transcription returns
  *   what the test "recorded", and speech returns the reply's own bytes. Given a clock, it moves the
  *   clock as if each request took time: `sttMs`, `ttsMs`, and `modelMs[i]` for the i-th model request.
  *   It honours the request's abort signal, as a real `fetch` does.
@@ -23,7 +23,7 @@ import {
   type RealtimeRoomDataChannelPublishOptions,
   type RealtimeRoomLike,
   type RealtimeRoomMediaFrame
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { MODELS } from "../../_shared/models.ts";
 import {
   type ReplayExchange,
@@ -32,7 +32,7 @@ import {
   type ReplyOptions,
   vendorReply,
   markTestFetch
-} from "@omega/core/testing";
+} from "@future-agi/omega-core/testing";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

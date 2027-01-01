@@ -52,7 +52,7 @@ The project, as it sits in the repository:
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root.
+- Install published packages: `npm install @future-agi/omega-core`.
 - No API key. Every Checkpoint below runs the real OpenAI provider code against scripted replies, and refuses any request that would leave your machine. [Run it on a real model](#run-it-on-a-real-model) switches to your own key.
 - [Build a support desk](support-desk.md) builds a similar refund agent. Read it first if tools and approvals are new to you.
 
@@ -80,7 +80,7 @@ import {
   type DefineAgentOptions,
   type ModelProvider,
   type ToolApprovalHandler
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 type Order = { item: string; total: number; notes: string };
 

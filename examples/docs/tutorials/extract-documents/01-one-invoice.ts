@@ -10,7 +10,7 @@ import {
   jsonObjectSchema,
   type ModelProvider,
   type OmegaJsonSchemaShorthand
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export interface Invoice {
   readonly vendor: string;

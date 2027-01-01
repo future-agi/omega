@@ -16,7 +16,7 @@ import {
   workflowRunCheckpoint,
   workflowRunCheckpointsThrough,
   type ModelProvider
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { openMailbox, type Email, type OutgoingEmail } from "./mailbox.ts";
 
 export function followUp(model: string) {

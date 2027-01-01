@@ -1,5 +1,5 @@
 import { resolveEgressOnlyTraceSink } from "./default-trace-sink.js";
-import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions } from "./model-retry.js";
+import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions, withModelMaxRetryAfterFromEnv } from "./model-retry.js";
 import { countModelInputTokens } from "./model-token-count.js";
 import { executingRunInjectionParent, runInjectionTaintRecord, withRunInjectionChain, withRunInjectionRecord, type RunInjectionTaintRecord } from "./run-injection-taint.js";
 import {
@@ -4373,11 +4373,11 @@ function wrapDefaultSdkModelRetry(
   if (retry === false || isRetryingModelProvider(provider) || (retry === undefined && /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? ""))) return provider;
   return carryDefaultRetryTelemetry(provider, createRetryingModelProvider(
     provider,
-    withRefusedRetry({
+    withRefusedRetry(withModelMaxRetryAfterFromEnv({
       maxRetries: 6,
       jitter: "full",
       ...(typeof retry === "object" ? retry : {})
-    })
+    }, env))
   ));
 }
 

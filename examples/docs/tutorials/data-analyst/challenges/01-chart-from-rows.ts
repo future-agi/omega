@@ -1,6 +1,6 @@
 // Challenge 1: draw the chart with no model call. Build the viz spec from the query's rows yourself
 // and store it: every point is a row, so there is nothing for a check to catch.
-import { createProviderFromModel } from "@omega/core";
+import { createProviderFromModel } from "@future-agi/omega-core";
 import { loadSales } from "../01-load-the-csv.ts";
 import type { Row } from "../02-ask-questions.ts";
 import { chartRows, chartStore, printChart, type ChartRequest } from "../03-draw-a-chart.ts";

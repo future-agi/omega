@@ -20,16 +20,16 @@ import {
   type WorkspaceTuiEventAdapter,
   type WorkspaceTuiConversationStatus
 } from "./workspace-events.js";
-import { attachesToWorkspaceServer, launchFlagValue, workspaceLaunchMode, workspaceLaunchTransport } from "../workspace-launch-flags.js";
+import { attachesToWorkspaceServer, launchFlagValue, remoteUploadOn, workspaceLaunchMode, workspaceLaunchTransport } from "../workspace-launch-flags.js";
 
 const C1_TERMINAL_SEQUENCE_PATTERN = /(?:\u0090|\u0098|\u009d|\u009e|\u009f)[\s\S]*?(?:\u0007|\u009c|\u001b\\)|\u009b[0-?]*[ -/]*[@-~]/gu;
 const BIDI_CONTROL_PATTERN = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 
 type WorkspaceTuiConversationTerminalStatus = Exclude<WorkspaceTuiConversationStatus, "active" | "waiting_approval">;
 
-const WORKSPACE_STREAM_MAX_RECONNECTS = 3;
-const WORKSPACE_STREAM_INITIAL_BACKOFF_MS = 150;
-const WORKSPACE_STREAM_MAX_BACKOFF_MS = 1_000;
+/** So often a server is tried that has not answered yet: its address can be wrong. */
+const WORKSPACE_STREAM_FIRST_TRIES = 3;
+const WORKSPACE_STREAM_RETRY: WorkspaceStreamRetry = { firstMs: 150, mostMs: 5_000, windowMs: 10 * 60_000 };
 
 class WorkspaceStreamReattachRequiredError extends Error {
   readonly name = "WorkspaceStreamReattachRequiredError";
@@ -61,7 +61,7 @@ function waitForWorkspaceStreamRetry(ms: number, signal: AbortSignal): Promise<v
 }
 
 function isWorkspaceTransportFailure(error: unknown): boolean {
-  return error instanceof WorkspaceStreamDisconnectedError || error instanceof TypeError || (error instanceof Error && error.name === "AbortError");
+  return error instanceof WorkspaceStreamDisconnectedError || error instanceof WorkspaceAwayError || error instanceof TypeError || (error instanceof Error && error.name === "AbortError");
 }
 
 export type WorkspaceTuiMode = "agent" | "society";
@@ -74,13 +74,17 @@ export interface WorkspaceTuiControllerOptions {
   readonly agentId?: string;
   readonly mode?: WorkspaceTuiMode;
   readonly title?: string;
+  /** The open project: only its own files go to the server. The current folder when left out. */
+  readonly workspaceRoot?: string;
+  /** False keeps the files that a message names on this computer; the message goes with their names. */
+  readonly remoteUpload?: boolean;
   /** Test seam; defaults to {@link REMOTE_APPROVAL_POST_TIMEOUT_MS}. */
   readonly approvalPostTimeoutMs?: number;
   /**
    * Probe the server (the session list) before a fresh session reports "remote workspace ready", so an
    * unreachable or failing server shows an error instead of a false ready. The CLI resolver turns this on.
    */
-  readonly probeOnStart?: boolean;
+  readonly probeOnStart?: boolean; /** How a dropped connection is tried again; by default for ten minutes, at most five seconds apart. */ readonly streamRetry?: WorkspaceStreamRetry;
 }
 
 /**
@@ -163,6 +167,7 @@ export function resolveWorkspaceTuiControllerSelection(
       ...(agentId !== undefined ? { agentId } : {}),
       ...(mode !== undefined ? { mode } : {}),
       ...(title !== undefined ? { title } : {}),
+      remoteUpload: remoteUploadOn(args, env),
       probeOnStart: true
     },
     ...(apiKeyEnv !== undefined ? { apiKeyEnv } : {})
@@ -335,9 +340,22 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   readonly #agentId: string | undefined;
   readonly #mode: WorkspaceTuiMode | undefined;
   readonly #title: string | undefined;
+  readonly #workspaceRoot: string;
+  readonly #remoteUpload: boolean;
   readonly #approvalPostTimeoutMs: number;
   readonly #probeOnStart: boolean;
+  readonly #streamRetry: WorkspaceStreamRetry;
+  /** Once the server has answered, a failure is a dropped connection and no wrong address. */
+  #hasAnswered = false;
   #adapter: WorkspaceTuiEventAdapter;
+  /** What the server keeps of the files sent so far: its id by their sha256. */
+  readonly #uploaded = new Map<string, string>();
+  readonly #pasted = new Map<string, readonly string[]>();
+  /** All of them, for a message that is sent in another form than it was told of: no file goes up because a pasted text names it. */
+  #pastes: readonly string[] = [];
+  #takesFiles = false;
+  /** How often the person stopped: a message whose files were still on their way then is not sent. */
+  #stops = 0;
 
   #handlers: TuiEventHandlers | undefined;
   #conversationId: string | undefined;
@@ -347,7 +365,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   #streamGeneration = 0;
   #restartAfterStream = false;
   #streamRecovering = false;
-  #queuedInputs: Array<{ readonly conversationId: string; readonly input: string; readonly idempotencyKey: string }> = [];
+  #queuedInputs: Array<WorkspaceMessage & { readonly conversationId: string; readonly idempotencyKey: string }> = [];
   #flushingQueuedInputs = false;
   #stopped = false;
   #submitChain: Promise<void> = Promise.resolve();
@@ -366,8 +384,11 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     this.#agentId = options.agentId;
     this.#mode = options.mode;
     this.#title = options.title;
+    this.#workspaceRoot = options.workspaceRoot ?? process.cwd();
+    this.#remoteUpload = options.remoteUpload !== false;
     this.#approvalPostTimeoutMs = options.approvalPostTimeoutMs ?? REMOTE_APPROVAL_POST_TIMEOUT_MS;
     this.#probeOnStart = options.probeOnStart === true;
+    this.#streamRetry = options.streamRetry ?? WORKSPACE_STREAM_RETRY;
     this.#adapter = createWorkspaceTuiEventAdapter(undefined, this.controllerIdentity.origin);
   }
 
@@ -398,6 +419,12 @@ class WorkspaceBackedTuiController implements ChatTuiController {
         this.#emitError(new Error(`session list failed, so the remote workspace is not ready: ${reason}`));
       }
     );
+  }
+
+  holdsPasted(text: string, pasted: readonly string[]): void {
+    if (this.#pasted.size > 100) this.#pasted.clear();
+    this.#pasted.set(text.trim(), pasted);
+    this.#pastes = [...this.#pastes, ...pasted].slice(-200);
   }
 
   submit(text: string): void {
@@ -447,6 +474,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       return this.#interruptFlight;
     }
     this.#cancelRequested = true;
+    this.#stops += 1;
     const operation = this.#interruptActive();
     let flight: Promise<void>;
     flight = operation.finally(() => {
@@ -740,18 +768,23 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   }
 
   async #submit(text: string): Promise<void> {
-    const input = text.trim();
-    if (input.length === 0 || this.#stopped) {
+    if (text.trim().length === 0 || this.#stopped) {
       return;
     }
+    const stops = this.#stops;
+    const message = await this.#messageOf(text.trim());
+    if (message === undefined || this.#stopped) return;
+    if (message.files.length > 0 && stops !== this.#stops) return this.#notSent(new AttachmentNotSentError(STOPPED));
+    const { input } = message;
     this.#handlers?.onStatus({ busy: true, statusLabel: this.#conversationId === undefined ? "starting remote run" : "sending guidance" });
     if (this.#conversationId === undefined) {
-      const pendingCreate = this.#postJson("/workspace/conversations", compactJsonObject({
+      const pendingCreate = this.#uploadBeforeCreate(message.files).then((attachments) => this.#postJson("/workspace/conversations", compactJsonObject({
         input,
         title: this.#title,
         mode: this.#mode,
-        agentId: this.#agentId
-      })).then((response) => {
+        agentId: this.#agentId,
+        ...attachments
+      }))).then((response) => {
         const conversationId = conversationIdFromCreateResponse(response);
         this.#conversationId = conversationId;
         return conversationId;
@@ -762,6 +795,9 @@ class WorkspaceBackedTuiController implements ChatTuiController {
         if (!this.#cancelRequested) {
           this.#openStream(conversationId);
         }
+      } catch (error) {
+        if (!(error instanceof AttachmentNotSentError)) throw error;
+        this.#notSent(error);
       } finally {
         if (this.#pendingCreate === pendingCreate) {
           this.#pendingCreate = undefined;
@@ -776,7 +812,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     }
     const idempotencyKey = workspaceInputIdempotencyKey(conversationId);
     if (this.#streamRecovering || this.#flushingQueuedInputs || this.#queuedInputs.some((item) => item.conversationId === conversationId)) {
-      this.#queuedInputs.push({ conversationId, input, idempotencyKey });
+      this.#queuedInputs.push({ ...message, conversationId, idempotencyKey });
       this.#handlers?.onStatus({ busy: true, statusLabel: "queued while reconnecting remote workspace" });
       // The reconnect budget may already be spent and the stream gone: start a recovering stream
       // again, so the queue (this input included) is flushed instead of waiting forever.
@@ -804,21 +840,130 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     }
 
     try {
-      await this.#postJson(
-        `/workspace/conversations/${segment(conversationId)}/messages`,
-        { input },
-        undefined,
-        idempotencyKey
-      );
+      await this.#send({ ...message, conversationId, idempotencyKey });
     } catch (error) {
+      if (error instanceof AttachmentNotSentError) return this.#notSent(error);
       if (!isWorkspaceTransportFailure(error)) throw error;
-      this.#queuedInputs.push({ conversationId, input, idempotencyKey });
+      this.#queuedInputs.push({ ...message, conversationId, idempotencyKey });
       this.#handlers?.onStatus({ busy: true, statusLabel: "reconnecting remote workspace" });
       if (this.#streaming) this.#abortStream();
       this.#openStream(conversationId, this.#adapter.snapshot().lastDurableSeq, true);
       return;
     }
     this.#afterInputSent(conversationId);
+  }
+
+  /** The message with its files, read now: they can change or go before the network is back. Undefined when one cannot be read. */
+  async #messageOf(text: string): Promise<WorkspaceMessage | undefined> {
+    const isHere = (ref: AttachmentRef): boolean =>
+      (ref.kind === "url" || placeElsewhere(resolve(attachmentOnDisk(ref.value))) === undefined) && attachmentIsThere(ref);
+    const found = detectAttachmentRefs(text, (ref) => ref.kind === "file" && isHere(ref), { pasted: this.#pasted.get(text) ?? this.#pastes.filter((paste) => text.includes(paste.trim())), isThere: isHere });
+    this.#pasted.delete(text);
+    if (found.refs.length === 0) return { input: text, files: [] };
+    const names = found.refs.map((ref) => basename(ref.value)).join(", ");
+    if (!this.#remoteUpload) {
+      this.#emitSystem(`Remote file upload is disabled; the message goes with the name only: ${names}`);
+      return { input: text, files: [] };
+    }
+    try {
+      if (!(await this.#serverTakesFiles())) {
+        this.#emitSystem(`This remote workspace takes no files, so the message goes with the name only: ${names}`);
+        return { input: text, files: [] };
+      }
+      const asked = askedInPasteLine(found.askedInPaste, found.refs.map((ref) => ref.value));
+      if (asked !== undefined) this.#emitSystem(asked);
+      return { input: found.cleanedText.trim() || "See the attached files.", files: await prepareAttachments(this.#workspaceRoot, found.refs) };
+    } catch (error) {
+      this.#notSent(error);
+      return undefined;
+    }
+  }
+
+  async #serverTakesFiles(): Promise<boolean> {
+    if (this.#takesFiles) return true;
+    const answer = await this.#untilOnline(() => this.#getAway("/workspace/capabilities"));
+    const features = ownField(answer, "features");
+    this.#takesFiles = isJsonObject(features) && ownField(features, "attachments") === true;
+    return this.#takesFiles;
+  }
+
+  /** A server from before that question has no such address, and takes no files. */
+  async #getAway(path: string): Promise<JsonObject> {
+    const response = await this.#fetch(`${this.#baseUrl}${path}`, { method: "GET", headers: this.#headers("application/json") });
+    const text = await response.text();
+    if (isAwayStatus(response.status)) throw new WorkspaceAwayError(`Workspace ${path} failed with ${response.status}`);
+    this.#hasAnswered = true;
+    if (!response.ok) return {};
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      return isJsonObject(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  #notSent(error: unknown): void {
+    const why = terminalSafeSingleLine(error instanceof Error ? error.message : String(error));
+    this.#emitSystem(`Your message was not sent: ${why}`);
+    if (!this.#stopped) this.#handlers?.onStatus({ busy: this.#streaming && !this.#streamSettled, statusLabel: "message not sent" });
+  }
+
+  /** The files go up first, so a task never starts without what it was given. Each content goes once. */
+  async #upload(files: readonly PreparedAttachment[]): Promise<JsonObject> {
+    if (files.length === 0) return {};
+    const stops = this.#stops;
+    const left = new Set(files.map((file) => file.sha256).filter((hash) => !this.#uploaded.has(hash))).size;
+    if (left > 0) this.#handlers?.onStatus({ busy: true, statusLabel: `uploading ${left} ${left === 1 ? "file" : "files"}` });
+    const ids = await uploadAttachments(files, this.#uploaded, async (file) => {
+      const body = { data: Buffer.from(file.bytes).toString("base64"), filename: file.name, mediaType: file.mimeType };
+      const { item } = await this.#postJson("/workspace/library", body);
+      const id = isJsonObject(item) ? ownField(item, "id") : undefined;
+      // The server names what it keeps by its content, so a changed or cut file shows here.
+      if (typeof id !== "string" || id === "" || !isJsonObject(item) || ownField(item, "hash") !== file.sha256)
+        throw new Error("the server did not keep the file as it was sent");
+      return id;
+    }, isWorkspaceTransportFailure);
+    if (stops !== this.#stops) throw new AttachmentNotSentError(STOPPED);
+    return { attachments: ids.map((itemId) => ({ itemId })) };
+  }
+
+  /** Before a first task there is no stream that comes back and sends what waits, so the upload itself waits for the network. */
+  async #uploadBeforeCreate(files: readonly PreparedAttachment[]): Promise<JsonObject> {
+    return this.#untilOnline(() => this.#upload(files));
+  }
+
+  /** Repeats a request that changes nothing when it is sent twice, for as long as a dropped connection is tried. */
+  async #untilOnline<T>(request: () => Promise<T>): Promise<T> {
+    const stops = this.#stops;
+    let waited = 0;
+    for (let tries = 1; ; tries += 1) {
+      try {
+        return await request();
+      } catch (error) {
+        const delayMs = this.#retryDelay(tries, waited);
+        if (!isWorkspaceTransportFailure(error) || delayMs === undefined || this.#stopped || stops !== this.#stops) throw error;
+        waited += delayMs;
+        this.#handlers?.onStatus({ busy: true, statusLabel: `reconnecting remote workspace (try ${tries})` });
+        await new Promise((done) => setTimeout(done, delayMs));
+      }
+    }
+  }
+
+  /** The wait before the next try, or undefined when it was tried long enough. A laptop's sleep does not count: only the waits do. */
+  #retryDelay(tries: number, waited: number): number | undefined {
+    const { firstMs, mostMs, windowMs } = this.#streamRetry;
+    if (this.#hasAnswered ? waited >= windowMs : tries > WORKSPACE_STREAM_FIRST_TRIES) return undefined;
+    return Math.min(mostMs, firstMs * 2 ** (tries - 1));
+  }
+
+  async #send(message: WorkspaceMessage & { readonly conversationId: string; readonly idempotencyKey: string }): Promise<void> {
+    const attachments = await this.#upload(message.files);
+    await this.#postJson(
+      `/workspace/conversations/${segment(message.conversationId)}/messages`,
+      { input: message.input, ...attachments },
+      undefined,
+      message.idempotencyKey
+    );
   }
 
   /** After guidance is accepted, read the turn it starts: open the stream, or reopen it once a settled one ends. */
@@ -929,8 +1074,11 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     afterSeq: number | undefined
   ): Promise<void> {
     let reconnects = 0;
+    let waited = 0;
     let cursor = afterSeq;
     while (!abort.signal.aborted) {
+      const seqBefore = this.#adapter.snapshot().lastDurableSeq;
+      const openedAt = Date.now();
       try {
         const settled = await this.#readStreamConnection(conversationId, abort, generation, cursor);
         if (settled) return;
@@ -940,18 +1088,23 @@ class WorkspaceBackedTuiController implements ChatTuiController {
         if (error instanceof WorkspaceStreamReattachRequiredError) {
           throw error;
         }
-        if (reconnects >= WORKSPACE_STREAM_MAX_RECONNECTS || !isWorkspaceTransportFailure(error)) {
+        if (!isWorkspaceTransportFailure(error)) {
           throw error;
         }
+        // One that brought something, or stood for a while, was a good connection: the next drop is a new one.
+        const stood = error instanceof WorkspaceStreamDisconnectedError && Date.now() - openedAt >= this.#streamRetry.windowMs / 10;
+        if (this.#adapter.snapshot().lastDurableSeq !== seqBefore || stood) reconnects = waited = 0;
         reconnects += 1;
-        const delayMs = Math.min(
-          WORKSPACE_STREAM_MAX_BACKOFF_MS,
-          WORKSPACE_STREAM_INITIAL_BACKOFF_MS * (2 ** (reconnects - 1))
-        );
+        const delayMs = this.#retryDelay(reconnects, waited);
+        if (delayMs === undefined) {
+          if (!this.#hasAnswered) throw error;
+          throw new Error(`the connection was lost and did not come back (${error instanceof Error ? error.message : String(error)}). The remote task may still be running: send a message to connect again.`);
+        }
+        waited += delayMs;
         this.#streamRecovering = true;
         this.#handlers?.onStatus({
           busy: true,
-          statusLabel: `reconnecting remote workspace (${reconnects}/${WORKSPACE_STREAM_MAX_RECONNECTS})`
+          statusLabel: `reconnecting remote workspace (try ${reconnects})`
         });
         await waitForWorkspaceStreamRetry(delayMs, abort.signal);
         if (abort.signal.aborted) return;
@@ -980,8 +1133,10 @@ class WorkspaceBackedTuiController implements ChatTuiController {
         await response.body?.cancel().catch(() => undefined);
         throw new WorkspaceStreamReattachRequiredError(response.status);
       }
-      throw new Error(`Workspace event stream failed with ${response.status}: ${terminalSafeSingleLine(await response.text())}`);
+      const text = `Workspace event stream failed with ${response.status}: ${terminalSafeSingleLine(await response.text())}`;
+      throw isAwayStatus(response.status) ? new WorkspaceAwayError(text) : new Error(text);
     }
+    this.#hasAnswered = true;
 
     // Flush on every open that has input waiting, not only a recovering one: a restart, reopen or
     // switch back can connect while earlier input is still queued for this conversation.
@@ -1028,13 +1183,9 @@ class WorkspaceBackedTuiController implements ChatTuiController {
         if (index < 0 || this.#stopped) return;
         const pending = this.#queuedInputs.splice(index, 1)[0]!;
         try {
-          await this.#postJson(
-            `/workspace/conversations/${segment(conversationId)}/messages`,
-            { input: pending.input },
-            undefined,
-            pending.idempotencyKey
-          );
+          await this.#send(pending);
         } catch (error) {
+          if (error instanceof AttachmentNotSentError) { this.#notSent(error); continue; }
           this.#queuedInputs.splice(index, 0, pending);
           throw error;
         }
@@ -1083,8 +1234,10 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     });
     const text = await response.text();
     if (!response.ok) {
-      throw new Error(`Workspace ${path} failed with ${response.status}: ${terminalSafeSingleLine(text)}`);
+      const failure = `Workspace ${path} failed with ${response.status}: ${terminalSafeSingleLine(text)}`;
+      throw isAwayStatus(response.status) ? new WorkspaceAwayError(failure) : new Error(failure);
     }
+    this.#hasAnswered = true;
     const parsed = text.length > 0 ? JSON.parse(text) as unknown : {};
     if (!isJsonObject(parsed)) {
       throw new Error(`Workspace ${path} returned a non-object response.`);
@@ -2552,3 +2705,30 @@ function isJsonObject(value: unknown): value is JsonObject {
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskServerPostBody } from "../../omega-server-client.js";
 import { pathSegment } from "../../path-segment.js";
+import { basename, resolve } from "node:path";
+import { ownField } from "../../own-fields.js";
+import { AttachmentNotSentError, prepareAttachments, uploadAttachments, type PreparedAttachment } from "../browser-upload-attachments.js";
+import { askedInPasteLine, attachmentIsThere, attachmentOnDisk, detectAttachmentRefs, type AttachmentRef } from "../image-input.js";
+import { placeElsewhere } from "../other-computer.js";
+
+/** The server, or what stands before it, is away for now: the same request can be sent again. */
+class WorkspaceAwayError extends Error {
+  readonly name = "WorkspaceAwayError";
+}
+
+const STOPPED = "you stopped it while its files were on their way.";
+
+const isAwayStatus = (status: number): boolean => status === 502 || status === 503 || status === 504;
+
+/** The waits before the tries of a dropped connection: each twice the one before, up to `mostMs`, and all together up to `windowMs`. */
+export interface WorkspaceStreamRetry {
+  readonly firstMs: number;
+  readonly mostMs: number;
+  readonly windowMs: number;
+}
+
+/** A message for the remote workspace, with what goes along. The key makes a repeated send count once. */
+interface WorkspaceMessage {
+  readonly input: string;
+  readonly files: readonly PreparedAttachment[];
+}

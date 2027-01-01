@@ -397,8 +397,10 @@ async function removeChat(chat: ChatToRemove, ctx: RemoveContext): Promise<numbe
     workspaceRoot: workspace, env, files: [path.join(path.dirname(memoryFile), "trajectories.jsonl")]
   };
   const turnsErased = eraseTurns(words);
-  const { omegaHomeResiduals } = await import("./chat/omega-home-residuals.js");
-  const homeResiduals = omegaHomeResiduals({ workspaceRoot: workspace, storePath: memoryFile, env, facts: records.flatMap((record) => typedIn(wholeTranscript(record))) });
+  const { eraseSocietyRuns, omegaHomeResiduals } = await import("./chat/omega-home-residuals.js");
+  const sessionFacts = records.flatMap((record) => typedIn(wholeTranscript(record)));
+  eraseSocietyRuns({ env, facts: sessionFacts });
+  const homeResiduals = omegaHomeResiduals({ workspaceRoot: workspace, storePath: memoryFile, env, facts: sessionFacts });
   const memory = await forgetInMemory({ sessionId, projectId: String(projectOf(records[0]!) ?? ""), userId }, chat, memoryFile, deletedAt);
   const receipts = await eraseChatSessions(storePath, records, chat.receiptDir, { reason: "session deletion", requestedBy: "omega sessions rm" });
   // A task says only the name of its chat: while another chat of that name is saved here, its tasks could be that one's.

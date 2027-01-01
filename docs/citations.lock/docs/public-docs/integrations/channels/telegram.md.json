@@ -17,8 +17,8 @@
       "packages/cli/src/gateway/gateway-turn-policy.ts:29-41": [{ "text": "/**", "sha": "a7e5a4dbd82f" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:59-82": [{ "text": "/**", "sha": "4d020864befa" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:91-107": [{ "text": "/** The memory project of one sender when the bot admits more than one user: `<project>-<platform>-user-<id>`. */", "sha": "e336e66589d3" }],
-      "packages/gateway/src/adapters/telegram.ts:127-266": [{ "text": "export function createTelegramAdapter(options: TelegramAdapterOptions): PlatformAdapter {", "sha": "e91af3d727fb" }, { "text": "export function createTelegramAdapter(options: TelegramAdapterOptions): PlatformAdapter {", "sha": "e91af3d727fb" }],
-      "packages/gateway/src/adapters/telegram.ts:20-615": [{ "text": "export const TELEGRAM_PLATFORM = \"telegram\";", "sha": "ef1db990388b" }],
+      "packages/gateway/src/adapters/telegram.ts:127-266": [{ "text": "export function createTelegramAdapter(options: TelegramAdapterOptions): PlatformAdapter {", "sha": "3002b6204776" }, { "text": "export function createTelegramAdapter(options: TelegramAdapterOptions): PlatformAdapter {", "sha": "3002b6204776" }],
+      "packages/gateway/src/adapters/telegram.ts:20-615": [{ "text": "export const TELEGRAM_PLATFORM = \"telegram\";", "sha": "60aa78ce6408" }],
       "packages/gateway/src/adapters/telegram.ts:206-209": [{ "text": "// \"message is not modified\" is a benign no-op (identical text) — treat as success.", "sha": "9fd37c522064" }],
       "packages/gateway/src/adapters/telegram.ts:23": [{ "text": "const TELEGRAM_MAX_MESSAGE_LENGTH = 4096;", "sha": "998aab70105c" }],
       "packages/gateway/src/adapters/telegram.ts:269-280": [{ "text": "export interface TelegramPollOnceDeps {", "sha": "2a269a5c3746" }],
@@ -32,7 +32,7 @@
       "packages/gateway/src/adapters/telegram.ts:460-488": [{ "text": "async start(): Promise<boolean> {", "sha": "48c19d4de439" }],
       "packages/gateway/src/adapters/telegram.ts:68-71": [{ "text": "/** Verify Telegram's webhook secret-token header (its auth model — a shared token, not an HMAC). */", "sha": "3765f31eced3" }],
       "packages/gateway/src/adapters/telegram.ts:74-90": [{ "text": "export function buildSendMessageRequest(", "sha": "b29bc73de68c" }],
-      "packages/gateway/src/runner.ts:257-303": [{ "text": "emit({ kind: \"received\", source: event.source });", "sha": "a64d313e01d5" }, { "text": "emit({ kind: \"received\", source: event.source });", "sha": "a64d313e01d5" }],
+      "packages/gateway/src/runner.ts:312-358": [{ "text": "emit({ kind: \"received\", source: event.source });", "sha": "a64d313e01d5" }, { "text": "emit({ kind: \"received\", source: event.source });", "sha": "a64d313e01d5" }],
       "packages/gateway/src/webhook-registry.ts:286-343": [{ "text": "if (result.delivered === false) {", "sha": "ff837aaf64bd" }]
     }
   }

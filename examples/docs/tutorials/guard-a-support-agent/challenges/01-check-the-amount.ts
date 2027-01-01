@@ -7,7 +7,7 @@ import {
   type GuardrailCheckFunction,
   type GuardrailVerdict,
   type ModelProvider,
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { ORDERS, refundsPaid } from "../01-refund-agent.ts";
 import { GUARDRAILS as STEP4_GUARDRAILS, reply, reviewQueue } from "../04-own-policy.ts";
 

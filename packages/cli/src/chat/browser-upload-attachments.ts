@@ -231,3 +231,93 @@ export function withUploadApprovalPreview<TContext>(
     return inner(request, context);
   };
 }
+
+/** A file that goes to another computer with the task it belongs to, as it was when the person sent it. */
+export interface PreparedAttachment extends ChatUploadAttachment {
+  /** Of `bytes`, in hex: what arrives is compared with it. */
+  readonly sha256: string;
+}
+
+/** All files of one message or task together. */
+export const TURN_ATTACHMENTS_MAX_BYTES = 32 * 1024 * 1024;
+
+/** A file could not go along, so the task that it belongs to was not sent either. */
+export class AttachmentNotSentError extends Error {
+  override readonly name = "AttachmentNotSentError";
+}
+
+/**
+ * Reads the files that a message names, for another computer: plain files of the project at `workspaceRoot` only, never what a
+ * link leads to (`remote-upload.ts`). Throws {@link AttachmentNotSentError} for the first that cannot go, before any is read.
+ */
+export async function prepareAttachments(workspaceRoot: string, refs: readonly AttachmentRef[]): Promise<readonly PreparedAttachment[]> {
+  if (refs.length > CHAT_UPLOAD_ATTACHMENT_MAX_COUNT)
+    throw new AttachmentNotSentError(`it names ${refs.length} files, and ${CHAT_UPLOAD_ATTACHMENT_MAX_COUNT} can go at once.`);
+  const files: PreparedAttachment[] = [];
+  let total = 0;
+  const { checkForUpload, readForUpload } = await import("./remote-upload.js");
+  try {
+    await checkForUpload(workspaceRoot, refs.map(({ value }) => value));
+  } catch (error) {
+    throw new AttachmentNotSentError(error instanceof Error ? error.message : String(error));
+  }
+  for (const ref of refs) {
+    const name = baseName(ref.value) ?? "file";
+    let read: Uint8Array;
+    try {
+      read = await readForUpload(workspaceRoot, ref.value, VIEW_IMAGE_MAX_BYTES);
+    } catch (error) {
+      throw new AttachmentNotSentError(error instanceof Error ? error.message : String(error));
+    }
+    let part: BinaryPart;
+    try {
+      part = attachmentPartOf(read, ref.value);
+    } catch (error) {
+      throw new AttachmentNotSentError(`${name} could not be read. ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const bytes = Uint8Array.from(Buffer.from(part.data ?? "", "base64"));
+    total += bytes.byteLength;
+    if (total > TURN_ATTACHMENTS_MAX_BYTES)
+      throw new AttachmentNotSentError(`its files are over ${formatSize(TURN_ATTACHMENTS_MAX_BYTES)} together.`);
+    files.push({ name, mimeType: part.mimeType ?? "application/octet-stream", bytes, sha256: sha256Of(bytes) });
+  }
+  return files;
+}
+
+/**
+ * Uploads `files` in their order and gives the place of each one there. `done` holds the places by sha256, so a repeated call
+ * goes on where the one before it broke off. A failure that `isTemporary` knows is thrown on as it is, to be tried again; any
+ * other one ends as {@link AttachmentNotSentError}. The caller submits the task only after this.
+ */
+export async function uploadAttachments(
+  files: readonly PreparedAttachment[],
+  done: Map<string, string>,
+  upload: (file: PreparedAttachment, index: number) => Promise<string>,
+  isTemporary: (error: unknown) => boolean = () => false
+): Promise<readonly string[]> {
+  const places: string[] = [];
+  for (const [index, file] of files.entries()) {
+    let place = done.get(file.sha256);
+    if (place === undefined) {
+      try {
+        place = await upload(file, index);
+      } catch (error) {
+        if (isTemporary(error)) throw error;
+        throw new AttachmentNotSentError(`${file.name} could not be uploaded. ${error instanceof Error ? error.message : String(error)}`);
+      }
+      done.set(file.sha256, place);
+    }
+    places.push(place);
+  }
+  return places;
+}
+
+export function sha256Of(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+// Imported last (imports are hoisted) so that the line numbers above stay as they are.
+import { createHash } from "node:crypto";
+import type { BinaryPart } from "@omega/core";
+import { attachmentPartOf, type AttachmentRef } from "./image-input.js";
+import { VIEW_IMAGE_MAX_BYTES } from "@omega/core";

@@ -8,7 +8,7 @@ import {
   type Responder,
   withReplay,
   withRoutedReplay
-} from "@omega/core/testing";
+} from "@future-agi/omega-core/testing";
 import { main as step1 } from "./01-route-to-a-specialist.ts";
 import { main as step2 } from "./02-delegate-to-a-society.ts";
 import { main as step3 } from "./03-admit-the-lanes.ts";

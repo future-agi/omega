@@ -7,7 +7,7 @@ import {
   subworkflowStep,
   toolStep,
   workflowEdge
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { expectStatus, feedbackApp, readFeedback } from "../01-summarize-one.ts";
 import { weeklyDigest } from "../03-reduce.ts";
 import { escalation, escalationTools, pendingEscalations } from "../04-escalate.ts";

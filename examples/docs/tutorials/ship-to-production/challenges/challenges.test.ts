@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { withReplay } from "@omega/core/testing";
+import { withReplay } from "@future-agi/omega-core/testing";
 import { startDesk } from "../checkpoint.ts";
 import { skipsPolicyExchanges, suiteExchanges } from "../fakes.ts";
 import { gateRelease } from "../release-gate.ts";

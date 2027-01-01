@@ -97,10 +97,10 @@ export function buildChatWorkflowRunInput(options: ChatWorkflowRunInputOptions):
     return chatWorkflowTurnRouteControlMessage(route, choice, { text: options.routeText, workspaceRoot: options.workspaceRoot });
   })();
   // Words such as "running", "current" or "failed" stand in ordinary requests ("run the tests and tell me which failed"): they
-  // start this note only where the words may choose the way, as in the full screen.
+  // start this note only where the words may choose the way, and then only for a message that does nothing but ask.
   const wordsMayRoute = options.organismAutoRoute === true || operatorRouteOptsIntoSignalRouting(options.override ?? "auto");
   const statusControl = routeControl === undefined && wordsMayRoute
-    ? chatWorkflowStatusInspectionControlMessage(options.routeText)
+    ? chatStatusQuestionControl(options.routeText)
     : undefined;
   const history: Message[] = routeControl !== undefined
     ? [...options.history, routeControl]
@@ -124,3 +124,12 @@ export function buildChatWorkflowRunInput(options: ChatWorkflowRunInputOptions):
     ...(statusControl !== undefined ? { statusControl } : {}),
   };
 }
+
+/**
+ * The status note for a message that only asks how the work stands. The note forbids the model to start anything, so a
+ * message that also gives work, or that is not clearly such a question, goes without it: then the model reads it as it is.
+ */
+export function chatStatusQuestionControl(text: string): ChatWorkflowStatusInspectionControlMessage | undefined {
+  return onlyAsksForStatus(text) ? chatWorkflowStatusInspectionControlMessage(text) : undefined;
+}
+import { onlyAsksForStatus } from "./status-question.js";

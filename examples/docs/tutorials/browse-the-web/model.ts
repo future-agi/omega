@@ -3,8 +3,8 @@
 //   node <step>.ts anthropic:claude-sonnet-4-6
 //   OMEGA_LIVE_VERTEX=1 OMEGA_VERTEX_CREDS=/path/to/key.json node <step>.ts   Gemini on Vertex AI
 // The keyless tests never call this: they pass their own sites and provider to each step's main().
-import type { ModelProvider } from "@omega/core";
-import { createLiveModel, liveModelSpec } from "@omega/core/testing";
+import type { ModelProvider } from "@future-agi/omega-core";
+import { createLiveModel, liveModelSpec } from "@future-agi/omega-core/testing";
 import { startPracticeSites, type PracticeSites } from "./sites.ts";
 
 /**

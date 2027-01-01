@@ -225,7 +225,7 @@ export async function startStudioV1Run(
     assertStudioBreakpoints(execution.fixture.workflow, request.breakpoints);
   }
   // A step limit the run asks for is checked before anything starts (loops.ts: a whole number from 1 to 10000).
-  studioStepLimitOf(request.metadata);
+  studioStepLimitOf(request.metadata); studioSocietyLimitsOf(request.metadata);
   // A tracing project the run names (its id or exact name) must exist before anything starts; a rerun keeps its run's own unless it names another.
   // Under a scope (omega serve) only a project stamped into it is found: another scope's and an unstamped one are the unknown-project 404.
   const projects = studioTracingProjects(state.devStore), projectScope = studioProjectScope(context) ?? studioThreadScope(context);
@@ -641,3 +641,4 @@ function assertBridgeRunAppends(
     throw new StudioProtocolError("invalid_run", `${BRIDGE_APPEND_ONLY}; this session belongs to an existing thread, so send the run through that thread`, 409);
   }
 }
+import { studioSocietyLimitsOf } from "../society/limits.js"; // last, so the lines above keep their numbers

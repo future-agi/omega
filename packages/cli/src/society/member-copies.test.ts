@@ -140,8 +140,8 @@ describe("runSociety with member copies: the options core receives", () => {
 
   it("with memberCopies off the options core receives are as before", async () => {
     // The keys the adapter passed core at the base for these inputs (a worker executor, a wall-clock limit, no emergence provider, no teams),
-    // plus durableDispatch, which keeps every CLI run's work queue in memory, and runLimiter, because the width is set on purpose.
-    const runtimeKeys = ["askMember", "decompositionProvider", "durableDispatch", "maxConcurrentSubtasks", "roles", "runLimiter", "societyLearning", "termination", "workerExecutor", "workerProvider"];
+    // plus durableDispatch, which keeps every CLI run's work queue in memory, runLimiter, because the width is set on purpose, and emergenceProvider, which seats each role on its own helper.
+    const runtimeKeys = ["askMember", "decompositionProvider", "durableDispatch", "emergenceProvider", "maxConcurrentSubtasks", "roles", "runLimiter", "societyLearning", "termination", "workerExecutor", "workerProvider"];
     const treeKeys = ["maxWallClockMs", "mesh", "onEvent", "onNodeDiagnostic", "runtimeOptions"];
     const forbidden = ["workDirectory", "memberWorkDirectories", "integrate", "integratorMode"];
 

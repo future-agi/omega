@@ -2,7 +2,7 @@
 // every shell line before it runs. The agent may run the project's test and edit files under
 // src/, and nothing else. Every decision is recorded.
 import { posix } from "node:path";
-import type { ToolApprovalDecision, ToolApprovalHandler } from "@omega/core";
+import type { ToolApprovalDecision, ToolApprovalHandler } from "@future-agi/omega-core";
 import { codingApp, describeCall, TASK } from "./01-sandbox.ts";
 import { createProject } from "./project.ts";
 

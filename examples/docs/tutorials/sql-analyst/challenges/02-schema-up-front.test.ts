@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { MODELS } from "../../../_shared/models.ts";
-import { replyExchange, withReplay } from "@omega/core/testing";
+import { replyExchange, withReplay } from "@future-agi/omega-core/testing";
 import { SQL } from "../checkpoint.ts";
 import { createShop } from "../shop.ts";
 import { main, schemaOf } from "./02-schema-up-front.ts";

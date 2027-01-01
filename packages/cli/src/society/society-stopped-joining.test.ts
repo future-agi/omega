@@ -247,9 +247,9 @@ describe("omega society run --member-copies", () => {
   const width = ["--max-concurrent-subtasks", "2"];
 
   it("--token-budget spent by the last part: exit 3, the parts are the answer and it says they were not joined", async () => {
-    // The roster, two bids, the plan and two members: six calls.
-    const { provider, seen } = surveyModel(({ answered }) => answered >= 6);
-    const { code, report } = await societyRun(provider, ...width, "--token-budget", "6000");
+    // The roster, the plan and two members: four calls.
+    const { provider, seen } = surveyModel(({ answered }) => answered >= 4);
+    const { code, report } = await societyRun(provider, ...width, "--token-budget", "4000");
     expect(code).toBe(3);
     expect(seen.late).toBe(0);
     expect(seen.joins).toBe(0);

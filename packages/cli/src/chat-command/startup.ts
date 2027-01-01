@@ -139,6 +139,18 @@ export async function resolveChatCommandStartup(
       startup = await resolveChatStartupRuntime(accepted, io, runtimeOptions);
       continue;
     }
+    if (keylessDetail === OMEGA_LOCAL_ONLY_REFUSAL) {
+      const refusal = "Remote chat is disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.";
+      if (startupJson) {
+        writeOut(io, `${JSON.stringify({ ok: false, error: refusal })}\n`);
+      } else {
+        const text = `${refusal}\nThe message was not sent.\n`;
+        writeOut(io, text);
+        if (io.stdout === undefined && process.stdout.isTTY !== true) process.stderr.write(text);
+      }
+      closeStartupInput(continuation);
+      return { kind: "exit", code: 2 };
+    }
     // A one-shot launch has no session after a failed start: a human gets the one-shot screen, --json a
     // setupRequired record with what failed and then a record whose next steps are shell commands.
     if (options.oneShot === true) {
@@ -222,3 +234,5 @@ export function oneShotSetupRequiredRecord(
 import { isKeylessFallbackRefusal } from "../chat/backend-resolution.js"; // appended so no line above moves
 import { personAcceptsLocalServer, runningLocalServerOffer } from "./local-server-offer.js";
 import { CHAT_MODEL_PLACEHOLDER } from "../chat/provider-catalog-data.js"; // appended so no line above moves
+
+import { OMEGA_LOCAL_ONLY_REFUSAL } from "../local-only-guard.js";

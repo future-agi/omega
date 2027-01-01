@@ -29,6 +29,7 @@ const TIMER_RE = /\bset(?:Interval|Timeout)\s*\(/;
  *     - entry.tsx                   managed health timeout + bounded terminal shutdown grace
  *     - live-controller.ts          backend polling / retry backoff / stream scheduling
  *     - managed-stream.ts            managed SSE reconnect backoff
+ *     - managed-controller.ts        renews the sign-in of a managed chat before it ends
  *     - mock-controller.ts          demo + test controller event pump (never ships to a real session)
  *     - terminal-background.ts      OSC-11 background-color query timeout (W2-11)
  *     - turn-retry.ts               retry backoff wait
@@ -99,6 +100,7 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: one event-loop turn between two parts of the app's load, so waiting keys are read and drawn.
   // It must run with motion off too, or typed text shows late.
   "load-app.ts",
+  "managed-controller.ts",
   "managed-stream.ts",
   "mock-controller.ts",
   // Non-animation: the running rows follow the work (every 0.4 s at most) and their clock (once a second, every ten

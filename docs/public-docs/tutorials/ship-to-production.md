@@ -43,7 +43,7 @@ Level: intermediate. Uses: [Evals](../production/evals.md), [Cost and budgets](.
 
 ## Before you start
 
-- The [Quickstart](../get-started/quickstart.md), up to a built checkout (`pnpm install && pnpm build`).
+- Install published packages: `npm install @future-agi/omega-core`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/ship-to-production/`.
 - Read [Evals](../production/evals.md) and [Release gates](../production/release-gates.md) for the pieces this tutorial wires together. The [production checklist](../production/checklist.md) lists what else to decide before real users arrive.
 - The desk here is a compact version of the one in [Build a support desk](support-desk.md), with one agent and no memory, so each production step stays in view.
 - No API key for the steps: each Checkpoint runs against recorded OpenAI replies, a collector on 127.0.0.1 and a local server.
@@ -71,7 +71,7 @@ import {
   tool,
   type OmegaAppOptions,
   type ToolApprovalHandler
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { providerFromModel } from "./model.ts";
 
 const ORDERS: Record<string, { status: string; totalUsd: number; daysSinceDelivery?: number }> = {
@@ -264,7 +264,7 @@ A plausible answer can hide a wrong path: a desk that skips the policy check sti
 <!-- include: examples/docs/tutorials/ship-to-production/evals.ts#L3-L34 -->
 ```ts
 import { readFileSync } from "node:fs";
-import { InMemoryTraceSink, parseEvalSuite, type EvalSuiteResult } from "@omega/core";
+import { InMemoryTraceSink, parseEvalSuite, type EvalSuiteResult } from "@future-agi/omega-core";
 import { createDesk } from "./desk.ts";
 
 export function loadSuite(file = new URL("./desk.eval.json", import.meta.url)) {
@@ -338,7 +338,7 @@ import {
   OmegaSpendBudgetExceededError,
   knownModelPrice,
   type OmegaSpendBudgetPolicy
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { createDesk, deskModel } from "./desk.ts";
 
 // Your vendor's price per million tokens. These numbers are placeholders, not any vendor's rates.
@@ -412,7 +412,7 @@ When a customer says the desk got it wrong, the trace shows what happened: every
 
 <!-- include: examples/docs/tutorials/ship-to-production/tracing.ts#L3-L23 -->
 ```ts
-import { resolveOtelEgressFromEnv } from "@omega/core";
+import { resolveOtelEgressFromEnv } from "@future-agi/omega-core";
 import { createDesk } from "./desk.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -472,7 +472,7 @@ The desk goes behind an HTTP server: `POST /chat` for customers, `GET /health` f
 import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
-import { OmegaSpendBudgetExceededError } from "@omega/core";
+import { OmegaSpendBudgetExceededError } from "@future-agi/omega-core";
 import { deskBudget } from "./budget.ts";
 import { createDesk } from "./desk.ts";
 import { createTraceExporter } from "./tracing.ts";
@@ -564,7 +564,7 @@ The exporter registers its flush on `beforeExit` only: `packages/core/src/otel-e
 
 ## 6. Put it in a container
 
-The service image builds itself from a clean checkout of the repository: its build stage installs the dependencies and builds `@omega/core` with the packages it depends on. It keeps that tree, because the server runs as TypeScript through `tsx`, listens on every interface, runs as the unprivileged `node` user, and starts the server. The [CLI image](../deploy/docker.md) holds only the CLI, so it is not a base for this:
+The service image builds itself from a clean checkout of the repository: its build stage installs the dependencies and builds `@future-agi/omega-core` with the packages it depends on. It keeps that tree, because the server runs as TypeScript through `tsx`, listens on every interface, runs as the unprivileged `node` user, and starts the server. The [CLI image](../deploy/docker.md) holds only the CLI, so it is not a base for this:
 
 <!-- include: examples/docs/tutorials/ship-to-production/Dockerfile -->
 ```dockerfile
@@ -646,7 +646,7 @@ import {
   type AgentDeploymentTarget,
   type AgentReleaseCreateInput,
   type AgentReleasePolicy
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { supportDesk } from "./desk.ts";
 import { runEvals } from "./evals.ts";
 import { providerFromModel } from "./model.ts";
@@ -834,7 +834,7 @@ import {
   createProviderFromModel,
   createVertexGeminiProvider,
   requireVertexCredentialsPath
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export function providerFromModel(model: string, env: NodeJS.ProcessEnv = process.env) {
   if (!model.startsWith("vertex:")) return createProviderFromModel(model); // (1)
@@ -887,7 +887,7 @@ import {
   agent,
   createOmega,
   createRegressionSuiteFromEvalResult
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { refundLimit, supportDesk } from "../desk.ts";
 import { loadSuite, verdicts } from "../evals.ts";
 import { providerFromModel } from "../model.ts";
@@ -925,7 +925,7 @@ The candidate passes `status-question` and fails the two refund cases. `createRe
 
 <!-- include: examples/docs/tutorials/ship-to-production/challenges/02-require-a-sign-off.ts#L3-L13 -->
 ```ts
-import type { AgentReleaseApproval } from "@omega/core";
+import type { AgentReleaseApproval } from "@future-agi/omega-core";
 import { DESK_RELEASE_POLICY, gateRelease } from "../release-gate.ts";
 
 export const WITH_SIGN_OFF = { ...DESK_RELEASE_POLICY, requireManualApproval: true };
@@ -952,7 +952,7 @@ import {
   createPromotedAgentReleaseRecord,
   createRolledBackAgentReleaseRecord,
   type AgentReleaseRecord
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export function main(ready: AgentReleaseRecord) {
   const promoted = createPromotedAgentReleaseRecord(ready, { environment: "production" });

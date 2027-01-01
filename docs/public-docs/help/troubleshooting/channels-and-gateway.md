@@ -238,7 +238,7 @@ export function supportRunner(brain: GatewayBrain, log: (line: string) => void =
 
 <details><summary>Source</summary>
 
-The bot's log line (`packages/cli/src/gateway/gateway-command.ts:165`) and the default deny (`packages/gateway/src/runner.ts:155`).
+The bot's log line (`packages/cli/src/gateway/gateway-command.ts:163`) and the default deny (`packages/gateway/src/runner.ts:189`).
 
 </details>
 
@@ -380,7 +380,7 @@ export function webhooksFor(runner: GatewayRunner) {
 
 <details><summary>Source</summary>
 
-The runner denies a sender `authorize` refuses (`packages/gateway/src/runner.ts:293-295`), and the registry answers `200`, or `202` for a platform with an adapter (`packages/gateway/src/webhook-registry.ts:244-262`).
+The runner denies a sender `authorize` refuses (`packages/gateway/src/runner.ts:348-350`), and the registry answers `200`, or `202` for a platform with an adapter (`packages/gateway/src/webhook-registry.ts:244-262`).
 
 </details>
 
@@ -401,7 +401,7 @@ The runner denies a sender `authorize` refuses (`packages/gateway/src/runner.ts:
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/runner.ts:260-275`.
+`packages/gateway/src/runner.ts:315-330`.
 
 </details>
 
@@ -423,7 +423,7 @@ onEvent error: orders database is down
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/runner.ts:18` and `packages/gateway/src/runner.ts:202-228`.
+`packages/gateway/src/runner.ts:18` and `packages/gateway/src/runner.ts:239-266`.
 
 </details>
 

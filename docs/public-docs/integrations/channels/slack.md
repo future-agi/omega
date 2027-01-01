@@ -215,7 +215,7 @@ The test starts it on a loopback port and checks the URL check, a signed message
 
 <details><summary>Source</summary>
 
-The registry answers every status itself (`packages/gateway/src/webhook-registry.ts:286-343`). With the default `ackFirst`, an exception from `authorize`, `gate`, `resolveAccount` or `sessionKey` happens after the 202: it goes to `onDeliveryError`, or to `console.error` without one, and does not reject `handle`. With `ackFirst: false` it rejects `handle` (`packages/gateway/src/runner.ts:257-303`), which the server answers with 500.
+The registry answers every status itself (`packages/gateway/src/webhook-registry.ts:286-343`). With the default `ackFirst`, an exception from `authorize`, `gate`, `resolveAccount` or `sessionKey` happens after the 202: it goes to `onDeliveryError`, or to `console.error` without one, and does not reject `handle`. With `ackFirst: false` it rejects `handle` (`packages/gateway/src/runner.ts:312-358`), which the server answers with 500.
 
 </details>
 
@@ -279,7 +279,7 @@ With `ackFirst: false` the request waits for the reply and the answer carries th
 
 <details><summary>Source</summary>
 
-The early answer and the cap are in `packages/gateway/src/webhook-registry.ts:234-237`; the background job reports failures with `reportError` (`packages/gateway/src/webhook-registry.ts:192-206`) and `settled()` waits for it (`packages/gateway/src/webhook-registry.ts:354-358`). A repeated message id is refused by the runner (`packages/gateway/src/runner.ts:260-275`).
+The early answer and the cap are in `packages/gateway/src/webhook-registry.ts:234-237`; the background job reports failures with `reportError` (`packages/gateway/src/webhook-registry.ts:192-206`) and `settled()` waits for it (`packages/gateway/src/webhook-registry.ts:354-358`). A repeated message id is refused by the runner (`packages/gateway/src/runner.ts:315-330`).
 
 </details>
 
@@ -408,7 +408,7 @@ The same registry can hold other platforms beside Slack. [Cookbook 63](../../../
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/adapters/slack.ts:142-296`; `send` ignores the reply-to id and posts into `options.threadId` as `thread_ts` (`packages/gateway/src/adapters/slack.ts:225-232`), which `deliverStreaming` fills from the inbound message (`packages/gateway/src/delivery.ts:69-72`).
+`packages/gateway/src/adapters/slack.ts:142-296`; `send` ignores the reply-to id and posts into `options.threadId` as `thread_ts` (`packages/gateway/src/adapters/slack.ts:225-232`), which `deliverStreaming` fills from the inbound message (`packages/gateway/src/delivery.ts:92-95`).
 
 </details>
 

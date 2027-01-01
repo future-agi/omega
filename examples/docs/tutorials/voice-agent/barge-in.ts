@@ -1,6 +1,6 @@
 // Voice agent tutorial, step 4: let the caller interrupt. When new audio arrives, the turn still in
 // progress is aborted, so the agent never answers a question the caller has moved past.
-import { runOmegaVoiceTurn } from "@omega/core";
+import { runOmegaVoiceTurn } from "@future-agi/omega-core";
 import { answer } from "./branch-desk.ts";
 import { HEAR, SPEAK, createSpeech } from "./voice-turn.ts";
 

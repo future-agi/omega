@@ -1,4 +1,4 @@
-import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { VIEW_IMAGE_MAX_BYTES } from "@omega/core";
@@ -264,15 +264,52 @@ describe("loadImagePart", () => {
   it("loads local audio and PDF parts with MIME and filename metadata", async () => {
     const audioPath = join(tmpDir, "recording.mp3");
     const pdfPath = join(tmpDir, "brief.pdf");
-    await writeFile(audioPath, Buffer.from("audio bytes"));
+    await writeFile(audioPath, Buffer.from("ID3 audio bytes"));
     await writeFile(pdfPath, Buffer.from("%PDF-1.7 fixture"));
 
     await expect(loadAttachmentPart({ kind: "file", value: audioPath })).resolves.toMatchObject({
-      type: "audio", mimeType: "audio/mpeg", data: Buffer.from("audio bytes").toString("base64")
+      type: "audio", mimeType: "audio/mpeg", data: Buffer.from("ID3 audio bytes").toString("base64")
     });
     await expect(loadAttachmentPart({ kind: "file", value: pdfPath })).resolves.toMatchObject({
       type: "file", mimeType: "application/pdf", filename: "brief.pdf", data: Buffer.from("%PDF-1.7 fixture").toString("base64")
     });
+  });
+
+  it("refuses a key under the name of a PDF", async () => {
+    const disguised = join(tmpDir, "report.pdf");
+    await writeFile(disguised, "not a document");
+    await expect(loadAttachmentPart({ kind: "file", value: disguised })).rejects.toThrow("not what the name says");
+  });
+
+  it("rejects single-hop, multi-hop symlink chains, and symlinked parent directories before reading bytes", async () => {
+    const targetPng = join(tmpDir, "target.png");
+    await writeFile(targetPng, Buffer.from(PNG_B64, "base64"));
+    const hopC = join(tmpDir, "c.png");
+    const hopB = join(tmpDir, "b.png");
+    const hopA = join(tmpDir, "a.png");
+    await symlink(targetPng, hopC);
+    await symlink(hopC, hopB);
+    await symlink(hopB, hopA);
+    await expect(loadImagePart({ kind: "file", value: hopC })).rejects.toThrow(/not a regular file/);
+    await expect(loadImagePart({ kind: "file", value: hopA })).rejects.toThrow(/not a regular file/);
+
+    const targetPdf = join(tmpDir, "target.pdf");
+    await writeFile(targetPdf, Buffer.from("%PDF-1.7 fixture"));
+    const pdfHop = join(tmpDir, "link.pdf");
+    await symlink(targetPdf, pdfHop);
+    await expect(loadAttachmentPart({ kind: "file", value: pdfHop })).rejects.toThrow(/not a regular file/);
+
+    const realDir = join(tmpDir, "real-dir");
+    const symDir = join(tmpDir, "sym-dir");
+    await mkdir(realDir, { recursive: true });
+    await writeFile(join(realDir, "nested.png"), Buffer.from(PNG_B64, "base64"));
+    await symlink(realDir, symDir);
+    await expect(
+      loadImagePart({ kind: "file", value: join(symDir, "nested.png") }, { workspaceRoot: tmpDir }),
+    ).rejects.toThrow(/not a regular file/);
+    await expect(
+      loadImagePart({ kind: "file", value: join(realDir, "nested.png") }, { workspaceRoot: tmpDir }),
+    ).resolves.toMatchObject({ type: "image", mimeType: "image/png" });
   });
 
   it("accepts a valid static GIF through the shared byte validator", async () => {

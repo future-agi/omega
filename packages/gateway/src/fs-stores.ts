@@ -9,6 +9,7 @@
  *   gateway-identity.json  — platform-user → account links (CLI writes, daemon reads-through)
  *   gateway-salt           — per-install pairing salt, created once and shared by daemon and CLI (`gatewayPairingSalt`)
  *   gateway-dedupe.json    — bounded inbound message claims of the local `omega gateway` (`createFsGatewayDedupeStore`)
+ *   gateway-replies.json   — the replies on their way out, each until it is delivered (the same store)
  */
 import { chmodSync, closeSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -16,7 +17,7 @@ import { homedir, hostname } from "node:os";
 import path from "node:path";
 import { createPairingStore, type PairingPersistence, type PairingRecord, type PairingStore, type PairingStoreOptions } from "./pairing.js";
 import { createGatewayIdentityStore, type GatewayIdentityStore, type IdentityLink, type IdentityPersistence } from "./identity-store.js";
-import type { GatewayDedupeState, GatewayDedupeStore } from "./runner.js";
+import type { GatewayDedupeState, GatewayDedupeStore, GatewayReplyRecord } from "./runner.js";
 
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
@@ -199,6 +200,24 @@ function dedupeOwnerGone(row: GatewayDedupeRecord, at: number): boolean {
   return Math.abs(at - row.claimedAt) > DEDUPE_SILENT_MS;
 }
 
+/** How many undelivered replies are kept, and for how long: a platform sends a message again for some days at the most. */
+const KEPT_REPLIES_CAP = 256;
+const KEPT_REPLY_MS = 7 * 24 * 60 * 60 * 1000;
+
+interface KeptReplyRow { readonly key: string; readonly at: number; readonly reply: GatewayReplyRecord }
+
+/** A row whose parts can be sent and whose marks can be read. Any other one is dropped: the message is then answered anew. */
+function isKeptReplyRow(value: unknown): value is KeptReplyRow {
+  if (typeof value !== "object" || value === null) return false;
+  const { key, at, reply } = value as Partial<KeptReplyRow>;
+  if (typeof key !== "string" || typeof at !== "number" || typeof reply !== "object" || reply === null) return false;
+  const { reply: text, parts, draft, accepted, open } = reply as Partial<GatewayReplyRecord>;
+  const isPart = (part: unknown): boolean => Number.isInteger(part) && Array.isArray(parts) && (part as number) >= 0 && (part as number) < parts.length;
+  return typeof text === "string" && Array.isArray(parts) && parts.length > 0 && parts.every((part) => typeof part === "string")
+    && (draft === undefined || typeof draft === "string") && Array.isArray(open) && open.every(isPart) && Array.isArray(accepted)
+    && accepted.every((one: unknown) => typeof one === "object" && one !== null && isPart((one as { part?: unknown }).part));
+}
+
 function isGatewayDedupeRecord(value: unknown): value is GatewayDedupeRecord {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const record = value as Partial<GatewayDedupeRecord>;
@@ -213,6 +232,9 @@ function isGatewayDedupeRecord(value: unknown): value is GatewayDedupeRecord {
  * machine, in this container, and is seen to be gone, else once it has been silent for 30 seconds. After three such
  * ends `begin` returns `given-up`. A damaged file reads as empty; an abandoned lock makes `claim` and `begin` throw
  * after five seconds, `finish` and `release` after one, since a stop waits for them.
+ *
+ * The reply to a begun message stands in `gateway-replies.json` from before its first part is sent until `finish`, readable
+ * by its owner only, so a process that takes the message over sends what is left of it and nothing twice.
  */
 export function createFsGatewayDedupeStore(
   env: NodeJS.ProcessEnv = process.env,
@@ -242,6 +264,16 @@ export function createFsGatewayDedupeStore(
     put(rows.filter((row) => row !== known), { key, claimedAt: now(), ...(owner !== undefined ? { owner, starts } : {}), ...(gaveUp ? { gaveUp } : {}) });
     return gaveUp ? "given-up" : "started";
   });
+
+  const repliesFile = path.join(gatewayHomeDir(env), "gateway-replies.json");
+  const loadReplies = (): KeptReplyRow[] => {
+    const parsed = readJson<{ rows?: readonly unknown[] }>(repliesFile, {});
+    return Array.isArray(parsed.rows) ? parsed.rows.filter(isKeptReplyRow).filter(({ at }) => Math.abs(now() - at) <= KEPT_REPLY_MS) : [];
+  };
+  const changeReplies = (change: (rows: readonly KeptReplyRow[]) => readonly KeptReplyRow[], waitMs?: number): void =>
+    withFileLock(repliesFile, "gateway reply store", () => writeJson(repliesFile, { version: 1, rows: change(loadReplies()) }), waitMs);
+  /** The messages whose reply stands in the file, as far as this process knows. */
+  const withReply = new Set<string>();
 
   /** The messages this process is answering. */
   const answering = new Set<string>();
@@ -282,6 +314,17 @@ export function createFsGatewayDedupeStore(
     finish(id, gaveUp = false): void {
       const key = prefix + id;
       settle(key, (others, known) => put(others, { key, claimedAt: now(), ...(gaveUp || known?.gaveUp === true ? { gaveUp: true } : {}) }));
+      if (withReply.delete(key)) changeReplies((rows) => rows.filter((row) => row.key !== key), RELEASE_LOCK_WAIT_MS); // only now: the message is on record as answered
+    },
+    reply(id): GatewayReplyRecord | undefined {
+      const row = loadReplies().find(({ key }) => key === prefix + id);
+      if (row !== undefined) withReply.add(row.key);
+      return row?.reply;
+    },
+    keepReply(id, reply): void {
+      const key = prefix + id;
+      changeReplies((rows) => [...rows.filter((row) => row.key !== key), { key, at: now(), reply }].slice(-KEPT_REPLIES_CAP));
+      withReply.add(key);
     },
     // A message that was given up stays that: if the notice was not sent, the next process sends it.
     release: (id) => settle(prefix + id, (others, known) => save(known?.gaveUp === true ? [...others, known] : others))

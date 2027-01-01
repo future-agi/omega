@@ -14,7 +14,7 @@ import {
   workflowEdge,
   type OmegaAgent,
   type ToolDefinition
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { QUESTION, liveWeb, researchTools } from "./01-researcher.ts";
 
 export const PARTS: Readonly<Record<string, string>> = {

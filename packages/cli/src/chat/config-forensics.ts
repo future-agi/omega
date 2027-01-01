@@ -341,6 +341,7 @@ export const FORENSIC_KEYS = [
   "verifyGate",
   "verifyMode",
   "mcpDeferLoading",
+  "retryWindowSeconds",
   "telemetry",
   "societyAuto",
   "swarmWorktree",

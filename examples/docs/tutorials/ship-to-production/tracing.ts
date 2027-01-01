@@ -1,6 +1,6 @@
 // Ship to production, step 4: send every run's trace to an OpenTelemetry collector over OTLP/HTTP,
 // configured by the standard OTEL_* environment variables.
-import { resolveOtelEgressFromEnv } from "@omega/core";
+import { resolveOtelEgressFromEnv } from "@future-agi/omega-core";
 import { createDesk } from "./desk.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;

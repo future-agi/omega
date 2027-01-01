@@ -71,7 +71,7 @@ describe("line/headless completion alerts (routing, sanitization, and approvals-
     const store = memoryNotifySettingsStore({ events: {} });
     const router = createNotifyRouter({
       loadSettings: () => store.load(),
-      env: {},
+      env: { TERM_PROGRAM: "WezTerm" }, // it shows notifications; elsewhere a long message ends with the bell (notify-bell-and-focus.test.ts)
       writeTerminal: (decision) => notifyTerminal(decision, (seq) => writes.push(seq)),
     });
 

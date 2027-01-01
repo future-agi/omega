@@ -9,7 +9,7 @@ import {
   type ModelProvider,
   type ToolApprovalDecision,
   type ToolApprovalHandler
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { chatRoute, forward, lookupOrder, ORDERS, shopAssistant, type Turn } from "./01-stream-a-turn.ts";
 import { pageRoutes } from "./02-show-the-page.ts";
 import { openThreads, threadOf, threadRoute, type Threads } from "./03-keep-threads.ts";

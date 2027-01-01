@@ -154,7 +154,7 @@ export interface ModelRetryOptions {
   /**
    * Longest wait, in ms, the wrapper honours when a vendor's `Retry-After` (or rate-limit reset header)
    * asks for one. A longer ask is not waited out: the vendor's error is thrown at once, because a
-   * caller blocked for minutes (or a daily limit) is better served by the error. Default: 60 seconds.
+   * caller blocked for minutes (or a daily limit) is better served by the error. Default: 60 seconds. At most 24 hours ({@link MODEL_MAX_RETRY_AFTER_LIMIT_MS}). The request's abort signal ends the wait. Re-wrapping a retrying provider keeps the ceiling it was built with unless the new options set this field.
    *
    * @default 60000
    */
@@ -395,7 +395,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   // Wrapping a retrying provider replaces its policy instead of stacking a second one (3 x 3 attempts). A layer over
   // one (`withCallBudget`, a redaction) is kept: the wrapper under it retries, and what that one ruled final is not re-sent.
   const previous = inheritedThroughPlainLayers<{ inner: ModelProvider; replaySafe?: ModelRetryOptions["isAdditionalReplaySafe"]; resendStreamCut?: boolean;
-    resendStreamCutAfter?: boolean; resendStreamCutRunBudget?: number; resendGatewayError?: boolean; resendInternalServerError?: boolean; resendGatewayErrorRunBudget?: number; namedRetries?: number; connectionBackoff?: ConnectionBackoff; rateLimitBackoff?: ModelRateLimitBackoffOptions }>(given, RETRY_INNER);
+    resendStreamCutAfter?: boolean; resendStreamCutRunBudget?: number; resendGatewayError?: boolean; resendInternalServerError?: boolean; resendGatewayErrorRunBudget?: number; namedRetries?: number; connectionBackoff?: ConnectionBackoff; rateLimitBackoff?: ModelRateLimitBackoffOptions; maxRetryAfterMs?: number }>(given, RETRY_INNER);
   const inner = previous?.inner ?? given;
   // Tuning a retrying provider (`{ maxRetries: 5 }`) keeps the replay-safety rule it was built with, so it
   // does not silently lose the rate-limit retry; pass `isAdditionalReplaySafe` to replace the rule.
@@ -407,7 +407,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     ? { ...options, resendStreamCutAfterOutput: true } : options;
   const resendStreamCutAfterOutput = options.resendStreamCutAfterOutput === true;
   options = withInheritedGatewayErrorGrant(options, previous?.resendGatewayError === true, previous?.resendInternalServerError === true);
-  options = withInheritedNamedRetries(withInheritedConnectionBackoff(options, previous?.connectionBackoff), previous?.namedRetries); const rateLimitBackoff = rateLimitBackoffOf(options, previous?.rateLimitBackoff); options = { ...options, rateLimitBackoff };
+  options = withInheritedNamedRetries(withInheritedConnectionBackoff(options, previous?.connectionBackoff), previous?.namedRetries); const rateLimitBackoff = rateLimitBackoffOf(options, previous?.rateLimitBackoff); options = { ...options, rateLimitBackoff }; if (options.maxRetryAfterMs === undefined && previous?.maxRetryAfterMs !== undefined) options = { ...options, maxRetryAfterMs: previous.maxRetryAfterMs };
   const resendStreamCutRunBudget = options.resendStreamCutRunBudget ?? previous?.resendStreamCutRunBudget ?? DEFAULT_STREAM_CUT_RESEND_RUN_BUDGET;
   if (!Number.isInteger(resendStreamCutRunBudget) || resendStreamCutRunBudget < 0) {
     throw new TypeError("Model retry resendStreamCutRunBudget must be a non-negative integer.");
@@ -415,7 +415,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   // Respect final decisions from any inner layer, including retries hidden behind a fallback chain.
   // Preserve the new budget even when it is non-enumerable, including physical-map reconstruction.
   options = { ...options, ...(budget === undefined ? {} : { totalRetryBudgetMs: budget }), isTransient: notRuledFinal(options.isTransient ?? isTransientModelError) };
-  const maxRetryAfterMs = finiteNonNegativeNumber(options.maxRetryAfterMs, DEFAULT_MODEL_MAX_RETRY_AFTER_MS);
+  const maxRetryAfterMs = resolveModelMaxRetryAfterMs(options.maxRetryAfterMs);
   const policy = resolveModelTransportRetryPolicy(options); const countsSilence = namedModelRetriesOf(options) !== undefined;
   const totalRetryBudgetMs = ownField(policy, "totalRetryBudgetMs"); const pauses = policy.maxRetries === 0 ? undefined : rateLimitBackoff; const openPauses = (): RateLimitWaits => rateLimitWaits(pauses, random, errorWords);
   const { maxRetries, baseDelayMs, maxDelayMs } = policy;
@@ -703,7 +703,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
 
   retryPhysicalMaps.set(wrapped, wrapped[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]!);
   Object.defineProperty(wrapped, RETRY_INNER, { value: {
-    inner, replaySafe: options.isAdditionalReplaySafe, resendStreamCut: options.resendStreamCutBeforeOutput === true, resendStreamCutAfter: resendStreamCutAfterOutput, resendStreamCutRunBudget, resendGatewayError: options.resendGatewayErrorStatus === true, resendInternalServerError: options.resendInternalServerErrorStatus === true, resendGatewayErrorRunBudget, namedRetries: namedModelRetriesOf(options), connectionBackoff, rateLimitBackoff
+    inner, maxRetryAfterMs: options.maxRetryAfterMs, replaySafe: options.isAdditionalReplaySafe, resendStreamCut: options.resendStreamCutBeforeOutput === true, resendStreamCutAfter: resendStreamCutAfterOutput, resendStreamCutRunBudget, resendGatewayError: options.resendGatewayErrorStatus === true, resendInternalServerError: options.resendInternalServerErrorStatus === true, resendGatewayErrorRunBudget, namedRetries: namedModelRetriesOf(options), connectionBackoff, rateLimitBackoff
   } });
   carryModelProviderDefaults(given, wrapped); return keepInternalCallsOnGenerate(inner, wrapped);
 }
@@ -1518,4 +1518,48 @@ function rateLimitWaits(
       if (next !== undefined) resends += 1;
     },
   };
+}
+
+// The ceiling for a wait that a provider names. Declared last so the lines above keep their numbers.
+/**
+ * The highest {@link ModelRetryOptions.maxRetryAfterMs}: 24 hours. A timer keeps at most 2^31 - 1 ms and fires at once
+ * for more, so without a bound the longest waits would send the call again immediately. The random part of a wait stays
+ * below that as well.
+ */
+export const MODEL_MAX_RETRY_AFTER_LIMIT_MS = 24 * 60 * 60 * 1_000;
+
+/** The variable that {@link withModelMaxRetryAfterFromEnv} reads. */
+export const MODEL_MAX_RETRY_AFTER_ENV = "OMEGA_MODEL_MAX_RETRY_AFTER_MS";
+
+/** Whole milliseconds, from 0 to the limit; undefined for text that is no such number. */
+function maxRetryAfterFromText(text: string | undefined): number | undefined {
+  const digits = text?.trim() ?? "";
+  return /^\d+$/.test(digits) ? Math.min(Number(digits), MODEL_MAX_RETRY_AFTER_LIMIT_MS) : undefined;
+}
+
+/**
+ * The ceiling a retry wrapper uses for a wait that the provider names (`Retry-After`, a rate-limit reset header).
+ *
+ * @param given - The caller's `maxRetryAfterMs`. It wins; a value that is not finite counts as not given.
+ * @param fromEnv - The text of `OMEGA_MODEL_MAX_RETRY_AFTER_MS`: whole milliseconds. Anything else is ignored.
+ * @returns Milliseconds from 0 (wait for no named time) to {@link MODEL_MAX_RETRY_AFTER_LIMIT_MS}; without either value
+ *   {@link DEFAULT_MODEL_MAX_RETRY_AFTER_MS}.
+ */
+export function resolveModelMaxRetryAfterMs(given?: number, fromEnv?: string): number {
+  const fallback = maxRetryAfterFromText(fromEnv) ?? DEFAULT_MODEL_MAX_RETRY_AFTER_MS;
+  return Math.min(finiteNonNegativeNumber(given, fallback), MODEL_MAX_RETRY_AFTER_LIMIT_MS);
+}
+
+/**
+ * `options` with the ceiling of `OMEGA_MODEL_MAX_RETRY_AFTER_MS` in `env`, for a host that builds a retrying provider.
+ * The options come back as they are when they set `maxRetryAfterMs`, or when the variable is unset or no whole number: a
+ * provider that is wrapped again then keeps the ceiling it was built with.
+ */
+export function withModelMaxRetryAfterFromEnv(
+  options: ModelRetryOptions,
+  env: Readonly<Record<string, string | undefined>>,
+): ModelRetryOptions {
+  if (options.maxRetryAfterMs !== undefined) return options;
+  const maxRetryAfterMs = maxRetryAfterFromText(ownField(env, MODEL_MAX_RETRY_AFTER_ENV));
+  return maxRetryAfterMs === undefined ? options : { ...options, maxRetryAfterMs };
 }

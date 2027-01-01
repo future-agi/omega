@@ -205,10 +205,12 @@ describe("Teams replies", () => {
     expect(isTeamsServiceUrlAllowed("https://smba.trafficmanager.net/")).toBe(true); // default hosts unchanged
   });
 
-  it("says to try again when the connection fails before Teams answers, and not after an answer it cannot read", async () => {
+  it("says to try again when the connection fails before Teams answers, whether the message may have arrived, and neither after an answer it cannot read", async () => {
     let send: () => Promise<Response> = () => Promise.reject(new TypeError("fetch failed"));
     const adapter = createTeamsAdapter({ appId: APP, appPassword: "stub", serviceUrl: SERVICE, fetch: (async (url: string) =>
       String(url).includes("/oauth2/") ? Response.json({ access_token: "t", expires_in: 3600 }) : send()) as unknown as typeof fetch });
+    expect(await adapter.send("c", "text", "r")).toEqual({ success: false, error: "Teams delivery failed", retryable: true, unanswered: true });
+    send = () => Promise.reject(new TypeError("fetch failed", { cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }) }));
     expect(await adapter.send("c", "text", "r")).toEqual({ success: false, error: "Teams delivery failed", retryable: true });
     send = async () => Response.json({});
     expect(await adapter.send("c", "text", "r")).toEqual({ success: false, error: "Teams delivery failed", retryable: false });

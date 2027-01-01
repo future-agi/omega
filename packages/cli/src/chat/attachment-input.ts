@@ -1,7 +1,8 @@
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { lstat, open, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { ContentPart } from "@omega/core";
-import { loadImagePart, type ImagePart } from "./image-input.js";
+import { assertPlainAttachmentFile, loadImagePart, type ImagePart } from "./image-input.js";
 
 /** Maximum number of launch attachments in one submitted turn. */
 export const CHAT_ATTACHMENT_MAX_COUNT = 8;
@@ -137,11 +138,16 @@ async function readAttachmentFile(
   let realWorkspace: string;
   let realFile: string;
   try {
+    await assertPlainAttachmentFile(absolutePath, ref.path, ref.kind, workspaceRoot);
     metadata = await lstat(absolutePath);
     realWorkspace = await realpath(workspaceRoot);
     realFile = await realpath(absolutePath);
   } catch (error) {
-    throw attachmentError(ref, error instanceof Error ? error.message : String(error));
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes("is not a regular file")) {
+      throw attachmentError(ref, "the path is not a regular file");
+    }
+    throw attachmentError(ref, msg);
   }
   if (!metadata.isFile()) {
     throw attachmentError(ref, "the path is not a regular file");
@@ -155,8 +161,23 @@ async function readAttachmentFile(
       `the file is ${formatBytes(metadata.size)}; the per-file limit is ${formatBytes(CHAT_ATTACHMENT_MAX_BYTES)}`,
     );
   }
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
-    const bytes = await readFile(absolutePath);
+    handle = await open(
+      absolutePath,
+      fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | fsConstants.O_NONBLOCK,
+    );
+    const openedMeta = await handle.stat();
+    if (!openedMeta.isFile()) {
+      throw attachmentError(ref, "the path is not a regular file");
+    }
+    if (openedMeta.size > CHAT_ATTACHMENT_MAX_BYTES) {
+      throw attachmentError(
+        ref,
+        `the file is ${formatBytes(openedMeta.size)}; the per-file limit is ${formatBytes(CHAT_ATTACHMENT_MAX_BYTES)}`,
+      );
+    }
+    const bytes = await handle.readFile();
     if (!signatureMatches(absolutePath, bytes))
       throw attachmentError(ref, "the file extension does not match its contents");
     if (bytes.byteLength > CHAT_ATTACHMENT_MAX_BYTES) {
@@ -168,7 +189,12 @@ async function readAttachmentFile(
     return { absolutePath: realFile, name: path.basename(realFile), bytes };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("could not attach ")) throw error;
+    if ((error as NodeJS.ErrnoException | undefined)?.code === "ELOOP") {
+      throw attachmentError(ref, "the path is not a regular file");
+    }
     throw attachmentError(ref, error instanceof Error ? error.message : String(error));
+  } finally {
+    await handle?.close().catch(() => undefined);
   }
 }
 
@@ -219,6 +245,15 @@ export async function buildChatAttachmentInput(
         const absolutePath = path.isAbsolute(ref.path)
           ? path.resolve(ref.path)
           : path.resolve(options.workspaceRoot, ref.path);
+        try {
+          await assertPlainAttachmentFile(absolutePath, ref.path, "image", options.workspaceRoot);
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error);
+          if (msg.includes("is not a regular file")) {
+            throw attachmentError(ref, "the path is not a regular file");
+          }
+          throw attachmentError(ref, msg);
+        }
         const [realWorkspace, realFile] = await Promise.all([
           realpath(options.workspaceRoot),
           realpath(absolutePath),
@@ -226,8 +261,11 @@ export async function buildChatAttachmentInput(
         if (!isInside(realWorkspace, realFile) || isProtectedPath(realFile))
           throw attachmentError(ref, "the path is outside the trusted workspace or is protected");
         const part = await loadImagePart(
-          { kind: "file", value: realFile },
-          options.signal === undefined ? {} : { signal: options.signal },
+          { kind: "file", value: absolutePath },
+          {
+            ...(options.signal === undefined ? {} : { signal: options.signal }),
+            workspaceRoot: options.workspaceRoot,
+          },
         );
         const bytes = part.data === undefined ? 0 : Buffer.byteLength(part.data, "base64");
         totalBytes += bytes;
@@ -239,7 +277,12 @@ export async function buildChatAttachmentInput(
         parts.push(part);
         notices.push(`  ↳ attached image ${path.basename(realFile)} (${formatBytes(bytes)})`);
       } catch (error) {
-        if (error instanceof Error && error.message.startsWith("combined attachments")) throw error;
+        if (
+          error instanceof Error &&
+          (error.message.startsWith("combined attachments") ||
+            error.message.startsWith("could not attach "))
+        )
+          throw error;
         throw attachmentError(ref, error instanceof Error ? error.message : String(error));
       }
       continue;

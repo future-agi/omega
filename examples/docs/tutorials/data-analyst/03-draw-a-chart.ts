@@ -11,7 +11,7 @@ import {
   vizGenerator,
   type DeliverableArtifact,
   type ModelProvider
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { loadSales, type ImportedTable } from "./01-load-the-csv.ts";
 import {
   analystInstructions,

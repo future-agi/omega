@@ -4,8 +4,8 @@
  *
  * A customer's org shape becomes a versioned scope tree (`org -> team -> member -> agent -> task`, 18A);
  * filesystem-style ACLs grant an agent exactly the layers it may touch (18B); the service enforces those
- * grants, records shared team/org memory with per-writer provenance, and exposes verifiable
- * delete/redact + a browse/inspect admin surface (18C/18D). Content durability comes from the Phase 4
+ * grants, records shared team/org memory with per-writer provenance, and exposes tombstone
+ * delete/redact (earlier log text stays) + a browse/inspect admin surface (18C/18D). Content durability comes from the Phase 4
  * log; the tree + grants persist under `rootDir` and rehydrate on boot.
  *
  * Public names are namespaced (`MemoryScope*`, `ManagedMemory*`, `MemoryGrant`, `MemoryRight`, ...) to

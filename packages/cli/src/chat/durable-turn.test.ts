@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { appendFileSync, chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { InMemoryOmegaDurableTaskJournalStore } from "@omega/core";
 import {
   brownoutReason,
@@ -22,6 +25,16 @@ import {
   remoteChatRouteBlockReason,
   isLocalChatProvider,
   localOnlyChatEnabled,
+  chatRouteAddress,
+  isLocalModelAddress,
+  localOnlyModeOn,
+  localOnlyProviderRefusal,
+  localOnlyRefusesOption,
+  optionAddress,
+  askBeforeRepeat,
+  outcomeUnknownLine,
+  repeatNeedsApproval,
+  ToolClaims,
   type TurnRecoveryInput
 } from "./durable-turn.js";
 import type { TuiModelOption } from "./tui/types.js";
@@ -477,5 +490,243 @@ describe("receipts", () => {
   it("reports the kept tool-result count with correct pluralization", () => {
     expect(formatResumeReceipt(1)).toBe("↺ resumed from checkpoint — kept 1 tool result; continuing this turn");
     expect(formatResumeReceipt(3)).toBe("↺ resumed from checkpoint — kept 3 tool results; continuing this turn");
+  });
+});
+
+describe("the providers an administrator allows, for automatic failover", () => {
+  // No OMEGA_OFFLINE and no local-only mode here: either would refuse the target for another reason and hide this rule.
+  const pick = (isProviderAllowed?: (vendor: string) => boolean) => pickFailoverProvider({
+    options: [gemini, anthropic, customEnv], currentVendor: "google", currentOption: gemini, tried: new Set(), env: {},
+    ...(isProviderAllowed === undefined ? {} : { isProviderAllowed }),
+  });
+  const chain = (isProviderAllowed: (vendor: string) => boolean) => pickFailoverChainCandidate({
+    chain: [{ vendor: "anthropic", model: "claude-opus-4-8" }, { vendor: "custom", model: "custom-model" }],
+    options: [gemini, anthropic, customEnv], currentVendor: "google", currentModel: gemini.defaultModel, currentOption: gemini,
+    tried: new Set(), env: {}, isProviderAllowed,
+  });
+
+  it("leaves out a provider that is not on the list, and takes the next one that is", () => {
+    expect(pick()).toBe(anthropic);
+    expect(pick(() => true)).toBe(anthropic);
+    expect(pick((vendor) => vendor !== "anthropic")).toBe(customEnv);
+    expect(pick(() => false)).toBeUndefined();
+  });
+
+  it("holds for a named failover chain too", () => {
+    expect(chain(() => true)?.vendor).toBe("anthropic");
+    expect(chain((vendor) => vendor !== "anthropic")?.vendor).toBe("custom");
+    expect(chain(() => false)).toBeUndefined();
+  });
+});
+
+describe("local-only mode judges a route by its address", () => {
+  const openai: TuiModelOption = { ...openaiOff, configured: true, via: "env" };
+  const on = { OMEGA_LOCAL_ONLY: "1" };
+
+  it("is on for every value but 0, false, no and off", () => {
+    for (const value of ["1", "true", "yes", "on", " enabled "]) expect(localOnlyModeOn({ OMEGA_LOCAL_ONLY: value })).toBe(true);
+    for (const value of ["", " ", "0", "false", "No", "OFF"]) expect(localOnlyModeOn({ OMEGA_LOCAL_ONLY: value })).toBe(false);
+    expect(localOnlyModeOn({})).toBe(false);
+  });
+
+  it("knows this computer and a private network by the host, not by a part of the text", () => {
+    for (const address of ["http://127.0.0.1:8080/v1", "http://localhost:1234", "http://[::1]:11434/v1", "http://[::ffff:127.0.0.1]:80", "http://box.local/v1", "https://10.1.2.3/v1", "http://192.168.1.5:8000", "http://172.31.0.1"])
+      expect(isLocalModelAddress(address), address).toBe(true);
+    // The first addresses behind 172.16.0.0/12 and 10.0.0.0/8, put together here: no public address may stand in the tree.
+    const besidePrivate = [[172, 32, 0, 1], [11, 0, 0, 1]].map((parts) => `http://${parts.join(".")}`);
+    for (const address of ["https://api.openai.com/v1", "https://localhost.example.com/v1", "https://127.0.0.1.example.com", "https://example.com/?host=127.0.0.1", "https://localhost@example.com/v1", "http://203.0.113.10", ...besidePrivate, "http://[2001:db8::1]/v1", "not an address", ""])
+      expect(isLocalModelAddress(address), address).toBe(false);
+  });
+
+  it("lets a keyed provider through at a server of one's own, and only there", () => {
+    const own = { ...on, OPENAI_BASE_URL: "http://127.0.0.1:8080/v1" };
+    expect(optionAddress(openai, own)).toBe("http://127.0.0.1:8080/v1");
+    expect(localOnlyRefusesOption(openai, own)).toBe(false);
+    expect(localOnlyRefusesOption(openai, on)).toBe(true);
+    expect(localOnlyRefusesOption(openai, { ...on, OPENAI_BASE_URL: "https://proxy.example.com/v1" })).toBe(true);
+    expect(localOnlyRefusesOption(anthropic, { ...on, ANTHROPIC_BASE_URL: "http://localhost:4000" })).toBe(false);
+    expect(localOnlyRefusesOption(openai, { OPENAI_BASE_URL: "https://proxy.example.com/v1" })).toBe(false);
+  });
+
+  it("refuses a sign-in, which goes to its provider whatever address is set", () => {
+    const env = { ...on, OPENAI_BASE_URL: "http://127.0.0.1:8080/v1" };
+    const signedIn: TuiModelOption = { ...openai, via: "connect", authMode: "oauth" };
+    expect(localOnlyRefusesOption(signedIn, env)).toBe(true);
+    expect(localOnlyRefusesOption(signedIn, { ...env, OPENAI_API_KEY: "a-key" })).toBe(false); // the key is used, at that address
+    expect(chatRouteAddress("openai-chatgpt", "apiKey", env)).toBeUndefined();
+  });
+
+  it("refuses a local server's name when a variable puts it on another computer", () => {
+    expect(localOnlyRefusesOption(ollama, on)).toBe(false);
+    expect(localOnlyRefusesOption(ollama, { ...on, OLLAMA_HOST: "https://models.example.com" })).toBe(true);
+    expect(localOnlyRefusesOption({ ...ollama, vendor: "lmstudio" }, on)).toBe(false);
+  });
+
+  it("fails over to a keyed provider only when that one stays here", () => {
+    const pick = (env: NodeJS.ProcessEnv) => pickFailoverProvider({ options: [ollama, anthropic, openai], currentVendor: "ollama", currentOption: ollama, tried: new Set(), env });
+    expect(pick(on)).toBeUndefined();
+    expect(pick({ ...on, OMEGA_ALLOW_REMOTE_FAILOVER: "1" })).toBeUndefined();
+    expect(pick({ ...on, OPENAI_BASE_URL: "http://127.0.0.1:8080/v1" })).toBe(openai);
+  });
+
+  it("asks a bound provider by the name it was found under when it holds no key", () => {
+    const provider = { id: "some-model" } as Parameters<typeof localOnlyProviderRefusal>[0];
+    expect(localOnlyProviderRefusal(provider, "ollama", on)).toBeUndefined();
+    expect(localOnlyProviderRefusal(provider, "openai", on)).toContain("Remote chat is disabled");
+    expect(localOnlyProviderRefusal(provider, "a-name-nobody-knows", on)).toContain("Remote chat is disabled");
+    expect(localOnlyProviderRefusal(provider, "openai", {})).toBeUndefined();
+    expect(localOnlyProviderRefusal({ id: "echo" } as typeof provider, "echo", on)).toBeUndefined();
+  });
+});
+
+describe("ToolClaims", () => {
+  let folder: string;
+  beforeEach(() => { folder = mkdtempSync(path.join(tmpdir(), "omega-claims-")); });
+  afterEach(() => { chmodSync(folder, 0o700); rmSync(folder, { recursive: true, force: true }); });
+
+  const call = (command: string, id = "call_0") => ({ id, name: "shell", arguments: { command } });
+  /** Each one is a process of its own when `isGone` says that the one before it has ended. */
+  const open = (more: Partial<ConstructorParameters<typeof ToolClaims>[0]> = {}) =>
+    new ToolClaims({ folder: () => folder, session: () => "s", changes: (tool) => tool !== "read_file", describe: ({ arguments: args }) => String((args as { command?: string }).command), isGone: () => true, ...more });
+  const files = () => readdirSync(folder);
+
+  it("writes a call down before it runs, for its owner only, and forgets the file when the turn has ended", async () => {
+    const claims = open();
+    await claims.begin(call("npm publish"), 1);
+    const [file] = files();
+    const row = JSON.parse(readFileSync(path.join(folder, file!), "utf8")) as { begin: Record<string, unknown> };
+    expect(row.begin).toMatchObject({ session: "s", turn: 1, callId: "call_0", tool: "shell", what: "npm publish" });
+    claims.settle(call("npm publish"));
+    claims.endTurn(1, { processEnds: false, personRead: true });
+    expect(files()).toEqual([]);
+  });
+
+  it("leaves out what only reads", async () => {
+    const claims = open();
+    await claims.begin({ id: "c", name: "read_file", arguments: { path: "a" } }, 1);
+    expect([claims.open(), files()]).toEqual([[], []]);
+  });
+
+  it("tells two calls apart that a provider gave the same id, one after the other", async () => {
+    const claims = open();
+    await claims.begin(call("one"), 1);
+    claims.settle(call("one"));
+    await claims.begin(call("two"), 1); // call_0 again
+    expect(claims.open().map(({ what }) => what)).toEqual(["two"]);
+    expect(open().look().map(({ what }) => what)).toEqual(["two"]);
+  });
+
+  it("finds what a process left open, once, also behind a line that the crash cut off", async () => {
+    const claims = open();
+    await claims.begin(call("npm publish"), 3);
+    appendFileSync(path.join(folder, files()[0]!), '{"end":"');
+    const next = open();
+    const [left] = next.look();
+    expect(left).toMatchObject({ tool: "shell", what: "npm publish", turn: 3 });
+    expect(next.look()).toEqual([]);
+    expect(outcomeUnknownLine(left!, true)).toContain("Outcome unknown, not run again: shell (npm publish)");
+    expect(next.noteForModel()).toContain("- shell: npm publish");
+    expect(next.noteForModel()).toBeUndefined();
+  });
+
+  it("does not take the call of a window that is still at it", async () => {
+    await open().begin(call("npm publish"), 1);
+    expect(open({ isGone: () => false }).look()).toEqual([]);
+  });
+
+  it("keeps on saying it until a person has read it, and asks until they have answered", async () => {
+    await open().begin(call("npm publish"), 1);
+    await open().begin(call("git push"), 1);
+    const unattended = open();
+    unattended.look();
+    unattended.noteForModel();
+    unattended.endTurn(1, { processEnds: false, personRead: false });
+    const person = open();
+    expect(person.look()).toHaveLength(2);
+    person.noteForModel();
+    person.endTurn(1, { processEnds: false, personRead: true });
+    const later = open();
+    expect([later.look(), later.noteForModel()]).toEqual([[], undefined]); // it was read
+    const claim = later.unknownFor("shell", { command: "npm publish" });
+    expect(claim).toBeDefined(); // nobody has said yet that it may run again
+    later.runAgain(claim!);
+    const last = open();
+    last.look();
+    expect(last.unknownFor("shell", { command: "npm publish" })).toBeUndefined();
+    expect(last.unknownFor("shell", { command: "git push" })).toBeDefined();
+  });
+
+  it("asks about each of two calls that one process left open", async () => {
+    const claims = open();
+    await claims.begin(call("one", "a"), 1);
+    await claims.begin(call("two", "b"), 1);
+    const next = open();
+    next.look();
+    next.runAgain(next.unknownFor("shell", { command: "one" })!);
+    const later = open();
+    expect(later.look().map(({ what }) => what)).toEqual(["two"]);
+  });
+
+  it("leaves open what runs while the process ends, not what a person stopped", async () => {
+    const claims = open();
+    await claims.begin(call("one"), 1);
+    claims.endTurn(1, { processEnds: true, personRead: true });
+    expect(open().look()).toHaveLength(1);
+    claims.endTurn(1, { processEnds: false, personRead: true });
+    expect(files()).toEqual([]);
+  });
+
+  it("is not closed by the late end of a turn before it", async () => {
+    const claims = open();
+    await claims.begin(call("two"), 2);
+    claims.endTurn(1, { processEnds: false, personRead: true });
+    expect(claims.open()).toHaveLength(1);
+    expect(files()).toHaveLength(1);
+  });
+
+  it("says once that it cannot be written, and lets the tool run", async () => {
+    let said = 0;
+    const claims = open({ folder: () => path.join(folder, "\0"), sayNotKept: () => { said += 1; } });
+    await claims.begin(call("one"), 1);
+    await claims.begin(call("two"), 1);
+    expect(said).toBe(1);
+    expect(claims.isKept()).toBe(false);
+  });
+
+  it("asks before the same call, whatever its arguments' order, and before no other", async () => {
+    const both = { id: "c", name: "shell", arguments: { command: "npm publish", cwd: "a" } };
+    await open().begin(both, 1);
+    const claims = open();
+    claims.look();
+    const asked: string[] = [];
+    let answer = false;
+    const gate = askBeforeRepeat(claims, async () => ({ approved: true }), async ({ command }) => { asked.push(command); return answer; });
+    const again = { toolName: "shell", arguments: { cwd: "a", command: "npm publish", callId: "other" } };
+    const needs = repeatNeedsApproval<undefined>(claims, () => undefined);
+    expect(needs(undefined, { ...both, arguments: again.arguments })).toBeDefined();
+    expect(needs(undefined, call("ls"))).toBeUndefined();
+    expect(await gate({ toolName: "shell", arguments: { command: "ls" } })).toEqual({ approved: true });
+    expect(asked).toEqual([]);
+    expect(await gate(again)).toMatchObject({ approved: false, reason: expect.stringContaining("Outcome unknown, not run again") });
+    answer = true;
+    expect(await gate(again)).toEqual({ approved: true });
+    expect(await gate(again)).toEqual({ approved: true }); // the yes was for this call; from now on it is one like any other
+    expect(asked).toHaveLength(2);
+    expect(files()).toEqual([]);
+  });
+
+  it("does not do again after an outage what the turn did before it, until something new has run", async () => {
+    const claims = open();
+    claims.beginTurn();
+    for (const command of ["npm test", "git push"]) { await claims.begin(call(command), 1); claims.settle(call(command)); }
+    const gate = askBeforeRepeat(claims, async () => ({ approved: true }), async () => true);
+    const run = async (command: string) => (await gate({ toolName: "shell", arguments: { command } })).approved;
+    expect(await run("npm test")).toBe(true); // no outage: a repeat is the model's own choice
+    claims.resume();
+    expect([await run("npm test"), await run("git push")]).toEqual([false, false]);
+    await claims.begin(call("sed -i s/a/b/ x"), 1);
+    expect(await run("npm test")).toBe(true); // something changed, so testing again makes sense
+    claims.beginTurn();
+    expect(await run("git push")).toBe(true);
   });
 });

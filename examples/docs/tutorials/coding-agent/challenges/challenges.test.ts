@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { withReplay } from "@omega/core/testing";
+import { withReplay } from "@future-agi/omega-core/testing";
 import type { Decision } from "../02-approval.ts";
 import { BUGGY, FIXED, TEST, tempDir } from "../project.ts";
 import { MODEL, fixingRun, retryingRun } from "../recorded.ts";

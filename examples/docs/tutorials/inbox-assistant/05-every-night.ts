@@ -14,7 +14,7 @@ import {
   type DurableRunRecord,
   type ModelProvider,
   type OmegaDurableTaskSchedule
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { TRIAGE, triageTools } from "./02-triage.ts";
 import { openMailbox } from "./mailbox.ts";
 

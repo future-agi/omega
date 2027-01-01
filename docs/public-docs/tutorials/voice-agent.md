@@ -1,7 +1,7 @@
 # Build a voice agent
 <!-- page: type=tutorial status=ready evidence=ci-replay applies-to=sdk -->
 
-> **Experimental package surface:** `@omega/realtime-room-provider`. These entry points may change in a minor release without a deprecation period; pin the version and review the changelog.
+> **Experimental package surface:** `@future-agi/omega-realtime-room-provider`. These entry points may change in a minor release without a deprecation period; pin the version and review the changelog.
 
 Build a bank's phone line that answers questions about branch opening hours by voice: speech in, an agent with a tool, speech out. You add a latency budget, barge-in, streaming and a realtime room one step at a time, and every step runs with no API key.
 
@@ -45,7 +45,7 @@ Level: intermediate. Uses: [Voice](../integrations/realtime/voice.md), [Realtime
 
 ## Before you start
 
-- The [Quickstart](../get-started/quickstart.md), up to a built checkout (`pnpm install && pnpm build`).
+- Install published packages: `npm install @future-agi/omega-core @future-agi/omega-realtime-room-provider`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/voice-agent/`.
 - [Run your first agent on a real model](../get-started/first-real-model.md), for how a `vendor:model` string picks the provider and its key.
 - No API key for the steps: each Checkpoint runs the step against recorded model replies and a stand-in for OpenAI's audio API, which treats audio as the bytes of the words. [Run it on a real model](#run-it-on-a-real-model) needs `OPENAI_API_KEY`, and the answering vendor's key when it is not OpenAI.
 
@@ -66,7 +66,7 @@ A voice turn only wraps an agent. Settle the agent first, in text, where it is c
 
 <!-- include: examples/docs/tutorials/voice-agent/branch-desk.ts#L3-L40 -->
 ```ts
-import { runAgent, tool, type OmegaAppRunOptions } from "@omega/core";
+import { runAgent, tool, type OmegaAppRunOptions } from "@future-agi/omega-core";
 import { providerFromModel } from "./model.ts";
 
 const HOURS = {
@@ -139,7 +139,7 @@ OpenAI's own API stops serving its speech models on 2027-01-06. The checkpoints 
 ```ts
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { createOmegaOpenAISpeechProvider, runOmegaVoiceTurn } from "@omega/core";
+import { createOmegaOpenAISpeechProvider, runOmegaVoiceTurn } from "@future-agi/omega-core";
 import { answer } from "./branch-desk.ts";
 
 export function createSpeech() {
@@ -220,7 +220,7 @@ On a phone line, a slow answer is a wrong answer. Give the turn a budget: `runOm
 
 <!-- include: examples/docs/tutorials/voice-agent/latency.ts#L3-L37 -->
 ```ts
-import { runOmegaVoiceTurn, type RealtimeLatencySlo } from "@omega/core";
+import { runOmegaVoiceTurn, type RealtimeLatencySlo } from "@future-agi/omega-core";
 import { answer, branchLine } from "./branch-desk.ts";
 import { HEAR, SPEAK, createSpeech } from "./voice-turn.ts";
 
@@ -296,7 +296,7 @@ Callers talk over agents. When new audio arrives while a turn is still running, 
 
 <!-- include: examples/docs/tutorials/voice-agent/barge-in.ts#L3-L40 -->
 ```ts
-import { runOmegaVoiceTurn } from "@omega/core";
+import { runOmegaVoiceTurn } from "@future-agi/omega-core";
 import { answer } from "./branch-desk.ts";
 import { HEAR, SPEAK, createSpeech } from "./voice-turn.ts";
 
@@ -365,7 +365,7 @@ Use `streamOmegaVoiceTurn` for stage events and `synthesisSegmentation: "sentenc
 
 <!-- include: examples/docs/tutorials/voice-agent/stream.ts#L3-L48 -->
 ```ts
-import { streamOmegaVoiceTurn } from "@omega/core";
+import { streamOmegaVoiceTurn } from "@future-agi/omega-core";
 import { answer } from "./branch-desk.ts";
 import { HEAR, SPEAK, createSpeech } from "./voice-turn.ts";
 
@@ -460,7 +460,7 @@ import {
   type OmegaSpeechProvider,
   type RealtimeRoomLike,
   type RealtimeRoomMediaFrameSourceSubscriptionOptions
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { branchHours, branchLine } from "./branch-desk.ts";
 import { SPEAK, createSpeech } from "./voice-turn.ts";
 
@@ -531,7 +531,7 @@ export async function main(room: RealtimeRoomLike, mic: Utterances, speaker: Spe
 
 The caller's audio reaches `listenTo` as utterances: an async iterable of frames, each an object with the audio in `data`, and `final: true` on the frame that ends an utterance. The runtime joins consecutive raw PCM frames, WAV frames of one format, MP3 frames, and WebM or Ogg frames of one stream into one transcription, so a stream of 20 ms frames that ends in a `final` frame is one speech-to-text request. Only a frame that opens its own WebM or Ogg stream is split off: keep one encoder running per utterance. `audioPartTranscription: "part"` transcribes every part on its own, for separate recordings. See [Known issues](../help/known-issues.md#compressed-audio-frames-are-transcribed-one-by-one).
 
-On LiveKit, `@omega/realtime-room-provider` cuts a caller's track into utterances for you: [In a real LiveKit room](#in-a-real-livekit-room). With another room SDK, buffer one utterance, the span your voice-activity detection marks, and yield it as a single final frame. [RealtimeRoomMediaFrame](../integrations/realtime/realtime-rooms-options.md#realtimeroommediaframe) lists every field a frame can carry.
+On LiveKit, `@future-agi/omega-realtime-room-provider` cuts a caller's track into utterances for you: [In a real LiveKit room](#in-a-real-livekit-room). With another room SDK, buffer one utterance, the span your voice-activity detection marks, and yield it as a single final frame. [RealtimeRoomMediaFrame](../integrations/realtime/realtime-rooms-options.md#realtimeroommediaframe) lists every field a frame can carry.
 
 **Checkpoint.** The caller's utterance becomes a turn, and the answer goes out twice, as text and as audio:
 
@@ -557,17 +557,17 @@ The room shape the adapter needs: `packages/core/src/realtime.ts:544-548`. The m
 
 ### In a real LiveKit room
 
-LiveKit's Node SDK, `@livekit/rtc-node`, puts the agent in a real room, and `@omega/realtime-room-provider` carries the audio between them. `subscribeLiveKitAudioTracks` reads a caller's microphone track and cuts it into utterances. `createLiveKitSpeaker` publishes an audio track the agent speaks on. This joins the agent from `room.ts` to a LiveKit room:
+LiveKit's Node SDK, `@livekit/rtc-node`, puts the agent in a real room, and `@future-agi/omega-realtime-room-provider` carries the audio between them. `subscribeLiveKitAudioTracks` reads a caller's microphone track and cuts it into utterances. `createLiveKitSpeaker` publishes an audio track the agent speaks on. This joins the agent from `room.ts` to a LiveKit room:
 
 <!-- include: examples/docs/tutorials/voice-agent/livekit-room.ts#L5-L42 -->
 ```ts
 import * as rtc from "@livekit/rtc-node";
-import type { OmegaSpeechProvider } from "@omega/core";
+import type { OmegaSpeechProvider } from "@future-agi/omega-core";
 import {
   createLiveKitSpeaker,
   subscribeLiveKitAudioTracks,
   type LiveKitAudioSdk
-} from "@omega/realtime-room-provider";
+} from "@future-agi/omega-realtime-room-provider";
 import { joinRoom } from "./room.ts";
 import { createSpeech } from "./voice-turn.ts";
 
@@ -694,7 +694,7 @@ import {
   createProviderFromModel,
   createVertexGeminiProvider,
   requireVertexCredentialsPath
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export function providerFromModel(model: string, env: NodeJS.ProcessEnv = process.env) {
   if (!model.startsWith("vertex:")) return createProviderFromModel(model); // (1)
@@ -743,7 +743,7 @@ Step 6 needs a room. On LiveKit, run `joinLiveKitRoom` from `livekit-room.ts` ag
 
 <!-- include: examples/docs/tutorials/voice-agent/challenges/01-branch-address.ts#L3-L31 -->
 ```ts
-import { runAgent, tool } from "@omega/core";
+import { runAgent, tool } from "@future-agi/omega-core";
 import { branchHours, branchLine } from "../branch-desk.ts";
 
 const ADDRESSES = { mission: "2 Mission Street", soma: "90 Folsom Street" } as const;
@@ -788,7 +788,7 @@ import {
   createRealtimeLatencyGovernor,
   streamOmegaVoiceTurn,
   type VoiceStageSample
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { answer } from "../branch-desk.ts";
 import { BUDGET } from "../latency.ts";
 import { HEAR, SPEAK, createSpeech } from "../voice-turn.ts";
@@ -838,7 +838,7 @@ export async function main(audio: Uint8Array, clock: () => number = Date.now) {
 
 <!-- include: examples/docs/tutorials/voice-agent/challenges/03-caller-and-supervisor.ts#L4-L13 -->
 ```ts
-import type { RealtimeRoomLike } from "@omega/core";
+import type { RealtimeRoomLike } from "@future-agi/omega-core";
 import { joinRoom, type Speaker } from "../room.ts";
 
 export function joinRoomWithSupervisor(room: RealtimeRoomLike, caller: string, supervisor: string, speaker: Speaker) {

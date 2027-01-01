@@ -1,7 +1,7 @@
 // Step 5: the finished analyst, run from the command line. It keeps its database between runs,
 // takes the question and the model from the command line, and stops a run that goes on too long.
 //   node --import tsx examples/docs/tutorials/sql-analyst/05-analyst.ts "<question>" [vendor:model]
-import { runAgent, type ToolApprovalHandler } from "@omega/core";
+import { runAgent, type ToolApprovalHandler } from "@future-agi/omega-core";
 import { describeDatabase, printRun } from "./01-describe-the-database.ts";
 import { runQuery } from "./03-guard-the-query-tool.ts";
 import { runWrite, terminalApproval } from "./04-approve-every-write.ts";

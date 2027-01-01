@@ -1058,7 +1058,7 @@ function createOffloadSlashCommand<Ctx>(
     match: (line) => slashToken(line) === "/offload" || slashToken(line) === "/cloud",
     run: async (line) => {
       const cloudAlias = slashToken(line) === "/cloud";
-      const parsed = parseOffloadArgs(line, input.json, cloudAlias ? "hosted" : undefined);
+      const parsed = parseOffloadArgs(line, input.json, cloudAlias ? "hosted" : undefined, input.io.env ?? process.env);
       if (cloudAlias && parsed.target !== "hosted") {
         writeOut(input.io, formatOffloadError(line, parsed.json, "bad-target"));
         return;
@@ -1129,12 +1129,14 @@ function createOffloadSlashCommand<Ctx>(
         return;
       }
       previewed = undefined;
+      const task = await (await import("./offload-files.js")).taskWithFiles(input, line, instruction, parsed.json, parsed.remoteUpload);
+      if (task === undefined) return;
       const repository = await resolveSessionHandoffRepository(input.workspaceRoot);
       const { record, quarantinedTo } = store.append({
         sessionId,
         projectId: input.projectId,
         ownerId: ownField(input, "userId") ?? null,
-        instruction,
+        ...task,
         target: parsed.target,
         turns: countTurns(input.history),
         transcriptDigest: buildSessionHandoffTranscriptDigest(input.history),
@@ -1156,6 +1158,7 @@ interface ParsedOffloadArgs {
   /** undefined ⇒ an unrecognized `--target` value (push refuses). */
   readonly target: SessionHandoffTarget | undefined;
   readonly hostedProvider?: SessionHandoffHostedProvider;
+  readonly remoteUpload: boolean;
   readonly reviewId?: string;
   readonly json: boolean;
 }
@@ -1164,9 +1167,11 @@ function parseOffloadArgs(
   line: string,
   globalJson: boolean,
   defaultTarget: SessionHandoffTarget = "daemon",
+  env: NodeJS.ProcessEnv = process.env,
 ): ParsedOffloadArgs {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
+  const remoteUpload = remoteUploadOn(args, env);
   const targetRaw = valueAfterFlag(args, "--target");
   const providerRaw = valueAfterFlag(args, "--provider");
   const target: SessionHandoffTarget | undefined =
@@ -1185,7 +1190,7 @@ function parseOffloadArgs(
   const positional: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
-    if (arg === "--json") {
+    if (arg === "--json" || arg === NO_UPLOAD_FLAG) {
       continue;
     }
     if (arg === "--target" || arg === "--provider") {
@@ -1202,6 +1207,7 @@ function parseOffloadArgs(
       target: safeTarget,
       ...(hostedProvider === undefined ? {} : { hostedProvider }),
       json,
+      remoteUpload,
     };
   }
   if (head === "review") {
@@ -1211,6 +1217,7 @@ function parseOffloadArgs(
       target: safeTarget,
       ...(hostedProvider === undefined ? {} : { hostedProvider }),
       json,
+      remoteUpload,
       ...(positional[1] !== undefined ? { reviewId: positional[1] } : {}),
     };
   }
@@ -1221,6 +1228,7 @@ function parseOffloadArgs(
       target: safeTarget,
       ...(hostedProvider === undefined ? {} : { hostedProvider }),
       json,
+      remoteUpload,
     };
   }
   return {
@@ -1229,6 +1237,7 @@ function parseOffloadArgs(
     target: safeTarget,
     ...(hostedProvider === undefined ? {} : { hostedProvider }),
     json,
+    remoteUpload,
   };
 }
 
@@ -1276,6 +1285,9 @@ function formatOffloadPushReceipt(
         ...(record.commitSha === undefined ? {} : { commitSha: record.commitSha }),
         status: record.status,
         turns: record.turns,
+        ...(record.attachments === undefined
+          ? {}
+          : { files: record.attachments.files.map((file) => file.name) }),
         artifactOnly: true,
         runner: runnerArmed ? "armed" : "not-armed",
         recordOnly: !runnerArmed,
@@ -1295,6 +1307,11 @@ function formatOffloadPushReceipt(
       : `  ⇢ queued, not started: ${short}${persistent ? " (saved)" : ""}`,
     `  session ${record.sessionId} · ${record.turns} turn(s) · target ${record.target}`,
     `  task: "${truncate(record.instruction, 160)}"`,
+    ...(record.attachments === undefined
+      ? []
+      : [
+          `  files: ${record.attachments.files.map((file) => printableName(file.name)).join(", ")}`,
+        ]),
     runnerArmed
       ? "  runner: armed — runs without your terminal; results return as a reviewable artifact (never a direct merge)."
       : `  ${NO_OFFLOAD_RUNNER}: the task stays queued and nothing runs it.`,
@@ -2912,3 +2929,5 @@ async function exportProjectFromChat(input: SessionLifecycleSlashCommandInput, l
 }
 import type { WholeProjectOptions } from "../project-archive.js";
 import { maskCaughtErrorText } from "../environment-variable-name.js";
+import { NO_UPLOAD_FLAG, remoteUploadOn } from "./workspace-launch-flags.js";
+import { printableName } from "../consent-text.js";

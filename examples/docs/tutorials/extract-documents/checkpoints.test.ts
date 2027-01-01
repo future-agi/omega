@@ -6,9 +6,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createProviderFromModel, OmegaStructuredOutputError, type WideResearchReport } from "@omega/core";
+import { createProviderFromModel, OmegaStructuredOutputError, type WideResearchReport } from "@future-agi/omega-core";
 import { MODELS } from "../../_shared/models.ts";
-import { lastUserText, type RecordedRequest, withRoutedReplay } from "@omega/core/testing";
+import { lastUserText, type RecordedRequest, withRoutedReplay } from "@future-agi/omega-core/testing";
 import { PNG } from "../../how-to/models/hm1/send-images-and-files/check.ts";
 import { createExtractor, DOCUMENTS, INSTRUCTIONS, INVOICE_FIELDS, invoiceOutput, type CheckedInvoice } from "./01-one-invoice.ts";
 import { extractWithRepair, repairTurns } from "./02-repair.ts";

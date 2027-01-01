@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { replyExchange, withReplay } from "@omega/core/testing";
+import { replyExchange, withReplay } from "@future-agi/omega-core/testing";
 import { CODER_TOOLS, codingSandbox, main as step1 } from "./01-sandbox.ts";
 import { main as step2, projectPolicy, type Decision } from "./02-approval.ts";
 import { defineCoder, main as step3, startHarness } from "./03-governed.ts";

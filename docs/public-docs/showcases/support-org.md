@@ -805,7 +805,7 @@ Triage and billing each ran once, each with its own run and trace id. Billing's 
 | `createAgentReleaseRecord`, `evaluateAgentContractPolicy` | `release.ts` | Turns the evals and the contract into `ready` or `blocked` |
 | Trace events, `InMemoryTraceSink` | `trace.ts` | Every run's recall, calls, approvals and memory writes, in order |
 | `createProviderFromModel`, `chatCompletionsModel`, `createVertexGeminiProvider` | `live-model.ts` | The same org on any vendor Omega routes, on Vertex AI, or on a model on your machine |
-| `SqliteVectorMemoryStore` | challenge 1 | The same memory in a SQLite file; only the function that opens the store changes |
+| A database-backed memory store | challenge 1 | The same memory in a local database fixture; only the function that opens the store changes |
 
 ## Run it on a real model
 
@@ -932,7 +932,7 @@ The manager in `scenario.ts` approves no matter what the brief recommends, becau
 
 ## Challenges
 
-1. Your platform runs SQLite, not PostgreSQL. Keep the org's memory in a SQLite file, and check that the two days print the same lines.
+1. Your platform has a database for local persistence. Keep the org's memory there and check that both days print the same lines.
 
 <details><summary>Solution</summary>
 
@@ -952,7 +952,7 @@ export async function main(options: ScenarioOptions) {
 }
 ```
 
-Only the function that opens the store changes, and Tuesday's process opens the same file. The test runs both days on SQLite, checks that they print the same lines as on pgvector, and reopens the file to count the three handbook rules and four case notes.
+Only the function that opens the store changes, and Tuesday's process opens the same file. The test runs both days against the local database fixture, checks that they print the same lines as on pgvector, and reopens it to count the three handbook rules and four case notes.
 
 </details>
 

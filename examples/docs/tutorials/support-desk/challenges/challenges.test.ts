@@ -2,9 +2,9 @@
 // replies, and each test checks the change the challenge asks for.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import type { ToolApprovalRequest } from "@omega/core";
+import type { ToolApprovalRequest } from "@future-agi/omega-core";
 import { MODELS } from "../../../_shared/models.ts";
-import { replyExchange, withReplay } from "@omega/core/testing";
+import { replyExchange, withReplay } from "@future-agi/omega-core/testing";
 import { refundsPaid } from "../02-gate-refunds.ts";
 import { billingRefund } from "../replies.ts";
 import { main as askAManager } from "./01-ask-a-manager.ts";

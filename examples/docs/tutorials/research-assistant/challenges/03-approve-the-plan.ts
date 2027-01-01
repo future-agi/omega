@@ -14,7 +14,7 @@ import {
   toolStep,
   workflowEdge,
   type OmegaAgent
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { QUESTION, liveWeb, researchTools } from "../01-researcher.ts";
 import { PARTS, mergeFindings, researcher } from "../02-fan-out.ts";
 

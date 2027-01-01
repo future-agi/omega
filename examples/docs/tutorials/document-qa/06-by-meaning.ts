@@ -4,8 +4,8 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createOpenAIEmbedder, createProviderFromModel, type ModelProvider } from "@omega/core";
-import { SqliteVectorMemoryStore, type MemoryEmbedder } from "@omega/memory";
+import { createOpenAIEmbedder, createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
+import { SqliteVectorMemoryStore, type MemoryEmbedder } from "@future-agi/omega-memory";
 import { ingestDocuments, openStore } from "./01-ingest.ts";
 import { ask, withSources } from "./02-ask.ts";
 import { explainAnswer, printExplanation } from "./03-explain.ts";

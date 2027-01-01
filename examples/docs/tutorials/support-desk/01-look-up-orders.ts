@@ -1,6 +1,6 @@
 // Tutorial "Build a support desk", step 1: a billing agent that answers from your order data.
 // Each step is a complete program that imports what the steps before it built.
-import { agent, createProviderFromModel, runAgent, tool, type ModelProvider } from "@omega/core";
+import { agent, createProviderFromModel, runAgent, tool, type ModelProvider } from "@future-agi/omega-core";
 
 type Order = { item: string; charges: number[]; status: string };
 

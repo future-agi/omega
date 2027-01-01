@@ -569,3 +569,49 @@ describe("unified single usage definitions and missing flags across families", (
     expect(full).toContain(SOCIETY_RUN_USAGE);
   });
 });
+
+describe("login subcommand help prints each usage line once", () => {
+  it("does not repeat usage lines for omega login bedrock, antigravity, or fallback login vendors", async () => {
+    const { completeReference } = await import("./complete-reference.test-helper.js");
+    const full = completeReference();
+
+    const bedrockTarget = resolveSubcommandHelp(["login", "bedrock", "--help"], full);
+    expect(bedrockTarget).toEqual({ invoked: ["login", "bedrock"], documented: ["login", "bedrock"] });
+    expect(renderSubcommandHelp(full, bedrockTarget!)).toBe(
+      [
+        "omega login bedrock",
+        "",
+        "  omega login bedrock [--profile <name>] [--region <region>] [--model <id>] [--default]",
+        "",
+        "Every public command: omega help --all",
+        ""
+      ].join("\n")
+    );
+
+    const antigravityTarget = resolveSubcommandHelp(["login", "antigravity", "--help"], full);
+    expect(antigravityTarget).toEqual({ invoked: ["login", "antigravity"], documented: ["login", "antigravity"] });
+    expect(renderSubcommandHelp(full, antigravityTarget!)).toBe(
+      [
+        "omega login antigravity",
+        "",
+        "  omega login antigravity",
+        "",
+        "Every public command: omega help --all",
+        ""
+      ].join("\n")
+    );
+
+    // Fallback vendor help (`showing "login"`) also lists every `omega login` usage line once.
+    const fallbackTarget = resolveSubcommandHelp(["login", "openai", "--help"], full);
+    expect(fallbackTarget).toEqual({ invoked: ["login", "openai"], documented: ["login"] });
+    const fallbackUsageLines = renderSubcommandHelp(full, fallbackTarget!)
+      .split("\n")
+      .filter((line) => /^\s+omega login\b/u.test(line))
+      .map((line) => line.trim());
+    expect(fallbackUsageLines).toContain(
+      "omega login bedrock [--profile <name>] [--region <region>] [--model <id>] [--default]"
+    );
+    expect(fallbackUsageLines).toContain("omega login antigravity");
+    expect(new Set(fallbackUsageLines).size).toBe(fallbackUsageLines.length);
+  });
+});

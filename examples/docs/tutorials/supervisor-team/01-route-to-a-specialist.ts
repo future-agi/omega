@@ -1,7 +1,7 @@
 // Tutorial "Build a supervisor with specialist agents", step 1: a lead that routes each question to
 // one specialist. Pricing looks up a unit price, shipping a lead time, and the lead hands the
 // conversation to the one that fits with omega_handoff.
-import { agent, createOmega, createProviderFromModel, tool, type ModelProvider } from "@omega/core";
+import { agent, createOmega, createProviderFromModel, tool, type ModelProvider } from "@future-agi/omega-core";
 
 /** What each supplier quoted: the price of one widget in USD, and the days it needs to deliver. */
 export const QUOTES: Readonly<Record<string, { unitUsd: number; leadDays: number }>> = {

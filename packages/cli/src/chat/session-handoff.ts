@@ -92,7 +92,7 @@ export interface SessionHandoffSpec {
   readonly hostedProvider?: SessionHandoffHostedProvider;
   readonly title?: string;
   /** The user of the chat that queued it (`--user <id>`): only that user's chats list and review it. `null`: its chat had none. Not part of the HMAC, which an earlier release checks too. */
-  readonly ownerId?: string | null;
+  readonly ownerId?: string | null; /** The files that go with the task. The last line of `transcriptDigest` holds their hash, so the HMAC covers them and an earlier release, which knows no files, still accepts the queue. */ readonly attachments?: SessionHandoffAttachments;
 }
 
 /** A full queue record: the sealed spec + chain links + mutable operational state. */
@@ -139,7 +139,7 @@ export interface AppendSessionHandoffInput {
   readonly commitSha?: string;
   readonly hostedProvider?: SessionHandoffHostedProvider;
   readonly title?: string;
-  readonly ownerId?: string | null;
+  readonly ownerId?: string | null; /** From {@link stageSessionHandoffAttachments}. */ readonly attachments?: SessionHandoffAttachments;
 }
 
 export interface AppendSessionHandoffResult {
@@ -220,7 +220,7 @@ export function verifySessionHandoffChain(
   }
   let prev = GENESIS_HASH;
   for (const record of records) {
-    if (record.prevHash !== prev || handoffHash(key, record, record.prevHash) !== record.hash) {
+    if (record.prevHash !== prev || handoffHash(key, record, record.prevHash) !== record.hash || !filesAreSealed(record)) {
       return false;
     }
     prev = record.hash;
@@ -286,12 +286,12 @@ function sealHandoffRecord(input: AppendSessionHandoffInput, prevHash: string, k
     artifactOnly: true,
     createdAt: at.toISOString(),
     turns: input.turns,
-    transcriptDigest: input.transcriptDigest,
+    transcriptDigest: digestWithFiles(input.transcriptDigest, ownField(input, "attachments")),
     ...(input.repositoryUrl !== undefined ? { repositoryUrl: input.repositoryUrl } : {}),
     ...(input.commitSha !== undefined ? { commitSha: input.commitSha } : {}),
     ...(input.hostedProvider !== undefined ? { hostedProvider: input.hostedProvider } : {}),
     ...(input.title !== undefined ? { title: input.title } : {}),
-    ...(ownField(input, "ownerId") !== undefined ? { ownerId: ownField(input, "ownerId")! } : {})
+    ...(ownField(input, "ownerId") !== undefined ? { ownerId: ownField(input, "ownerId")! } : {}), ...(ownField(input, "attachments") !== undefined ? { attachments: ownField(input, "attachments")! } : {})
   };
   return { ...spec, prevHash, hash: handoffHash(key, spec, prevHash), status: "pending" };
 }
@@ -641,3 +641,159 @@ import { ownField, regExpTest } from "../own-fields.js";
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { replaceFileSync } from "../replace-file.js";
 import { NO_GIT_PROGRAMS } from "./git-programs.js";
+
+/** One file of a handed over task. Its bytes lie beside the queue, never in it. */
+export interface SessionHandoffAttachment {
+  /** A file name without its folder. */
+  readonly name: string;
+  readonly mimeType: string;
+  readonly bytes: number;
+  /** Of the content, in hex. */
+  readonly sha256: string;
+}
+
+export interface SessionHandoffAttachments {
+  /** The name of their own folder under `.omega/handoff-attachments`: 32 hex digits. */
+  readonly folder: string;
+  readonly files: readonly SessionHandoffAttachment[];
+}
+
+const FILES_FOLDER = ["handoff-attachments"] as const;
+const FILES_SEAL = /\n\[files sha256:[0-9a-f]{64}\]$/u;
+
+const filesSeal = ({ folder, files }: SessionHandoffAttachments): string =>
+  `\n[files sha256:${sha256Of(Buffer.from(JSON.stringify([folder, files.map((file) => [file.name, file.mimeType, file.bytes, file.sha256])])))}]`;
+
+/** The words of a chat can end like a seal: then a space comes after them. */
+function digestWithFiles(digest: string, attachments: SessionHandoffAttachments | undefined): string {
+  return attachments !== undefined ? `${digest}${filesSeal(attachments)}` : regExpTest(FILES_SEAL, digest) ? `${digest} ` : digest;
+}
+
+function filesAreSealed(record: SessionHandoffRecord): boolean {
+  const attachments: unknown = ownField(record, "attachments");
+  if (attachments === undefined) return !regExpTest(FILES_SEAL, record.transcriptDigest);
+  return areAttachments(attachments) && record.transcriptDigest.endsWith(filesSeal(attachments));
+}
+
+function areAttachments(value: unknown): value is SessionHandoffAttachments {
+  if (value === null || typeof value !== "object") return false;
+  const folder = ownField(value, "folder"), files = ownField(value, "files");
+  return typeof folder === "string" && regExpTest(/^[0-9a-f]{32}$/u, folder) && Array.isArray(files) && files.length > 0 &&
+    files.every((file: unknown) => {
+      if (file === null || typeof file !== "object") return false;
+      const name = ownField(file, "name"), sha256 = ownField(file, "sha256");
+      return typeof name === "string" && name === fileNameOnly(name) && typeof ownField(file, "mimeType") === "string" &&
+        Number.isSafeInteger(ownField(file, "bytes")) && typeof sha256 === "string" && regExpTest(KEY_HEX_PATTERN, sha256);
+    });
+}
+
+/** A place in the staged folder, and in the one the task finds them in: numbered, so two files of one name stay two. */
+export const sessionHandoffAttachmentName = (name: string, index: number): string => `${index + 1}-${name}`;
+
+const fileNameOnly = (name: string): string => {
+  const base = path.basename(name.replace(/\\/gu, "/"));
+  // eslint-disable-next-line no-control-regex
+  return base === "" || base === "." || base === ".." || base.length > 200 || regExpTest(/[\x00-\x1f\x7f]/u, base) ? "file" : base;
+};
+
+/**
+ * Keeps the files of a task beside the queue, for their owner only, before the task is put in it: the message can be long gone
+ * when the task runs. Throws {@link AttachmentNotSentError}, and then the task is not to be queued either.
+ */
+export function stageSessionHandoffAttachments(workspaceRoot: string, files: readonly PreparedAttachment[]): SessionHandoffAttachments {
+  if (files.length > CHAT_UPLOAD_ATTACHMENT_MAX_COUNT)
+    throw new AttachmentNotSentError(`it names ${files.length} files, and ${CHAT_UPLOAD_ATTACHMENT_MAX_COUNT} can go at once.`);
+  const folder = randomBytes(16).toString("hex");
+  const kept = files.map((file): SessionHandoffAttachment =>
+    ({ name: fileNameOnly(file.name), mimeType: file.mimeType, bytes: file.bytes.byteLength, sha256: sha256Of(file.bytes) }));
+  try {
+    ensurePrivateOmegaDir(path.join(workspaceRoot, ".omega"));
+    const dir = containedWorkspaceDir(workspaceRoot, [".omega", ...FILES_FOLDER, folder]);
+    if (dir === undefined) throw new Error("a link stands in the way of their folder");
+    for (const [index, { name }] of kept.entries()) {
+      const fd = openSync(path.join(dir, sessionHandoffAttachmentName(name, index)), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+      try {
+        writeFileSync(fd, files[index]!.bytes);
+      } finally {
+        closeSync(fd);
+      }
+    }
+  } catch (error) {
+    dropStagedFiles(workspaceRoot, folder);
+    throw new AttachmentNotSentError(`its files could not be kept beside the queue: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return { folder, files: kept };
+}
+
+/** Undefined where a link leads out of the workspace on the way: a project can bring one along. */
+function stagedFolder(workspaceRoot: string, folder: string): string | undefined {
+  const dir = path.join(workspaceRoot, ".omega", ...FILES_FOLDER, folder);
+  try {
+    return realpathSync(dir) === path.join(realpathSync(workspaceRoot), ".omega", ...FILES_FOLDER, folder) ? dir : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function dropStagedFiles(workspaceRoot: string, folder: string): void {
+  const dir = stagedFolder(workspaceRoot, folder);
+  if (dir === undefined) return;
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // They stay for their owner only.
+  }
+}
+
+/** The files as they were sealed. Throws for one that is gone or was changed since. */
+function stagedFiles(workspaceRoot: string, { folder, files }: SessionHandoffAttachments): readonly PreparedAttachment[] {
+  const dir = stagedFolder(workspaceRoot, folder);
+  return files.map((file, index) => {
+    let bytes: Uint8Array | undefined;
+    try {
+      const fd = dir === undefined ? undefined : openSync(path.join(dir, sessionHandoffAttachmentName(file.name, index)), constants.O_RDONLY | constants.O_NOFOLLOW);
+      if (fd !== undefined) {
+        try {
+          bytes = Uint8Array.from(readFileSync(fd));
+        } finally {
+          closeSync(fd);
+        }
+      }
+    } catch {
+      // Told below.
+    }
+    if (bytes === undefined || sha256Of(bytes) !== file.sha256) throw new AttachmentNotSentError(`${file.name} is gone or was changed since the task was handed over.`);
+    return { name: file.name, mimeType: file.mimeType, bytes, sha256: file.sha256 };
+  });
+}
+
+export interface SessionHandoffAttachmentRunner {
+  readonly workspaceRoot: string;
+  /** Puts one file where the task will run, and gives its place there. */
+  readonly upload: (file: PreparedAttachment, index: number) => Promise<string>;
+  /** Runs the task with the places of its files, in their order. */
+  readonly fire: (record: SessionHandoffRecord, places: readonly string[]) => Promise<SessionHandoffFireOutcome>;
+}
+
+/**
+ * The `fire` of a runner that takes files: all of them are there before the task runs. Until then nothing ran, so a dropped
+ * connection counts as `not-started` and the drain tries it again. Once the task is done, the copies beside the queue go.
+ */
+export function withSessionHandoffAttachments(runner: SessionHandoffAttachmentRunner): (record: SessionHandoffRecord) => Promise<SessionHandoffFireOutcome> {
+  return async (record) => {
+    const attachments = ownField(record, "attachments");
+    if (attachments === undefined) return runner.fire(record, []);
+    let places: readonly string[];
+    try {
+      places = await uploadAttachments(stagedFiles(runner.workspaceRoot, attachments), new Map(), runner.upload);
+    } catch (error) {
+      return { status: "failed", attemptState: "not-started", detail: error instanceof Error ? error.message : String(error) };
+    }
+    const outcome = await runner.fire(record, places);
+    if (outcome.status === "completed") dropStagedFiles(runner.workspaceRoot, attachments.folder);
+    return outcome;
+  };
+}
+import { closeSync, constants, openSync, realpathSync, rmSync } from "node:fs";
+import { AttachmentNotSentError, CHAT_UPLOAD_ATTACHMENT_MAX_COUNT, sha256Of, uploadAttachments, type PreparedAttachment } from "./browser-upload-attachments.js";
+import { containedWorkspaceDir } from "./contained-workspace-dir.js";

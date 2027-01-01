@@ -53,6 +53,8 @@ it("answers each message at once and gives the reason to the terminal only", asy
     runner.stop();
   }
   expect(failed).toHaveLength(2);
-  expect(failed[0]).toContain("Remote model routes are disabled by local-only mode");
+  for (const reason of failed) {
+    expect(reason).toContain("local-only mode is on (OMEGA_LOCAL_ONLY). Nothing was sent.");
+  }
   expect(asked.filter((url) => url.includes("messages"))).toEqual([]);
 }, 30_000);

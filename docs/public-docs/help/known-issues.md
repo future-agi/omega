@@ -137,7 +137,7 @@ With `redactToolResultSecrets: false`, a successful result goes into the tool me
 
 <details><summary>Source</summary>
 
-Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:1057-1088`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:15-197`), called from `packages/cli/src/cli-main.ts:1864` and `packages/cli/src/cli-main.ts:7402`.
+Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:1062-1093`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:15-197`), called from `packages/cli/src/cli-main.ts:1864` and `packages/cli/src/cli-main.ts:7402`.
 
 </details>
 

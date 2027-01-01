@@ -17,7 +17,7 @@
  */
 import { GATEWAY_SIGNATURE_HEADER, GATEWAY_TIMESTAMP_HEADER, MAX_REPLAY_WINDOW_SEC, verifyHmacSignature, verifyTimestampedSignature } from "./signature.js";
 import { chunkMessage } from "./chunk.js";
-import { deliverStreaming } from "./delivery.js";
+import { deliverStreaming, replyLeftBy } from "./delivery.js";
 import { ECHO_PLATFORM } from "./adapters/echo.js";
 import type { GatewayRunner } from "./runner.js";
 import type { SendRetryOptions } from "./send-retry.js";
@@ -234,7 +234,7 @@ export function createGatewayWebhookRegistry(options: GatewayWebhookRegistryOpti
               platform: entry.platform,
               event,
               attempts: options.retry?.maxAttempts ?? SEND_RETRY_MAX_ATTEMPTS,
-              error: err
+              error: err, ...(result.left !== undefined ? { left: result.left } : {})
             });
             reportError(err, entry.platform, event);
           }
@@ -243,7 +243,7 @@ export function createGatewayWebhookRegistry(options: GatewayWebhookRegistryOpti
             platform: entry.platform,
             event,
             attempts: options.retry?.maxAttempts ?? 1,
-            error
+            error, left: replyLeftBy(error)
           });
           reportError(error, entry.platform, event);
         }

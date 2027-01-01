@@ -2,7 +2,7 @@
 // against the same recorded replies as the steps.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { withRoutedReplay } from "@omega/core/testing";
+import { withRoutedReplay } from "@future-agi/omega-core/testing";
 import { delegationResponder, goalOf, laneOf, LEAD_ANSWER, LEAD_UNFINISHED, MODEL, PLAN } from "../replies.ts";
 import { GOAL } from "../02-delegate-to-a-society.ts";
 import { main as approved } from "./01-approve-each-delegation.ts";

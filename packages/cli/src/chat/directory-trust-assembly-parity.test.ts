@@ -564,7 +564,10 @@ describe("GATE-CMP-019 — no assembly may build the chat approval gate without 
       "code-worker-tool-forge.ts": "forwards",
       // The fixed-society turn forwards the caller's share-tools handler; it never manufactures consent.
       // Its only assignment is checked below, so a new local approving decision cannot hide in this census row.
-      "society/society-turn.ts": "forwards"
+      "society/society-turn.ts": "forwards",
+      // `omega society run --member-copies`: makeChatApproveTool over the workspace (covered by the scan above), inside the rule
+      // for sending data out, which only adds a question.
+      "society/member-copies-runtime.ts": "constructs"
     };
     const suppliers: string[] = [];
     for (const file of sourceFiles(SRC_ROOT)) {

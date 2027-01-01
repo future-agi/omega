@@ -46,7 +46,7 @@ Level: intermediate. Uses: [Workflows](../orchestration/workflows.md), [Scheduli
 
 ## Before you start
 
-- A built checkout ([Installation](../get-started/installation.md)).
+- Install published packages: `npm install @future-agi/omega-core`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/approval-workflow/`.
 - The [Quickstart](../get-started/quickstart.md). [Workflows](../orchestration/workflows.md) explains the graph model in depth; this page introduces what it uses.
 - No API key is needed before [Run it on a real model](#run-it-on-a-real-model). Only the draft calls a model, and every step before that section runs against a recorded reply.
 
@@ -84,7 +84,7 @@ import {
   tool,
   toolStep,
   workflowEdge
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 /** A release: plain JSON, because it is the workflow's input and is stored with the run. */
 export type Release = { version: string; changes: string[] };

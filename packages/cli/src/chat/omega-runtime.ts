@@ -1393,11 +1393,10 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     : options.rewindCheckpoints;
   const env = options.io.env ?? process.env, isOwnTool = (name: string): boolean => options.tools.some((tool) => tool.name === name && builtInToolIdentity(ownField(tool, "annotations")) === name);
   const isFetchedPage = (call: ToolCall, result?: unknown): boolean => forgeWorkspace !== undefined && isOwnTool(call.name) && readsFetchedPage(call, forgeWorkspace, { env, allowCidrs: loadChatConfig(forgeWorkspace, env).webFetch?.allowCidrs }, result);
-  const untrustedTurnRead = options.tools.some((tool) => tool.name === "remember")
-    ? createUntrustedTurnReadTracker(options.tools, {
-        excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS, isFetchedPage, ...(options.trustAllowsAutoApprovals === undefined ? {} : { isTrusted: options.trustAllowsAutoApprovals }), ...(forgeWorkspace !== undefined ? { isOwnText: (call: ToolCall, result: unknown) => isOfTheFolder(call, forgeWorkspace, result) } : {})
-      })
-    : undefined;
+  // In every session, also one without a memory: what a turn has read decides whether a call that could send it out is asked about.
+  const untrustedTurnRead = createUntrustedTurnReadTracker(options.tools, {
+    excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS, isFetchedPage, isMember: (agentId) => agentId !== CHAT_AGENT_ID, ...(options.trustAllowsAutoApprovals === undefined ? {} : { isTrusted: options.trustAllowsAutoApprovals }), ...(forgeWorkspace !== undefined ? { isOwnText: (call: ToolCall, result: unknown) => isOfTheFolder(call, forgeWorkspace, result) } : {})
+  });
   const editHistory = forgeWorkspace !== undefined && benchmarkAssembly === undefined && options.editHistory !== undefined
     ? createEditHistoryMiddleware({ workspaceRoot: forgeWorkspace, history: options.editHistory, tools: options.tools })
     : undefined, filesSeen = editHistory === undefined ? undefined : createFilesSeenMiddleware({ workspaceRoot: forgeWorkspace!, history: options.editHistory!, tools: options.tools });
@@ -1407,7 +1406,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     // Before everything that reads the arguments of a call.
     ...(forgeWorkspace !== undefined ? [homePathMiddleware(options.tools, forgeWorkspace), copyPathMiddleware(options.tools)] : []),
     ...(forgeWorkspace !== undefined && options.writingClaims !== undefined ? [writingCollisionMiddleware(options.writingClaims, forgeWorkspace)] : []), ...(editHistory === undefined ? [] : [insertAsEditMiddleware({ tools: options.tools, workspaceRoot: forgeWorkspace!, undoStack: options.editHistory!.undoStack })]),
-    ...(untrustedTurnRead !== undefined ? [untrustedTurnRead.middleware] : []),
+    untrustedTurnRead.middleware,
     ...(options.tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME) ? [createOrchestrationRefusalStopMiddleware()] : []), // a script refused for a reason a retry cannot change ends the repair loop
     ...(forgeWorkspace !== undefined && benchmarkAssembly === undefined
       ? [
@@ -1437,10 +1436,10 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
           })
         ]
       : []),
-    ...(madePages !== undefined ? [madePages.middleware] : []), ...(editHistory !== undefined ? [filesSeen!.last, editHistory.last] : []), // stays the last that runs beside a tool
+    ...(options.projectChecks !== undefined && benchmarkAssembly === undefined ? [options.projectChecks] : []), ...(madePages !== undefined ? [madePages.middleware] : []), ...(editHistory !== undefined ? [filesSeen!.last, editHistory.last] : []), // stays the last that runs beside a tool
     ...(outsideFiles !== undefined ? [outsideFileMiddleware(outsideFiles)] : []) // writes in place of a file tool
   ];
-  const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const trifectaEgress = untrustedTurnRead === undefined ? undefined : trifectaEgressGate(options.permissionMode ?? (() => "default"), untrustedTurnRead, options.reducedRunStop === undefined ? undefined : options.io); const gateApproveTool = approvalOptions.approveTool === undefined || trifectaEgress === undefined ? approvalOptions.approveTool : trifectaEgress.approveTool(approvalOptions.approveTool); const app = createOmega({ // core reads a tool's own approval policy (shell, terminal_exec) before approvalRequired, so the handler adds the trifecta reason
+  const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const trifectaEgress = trifectaEgressGate(options.permissionMode ?? (() => "default"), untrustedTurnRead, options.reducedRunStop === undefined ? undefined : options.io); const gateApproveTool = approvalOptions.approveTool === undefined ? undefined : trifectaEgress.approveTool(approvalOptions.approveTool); const app = createOmega({ // core reads a tool's own approval policy (shell, terminal_exec) before approvalRequired, so the handler adds the trifecta reason
     ...runtimeWiring,
     ...(forgeWiring === undefined ? {} : {
       toolForgeEngine: forgeWiring.forge,
@@ -1476,11 +1475,11 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     memoryWriteGate: true,
     redactToolResultSecrets: true,
     ...(gateApproveTool === undefined ? {} : { approveTool: chatRuntimeApproveTool({ ...options, approveTool: forgeWiring?.approveTool(gateApproveTool) ?? gateApproveTool }, toolForgeEngine, reducedRunStop) }),
-    ...chatForgeApprovalRequired(untrustedTurnRead !== undefined ? firstApprovalRequirement(
+    ...chatForgeApprovalRequired(firstApprovalRequirement(
       forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired,
       rememberSupersessionApprovalRequirement(untrustedTurnRead.hasUntrustedTurnRead, untrustedTurnRead.hasOutsideText),
-      trifectaEgress?.approvalRequired ?? (() => undefined), // for a tool with no policy of its own (web_fetch); the approve handler covers the rest
-    ) : (forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired), options.trustAllowsAutoApprovals, toolForgeEngine),
+      trifectaEgress.approvalRequired, // for a tool with no policy of its own (web_fetch); the approve handler covers the rest
+    ), options.trustAllowsAutoApprovals, toolForgeEngine),
     trace: options.trace,
     maxTurns: chatMaxTurns,
     ...(options.unboundedTurns === true ? { unboundedTurns: true } : {}),
@@ -1501,7 +1500,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
   if (rewindCheckpoints !== undefined) {
     bindRewindCheckpointStoreToApp(app, rewindCheckpoints);
   }
-  bindChatToolSurfaceToRegistry(app.runtime.providers, toolSurface); if (untrustedTurnRead !== undefined) { bindOutsideTextToApp(app, untrustedTurnRead); bindReadsToApp(app, untrustedTurnRead); }
+  bindChatToolSurfaceToRegistry(app.runtime.providers, toolSurface); bindOutsideTextToApp(app, untrustedTurnRead); bindReadsToApp(app, untrustedTurnRead);
   if (forgeWiring !== undefined) forgeWiring.forge.nameRegistry = app.runtime.tools; forgeWiring?.attachToolSearch(options.forgeHost?.toolSearch);
   const capabilityManifest = createRuntimeCapabilityManifest(app, options.tools, flagshipOrgans);
   for (const tool of [...options.tools, ...app.runtime.tools.list()]) {
@@ -1629,7 +1628,7 @@ export interface ChatOmegaRuntimeOptions {
   /** Optional shared rewind file-checkpoint store; created automatically when a workspace root is available. */
   readonly rewindCheckpoints?: RewindCheckpointStore;
   /** What /undo and /redo can take back; filled as Omega's file tools run. */
-  readonly editHistory?: ChatEditHistory;
+  readonly editHistory?: ChatEditHistory; /** Runs the project's own checks before an answer (`createProjectCheckMiddleware`). */ readonly projectChecks?: RuntimeMiddleware;
   /** Optional observer for `.omega/hooks.json` lifecycle hook audit records. */
   readonly onLifecycleHookAudit?: LifecycleHookAuditObserver;
 }

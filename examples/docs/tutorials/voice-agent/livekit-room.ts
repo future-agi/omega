@@ -3,12 +3,12 @@
 // audio track. livekit-room.test.ts runs it in stand-in rooms, and in a real LiveKit server with a
 // local speech server when both answer.
 import * as rtc from "@livekit/rtc-node";
-import type { OmegaSpeechProvider } from "@omega/core";
+import type { OmegaSpeechProvider } from "@future-agi/omega-core";
 import {
   createLiveKitSpeaker,
   subscribeLiveKitAudioTracks,
   type LiveKitAudioSdk
-} from "@omega/realtime-room-provider";
+} from "@future-agi/omega-realtime-room-provider";
 import { joinRoom } from "./room.ts";
 import { createSpeech } from "./voice-turn.ts";
 

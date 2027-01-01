@@ -53,7 +53,7 @@ The project, as it sits in the repository:
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root.
+- Install published packages: `npm install @future-agi/omega-core @future-agi/omega-gateway`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/support-desk/`.
 - No API key. Every Checkpoint below runs the real OpenAI provider code against recorded replies, and refuses any request that would leave your machine. [Run it on a real model](#run-it-on-a-real-model) switches to your own key.
 - Read [Quickstart](../get-started/quickstart.md) first if you have not run an agent.
 
@@ -73,7 +73,7 @@ A support agent is only as good as what it can look up. Start with one specialis
 
 <!-- include: examples/docs/tutorials/support-desk/01-look-up-orders.ts#L3-L34 -->
 ```ts
-import { agent, createProviderFromModel, runAgent, tool, type ModelProvider } from "@omega/core";
+import { agent, createProviderFromModel, runAgent, tool, type ModelProvider } from "@future-agi/omega-core";
 
 type Order = { item: string; charges: number[]; status: string };
 
@@ -155,7 +155,7 @@ import {
   tool,
   type ModelProvider,
   type ToolApprovalHandler
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { lookupOrder, ORDERS } from "./01-look-up-orders.ts";
 
 /** Refunds your payment provider has paid, as "<order> <amount>". */
@@ -275,7 +275,7 @@ Customers do not know which team they need. A triage agent reads each message an
 
 <!-- include: examples/docs/tutorials/support-desk/03-triage.ts#L3-L28 -->
 ```ts
-import { agent, createOmega, createProviderFromModel, type ModelProvider } from "@omega/core";
+import { agent, createOmega, createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
 import { billingAgent, refundPolicy } from "./02-gate-refunds.ts";
 
 export function securityAgent(model: string) {
@@ -381,7 +381,7 @@ A run sees only what you send it. When the customer writes again, the desk has t
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createProviderFromModel, type Message, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, type Message, type ModelProvider } from "@future-agi/omega-core";
 import { createDesk } from "./03-triage.ts";
 
 /** What the desk keeps per conversation: who has it now, and every message so far. */
@@ -468,7 +468,7 @@ import { EventEmitter, once } from "node:events";
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname } from "node:path";
-import { createProviderFromModel, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
 import {
   SLACK_PLATFORM,
   createGatewayRunner,
@@ -479,7 +479,7 @@ import {
   verifySlackSignature,
   type GatewayLogEvent,
   type GatewayWebhookRegistry
-} from "@omega/gateway";
+} from "@future-agi/omega-gateway";
 import { createSupportDesk } from "./04-remember.ts";
 
 export interface SlackDeskOptions {
@@ -591,7 +591,7 @@ The server listens on `PORT` (default 8080) and keeps conversations in `.omega/s
 
 <details><summary>Source</summary>
 
-The registry's order of checks and its answers: 503 with no secret, 401 for a bad signature, the URL check, then `202 accepted` and the turn in the background (`packages/gateway/src/webhook-registry.ts:234-237`, `packages/gateway/src/webhook-registry.ts:286-343`). The runner denies every sender without `authorize` (`packages/gateway/src/runner.ts:155`), drops a message id it has seen in the chat, and queues turns per session (`packages/gateway/src/runner.ts:264-316`). The Slack signature and its 300-second window (`packages/gateway/src/adapters/slack.ts:24`, `packages/gateway/src/adapters/slack.ts:31-46`).
+The registry's order of checks and its answers: 503 with no secret, 401 for a bad signature, the URL check, then `202 accepted` and the turn in the background (`packages/gateway/src/webhook-registry.ts:234-237`, `packages/gateway/src/webhook-registry.ts:286-343`). The runner denies every sender without `authorize` (`packages/gateway/src/runner.ts:189`), drops a message id it has seen in the chat, and queues turns per session (`packages/gateway/src/runner.ts:319-371`). The Slack signature and its 300-second window (`packages/gateway/src/adapters/slack.ts:24`, `packages/gateway/src/adapters/slack.ts:31-46`).
 
 </details>
 

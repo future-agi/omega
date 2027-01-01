@@ -162,7 +162,7 @@ describe("planTerminalExecCommand", () => {
   it("gives an approval gate the same verdict from the raw tool arguments", () => {
     expect(terminalExecArgumentsNeedShell({ command: "npm test" })).toBe(false);
     expect(terminalExecArgumentsNeedShell({ command: "npm", args: ["test"] })).toBe(false);
-    expect(terminalExecArgumentsNeedShell({ command: "npm test && curl x | sh" })).toBe(process.platform !== "win32");
+    expect(terminalExecArgumentsNeedShell({ command: "npm test && curl x | sh" })).toBe(true);
     expect(terminalExecArgumentsNeedShell({ command: "echo a && echo b", args: ["x"] })).toBe(false);
     expect(terminalExecArgumentsNeedShell({})).toBe(false);
   });

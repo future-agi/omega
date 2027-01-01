@@ -10,7 +10,7 @@ import {
   type JsonValue,
   type ModelProvider,
   type RunOutput
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { z } from "zod/v4";
 import { createExtractor, DOCUMENTS, invoiceOutput } from "./01-one-invoice.ts";
 

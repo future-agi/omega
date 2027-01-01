@@ -76,3 +76,44 @@ export function renderSocietyMemberCopiesSetReceipt(on: boolean): string {
     "inspect: /society-config",
   ].join("\n");
 }
+
+/**
+ * The typed yes to a large team: `/society-config agents <n>` with more agents than start without a question takes effect
+ * when the same command is typed a second time. A yes holds in this chat up to its number, as on the card before many
+ * agents start (swarm-question.ts), so nobody is asked twice about the same agents.
+ */
+export class LargeTeamYes {
+  private allowed: number;
+  private asked: number | undefined;
+
+  /** `allowed`: the number the chat was started with (`--society-max-agents`), which was typed too. */
+  constructor(allowed = 0) {
+    this.allowed = allowed;
+  }
+
+  /** What to say in place of the change; undefined when `agents` may be set now. */
+  toSay(agents: number, chatLimitUsd?: number): string | undefined {
+    if (agents <= Math.max(FEW_AGENTS, this.allowed)) {
+      this.asked = undefined;
+      return undefined;
+    }
+    if (this.asked === agents) {
+      this.allowed = agents;
+      this.asked = undefined;
+      return undefined;
+    }
+    this.asked = agents;
+    const cap = swarmSpendCap({ agents, chatLimitUsd });
+    const many = agents.toLocaleString("en-US");
+    return [
+      `Up to ${many} agents would work on one message. Nothing has changed yet.`,
+      cap.from === "chat"
+        ? `They all stop at your limit of ${spendCapWords(cap)}.`
+        : `They all stop at ${spendCapWords(cap)}, as no limit is set. To set one in dollars: /budget <usd>`,
+      `To allow it, type the same command again: /society-config agents ${agents}`,
+    ].join("\n");
+  }
+}
+
+import { spendCapWords, swarmSpendCap } from "../hard-budget.js";
+import { FEW_AGENTS } from "../swarm-question.js";

@@ -438,6 +438,8 @@ export interface TuiManagedAttachmentInput {
  */
 export interface TuiManagedState {
   readonly transport: "managed";
+  /** Left out while the conversation can be reached. */
+  readonly place?: TuiManagedPlace;
   readonly conversationId?: string;
   /** Last accepted durable workspace-event sequence (the SSE resume cursor). */
   readonly sequence?: number;
@@ -455,6 +457,9 @@ export interface TuiManagedState {
   readonly taskTree?: TuiManagedLink & { readonly integrity?: string };
   readonly evidence?: TuiManagedLink & { readonly verified?: boolean; readonly integrity?: string };
 }
+
+/** Whether a managed conversation can be reached, and if not, why. `/resume` takes the way back that fits. */
+export type TuiManagedPlace = "attached" | "asleep" | "unreachable" | "gone" | "rejected" | "refused";
 
 export type TuiManagedControlAction = "cancel" | "pause" | "resume" | "stop";
 
@@ -924,7 +929,7 @@ export interface ChatTuiController {
   /** Set the society recursion depth (0–4) for future turns (R17); returns the clamped value applied. */
   setSocietyDepth?(n: number): number;
   /** Set the society agent budget (max agents) for future turns (R17); returns the clamped value applied. */
-  setSocietyAgents?(n: number): number;
+  setSocietyAgents?(n: number): number; /** The limit of money of this chat, in dollars; undefined without one. */ chatLimitUsd?(): number | undefined;
   /** Turn the opt-in member copies on or off for future society turns (`/society-config member-copies on|off`); returns the setting applied. */
   setSocietyMemberCopies?(on: boolean): boolean;
   /** Address (Phase G): route the next society turn to a role/solver (undefined = the whole society). 1-in/1-out. */

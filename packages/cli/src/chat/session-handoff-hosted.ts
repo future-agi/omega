@@ -205,68 +205,89 @@ export function createHostedSessionHandoffFire(
         throw new Error("Hosted handoff checkout did not match the sealed commit SHA");
       }
 
-      const omega = options.omegaCommand ?? "omega";
-      const omegaRun = await runChecked(
-        sandbox,
-        omega,
-        [
-          "run",
-          "--spec",
-          "omega.agent.json",
-          "--input",
-          record.instruction,
-          "--durable",
-          "--json",
-          "--run-store",
-          ".omega/handoff-runs.json",
-        ],
-        {
-          cwd: repoDir,
-          ...(options.runEnv === undefined ? {} : { env: options.runEnv }),
-          timeoutMs,
-          maxOutputBytes: 2 * 1024 * 1024,
-        },
-      );
+      const running = sandbox;
+      return await withSessionHandoffAttachments({
+        workspaceRoot: options.workspaceRoot,
+        upload: (file, index) => uploadTo(running, repoDir, file, index, timeoutMs),
+        fire: async (_record, places) => {
+          const omega = options.omegaCommand ?? "omega";
+          const omegaRun = await runChecked(
+            running,
+            omega,
+            [
+              "run",
+              "--spec",
+              "omega.agent.json",
+              "--input",
+              instructionWithFiles(record, places),
+              "--durable",
+              "--json",
+              "--run-store",
+              ".omega/handoff-runs.json",
+            ],
+            {
+              cwd: repoDir,
+              ...(options.runEnv === undefined ? {} : { env: options.runEnv }),
+              timeoutMs,
+              maxOutputBytes: 2 * 1024 * 1024,
+            },
+          );
 
-      // Stage everything the run left, new files included, except Omega's own run state under .omega/.
-      await runChecked(sandbox, "git", ["add", "-A", "--", ".", ":(exclude).omega"], {
-        cwd: repoDir,
-        timeoutMs,
-      });
-      const names = await runChecked(
-        sandbox,
-        "git",
-        ["diff", "--cached", "--name-only", sha, "--"],
-        {
-          cwd: repoDir,
-          timeoutMs,
-          maxOutputBytes: Math.min(maxPatchBytes, 1 * 1024 * 1024),
+          // Stage everything the run left, new files included, except Omega's own run state under .omega/.
+          await runChecked(
+            running,
+            "git",
+            [
+              "add",
+              "-A",
+              "--",
+              ".",
+              ":(exclude).omega",
+              ...(places.length === 0 ? [] : [`:(exclude)${FILES_IN_REPO}`]),
+            ],
+            {
+              cwd: repoDir,
+              timeoutMs,
+            },
+          );
+          const names = await runChecked(
+            running,
+            "git",
+            ["diff", "--cached", "--name-only", sha, "--"],
+            {
+              cwd: repoDir,
+              timeoutMs,
+              maxOutputBytes: Math.min(maxPatchBytes, 1 * 1024 * 1024),
+            },
+          );
+          const patch = (
+            await runChecked(running, "git", ["diff", "--cached", "--binary", sha, "--"], {
+              cwd: repoDir,
+              timeoutMs,
+              maxOutputBytes: maxPatchBytes + 1,
+            })
+          ).stdout;
+          if (Buffer.byteLength(patch, "utf8") > maxPatchBytes) {
+            throw new Error(
+              `Hosted handoff patch exceeds the ${maxPatchBytes}-byte artifact limit`,
+            );
+          }
+          const patchPath = await persistPatch(options.workspaceRoot, record.id, patch);
+          const runId = runIdFromOutput(omegaRun.stdout, `hosted-${record.id}`);
+          const artifact: SessionHandoffArtifactRef = {
+            runId,
+            patchPath,
+            baseSha: sha,
+            headSha: checkedOut,
+            changedFiles: changedFileCount(names.stdout),
+            summary:
+              patch.length === 0
+                ? "Hosted run completed with no working-tree changes."
+                : `${changedFileCount(names.stdout)} file(s) changed in the hosted run.`,
+          };
+          return { status: "completed", runId, artifact };
         },
-      );
-      const patch = (
-        await runChecked(sandbox, "git", ["diff", "--cached", "--binary", sha, "--"], {
-          cwd: repoDir,
-          timeoutMs,
-          maxOutputBytes: maxPatchBytes + 1,
-        })
-      ).stdout;
-      if (Buffer.byteLength(patch, "utf8") > maxPatchBytes) {
-        throw new Error(`Hosted handoff patch exceeds the ${maxPatchBytes}-byte artifact limit`);
-      }
-      const patchPath = await persistPatch(options.workspaceRoot, record.id, patch);
-      const runId = runIdFromOutput(omegaRun.stdout, `hosted-${record.id}`);
-      const artifact: SessionHandoffArtifactRef = {
-        runId,
-        patchPath,
-        baseSha: sha,
-        headSha: checkedOut,
-        changedFiles: changedFileCount(names.stdout),
-        summary:
-          patch.length === 0
-            ? "Hosted run completed with no working-tree changes."
-            : `${changedFileCount(names.stdout)} file(s) changed in the hosted run.`,
-      };
-      return { status: "completed", runId, artifact };
+      })(record);
     } finally {
       if (sandbox !== undefined) {
         await sandbox.dispose?.();
@@ -274,3 +295,38 @@ export function createHostedSessionHandoffFire(
     }
   };
 }
+
+/** Where a task finds its files, from the top of the repository. They are no part of its patch. */
+const FILES_IN_REPO = ".omega-artifacts/handoff-attachments";
+
+async function uploadTo(
+  sandbox: Sandbox,
+  repoDir: string,
+  file: PreparedAttachment,
+  index: number,
+  timeoutMs: number,
+): Promise<string> {
+  const place = `${FILES_IN_REPO}/${sessionHandoffAttachmentName(file.name, index)}`;
+  // Every sandbox writes text; not every one writes bytes.
+  await sandbox.writeFile(`${repoDir}/${place}.b64`, Buffer.from(file.bytes).toString("base64"));
+  const { stdout } = await runChecked(
+    sandbox,
+    "sh",
+    ["-c", 'base64 -d < "$1.b64" > "$1" && rm -f -- "$1.b64" && sha256sum -- "$1"', "sh", place],
+    { cwd: repoDir, timeoutMs },
+  );
+  if (!stdout.trim().replace(/^\\/u, "").startsWith(file.sha256))
+    throw new Error("it did not arrive as it was sent");
+  return place;
+}
+
+function instructionWithFiles(record: SessionHandoffRecord, places: readonly string[]): string {
+  if (places.length === 0) return record.instruction;
+  const files = places.map(
+    (place, index) =>
+      `${index + 1}. ${place} (${record.attachments?.files[index]?.mimeType ?? "file"})`,
+  );
+  return `${record.instruction}\n\n[Files that came with this task: ${files.join("; ")}]`;
+}
+import type { PreparedAttachment } from "./browser-upload-attachments.js";
+import { sessionHandoffAttachmentName, withSessionHandoffAttachments } from "./session-handoff.js";

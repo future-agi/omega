@@ -373,7 +373,7 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
   const shareTools = input.shareTools === false ? undefined : input.shareTools ?? (resolveSocietyShareTools() ? {} : undefined);
   const bound = createElasticExecutionBound(input.signal, maxWallClockMs, "fixed society");
   // One ledger for every call of the turn: the provider path, the member runner and the session budget.
-  const ledger = createSocietyUsageLedger(input.spend !== undefined ? { session: input.spend } : {});
+  const ledger = createSocietyUsageLedger(cappedSwarm(input.spend, Math.max(input.budget?.maxAgents ?? 0, input.roles?.length ?? 0)));
   const provider = ledger.provider(input.provider);
   const diagnostics = createSocietyExecutionRecorder(), planLog = createSocietyPlanLog();
   // The tree as of the last event before the deadline: the partial result names the members that finished in time.
@@ -773,3 +773,4 @@ import { createSocietyPlanLog, societyStoppedInstruction, societyUnfinishedNote,
 
 /** Backstop for a chat team whose members each have their own 20m work / 2h wall limits. */
 const SOCIETY_TEAM_BACKSTOP_MS = 12 * 60 * 60_000;
+import { cappedSwarm } from "./swarm-cap.js"; // last, so the lines above keep their numbers

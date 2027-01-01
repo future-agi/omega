@@ -2,7 +2,7 @@
 // memory store, and hand the next run the lessons before it starts. The store lives under the
 // harness root, not in the workspace, so it outlives every process.
 import { join } from "node:path";
-import { FileMemoryStore, createMemoryRecord, type MemoryStore } from "@omega/core";
+import { FileMemoryStore, createMemoryRecord, type MemoryStore } from "@future-agi/omega-core";
 import { TASK } from "./01-sandbox.ts";
 import type { Decision } from "./02-approval.ts";
 import { defineCoder, startHarness } from "./03-governed.ts";

@@ -7,7 +7,7 @@ import {
   tool,
   type ModelProvider,
   type ToolApprovalHandler
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { lookupOrder, ORDERS } from "./01-look-up-orders.ts";
 
 /** Refunds your payment provider has paid, as "<order> <amount>". */

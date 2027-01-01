@@ -15,7 +15,7 @@ import {
   type AgentWorkflowStreamEvent,
   type ToolDefinition,
   type WorkflowRunRecord
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { releaseTools } from "./01-draft-and-wait.ts";
 import { pendingSignOffs, runStore, type Decision } from "./02-decide-later.ts";
 

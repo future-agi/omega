@@ -87,7 +87,7 @@ pnpm build
 
 <!-- output-of: node packages/cli/dist/index.js --version -->
 ```text
-1.17.3
+1.17.4
 ```
 
 ## 2. Run the agent with no API key
@@ -96,7 +96,7 @@ This is the whole agent. A tool is a name, a description the model reads, an inp
 
 <!-- include: examples/docs/get-started/hello.ts#L3-L38 -->
 ```ts
-import { runAgent, tool } from "@omega/core";
+import { runAgent, tool } from "@future-agi/omega-core";
 import { runExample } from "./run-example.ts";
 
 const FORECASTS: Record<string, string> = {

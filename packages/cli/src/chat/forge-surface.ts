@@ -63,7 +63,7 @@ const DIRECTORY_RULE: Readonly<Record<ChatForgeDirectoryPosture, string>> = {
   reduced: "this directory is reduced: forge_tool, improve_tool and every call of a forged or saved tool ask first; nobody to answer refuses, and full-access mode approves"
 };
 
-function isForgedTool(tool: ToolDefinition): boolean {
+export function isForgedTool(tool: ToolDefinition): boolean {
   const metadata = ownField(tool, "annotations")?.metadata;
   return typeof metadata === "object" && metadata !== null && !Array.isArray(metadata) && (metadata as Record<string, unknown>)["forged"] === true;
 }

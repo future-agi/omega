@@ -1,6 +1,6 @@
 // The quickstart agent: one tool, run once with runAgent. Pass a `vendor:model` string to choose
 // the model; the default is OpenAI's. Each vendor's key comes from its own environment variable.
-import { runAgent, tool } from "@omega/core";
+import { runAgent, tool } from "@future-agi/omega-core";
 import { runExample } from "./run-example.ts";
 
 const FORECASTS: Record<string, string> = {

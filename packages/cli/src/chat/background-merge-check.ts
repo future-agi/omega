@@ -7,6 +7,7 @@ import { printableName } from "../consent-text.js";
 import { argumentToCopy, quotedToCopy } from "../copy-line.js";
 import { ownField } from "../own-fields.js";
 import type { ChatBackgroundTask, ChatBackgroundWorktreeArtifact } from "./background-tasks.js";
+import { savedPatchPath } from "./background-merge-checkout.js";
 import { isBackgroundWorktreePath, type ChatBackgroundWorktree } from "./background-worktrees.js";
 import { eachWithGit, execGit } from "./git-exec.js";
 
@@ -167,13 +168,28 @@ export async function mergeGaps(input: {
       if (status === "D") gaps.push({ path: file, is: "missing", isNew });
       else if (!inContent.has(file)) {
         if (change.mode === "100755") gaps.push({ path: file, is: "not executable", isNew });
-      } else if (isNew || status !== "M" || !change.isText || !(await holdsChange(change, at)))
+      } else if (
+        isNew ||
+        status !== "M" ||
+        (change.isText ? !(await holdsChange(change, at)) : !(await holdsBinary(change)))
+      )
         gaps.push({ path: file, is: "different", isNew });
     });
     const named = gaps.map(
       (gap): MergeGap => (committed.has(gap.path) ? { ...gap, isCommitted: true } : gap),
     );
     return { gaps: named.sort((a, b) => (a.path < b.path ? -1 : 1)), top };
+
+    /** Whether the project has the task's exact binary blob. Binary content is never decoded or merged as text. */
+    async function holdsBinary({ file, id }: RawEntry): Promise<boolean> {
+      return (
+        (
+          await git(top, ["hash-object", "--path", file, "--", path.join(top, file)], task).catch(
+            () => "",
+          )
+        ).trim() === id
+      );
+    }
 
     /** Whether the project has the task's change to a file that both have: merged in, it would change nothing. */
     async function holdsChange({ file, before, id }: RawEntry, at: number): Promise<boolean> {
@@ -264,16 +280,7 @@ export async function leftOutOfMerge(input: {
   const worktree = task.worktree ?? input.recorded;
   if (worktree === undefined) return undefined;
   const isSaved = await input.savePatch().catch(() => false);
-  const saved = (): string | undefined => {
-    const patch = isSaved ? task.recoveryPatch : undefined;
-    // A path read back from a session record can name any file.
-    const inPlace =
-      patch !== undefined &&
-      path.dirname(patch.path) ===
-        path.join(path.resolve(workspaceRoot), ".omega", "background-recovery");
-    return inPlace && patch.files > 0 && existsSync(patch.path) ? patch.path : undefined;
-  };
-  const patch = saved();
+  const patch = savedPatchPath(workspaceRoot, isSaved ? task.recoveryPatch : undefined);
   const checked = await mergeGaps({ workspaceRoot, worktree, patch, askedAt: input.askedAt });
   if (checked?.gaps.length === 0) return undefined;
   const checkout = existsSync(worktree.path) ? worktree.path : undefined;

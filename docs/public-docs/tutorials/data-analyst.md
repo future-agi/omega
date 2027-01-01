@@ -55,7 +55,7 @@ The project, as it sits in the repository:
 
 ## Before you start
 
-- A built checkout ([Installation](../get-started/installation.md)) on Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later. It ships `node:sqlite`, so there is no database server to install.
+- Install published packages: `npm install @future-agi/omega-core`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/data-analyst/`.
 - No API key. Every Checkpoint below runs the real OpenAI provider code against recorded replies, and refuses any request that would leave your machine. [Run it on a real model](#run-it-on-a-real-model) switches to your own key.
 - [Build a SQL analyst](sql-analyst.md) covers read-only query tools in more depth. This page reuses their shape and adds the chart.
 

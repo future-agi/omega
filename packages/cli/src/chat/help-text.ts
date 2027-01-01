@@ -79,7 +79,7 @@ export function chatHelpText(): string {
     ...helpOption("--verify-gate on|off", "A one-shot that changed files is reminded to run the tests. Default: on."),
     ...helpOption("--max-retries <n>", "Resends of a failed request (5xx, timeout, dropped connection; rate limit: up to 90 s). Default 3, or 6 through the gateway; 0 turns retries off."), // packages/core/src/model-retry.ts:40 (DEFAULT_CHAT_MAX_RETRIES)
     ...helpOption("--allow-metered-failover", "Full-screen chat: at a subscription's limit, move to a metered API-key route without asking (charges apply). No effect in -p, --json or --classic."),
-    ...helpOption("--retry-window <seconds>", "After the normal retry/failover budget, keep a trace-free turn pending through transient provider errors for this many seconds. Off by default; capped at 24 hours."),
+    ...helpOption("--retry-window <seconds>", "When the provider stays away longer than the normal retries, park the turn for up to this many seconds. It goes on by itself from its last finished step. Off by default; capped at 24 hours."),
     ...helpOption("--preaction-deny", "Deny non-read-only tool calls before they run. Off by default; stricter gate for unattended runs."),
     ...helpOption("--no-record-tool-arguments", "Omit tool args from turn records. Default: kept, masked (OMEGA_RECORD_TOOL_ARGUMENTS=0)."),
     ...helpOption("--brain-dir <p>", "Shared brain dir (default OMEGA_BRAIN_DIR or ~/.omega/brain); --solo wins."),
@@ -116,7 +116,7 @@ export function chatHelpText(): string {
     ...helpOption("--trust-directory <trusted|reduced>", "Answer the trust prompt in advance (scripted launches)."),
     ...helpOption("--workspace-server <url>", "Attach to a remote workspace (alias: --workspace-server-url)."),
     ...helpOption("--workspace-transport local|daemon|remote|workspace", "Other values refused. Alias: --tui-workspace-transport."),
-    ...helpOption("--workspace-remote, --managed-agent-tui", "Open the remote workspace controller even without a server flag; it still needs a server URL."),
+    ...helpOption("--workspace-remote, --managed-agent-tui", "Open the remote workspace controller even without a server flag; it still needs a server URL. --no-upload: files stay here."),
     ...helpOption("--workspace-agent <id>", "Agent to open in the remote workspace. Alias: --agent-id."),
     ...helpOption("--workspace-title <t>", "Title of the remote workspace conversation. Alias: --title."),
     ...helpOption("--workspace-conversation <id>", "Remote conversation to open. Alias: --conversation-id."),

@@ -1,9 +1,9 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.17.3` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
+Install Omega `v1.17.4` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
 
-## Quick install (GA `v1.17.3`)
+## Quick install (GA `v1.17.4`)
 
 <!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```bash
@@ -23,7 +23,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.17.3   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.17.4   # ghcr.io/future-agi/omega-*
 
 # Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
@@ -154,7 +154,7 @@ Continue to the [Quickstart](quickstart.md).
 <!-- verified-by: scripts/pack-cli.test.mjs -->
 ```text title="pnpm pack:cli --out /tmp/packs (your paths differ)"
 
-> @future-agi/omega-workspace@1.17.3 pack:cli /home/me/omega
+> @future-agi/omega-workspace@1.17.4 pack:cli /home/me/omega
 > node scripts/pack-cli.mjs --out /tmp/packs
 
 pack-cli: step 1/4 (.) pnpm install --frozen-lockfile
@@ -162,8 +162,8 @@ pack-cli: step 2/4 (.) pnpm -r --sort build
 pack-cli: step 3/4 (.) node packages/cli/scripts/bundle.mjs
 pack-cli: step 4/4 (packages/cli/dist-bundle) npm pack --silent --pack-destination /tmp/packs
 pack-cli: the steps' output is in /tmp/packs/pack-cli.log
-CLI tarball: /tmp/packs/omega-cli-1.17.3.tgz
-npm install -g /tmp/packs/omega-cli-1.17.3.tgz
+CLI tarball: /tmp/packs/omega-cli-1.17.4.tgz
+npm install -g /tmp/packs/omega-cli-1.17.4.tgz
 ```
 
 ### One-command install
@@ -275,12 +275,14 @@ State writes, paid-cloud triggers and automatic contacts; the [environment varia
 | `~/.omega/state-version.json`, `~/.omega/backups/` | automatic user-data upgrade on first CLI run after upgrading from an older release | Schema-version receipt and pre-migration backups (`0700`/`0600`) created before upgrading legacy memory stores, configs or credential envelopes |
 | `~/.omega/drive-noted` | any `omega` command, when the drive of this home does not keep users apart | An empty file: Omega has said that once. `omega doctor` always says it |
 | `~/.omega/kept-levels.json` | full-screen `omega chat`, when you choose a permission mode with ⇧⇥ or `/mode` in a trusted folder | The mode of your last chat in each folder, under a hash of the folder's path and a seal that only this computer can make |
+| `~/.omega/limit-cooldowns.json` | full-screen `omega chat`, when a provider says that a plan or a limit is used up | Which provider or model it was, and when the limit ends. A limit that has ended is dropped |
 | `~/.omega/first-start.json`, `~/.omega/memory-keys` | any `omega` command, on its first run in this home; the first save of a project's memory | When this release first ran in an existing home, and a hash of each project memory key Omega made for you (never the key), so a chat can tell your own memory from [one that came with a project](../chat/sandbox-and-safety-trust.md) |
 | `~/.omega/memory-facts` | `omega memory put` or `import` in a project whose memory Omega cannot tell is yours | Two keyed hashes for each fact that you saved there yourself with a version after 1.15.3 (never its words), at most 10,000, so that your chats use these facts and nothing else from that memory. Erasing a fact takes it out. If you delete the file, chats stop using these facts. `memory-facts.lock` is there while a change runs |
 | `~/.omega/earlier-chats.json` | `omega chat`, once, when this home or this project has something from an earlier version of Omega | When Omega looked at the chats from before, and whether something in this home speaks of a model or a server of your own, so that memory gives [words of such a chat](../chat/sessions-and-context-details.md#words-said-on-a-model-of-your-own-computer) to no other provider by itself. No words, names or addresses. Readable only by you |
 | `~/.omega/profiles.json`, `~/.omega/profiles.key`, `~/.omega/profiles/<name>/` | chat's `/profiles` | Named profiles, and the key that signs their exports. These stay in the base home under `OMEGA_PROFILE`. `profiles/<name>/` holds that profile's own copy of the `~/.omega` files above. A registry that does not parse is moved to `profiles.json.corrupt-<time>` |
 | `~/.omega/gateway.json`, `~/.omega/gateway-pairing.json`, `~/.omega/gateway-identity.json`, `~/.omega/gateway-salt` | `omega gateway connect`, `approve` and `disconnect` | For the managed gateway server, not stored under a profile: bot tokens and webhook secrets in plain text, readable only by you (treat it as a secret), pairing requests, linked identities, and the salt pairing codes are hashed with |
 | `~/.omega/gateway-dedupe.json` | `omega gateway` | The ids of the last 4096 messages the local Telegram bot answered or is answering, each with its bot's id, so one Telegram sends again after a restart or to a second copy of the bot is not answered twice; also which process is answering, with the name of its machine. Readable only by you |
+| `~/.omega/gateway-replies.json` | `omega gateway` | Each reply on its way out, until it is delivered. After a crash the bot sends the parts that are left, and none twice. Readable only by you |
 | `~/.omega/gateway/<workspace>/<platform>-user-<id>-<digest>/` | `omega gateway`, when it admits more than one user | One directory per sender, created readable only by you, with every directory from `gateway/` down. The chat run for that sender keeps its session store (`chat-sessions.v2/`), memory store (`chat-memory.json` and the files beside it) and brain (`brain/`) there, so one user's chats do not reach another's. `<workspace>` is a digest of the working directory. With one allowed user the stores stay in `<workspace>/.omega/`. The bot refuses to start when `~/.omega/gateway` is inside the working directory |
 | `~/.omega/container-sandboxes/` | `@omega/core`'s container sandbox (`defineHarness` with `sandbox: "container"`) when no `baseDir` is set | One `omega-csbx-*` directory per sandbox workspace, and ownership records in `.omega-container-workspace-ownership/`. `OMEGA_HOME` does not move it |
 | Your git credential stores, such as `~/.config/git/credentials`, `~/.git-credentials`, `~/.ssh` and `~/.cargo/credentials` | Delegated work's review and merge git, on macOS | Read-only: the sandbox profile denies those paths to that git and the programs it starts. Nothing is written there. On Linux that git is refused instead |

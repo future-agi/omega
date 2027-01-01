@@ -7,7 +7,7 @@ import {
   runWideResearch,
   type ModelProvider,
   type WideResearchItemResult
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { createExtractor, DOCUMENTS, type CheckedInvoice } from "./01-one-invoice.ts";
 import { extractWithRepair, type DocumentInput, type Extractor } from "./02-repair.ts";
 

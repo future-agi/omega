@@ -19,10 +19,10 @@ import {
   type RunOutput,
   type ToolApprovalRequest,
   type TraceEvent
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { MODELS } from "../../_shared/models.ts";
 import { readStoreFileSync } from "../../../../scripts/lib/store-text.mjs";
-import { withReplay } from "@omega/core/testing";
+import { withReplay } from "@future-agi/omega-core/testing";
 import { issueRefund, lookUpOrder, ORDERS, refundAgent, refundPolicy, refundsPaid } from "./01-refund-agent.ts";
 import { WITH_CARD } from "./02-redact-personal-data.ts";
 import { deskReply, GUARDRAILS as STEP3_GUARDRAILS, PAYOUT_QUESTION, SAFE_REPLY } from "./03-block-leaks.ts";

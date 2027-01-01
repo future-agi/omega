@@ -7,7 +7,7 @@ import {
   type Charter,
   type ModelProvider,
   type SocietyTreeStreamEvent
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { QUOTES } from "./01-route-to-a-specialist.ts";
 
 export const DEADLINE_DAYS = 14;

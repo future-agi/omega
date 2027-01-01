@@ -7,7 +7,7 @@ import {
   createSpendBudgetLedger,
   createSpendBudgetedModelProvider,
   type ModelProvider
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { approveDelegation, delegateTool, GOAL, leadAgent } from "./02-delegate-to-a-society.ts";
 
 const PRICE = { inputPerMillionUsd: 5, outputPerMillionUsd: 20 }; // placeholder rates

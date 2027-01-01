@@ -7,7 +7,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { withReplay, type RecordedRequest, type ReplayExchange } from "@omega/core/testing";
+import { withReplay, type RecordedRequest, type ReplayExchange } from "@future-agi/omega-core/testing";
 import { main as step1 } from "./01-remember-the-conversation.ts";
 import { main as step2 } from "./02-remember-the-user.ts";
 import { EMAIL, EXAMPLE_KEY, TURN, main as step3 } from "./03-keep-secrets-out.ts";

@@ -40,6 +40,30 @@ import { openChatWorkspace } from "../workspace-root.js";
  * here only when a start fails. If omega's own files cannot be loaded, that import fails too: then this says so,
  * with the error's code, the name of a missing file without its folders, and nothing else from it.
  */
+/** The chat stands and takes keys by then, and a first message has rarely been sent. */
+const CERTIFICATE_LOOK_MS = 1_500;
+
+/**
+ * Looks, beside the chat, whether this computer trusts the certificate of the chosen provider, and says it when not. The start
+ * waits for nothing of it, nor does the end of the program, and nothing else that goes wrong here is said: the first message says that better.
+ */
+export function tellUntrustedCertificate(
+  provider: string | undefined,
+  env: NodeJS.ProcessEnv,
+  say: (text: string) => void,
+  load: () => Promise<Pick<typeof import("../local-diagnostics.js"), "addressOfProvider" | "certificateProblemAt">> = () => import("../local-diagnostics.js"),
+): void {
+  if (provider === undefined || ["", "echo", "managed", "claude-code"].includes(provider)) return;
+  setTimeout(() => {
+    void (async () => {
+      const { addressOfProvider, certificateProblemAt } = await load();
+      const address = await addressOfProvider(provider, env);
+      const found = address === undefined ? undefined : await certificateProblemAt(address, { env });
+      if (found !== undefined) say((await import("../auth-error-hint.js")).untrustedCertificateNotice(found.host, found.problem));
+    })().catch(() => undefined);
+  }, CERTIFICATE_LOOK_MS).unref();
+}
+
 export async function startupFailureText(
   error: unknown,
   load: () => Promise<Pick<typeof import("./turn-error-copy.js"), "formatTuiStartupException">> = () =>
@@ -1033,6 +1057,7 @@ export async function tryRunFastChatTui(
   await loopTurn();
   keysHidden("what comes next");
   await loopTurn();
+  let aboveScreen: ((text: string) => void) | undefined;
   const { waitUntilExit, unmount, clear } = render(
     createElement(BootableChatRoot, {
       args: expandedArgs,
@@ -1043,6 +1068,7 @@ export async function tryRunFastChatTui(
       env,
       altScreen,
       onAppLoaded: (writeAboveScreen, isFailed = false) => {
+        aboveScreen = writeAboveScreen;
         // The command that goes on with this chat repeats the options of this start (`chatCommand` does it for its own).
         if (checked === undefined && !isFailed) void import("../go-on-command.js").then(({ rememberLaunch }) => rememberLaunch(expandedArgs, launchEnv));
         if (noticeStarted || (checked !== undefined && !isFailed)) return;
@@ -1057,6 +1083,7 @@ export async function tryRunFastChatTui(
         preparedRef = prep;
         prep.bindUnmount(unmount);
         prep.openTerminalTitle();
+        tellUntrustedCertificate(prep.appProps.initialStatus?.providerId, launchEnv, altScreen ? sayInChat : (text) => { if (!toldInChat(text)) aboveScreen?.(`${text}\n`); });
       },
       onAbortEarly: leave,
       queuedRef,
@@ -1106,7 +1133,7 @@ import { holdPasteMarks } from "../../terminal-paste-marks.js";
 import { EnterAgainEnds, NOT_SENT, useEnterAgain } from "./components/enter-again.js";
 import { plainNameText } from "../terminal-text-sanitizer.js";
 import { clearFirstScreen, standFirstScreen } from "../first-screen.js";
-import { keepBeforeChat, neverSaid, sayInChat } from "../before-chat.js";
+import { keepBeforeChat, neverSaid, sayInChat, toldInChat } from "../before-chat.js";
 import { newLines, noMessageSentYet } from "./whats-new.js";
 import { cardFitsBelow, hasStartPage, rowsAboveStart, showFor, starSize, type StartLook, startLook, startMoves, type StartShow } from "./start-picture.js";
 import { starOnScreen } from "./components/StartStar.js"; import { tuiColourDepth } from "./theme.js";

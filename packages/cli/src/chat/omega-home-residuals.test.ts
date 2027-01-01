@@ -2,7 +2,9 @@ import { mkdir, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { omegaHomeResiduals } from "./omega-home-residuals.js";
+import { readFile } from "node:fs/promises";
+import { keepSocietyRun, societyRunStorePath } from "../society/run-record.js";
+import { eraseSocietyRuns, omegaHomeResiduals } from "./omega-home-residuals.js";
 
 const roots: string[] = [];
 const make = async (): Promise<string> => {
@@ -57,5 +59,53 @@ describe("omegaHomeResiduals", () => {
         facts: ["heron-four"],
       }),
     ).toEqual([".omega/handoff-attachments"]);
+  });
+
+  it("detects and erases matching runs from OMEGA_HOME/society-runs.sqlite without leaving raw bytes", async () => {
+    const root = await make();
+    const home = path.join(root, "home");
+    const env = { HOME: home };
+    const store = societyRunStorePath(env)!;
+    await keepSocietyRun(store, {
+      goal: "private fact 7f2a",
+      model: "echo",
+      result: "echo private fact 7f2a",
+      status: "succeeded",
+      startedAt: Date.now(),
+      report: { members: [{ output: "private fact 7f2a" }] },
+    });
+    await keepSocietyRun(store, {
+      goal: "unrelated safe goal",
+      model: "echo",
+      result: "unrelated safe result",
+      status: "succeeded",
+      startedAt: Date.now(),
+      report: { members: [] },
+    });
+
+    expect(omegaHomeResiduals({ env, facts: ["private fact 7f2a"] })).toEqual([
+      "OMEGA_HOME/society-runs.sqlite",
+    ]);
+
+    expect(eraseSocietyRuns({ env, facts: ["private fact 7f2a"] })).toEqual({ erased: 1 });
+    expect(omegaHomeResiduals({ env, facts: ["private fact 7f2a"] })).toEqual([]);
+    const raw = await readFile(store);
+    expect(raw.includes(Buffer.from("private fact 7f2a", "utf8"))).toBe(false);
+    expect(raw.includes(Buffer.from("unrelated safe goal", "utf8"))).toBe(true);
+  });
+
+  it("fails closed when society-runs.sqlite is a symlink", async () => {
+    const root = await make();
+    const home = path.join(root, "home");
+    const omega = path.join(home, ".omega");
+    const outside = path.join(root, "outside.sqlite");
+    await mkdir(omega, { recursive: true });
+    await writeFile(outside, "private fact 7f2a");
+    await symlink(outside, path.join(omega, "society-runs.sqlite"));
+    const env = { HOME: home };
+    expect(eraseSocietyRuns({ env, facts: ["private fact 7f2a"] }).failed).toBeDefined();
+    expect(omegaHomeResiduals({ env, facts: ["private fact 7f2a"] })).toEqual([
+      "OMEGA_HOME/society-runs.sqlite",
+    ]);
   });
 });

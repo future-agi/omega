@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, onTestFinished } from "vitest";
 import type { ModelProvider, ModelRequest, ModelResponse } from "@omega/core";
 import { societyCommand } from "./society-command.js";
 import { createDockerVerifierSandbox, type SocietyModelResolver, type SocietyRunReport } from "./society-run-command.js";
@@ -79,7 +82,9 @@ describe("omega society run --route tree verification reporting", () => {
   it("fails non-zero and reports execution failure when a runnable block actually executes and fails", async () => {
     const failingBash = "```bash\nexit 3\n```";
     const resolveModel = resolverFor(fixedBlockProvider(failingBash));
-    const env = { ...process.env, OMEGA_SOCIETY_VERIFY_UNCONFINED: "1" };
+    const home = await mkdtemp(path.join(tmpdir(), "omega-tree-verification-"));
+    onTestFinished(() => rm(home, { recursive: true, force: true }));
+    const env = { ...process.env, OMEGA_HOME: home, OMEGA_SOCIETY_VERIFY_UNCONFINED: "1" };
 
     const jsonIo = capture();
     const code = await societyCommand(

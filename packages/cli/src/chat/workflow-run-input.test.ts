@@ -412,9 +412,52 @@ describe("workflow run input builder", () => {
         expect(built({ personAtTerminal }).statusControl).toBeUndefined();
         expect(built({ personAtTerminal }).history).toEqual([]);
       }
-      expect(built({ organismAutoRoute: true }).statusControl).toBeDefined(); // the words may choose the way
     },
   );
+
+  const withWords = (prompt: string, more: object = { organismAutoRoute: true }) =>
+    buildChatWorkflowRunInput({ input: prompt, routeText: prompt, history: [], ...more });
+
+  it.each([
+    "run the tests and tell me which failed",
+    "remove the running total from the task page",
+    "please update the task page with the current count",
+    "can you run the benchmark and show me what failed?",
+    "can we add a running total to the task page?",
+    "what failed in the last run? rerun it",
+    "check why the run failed and repair it",
+    "wait for the run to complete, then deploy it",
+    "show the progress of each task as a bar on the page",
+    "give me a script that prints the status of every running task",
+    "restart the failed task",
+    "update the task status to done when a run is complete",
+    "inspect the function that prints the status of a task",
+    "Add a status column to the task list.\nIs the queue done?",
+    "the run failed again, find out why",
+  ])("%s: a work request is never a status question, also where the words may choose the way", (prompt) => {
+    for (const more of [{ organismAutoRoute: true }, { override: "organism" }, { override: "society" }, { override: "elastic" }]) {
+      const built = withWords(prompt, more);
+      expect(built.statusControl).toBeUndefined();
+      expect(built.history.map((message) => String(message.content)).filter((text) => parseChatWorkflowStatusInspectionControl(text) !== undefined)).toEqual([]);
+    }
+  });
+
+  it.each([
+    "what's the progress of the run?",
+    "show me the progress of the run",
+    "can you give me a status update on the background tasks?",
+    "status of the background tasks",
+    "is the benchmark still running?",
+    "did we finish the roadmap work?",
+    "tell me which tasks failed",
+    "should we wait for the run to complete?",
+    "check the status of the queue",
+    "Inspect the current task status and report what is running.",
+    "Check the current running status of the build task",
+    "I want to know the progress of the task",
+  ])("%s: a question about the state of the work still is one", (prompt) => {
+    expect(withWords(prompt).statusControl).toBeDefined();
+  });
 
   it("keeps progress/pause questions direct while injecting read-only status inspection control", () => {
     const prompt = "what's the progress? should we wait for the run to complete or are we continuing a new thing?";

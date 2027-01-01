@@ -15,7 +15,7 @@ delete process.env.OMEGA_LIVE_MODEL; // a keyless test never picks up a live mod
 const printed = (t: TestContext) => t.mock.method(console, "log", () => {});
 const lines = (log: ReturnType<typeof printed>) => log.mock.calls.map((call) => call.arguments.join(" "));
 
-test("challenge 1: the two days on SQLite print the same lines as on pgvector", async (t) => {
+test("challenge 1: the two days on a local database print the same lines as on pgvector", async (t) => {
   const log = printed(t);
   await keyless(twoDays);
   const onPgvector = lines(log);

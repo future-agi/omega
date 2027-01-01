@@ -10,7 +10,7 @@ import {
   FileMemoryStore,
   tool,
   type ModelProvider
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { send, type Turn } from "./01-remember-the-conversation.ts";
 
 export const remember = tool({

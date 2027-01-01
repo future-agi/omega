@@ -67,7 +67,7 @@ import {
   type ChatBackgroundTaskSettlementHandler,
   type ChatBackgroundTaskSettlementStatus,
 } from "./background-task-events.js";
-import { leftOutOfMerge } from "./background-merge-check.js"; import {
+import { backgroundMergeCheckout } from "./background-merge-checkout.js"; import {
   exportBackgroundWorktreePatch,
   ignoredInWorktree,
   prepareBackgroundWorktree,
@@ -223,7 +223,7 @@ export interface ChatBackgroundRuntimeInput {
 export interface ChatBackgroundMergeRoute {
   readonly taskId: string;
   readonly artifactId: string;
-  readonly prompt: string;
+  readonly prompt: string; /** The task's checkout, which the file tools may read until the merge turn ends. */ readonly readRoot?: string;
 }
 
 export interface ChatBackgroundMergeUnavailable {
@@ -2191,13 +2191,19 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (task === undefined || task.status !== "done" || artifact === undefined) {
       return { id, ...(task !== undefined ? { task } : {}) };
     }
-    if (!mergesAskedAt.has(task.id)) mergesAskedAt.set(task.id, Date.now()); return {
+    const checkout = artifact.worktree === undefined ? undefined : backgroundMergeCheckout({ workspaceRoot: input.workspaceRoot, worktree: artifact.worktree, recoveryPatch: task.recoveryPatch }); if (!mergesAskedAt.has(task.id)) mergesAskedAt.set(task.id, Date.now()); return {
       taskId: task.id,
       artifactId: artifact.id,
-      prompt: buildMergeBackgroundArtifactPrompt(artifact)
+      prompt: buildMergeBackgroundArtifactPrompt(artifact, checkout), ...(checkout?.readRoot !== undefined ? { readRoot: checkout.readRoot } : {})
     };
   };
 
+  /** The level of the chat lets edits go by themselves, in a folder that the person trusts. */
+  const writesUnasked = (): boolean => {
+    const at = { workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env };
+    const level = levelInFolder(input.permissionMode?.() ?? "default", at);
+    return (level === "auto-edit" || level === "full-access") && directoryTrustAutoApprovalGate(at)();
+  };
   const recordMergeReceipt = async (
     receiptInput: ChatBackgroundMergeReceiptInput
   ): Promise<ChatBackgroundArtifact | undefined> => {
@@ -2206,7 +2212,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (task === undefined || artifact === undefined || artifact.id !== receiptInput.artifactId) {
       return undefined;
     }
-    const receiptArtifact = appendBackgroundMergeReceipt(artifact, receiptInput.turn, receiptInput.deltas, await leftOutOfMerge({ workspaceRoot: input.workspaceRoot, task, recorded: artifact.worktree, askedAt: mergesAskedAt.get(task.id) ?? 0, savePatch: () => recoveryPatchSecured(task) }));
+    // Only where the chat writes files without a question. Elsewhere the receipt names them, with the command that brings them.
+    const binary = artifact.worktree === undefined || !writesUnasked() ? [] : (await (await import("./background-merge-binary.js")).mergeBinaryFiles({ workspaceRoot: input.workspaceRoot, worktree: artifact.worktree, hasMerged: receiptInput.deltas.length > 0 })).copied;
+    const binaryDeltas = binary.map((file) => ({ path: file, before: null, after: "" }));
+    const receiptArtifact = appendBackgroundMergeReceipt(artifact, receiptInput.turn, [...receiptInput.deltas, ...binaryDeltas], await (await import("./background-merge-check.js")).leftOutOfMerge({ workspaceRoot: input.workspaceRoot, task, recorded: artifact.worktree, askedAt: mergesAskedAt.get(task.id) ?? 0, savePatch: () => recoveryPatchSecured(task) }));
     task.artifact = receiptArtifact;
     task.result = receiptArtifact.result;
     // A no-change review leaves the source payload unmerged; keep it available for another review.
@@ -2214,7 +2223,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const applied = receiptArtifact.mergeReceipts?.at(-1)?.status === "applied";
     if (task.worktree !== undefined && applied) {
       const mergedWorktree = task.worktree;
-      const paths = [...new Set(receiptInput.deltas.map((delta) => delta.path).filter((path) => path.length > 0))];
+      const paths = [...new Set([...receiptInput.deltas, ...binaryDeltas].map((delta) => delta.path).filter((path) => path.length > 0))];
       const commit = mergedWorktree.commit ?? mergedWorktree.baseRef;
       const affectedTaskIds: string[] = [];
       const notification = `A different background lane merged ${mergedWorktree.branch} @ ${commit.slice(0, 12)} (${paths.length > 0 ? paths.join(", ") : "the merged changes"}). Rebase this lane onto the current workspace before continuing, or stop if its work is no longer needed.`;

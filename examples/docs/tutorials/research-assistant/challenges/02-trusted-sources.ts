@@ -9,7 +9,7 @@ import {
   decidePromotion,
   type MemoryEventLog,
   type WebFetchPort
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { QUESTION, liveWeb, researchTools } from "../01-researcher.ts";
 import { PARTS, researcher, researchWorkflow } from "../02-fan-out.ts";
 import { SCOPE, claimTool } from "../03-verified-claims.ts";

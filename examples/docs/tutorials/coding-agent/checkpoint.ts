@@ -5,7 +5,7 @@
 //   node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/tutorials/coding-agent/checkpoint.ts 1
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { withReplay, type ReplayFixture } from "@omega/core/testing";
+import { withReplay, type ReplayFixture } from "@future-agi/omega-core/testing";
 import { main as step1 } from "./01-sandbox.ts";
 import { main as step2 } from "./02-approval.ts";
 import { main as step3 } from "./03-governed.ts";

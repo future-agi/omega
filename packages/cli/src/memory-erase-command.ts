@@ -199,7 +199,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const unclearLines = listed.filter((record) => lineUsers.get(record.id)?.has(null) === true && !selected.some(({ id }) => id === record.id));
   const userFiles = ownerId === undefined ? undefined : await filesOfUser(ownerId, transcripts, last("--session-store"), unclearLines.length);
   const pastTurns = await pastTurnsOf(selection, [...records, ...noted], transcripts, storePath);
-  const { omegaHomeResiduals } = await import("./chat/omega-home-residuals.js");
+  const { eraseSocietyRuns, omegaHomeResiduals } = await import("./chat/omega-home-residuals.js");
   let homeResiduals = omegaHomeResiduals({ storePath, env: process.env, facts: [...records, ...noted].map(({ content }) => content) });
   if (records.length === 0 && noted.length === 0 && blocks.length === 0 && (transcripts?.records.length ?? 0) === 0 && pastTurns.matched === 0 && (transcripts === undefined || (userFiles?.plans.files.length ?? 0) + (userFiles?.tasks.count ?? 0) === 0)) {
     const turns = dryRun || ownerId === undefined ? undefined : pastTurns.left(), stays = turns !== undefined && ["trajectoriesLeft", "trajectoryFilesFailed"].some((name) => turns.fields[name] !== undefined) ? turns.text([]) : undefined; return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_NO_RECORDS", `0 records erased: no record in ${shown(path.basename(storePath))}${transcripts !== undefined ? ` and no chat session in ${shown(path.basename(transcripts.storePath))}` : ""} matches (${words}).${stays === undefined ? "" : ` Not erased here: ${stays}`}${kept.stays === undefined ? "" : ` ${kept.stays}`}${(userFiles?.lines() ?? []).map((line) => ` ${line.replace(/^s/u, "S")}.`).join("")}`, nothingMatchesHint(selection)), 1);
@@ -254,7 +254,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const notedReceipts = noted.length > 0 ? await verifiablyDeleteMemories(store, noted.map(({ id }) => id), { reason, requestedBy }) : [], notedLeft = notedReceipts.filter((receipt) => receipt.found && !receipt.verified && !heldTextSignature(receipt));
   const firstPass = ids.length > 0 ? await verifiablyDeleteMemories(store, ids, { reason, requestedBy }) : []; const blockReceipts = await eraseSelectedBlocks(store, blocks, receiptDir, { reason, requestedBy });
   const turnsErased = pastTurns.erase(), plansKept = userFiles?.erase() ?? []; // before the chats: only they say whose a plan of an earlier release or a past turn is
-  homeResiduals = omegaHomeResiduals({ storePath, env: process.env, facts: [...records, ...noted].map(({ content }) => content) });
+  const eraseFacts = [...records, ...noted].map(({ content }) => content); eraseSocietyRuns({ env: process.env, facts: eraseFacts }); homeResiduals = omegaHomeResiduals({ storePath, env: process.env, facts: eraseFacts });
   const sessionReceipts = transcripts !== undefined ? await transcripts.module.eraseChatSessions(transcripts.storePath, transcripts.records, receiptDir, { reason, requestedBy }) : [];
   // each receipt that read verified=false is re-checked once, after the whole set is erased.
   const recheck = await recheckUnverified(store, records, firstPass, { reason, requestedBy });
@@ -913,7 +913,7 @@ async function filesOfUser(ownerId: string, transcripts: SelectedTranscripts | u
       ...unclear.map((file) => `still stored: ${name(file)}, a plan that can be this user's. Nothing says who made it, and no chat uses it; delete the file to remove it`),
       ...(unclearLines > 0 ? [`still stored: ${unclearLines} line${unclearLines === 1 ? "" : "s"} that a chat kept ("Remember ...") and that ${unclearLines === 1 ? "does" : "do"} not say who said ${unclearLines === 1 ? "it" : "them"}. No chat uses ${unclearLines === 1 ? "it" : "them"}; omega memory list shows ${unclearLines === 1 ? "it" : "them"}`] : []),
       ...(shares > 0 ? [`still stored: ${shares} shared page${shares === 1 ? "" : "s"} that ${shares === 1 ? "is" : "are"} this user's or can be. .omega/shares/index.json has the id${shares === 1 ? "" : "s"}; /share revoke <id> in a chat takes one back`] : []),
-      ...(runs > 0 ? [`still stored: ${runs} offloaded run${runs === 1 ? "" : "s"} that ${runs === 1 ? "is" : "are"} this user's or can be, in .omega/handoff-runs.json`] : [])
+      ...(runs > 0 ? [`still stored: ${runs} offloaded run${runs === 1 ? "" : "s"} that ${runs === 1 ? "is" : "are"} this user's or can be, in .omega/handoff-runs.json${isThere("handoff-attachments") ? ", with the files of its tasks in .omega/handoff-attachments" : ""}`] : [])
     ],
     fields: (kept) => ({
       ...(Math.max(tasks.count, erased?.erased ?? 0) === 0 ? {} : goes ? { scheduledTasksMatched: Math.max(tasks.count, erased?.erased ?? 0), scheduledTasksErased: erased?.erased ?? 0 } : { scheduledTasksLeft: tasks.count }),

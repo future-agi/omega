@@ -9,7 +9,7 @@ import { SqliteMemoryStore } from "@omega/core";
 import { replyExchange, withReplay } from "@omega/core/testing";
 import { main } from "./sqlite-agent.ts";
 
-test("an agent recalls and writes through the core SqliteMemoryStore", async (t) => {
+test("an agent recalls and writes through a database-backed memory store", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "omega-docs-sqlite-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const model = "openai:gpt-6-luna";

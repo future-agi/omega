@@ -1,7 +1,7 @@
 // Step 3: the same query tool, made safe to hand to a model. It refuses anything but a read with
 // a clear message, returns at most 50 rows, and turns a SQLite error into advice the model can use.
 import { DatabaseSync } from "node:sqlite";
-import { runAgent, tool } from "@omega/core";
+import { runAgent, tool } from "@future-agi/omega-core";
 import { describeDatabase, printRun } from "./01-describe-the-database.ts";
 import { jsonRow } from "./02-run-read-only-queries.ts";
 import { createShop } from "./shop.ts";

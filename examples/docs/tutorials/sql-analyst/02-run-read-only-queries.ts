@@ -1,7 +1,7 @@
 // Step 2: the analyst writes its own SQL. run_query runs one query on a read-only connection, so
 // whatever the model sends, SQLite refuses to change the file.
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
-import { runAgent, tool, type JsonValue } from "@omega/core";
+import { runAgent, tool, type JsonValue } from "@future-agi/omega-core";
 import { describeDatabase, printRun } from "./01-describe-the-database.ts";
 import { createShop } from "./shop.ts";
 

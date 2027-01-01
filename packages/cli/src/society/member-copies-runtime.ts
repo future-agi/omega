@@ -25,6 +25,7 @@ import {
 } from "@omega/core";
 import { chatTools } from "../chat/agent-runtime.js";
 import { createUntrustedTurnReadTracker, makeChatApproveTool, requestChatConfirmation, trifectaEgressGate, type UntrustedTurnReadTracker } from "../chat/approval-gate.js";
+import { firstApprovalRequirement } from "../chat/unattended-trust-gate.js";
 import { enforceDeclinedWrites } from "../chat/declined-write-gate.js";
 import { directoryTrustAutoApprovalGate } from "../chat/directory-trust.js";
 import { askingAsLane } from "../chat/lane-approval-origin.js";
@@ -172,24 +173,38 @@ function chatGate(input: SocietyRunToolRuntimeInput, sessionId: string, root: st
   return readTracker === undefined ? base : trifectaEgressGate(() => "default", readTracker).approveTool(base);
 }
 
+/**
+ * What the members of one run have read, counted together as in chat: what one has read from outside and what another has read that is
+ * private. A member that is done hands its answer to those that depend on it, so its marks stay until the run ends.
+ */
+function teamReadTracker(input: SocietyRunToolRuntimeInput, tools: readonly ToolDefinition[]): UntrustedTurnReadTracker {
+  return createUntrustedTurnReadTracker(tools, {
+    retainAcrossAgents: true,
+    isMember: () => true,
+    isOneTeam: true,
+    isTrusted: directoryTrustAutoApprovalGate({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env }),
+  });
+}
+
 /** The runtime a run's members share: the named chat tools, the chat's sandbox policy and its approval gate (`gate` replaces it). */
-function societyRunToolRuntime(input: SocietyRunToolRuntimeInput, toolNames: readonly string[], instructions: string, sessionId: string, gate?: ToolApprovalHandler, retainReads = false, retainedTracker?: UntrustedTurnReadTracker) {
+function societyRunToolRuntime(input: SocietyRunToolRuntimeInput, toolNames: readonly string[], instructions: string, sessionId: string, gate?: ToolApprovalHandler, reads?: UntrustedTurnReadTracker) {
   const { provider, workspaceRoot, io } = input;
   const tools = chatTools(provider).filter((tool) => toolNames.includes(tool.name));
-  const readTracker = retainedTracker ?? (retainReads ? createUntrustedTurnReadTracker(tools, { retainAcrossAgents: true, isTrusted: directoryTrustAutoApprovalGate({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env }) }) : undefined);
-  const approveTool = gate ?? chatGate(input, sessionId, workspaceRoot, io, readTracker);
+  const approveTool = gate ?? chatGate(input, sessionId, workspaceRoot, io);
   holdToolCallsToRules(io.env ?? process.env, { hasGate: true });
+  const readTracker = reads ?? teamReadTracker(input, tools);
+  const dataOut = trifectaEgressGate(() => "default", readTracker, input.isTty || io.confirm !== undefined ? undefined : io);
   const runtimeFor = (model: ModelProvider) => new OmegaRuntime({
     providers: new ProviderRegistry().register(model),
     tools: tools.reduce((registry, tool) => registry.register(tool), new ToolRegistry()),
     // A run's own sandbox, as chat's; a copy member's tools swap in a sandbox rooted at its copy.
-    ...(readTracker === undefined ? {} : { middleware: [readTracker.middleware] }),
     sandboxFactory: () => laneSandbox(sessionId, workspaceRoot, input.workspaceRoot),
-    approveTool,
-    approvalRequired: toolRuleRequirement(io.env ?? process.env, () => undefined, () => workspaceRoot),
+    middleware: [readTracker.middleware],
+    approveTool: dataOut.approveTool(approveTool),
+    approvalRequired: firstApprovalRequirement(toolRuleRequirement(io.env ?? process.env, () => undefined, () => workspaceRoot), dataOut.approvalRequired),
   });
   const baseAgent: AgentSpec = { id: "omega-society-run", name: "Omega Society", instructions, model: provider.id, tools: tools.map((tool) => tool.name) };
-  return { runtime: runtimeFor(provider), runtimeFor, tools, baseAgent, readTracker };
+  return { runtime: runtimeFor(provider), runtimeFor, tools, baseAgent };
 }
 
 /**
@@ -230,10 +245,10 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
   };
   const memberGate = new AsyncScope<ToolApprovalHandler>();
   const retainedTools = chatTools(input.provider).filter((tool) => SOCIETY_MEMBER_COPY_TOOL_NAMES.includes(tool.name));
-  const readTracker = createUntrustedTurnReadTracker(retainedTools, { retainAcrossAgents: true, isTrusted: directoryTrustAutoApprovalGate({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env }) });
+  const readTracker = teamReadTracker(input, retainedTools);
   const workspaceGate = gateFor(workspaceRoot, undefined, readTracker);
   const { runtime, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_MEMBER_COPY_TOOL_NAMES, SOCIETY_RUN_MEMBER_INSTRUCTIONS, sessionId,
-    (request, context) => (memberGate.getStore() ?? workspaceGate)(request, context), false, readTracker);
+    (request, context) => (memberGate.getStore() ?? workspaceGate)(request, context), readTracker);
   const copyTools = tools.map((tool): ToolDefinition => !FILE_WRITE_TOOL_NAMES.includes(tool.name) ? tool : {
     ...tool,
     execute: async (args, context) => {
@@ -267,7 +282,7 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
     confirm: (request) => unlessEnded(() => requestChatConfirmation(ioFor(workspaceRoot), isTty, withConfirmSignal(request, input.signal)), input.signal),
     refused: () => refused,
     failedWrites: () => failedWrites,
-    close: () => { readTracker?.reset(); cards?.close(); },
+    close: () => { readTracker.reset(); cards?.close(); },
   };
 }
 

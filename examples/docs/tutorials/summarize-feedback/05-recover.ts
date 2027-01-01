@@ -12,7 +12,7 @@ import {
   type AgentWorkflowStreamEvent,
   type JsonObject,
   type ToolDefinition
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import {
   expectStatus,
   feedbackApp,

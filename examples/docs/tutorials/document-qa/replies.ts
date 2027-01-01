@@ -13,7 +13,7 @@ import {
   type ReplyOptions,
   vendorEndpoint,
   vendorReply
-} from "@omega/core/testing";
+} from "@future-agi/omega-core/testing";
 
 /** A recorded turn, or one computed from the request it answers. */
 export type Turn = ReplayExchange | ((view: ModelRequestView) => ReplyOptions);

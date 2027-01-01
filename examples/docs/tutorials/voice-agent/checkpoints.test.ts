@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { MODELS } from "../../_shared/models.ts";
-import { withReplay } from "@omega/core/testing";
+import { withReplay } from "@future-agi/omega-core/testing";
 import { main as step4 } from "./barge-in.ts";
 import { answer, branchLine, main as step1 } from "./branch-desk.ts";
 import {

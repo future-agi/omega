@@ -1,7 +1,7 @@
 // Tutorial "Browse the web inside an allow-list", step 3: a link on the shop redirects to another
 // site. The same task runs twice: with the host gate alone, then with step 1's origin boundary too.
-import { createGovernedBrowserAgent } from "@omega/browser-tools-provider";
-import { createProviderFromModel, type ModelProvider } from "@omega/core";
+import { createGovernedBrowserAgent } from "@future-agi/omega-browser-tools-provider";
+import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
 import { createShopBrowser, INSTRUCTIONS, outcome } from "./01-allow-one-site.ts";
 
 /** Step 1's agent without `allowedOrigins`: only the host gate decides. */

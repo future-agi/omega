@@ -195,6 +195,7 @@ const NO_NEED: Record<string, string> = {
   "own-memory-keys.ts": "the keys of the memory files themselves",
   "chat/chat-forge-receipts.ts": "names of tools and numbers",
   "chat/deleted-chat-turns.ts": "the names of a chat as its past turns have them, masked there",
+  "chat/durable-turn.ts": "what a call does, masked and cut as it is shown, its digest and times",
   "chat/files-for-later.ts":
     "relative workspace paths written by an agent, which have to stay exact",
   "chat/kept-files.ts": "the path of a kept file, which has to stay exact",
@@ -206,6 +207,7 @@ const NO_NEED: Record<string, string> = {
   "chat/tui/tool-output-artifacts.ts": "the printed text, masked as text; no JSON",
   "connect/replaced-file.ts": "lines that whoever gives them has masked",
   "delegated-work-mailbox-control.ts": "an answer that a worker has to get word for word",
+  "society/run-record.ts": "makes the empty file of a store; the store gets its rows masked",
 };
 
 it("every place that appends to a file is known", () => {

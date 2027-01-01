@@ -3,7 +3,7 @@
 //   node --import tsx examples/docs/tutorials/data-analyst/05-analyst.ts "<question>" [file.csv] [vendor:model]
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runAgent, type ModelProvider } from "@omega/core";
+import { runAgent, type ModelProvider } from "@future-agi/omega-core";
 import { importCsv, SALES_CSV } from "./01-load-the-csv.ts";
 import { analystInstructions, describeTable, printRun, runQuery } from "./02-ask-questions.ts";
 import { chartStore } from "./03-draw-a-chart.ts";

@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MODELS } from "../../_shared/models.ts";
-import type { ModelRequestView, ReplyOptions } from "@omega/core/testing";
+import type { ModelRequestView, ReplyOptions } from "@future-agi/omega-core/testing";
 import { DOCUMENTS, type Invoice } from "./01-one-invoice.ts";
 import { GENERATED } from "./pile.ts";
 

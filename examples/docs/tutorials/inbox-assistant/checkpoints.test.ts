@@ -8,9 +8,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createProviderFromModel, FilePermissionStore, runAgent, type ToolApprovalRequest } from "@omega/core";
+import { createProviderFromModel, FilePermissionStore, runAgent, type ToolApprovalRequest } from "@future-agi/omega-core";
 import { MODELS } from "../../_shared/models.ts";
-import { replyExchange, withReplay } from "@omega/core/testing";
+import { replyExchange, withReplay } from "@future-agi/omega-core/testing";
 import { ASSISTANT as DRAFTER, draftTool, readTools } from "./01-read-and-draft.ts";
 import { DECISIONS, TRIAGE, triageTools } from "./02-triage.ts";
 import {

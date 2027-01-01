@@ -16,7 +16,7 @@ Find an entry on Omega Hub, copy it into your project, run it with no key, then 
 
 ## Before you start
 
-- A built checkout (`pnpm install && pnpm build`, where `omega` is `node packages/cli/dist/index.js`), or an installed `omega` CLI (for `--from github:<owner>/<repo>@<sha-or-tag>`, or hosted registry reads, `add`, and `new --from hub:...`).
+- Install the published CLI: `npm install -g @future-agi/omega`. Use `--local`, `--from github:<owner>/<repo>@<sha-or-tag>`, or `hub:<publisher>/<name>` for the source you want.
 - Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later.
 - To run with your model, that vendor's key in your shell or in a `.env` file.
 
@@ -40,9 +40,9 @@ With an optional hosted registry (`--registry <url>` or `OMEGA_HUB_REGISTRY`), o
 
 <!-- verified-by: examples/docs/how-to/tools/hub/hub.test.ts -->
 ```bash
-omega hub list --kind app
-omega hub search café
-omega hub show hub:future-agi/cafe-chat-page
+omega hub list --kind app --registry <url>
+omega hub search café --registry <url>
+omega hub show hub:future-agi/cafe-chat-page --registry <url>
 ```
 
 <!-- verified-by: examples/docs/how-to/tools/hub/hub.test.ts -->
@@ -102,7 +102,7 @@ omega hub add cafe-chat-page
 
 ### Run it with no key
 
-`run` runs your copy (`./<id>`, or `add --dir`), the checkout's entry, or `hub:<publisher>/<name>` from a built checkout, or `--from github:<owner>/<repo>@<sha-or-tag>` (with runner preloads, e.g. `github:future-agi/omega@<release>`) from an installed CLI. It strips live keys (`keys`, `*_API_KEY`, `*_TOKEN`, cloud credentials) and blocks non-loopback network access, but is no sandbox ([Limits](#limits)). A scripted model plays the agent:
+`run` runs your copy (`./<id>`, or `add --dir`), a checkout entry with `--local`, a hosted `hub:<publisher>/<name>` with `--registry <url>`, or a public source with `--from github:<owner>/<repo>@<sha-or-tag>` (with runner preloads, e.g. `github:future-agi/omega@<release>`). It strips live keys (`keys`, `*_API_KEY`, `*_TOKEN`, cloud credentials) and blocks non-loopback network access, but is no sandbox ([Limits](#limits)). A scripted model plays the agent:
 
 <!-- verified-by: examples/docs/how-to/tools/hub/hub.test.ts -->
 ```bash
@@ -140,7 +140,7 @@ The add and keyless run, in a fresh project folder:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/tools/hub/use-the-omega-hub.ts timeout=60 -->
 ```text
-$ omega hub add cafe-chat-page
+$ omega hub add cafe-chat-page --local
 Copied 9 files of cafe-chat-page to cafe-chat-page (recorded in .omega/hub.lock.json).
 It imports @omega/core.
 omega hub run cafe-chat-page takes that from your Omega checkout. To start it with plain Node instead:
@@ -148,7 +148,7 @@ omega hub run cafe-chat-page takes that from your Omega checkout. To start it wi
   npm install "@omega/core@npm:@future-agi/omega-core@^1"
   node main.ts
 Next: omega hub run cafe-chat-page
-$ omega hub run cafe-chat-page
+$ omega hub run cafe-chat-page --local
 Keyless run of cafe-chat-page. Scripted models play the agents; the runtime and the checks are real.
 Running ./cafe-chat-page.
 
@@ -184,7 +184,7 @@ A hosted Hub registry is optional; checkout and `--from github:<owner>/<repo>@<s
 
 ## The rules CI runs
 
-CI runs `omega hub check` on every entry. It needs an Omega checkout; the Hub itself checks every upload:
+CI runs `omega hub check` on every entry from a checkout; the Hub itself checks every upload:
 
 | Rule | What it checks |
 | --- | --- |
@@ -201,7 +201,7 @@ CI runs `omega hub check` on every entry. It needs an Omega checkout; the Hub it
 
 > [!WARNING]
 > **Limits.**
-> - Hub entries import Omega packages. `omega hub run` needs a built checkout for local copies and `hub:<publisher>/<name>`, or an installed CLI with `--from github:...` (with runner preloads); `omega hub add` prints the lines that start a copy with plain `node`.
+> - Hub entries import Omega packages by their short names, such as `@omega/core`. `omega hub run` from a checkout supports local copies; an installed CLI can fetch with `--from github:...` or a hosted `hub:<publisher>/<name>`. `omega hub add` prints the lines that start a copy with plain `node`.
 > - `--from github:...` fetches public tarballs without credentials, up to 256 MiB compressed and 64 MiB extracted.
 > - CI runs the keyless path only. A `models.live` model is called only when someone runs `omega hub check <id> --live <model> --stamp`, which records the date.
 > - A registry install trusts the registry that served it: versions are not signed, and maintainer review is not a code audit.

@@ -17,7 +17,9 @@ import {
 } from "./live-controller.js";
 import type { ManagedTuiClient } from "./managed-controller.js";
 import {
+  DEPRECATED_MANAGED_TUI_ACCOUNT_BEARER_ENV,
   MANAGED_TUI_AUTH_CONFIGURATION_REQUIRED_MESSAGE,
+  MANAGED_TUI_BEARER_ENV,
   readManagedTuiBearer
 } from "./managed-admission.js";
 import { createDemoTuiController, DEMO_STATUS_LABEL } from "./mock-controller.js";
@@ -277,7 +279,7 @@ interface TuiLifecycleProcess {
  * + xterm modifyOtherKeys), and bracketed paste. Restored synchronously on signal/crash because
  * React cleanups do not run there.
  */
-export const TUI_INPUT_MODES_RESTORE = `\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
+export const TUI_INPUT_MODES_RESTORE = `\x1b[?1004l\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
 
 /** Bracketed paste on (DECSET 2004); the App's unmount turns it off. */
 export const TUI_BRACKETED_PASTE_ENABLE = "\x1b[?2004h";
@@ -828,13 +830,14 @@ export async function prepareChatTuiLaunch(
   const controller: ChatTuiController = demo
     ? createDemoTuiController()
     : ofWorkspace !== undefined && remoteWorkspace !== undefined
-      ? ofWorkspace.createWorkspaceTuiController(remoteWorkspace.options)
+      ? ofWorkspace.createWorkspaceTuiController({ ...remoteWorkspace.options, workspaceRoot: path.resolve(workspaceRoot) })
     : ofDaemon !== undefined
       ? managedConfig !== undefined && managedClient !== undefined
         ? ofDaemon.createManagedTuiController({
             client: managedClient,
             workspaceRoot: path.resolve(workspaceRoot),
-            baseUrl: managedConfig.baseUrl
+            baseUrl: managedConfig.baseUrl,
+            credential: { reference: managedEnv[MANAGED_TUI_BEARER_ENV]?.trim() ? MANAGED_TUI_BEARER_ENV : DEPRECATED_MANAGED_TUI_ACCOUNT_BEARER_ENV }
           })
         : ofDaemon.createManagedTuiUnavailableController(
             MANAGED_TUI_AUTH_CONFIGURATION_REQUIRED_MESSAGE

@@ -230,25 +230,39 @@ function hasTlsCertificateVerificationMessage(message: string): boolean {
 
 /** True when the provider endpoint's certificate cannot be verified with the current trust store. */
 export function isTlsCertificateVerificationError(error: unknown): boolean {
+  return tlsVerificationProblem(error) !== undefined;
+}
+
+/** What is wrong with a certificate, for the one thing that helps: a root that is not known here, its dates, or its name. */
+export type TlsProblem = "root" | "dates" | "name";
+
+function tlsProblemIn(text: string): TlsProblem | undefined {
+  if (!DETERMINISTIC_TLS_VERIFICATION_CODES.has(text.toUpperCase()) && !hasTlsCertificateVerificationMessage(text)) return undefined;
+  if (regExpTest(/CERT_HAS_EXPIRED|CERT_NOT_YET_VALID|certificate (?:has expired|is not yet valid)/iu, text)) return "dates";
+  return regExpTest(/ALTNAME_INVALID|does not match certificate/iu, text) ? "name" : "root";
+}
+
+/** What of the certificate failed; undefined for every other error. */
+export function tlsVerificationProblem(error: unknown): TlsProblem | undefined {
   const pending: unknown[] = [error];
   const seen = new Set<object>();
   while (pending.length > 0 && seen.size < 32) {
     const current = pending.shift();
     if (typeof current === "string") {
-      if (hasTlsCertificateVerificationMessage(current)) return true;
+      if (hasTlsCertificateVerificationMessage(current)) return tlsProblemIn(current);
       continue;
     }
     if (current === null || (typeof current !== "object" && typeof current !== "function")) continue;
     if (seen.has(current)) continue;
     seen.add(current);
     const code = readTlsErrorProperty(current, "code");
-    if (typeof code === "string" && DETERMINISTIC_TLS_VERIFICATION_CODES.has(code.toUpperCase())) return true;
-    const message = readTlsErrorProperty(current, "message");
-    if (typeof message === "string" && (DETERMINISTIC_TLS_VERIFICATION_CODES.has(message.toUpperCase()) || hasTlsCertificateVerificationMessage(message))) return true;
+    if (typeof code === "string" && DETERMINISTIC_TLS_VERIFICATION_CODES.has(code.toUpperCase())) return tlsProblemIn(code);
+    const message = readTlsErrorProperty(current, "message"), found = typeof message === "string" ? tlsProblemIn(message) : undefined;
+    if (found !== undefined) return found;
     const cause = readTlsErrorProperty(current, "cause");
     if (cause !== undefined) pending.push(cause);
   }
-  return false;
+  return undefined;
 }
 
 function readTlsErrorProperty(error: object | Function, key: string): unknown {
@@ -259,12 +273,29 @@ function readTlsErrorProperty(error: object | Function, key: string): unknown {
   }
 }
 
+const TLS_FIXES: Readonly<Record<TlsProblem, string>> = {
+  root: "install the provider's root CA in the system trust store, or set NODE_EXTRA_CA_CERTS to a CA bundle path",
+  dates: "check the date and time of this computer. If they are right, the certificate of the address is out of date, and whoever runs it has to renew it",
+  name: "check the address of the provider: its certificate is for another name",
+};
+
+/** Said shortly after a start, before the first message fails on it. `host` is the provider's, and nothing else of the address. */
+export function untrustedCertificateNotice(host: string, problem: TlsProblem): string {
+  const what = {
+    root: `This computer does not trust the certificate of ${host}, so messages will fail. In a company network its own root certificate is often missing:`,
+    dates: `The certificate of ${host} is not valid today, so messages will fail:`,
+    name: `The certificate of ${host} is for another name, so messages will fail:`,
+  }[problem];
+  const fix = problem === "root" ? "install it in the system trust store, or set NODE_EXTRA_CA_CERTS to its file, and start omega again" : TLS_FIXES[problem];
+  return `${what} ${fix}.`;
+}
+
 /** The same redacted setup card is used by turn failures and startup/hydration failures. */
-export function formatTlsSetupCard(scope: "turn" | "startup", code?: string): string {
+export function formatTlsSetupCard(scope: "turn" | "startup", code?: string, problem: TlsProblem = "root"): string {
   const startup = scope === "startup";
   const lines = [
     `${startup ? "Startup failed" : "Message failed"}: Omega could not verify the selected provider endpoint's TLS certificate.`,
-    `Fix: install the provider's root CA in the system trust store, or set NODE_EXTRA_CA_CERTS to a CA bundle path, then ${startup ? "start omega again" : "resend"}.`,
+    `Fix: ${TLS_FIXES[problem]}, then ${startup ? "start omega again" : "resend"}.`,
     "Details withheld."
   ];
   if (code !== undefined) lines.push(`[${code}]`);
@@ -815,8 +846,9 @@ function decoratedTurnError(message: string, metadata?: ProviderUsageStatus, rep
       `Provider reason: ${providerReasonExcerpt(message)}`
     ].join("\n");
   }
-  if (isTlsCertificateVerificationError(message)) {
-    return formatTlsSetupCard("turn");
+  const tls = tlsVerificationProblem(message);
+  if (tls !== undefined) {
+    return formatTlsSetupCard("turn", undefined, tls);
   }
   if (isModelUnavailableError(message)) {
     return withDetails([

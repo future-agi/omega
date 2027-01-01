@@ -1,6 +1,6 @@
 // Voice agent tutorial, step 3: hold each turn to a latency budget, and answer on another model
 // after a slow turn.
-import { runOmegaVoiceTurn, type RealtimeLatencySlo } from "@omega/core";
+import { runOmegaVoiceTurn, type RealtimeLatencySlo } from "@future-agi/omega-core";
 import { answer, branchLine } from "./branch-desk.ts";
 import { HEAR, SPEAK, createSpeech } from "./voice-turn.ts";
 

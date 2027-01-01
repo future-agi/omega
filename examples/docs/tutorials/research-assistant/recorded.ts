@@ -18,7 +18,7 @@
  */
 
 import { AssertionError } from "node:assert";
-import { createHttpWebFetchPort } from "@omega/core";
+import { createHttpWebFetchPort } from "@future-agi/omega-core";
 import {
   isLoopbackHost,
   type ModelRequestView,
@@ -30,7 +30,7 @@ import {
   vendorReply,
   viewRequest,
   markTestFetch
-} from "@omega/core/testing";
+} from "@future-agi/omega-core/testing";
 import type { Web } from "./01-researcher.ts";
 
 export const MODEL = "openai:gpt-6-luna";

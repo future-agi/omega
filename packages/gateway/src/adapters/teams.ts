@@ -223,7 +223,7 @@ export function createTeamsAdapter(options: TeamsAdapterOptions): PlatformAdapte
     })().finally(() => { pending = undefined; });
     return pending;
   };
-  /** A connection that failed before Teams answered: the send is tried again, as after a server error. */
+  /** A connection that failed before Teams answered: {@link noAnswer} says whether the message may have arrived. */
   const unanswered = (error: unknown): never => { throw Object.assign(new Error("Teams delivery failed", { cause: error }), { unanswered: true }); };
   const activity = async (method: "POST" | "PUT" | "DELETE", chatId: string, activityId: string | undefined, body?: Record<string, unknown>): Promise<SendResult> => {
     try {
@@ -243,7 +243,7 @@ export function createTeamsAdapter(options: TeamsAdapterOptions): PlatformAdapte
       const value = record(await response.json());
       if (!nonempty(value?.id)) throw new Error("Teams delivery failed");
       return { success: true, messageId: value.id };
-    } catch (error) { return { success: false, error: "Teams delivery failed", retryable: error instanceof Error && "unanswered" in error }; }
+    } catch (error) { return { success: false, error: "Teams delivery failed", ...(error instanceof Error && "unanswered" in error ? noAnswer(error.cause) : { retryable: false }) }; }
   };
   const streamActivity = async (chatId: string, body: Record<string, unknown>): Promise<SendResult> => {
     try {
@@ -300,4 +300,4 @@ export function createTeamsAdapter(options: TeamsAdapterOptions): PlatformAdapte
 }
 
 // At the end so that no line above it moves (the docs cite this file by line number).
-import { pathSegment } from "./path-segment.js";
+import { pathSegment } from "./path-segment.js"; import { noAnswer } from "../send-retry.js";

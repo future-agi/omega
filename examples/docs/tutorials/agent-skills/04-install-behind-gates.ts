@@ -8,7 +8,7 @@ import {
   SkillRegistry,
   type CapabilityPackInstallPlan,
   type CapabilityPackManifest
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { SALES_ANALYTICS } from "./01-read-the-skill.ts";
 
 /** Read the pack, labelled with the version you reviewed: here, an example commit. Nothing fetches it. */

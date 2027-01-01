@@ -793,7 +793,7 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
   const seen = view === undefined ? undefined : (await rawStore.list(undefined, { identity: tenant })).find((record) => record.id === id); // the file as the named tenant reads it, so a kept org-less record still names --all-tenants
   if (view !== undefined && !memoryCallerMayDelete(seen, { identity: tenant }, tenancy)) store = view;
   // First, so that a delete that is stopped in between never leaves one with nothing to say whose words it has.
-  const { going, playbooks, messages, facts, notes } = store === rawStore ? await playbooksToGoWith(rawStore, id) : { going: [], playbooks: [], messages: [], facts: [], notes: [] };
+  const { going, playbooks, messages, facts, notes, erasedTexts } = store === rawStore ? await playbooksToGoWith(rawStore, id) : { going: [], playbooks: [], messages: [], facts: [], notes: [], erasedTexts: [] };
   // `--verify` (a.k.a. `--erase`): right-to-be-forgotten erasure — cascade referencing links, redact
   // the audit content (keep a proof hash), and re-read to verify nothing remains, returning a receipt. A delete without the flag
   // erases the same way; only its answer is short, and it exits 0 when it deleted nothing. A view that may not delete the record keeps it.
@@ -807,7 +807,7 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
     const cleaned = await takeOutOfMessages(rawStore, messages, "omega memory delete"), forTeams = await forgetForAllTeams(args, facts);
     const receipt = await verifiablyDeleteMemory(store, id, {
       cascadeLinks: !args.includes("--no-cascade"), ...(store === rawStore ? {} : { verifyAttempts: 1 }), ...why
-    }), beside = await eraseBesideMemory(args, going, receipt.deleted || !receipt.found ? facts : [], media);
+    }), beside = await eraseBesideMemory(args, going, receipt.deleted || !receipt.found ? facts : [], media, receipt.deleted || !receipt.found ? erasedTexts : []);
     const backups = backupCopiesLeft(store === rawStore && (receipt.deleted || before === undefined) ? [before ?? { id }] : []), kept = backups.kept.size > 0 || !cleaned.verified || cleaned.failed.length > 0 || forTeams.length > 0 || !beside.isClean;
     const shownReceipt = kept ? { ...receipt, verified: false } : receipt, receiptJson = { ...memoryDeletionReceiptToJson(shownReceipt), ...backupCopiesBody(backups), ...beside.body };
     for (const line of backups.lines) (io.stderr ?? process.stderr).write(`${line}\n`);
@@ -3504,11 +3504,11 @@ async function memoryDeleteAcrossTenants(
   io: MemoryCommandIo
 ): Promise<number> {
   const actor = { userId: valueAfter(args, "--requested-by")! };
-  const { going, playbooks, messages, facts, notes } = await playbooksToGoWith(store, id, (record) => goesAcrossTenants(record, tenant));
+  const { going, playbooks, messages, facts, notes, erasedTexts } = await playbooksToGoWith(store, id, (record) => goesAcrossTenants(record, tenant));
   const media = await eraseOriginals(args, store, going, [...playbooks, ...notes]); for (const playbook of [...playbooks, ...notes]) await store.delete(playbook.id, { allTenants: true, actor });
   const cleaned = await takeOutOfMessages(store, messages, "omega memory delete"), forTeams = await forgetForAllTeams(args, facts);
   const text = await textForBackups(store, id), deleted = await store.delete(id, { ...(Object.keys(tenant).length > 0 ? { identity: tenant } : {}), allTenants: true, actor });
-  const backups = tellBackupCopies(deleted, id, text, io), beside = await eraseBesideMemory(args, going, deleted ? facts : [], media);
+  const backups = tellBackupCopies(deleted, id, text, io), beside = await eraseBesideMemory(args, going, deleted ? facts : [], media, deleted ? erasedTexts : []);
   const found = deleted || (await store.list()).some((record) => record.id === id);
   const outcome = deleted ? "deleted across tenants" : found ? "not deleted: it is not the named tenant's in any organization" : "not found";
   output(io, args, { store: storePathFromArgs(args), id, deleted, allTenants: true, ...goneWith(playbooks, cleaned, forTeams, notes).body, ...beside.body, ...backups, ...(deleted ? { operationLogKeepsText: true } : {}) }, [`memory ${id} ${outcome}`, ...goneWith(playbooks, cleaned, forTeams, notes).lines, ...beside.lines]); if (deleted) (io.stderr ?? process.stderr).write(`The operation log keeps its text, beside who deleted it. omega memory delete ${wordToCopy(id, "ID")} --erase takes the text out.\n`); return deleted && (!beside.isClean || !cleaned.verified || cleaned.failed.length > 0 || forTeams.length > 0 || Object.keys(backups).length > 0) ? 3 : 0;
@@ -4026,12 +4026,12 @@ import { alsoDeletedLine, playbooksOfUsers } from "./playbooks-of-users.js"; imp
  * What goes with the record `id`: the playbooks without a user that were made of it (playbooks-of-users.ts), and its copies in what memory
  * kept of the `messages` that it had been recalled for (chat/recalled-facts.ts). None when the delete does not take the record.
  */
-async function playbooksToGoWith(store: FileMemoryStore, id: string, goes?: (record: MemoryRecord) => boolean): Promise<{ /** The record itself. */ readonly going: readonly MemoryRecord[]; readonly playbooks: readonly MemoryRecord[]; readonly messages: readonly MemoryRecord[]; readonly facts: readonly string[]; /** The notes of earlier tasks with the fact in their request. */ readonly notes: readonly MemoryRecord[] }> {
+async function playbooksToGoWith(store: FileMemoryStore, id: string, goes?: (record: MemoryRecord) => boolean): Promise<{ /** The record itself. */ readonly going: readonly MemoryRecord[]; readonly playbooks: readonly MemoryRecord[]; readonly messages: readonly MemoryRecord[]; readonly facts: readonly string[]; /** The notes of earlier tasks with the fact in their request. */ readonly notes: readonly MemoryRecord[]; readonly erasedTexts: readonly string[] }> {
   const stored = await store.list(undefined, { allTenants: true });
   const live = stored.filter((record) => record.id === id && goes?.(record) !== false), going = live.length > 0 || goes !== undefined ? live : await deletedBefore(store, id);
   const facts = going.filter(isUserFactRecord), project = ownField(facts[0] ?? {}, "workspaceId");
   const notes = facts.length === 0 || typeof project !== "string" ? [] : notesOfFacts(stored.filter((record) => sameTenant(record, facts[0]!) && ownField(record, "ownerId") === ownField(facts[0]!, "ownerId")), facts, undefined, { projectId: project });
-  return { going, notes, playbooks: playbooksOfUsers(stored, going), facts: going.filter(isUserFactRecord).map(({ content }) => content), messages: going.filter(isUserFactRecord).flatMap((fact) => stored.filter((record) => record.id !== id && sameTenant(record, fact) && !isUserFactRecord(record) && onlyRecalled(record.content, fact.content))) };
+  return { going, notes, playbooks: playbooksOfUsers(stored, going), facts: going.filter(isUserFactRecord).map(({ content }) => content), erasedTexts: going.map(({ content }) => content).filter((content) => content.length > 0), messages: going.filter(isUserFactRecord).flatMap((fact) => stored.filter((record) => record.id !== id && sameTenant(record, fact) && !isUserFactRecord(record) && onlyRecalled(record.content, fact.content))) };
 }
 /** Takes `facts` out of what Omega keeps for teams: of every project, and of the chats of this project that keep it apart (`--solo`). A line for each that it could not change. */
 async function forgetForAllTeams(args: string[], facts: readonly string[]): Promise<readonly string[]> {
@@ -4061,16 +4061,18 @@ async function eraseOriginals(args: string[], store: FileMemoryStore, going: rea
   return (await import("./memory-erase-media.js")).eraseSelectedMedia({ store, storePath, records: [...going, ...others], dryRun: false, mayName: (record) => sameTenant(record, going[0]!) && [undefined, ownField(going[0]!, "ownerId")].includes(ownField(record, "ownerId")) });
 }
 /** Takes the past turns with one of `facts`, which are gone from the memory by now, and says what went beside it. */
-async function eraseBesideMemory(args: string[], going: readonly MemoryRecord[], facts: readonly string[], media: readonly ErasedMediaFile[]): Promise<{ readonly lines: readonly string[]; readonly body: JsonObject; readonly isClean: boolean }> {
-  if (facts.length + media.length === 0) return { lines: [], body: {}, isClean: true };
-  const [{ mediaBody, mediaLines }, { erasePastTurns, placesOfStore, shownPath }, { omegaHomeResiduals }] = await Promise.all([import("./memory-erase-media.js"), import("./chat/past-turns-erasure.js"), import("./chat/omega-home-residuals.js")]);
+async function eraseBesideMemory(args: string[], going: readonly MemoryRecord[], facts: readonly string[], media: readonly ErasedMediaFile[], erasedTexts: readonly string[] = []): Promise<{ readonly lines: readonly string[]; readonly body: JsonObject; readonly isClean: boolean }> {
+  const residualFacts = [...new Set([...facts, ...erasedTexts])];
+  if (facts.length + media.length + residualFacts.length === 0) return { lines: [], body: {}, isClean: true };
+  const [{ mediaBody, mediaLines }, { erasePastTurns, placesOfStore, shownPath }, { eraseSocietyRuns, omegaHomeResiduals }] = await Promise.all([import("./memory-erase-media.js"), import("./chat/past-turns-erasure.js"), import("./chat/omega-home-residuals.js")]);
   const places = placesOfStore(storePathFromArgs(args), ownField(going[0]!, "ownerId"));
   const turns = facts.length === 0 ? undefined : erasePastTurns(places, turnsOfFacts(facts, undefined, []), facts), left = turns?.left ?? 0;
-  const residuals = omegaHomeResiduals({ ...(places.workspaceRoot === undefined ? {} : { workspaceRoot: places.workspaceRoot }), storePath: storePathFromArgs(args), env: places.env, facts });
+  const society = residualFacts.length === 0 ? { erased: 0 } : eraseSocietyRuns({ env: places.env, facts: residualFacts });
+  const residuals = omegaHomeResiduals({ ...(places.workspaceRoot === undefined ? {} : { workspaceRoot: places.workspaceRoot }), storePath: storePathFromArgs(args), env: places.env, facts: residualFacts });
   return {
-    lines: [...mediaLines(media, media.length, shownPath).map((line) => line.trim()), ...(turns === undefined || turns.erased === 0 ? [] : [`also erased: ${turns.erased} record${turns.erased === 1 ? " of a past turn" : "s of past turns"} with it`]), ...(left === 0 ? [] : [`NOT erased: ${left} record${left === 1 ? " of a past turn" : "s of past turns"} with it (${turns!.failed}). Delete ${left === 1 ? "its line" : "their lines"} from the file by hand, or type /forget with the words in a chat of this folder.`]), ...(turns?.lines ?? []), ...(residuals.length === 0 ? [] : [`NOT erased here: ${residuals.join(", ")} still contains the erased words`])],
-    body: { ...mediaBody(media), ...turns?.fields, ...(residuals.length === 0 ? {} : { omegaHomeResiduals: [...residuals] }) },
-    isClean: media.every(({ erased }) => erased) && turns?.isClean !== false && residuals.length === 0
+    lines: [...mediaLines(media, media.length, shownPath).map((line) => line.trim()), ...(turns === undefined || turns.erased === 0 ? [] : [`also erased: ${turns.erased} record${turns.erased === 1 ? " of a past turn" : "s of past turns"} with it`]), ...(society.erased === 0 ? [] : [`also erased: ${society.erased} society run${society.erased === 1 ? "" : "s"} with it`]), ...(left === 0 ? [] : [`NOT erased: ${left} record${left === 1 ? " of a past turn" : "s of past turns"} with it (${turns!.failed}). Delete ${left === 1 ? "its line" : "their lines"} from the file by hand, or type /forget with the words in a chat of this folder.`]), ...(turns?.lines ?? []), ...(residuals.length === 0 ? [] : [`NOT erased here: ${residuals.join(", ")} still contains the erased words`])],
+    body: { ...mediaBody(media), ...turns?.fields, ...(society.erased === 0 ? {} : { societyRunsErased: society.erased }), ...(residuals.length === 0 ? {} : { omegaHomeResiduals: [...residuals] }) },
+    isClean: media.every(({ erased }) => erased) && turns?.isClean !== false && residuals.length === 0 && society.failed === undefined
   };
 }
 /** Whether two records are of the same project and organization. */

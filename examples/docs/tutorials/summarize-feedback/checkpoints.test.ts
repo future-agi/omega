@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { AgentWorkflowRunOutput } from "@omega/core";
+import type { AgentWorkflowRunOutput } from "@future-agi/omega-core";
 import { MODELS } from "../../_shared/models.ts";
 import { FeedbackSummary, MODEL, readFeedback, main as step1 } from "./01-summarize-one.ts";
 import { main as step2 } from "./02-fan-out.ts";
@@ -109,7 +109,7 @@ test("step 4: a decision answers only its own item; the other escalation keeps w
     const app = (await import("./01-summarize-one.ts")).feedbackApp(escalationTools(log));
     const waiting = await app.runWorkflow(nightlyDigest, { items });
     const [first] = pendingEscalations(items, waiting);
-    const { AgentWorkflowRunner } = await import("@omega/core");
+    const { AgentWorkflowRunner } = await import("@future-agi/omega-core");
     const runner = new AgentWorkflowRunner({ runtime: app.runtime });
     const answers = { workflowApprovals: { [first!.approvalId]: onCall(first!.input as never) } };
     const again = await runner.resume(nightlyDigest.workflow, { input: { items }, metadata: answers }, {

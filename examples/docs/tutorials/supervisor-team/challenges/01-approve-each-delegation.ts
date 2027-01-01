@@ -5,7 +5,7 @@ import {
   createProviderFromModel,
   type ModelProvider,
   type ToolApprovalHandler
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { delegateTool, GOAL, leadAgent } from "../02-delegate-to-a-society.ts";
 
 /** Your person's answer: a chat button, a ticket, a queue. The run waits for it. */

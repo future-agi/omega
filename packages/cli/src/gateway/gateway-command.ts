@@ -262,7 +262,7 @@ export const CHAT_ONLY_OPTIONS: ReadonlyMap<string, string> = new Map([
   ["--workspace-api-key", ON_A_SERVER], ["--api-key", ON_A_SERVER], ["--workspace-agent", ON_A_SERVER], ["--agent-id", ON_A_SERVER],
   ["--workspace-title", ON_A_SERVER], ["--title", ON_A_SERVER], ["--workspace-conversation", ON_A_SERVER], ["--conversation-id", ON_A_SERVER],
   ["--workspace-mode", ON_A_SERVER], ["--workspace-remote", ON_A_SERVER], ["--managed-agent-tui", ON_A_SERVER],
-  ["--url", ON_A_SERVER], ["--server", ON_A_SERVER], ["--server-url", ON_A_SERVER], ["--shared", ON_A_SERVER], ["--local", ON_A_SERVER], ["--in-process", ON_A_SERVER],
+  ["--url", ON_A_SERVER], ["--server", ON_A_SERVER], ["--server-url", ON_A_SERVER], ["--shared", ON_A_SERVER], ["--local", ON_A_SERVER], ["--in-process", ON_A_SERVER], ["--no-upload", ON_A_SERVER],
   ["--tui", ON_A_SCREEN], ["--classic", ON_A_SCREEN], ["--no-tui", ON_A_SCREEN], ["--plain", ON_A_SCREEN], ["--fullscreen", ON_A_SCREEN], ["--no-fullscreen", ON_A_SCREEN],
   ["--onboarding", ON_A_SCREEN], ["--getstarted", ON_A_SCREEN], ["--no-onboarding", ON_A_SCREEN],
 ]);

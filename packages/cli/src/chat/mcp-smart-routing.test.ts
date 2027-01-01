@@ -150,7 +150,7 @@ describe("Omega MCP v3.1 Smart Tool Routing (>12 tools progressive deferLoading)
       forgedToolNames: ["saved_workspace_tool"],
       smartRouting: { active: true, eagerToolNames: [] }
     });
-    expect(visible).toEqual([]);
+    expect(visible).toEqual(["tool_search"]);
 
     const small = chatSurfaceOperatorToolNames({
       mcpToolNames: ["crm_search"],

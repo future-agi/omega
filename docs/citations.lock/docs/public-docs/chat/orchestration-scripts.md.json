@@ -16,7 +16,7 @@
       "packages/cli/src/chat/orchestration-script-slash.ts:439-447": [{ "text": "function renderInspect(runId: string, disk: DiskRun | undefined, live: OrchestrationLiveRun | undefined, nowMs: number): string {", "sha": "aea5a66d8798" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:252-260": [{ "text": "const findings = scanOrchestrationScript(script);", "sha": "a47ea12891c8" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:387-403": [{ "text": "function toolResult(snapshot: OrchestrationRunSnapshot, journalPath: string | undefined): JsonObject {", "sha": "9de8fa19505e" }],
-      "packages/cli/src/chat/tui/turn-error-copy.ts:454-460": [{ "text": "if (error.startsWith(PLAN_MODE_REFUSAL_PREFIX)) {", "sha": "f9e091eb0cf0" }]
+      "packages/cli/src/chat/tui/turn-error-copy.ts:456-462": [{ "text": "if (error.startsWith(PLAN_MODE_REFUSAL_PREFIX)) {", "sha": "f9e091eb0cf0" }]
     }
   }
 }

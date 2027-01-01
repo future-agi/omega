@@ -90,3 +90,7 @@
   .society-review li { grid-template-columns: minmax(90px, 1fr) auto auto; }
   .society-review li > span:nth-of-type(n + 3) { grid-column: 1 / -1; }
 }
+
+/* The card before a society starts (SocietyLaunchCard.tsx); its fields are the run settings' own. */
+.society-launch-input { margin: 0; max-height: 160px; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.society-launch-problem { margin: 0; font-size: 13px; color: var(--text); font-weight: 600; }

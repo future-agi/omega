@@ -15,7 +15,7 @@ import {
   workflowRunRecord,
   type AgentWorkflowRunOutput,
   type JsonValue
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import {
   expectStatus,
   feedbackApp,

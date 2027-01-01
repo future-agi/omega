@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MODELS } from "../../../_shared/models.ts";
-import { replyExchange, withReplay } from "@omega/core/testing";
+import { replyExchange, withReplay } from "@future-agi/omega-core/testing";
 import { MISSION, MISSION_ANSWER, SOMA, SOMA_ANSWER, hoursExchanges } from "../checkpoint.ts";
 import { FakeRoom, FakeSpeaker, recordUtterance, simulatedClock, withAudioApi } from "../fakes.ts";
 import { main as secondTool } from "./01-branch-address.ts";

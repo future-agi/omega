@@ -1,6 +1,6 @@
 // Challenge 2 of the ship-to-production tutorial: production also needs a person's sign-off. Add
 // the requirement to the release policy, and attach the approval when it is given.
-import type { AgentReleaseApproval } from "@omega/core";
+import type { AgentReleaseApproval } from "@future-agi/omega-core";
 import { DESK_RELEASE_POLICY, gateRelease } from "../release-gate.ts";
 
 export const WITH_SIGN_OFF = { ...DESK_RELEASE_POLICY, requireManualApproval: true };

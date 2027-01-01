@@ -8,10 +8,11 @@ import type { Writable } from "node:stream";
 import { closeSync, openSync } from "node:fs";
 import { ON_WINDOWS, spawn, spawnSync } from "../../own-programs.js";
 import { MARKING_DISABLE } from "./mouse.js";
+import { FOCUS_DISABLE } from "./terminal-focus.js";
 import { KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
 
 /** Everything the full-screen chat switches on, switched off: keys, paste, the mouse, colours, its screen, the cursor. */
-export const TERMINAL_RESTORE = `${MARKING_DISABLE}${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l\x1b[?7h\x1b[0m\x1b[H\x1b[J\x1b[?1049l\x1b[0 q\x1b[?25h`;
+export const TERMINAL_RESTORE = `${FOCUS_DISABLE}${MARKING_DISABLE}${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l\x1b[?7h\x1b[0m\x1b[H\x1b[J\x1b[?1049l\x1b[0 q\x1b[?25h`;
 
 const DONE = "done";
 /** Longer words are cut from the front: a shell reads its line byte by byte. */

@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.17.4 (2027-01-01)
+
+- **Faster chat startup, signed updates and an editor agent that can edit files and run commands.** 6 changes, with no breaking changes to stable exports. See the [Omega 1.17.4 release notes](docs/public-docs/releases/1.17.4.md).
+
 ### v1.17.3 (2026-12-31)
 
 - **Complete memory erasure, restored startup star, and local-only enforcement.** 5 changes, with no breaking changes to stable exports. See the [Omega 1.17.3 release notes](docs/public-docs/releases/1.17.3.md).
@@ -240,6 +244,19 @@ omega provider catalog --json
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.17.4 (2027-01-01)
+
+A patch release on the `1.17.y` line with no breaking changes to stable exports. See the [Omega 1.17.4 release notes](docs/public-docs/releases/1.17.4.md).
+
+### Changed
+
+- Chat accepts keystrokes during launch across all themes, keeping pauses below 50 ms even while loading long histories.
+- `omega update` verifies the Ed25519 signature of official GitHub releases by default and refuses an update if verification fails.
+- The ACP editor agent can edit files and run commands. Hosts can allow, ask about or deny each tool call with `toolPolicy`.
+- Amazon Bedrock supports AWS profiles with IAM Identity Center, assumed roles, web identity and `credential_process`, and renews temporary credentials.
+- Send input to a background command in full-screen chat with `shell_input`. Omega asks for approval before sending each message.
+- Memory checks recognize more multilingual instructions, and sandbox checks follow file links and inspect command input and environment variables for protected paths.
 
 ## v1.17.3 (2026-12-31)
 

@@ -4,7 +4,7 @@
 // after the check passes.
 import { cpSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { defineHarness, type HarnessHandle } from "@omega/core";
+import { defineHarness, type HarnessHandle } from "@future-agi/omega-core";
 import { codingApp, TASK } from "./01-sandbox.ts";
 import { projectPolicy, type Decision } from "./02-approval.ts";
 import { createProject, tempDir } from "./project.ts";

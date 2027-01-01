@@ -17,7 +17,7 @@ import {
   type AgentDeploymentTarget,
   type AgentReleaseCreateInput,
   type AgentReleasePolicy
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { supportDesk } from "./desk.ts";
 import { runEvals } from "./evals.ts";
 import { providerFromModel } from "./model.ts";

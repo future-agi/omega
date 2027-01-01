@@ -2,7 +2,7 @@
 // Each one goes through the real OpenAI provider code, and says what its request must show the model
 // (tools, user text, tool results), so a step that sends the wrong thing fails its test.
 import { MODELS } from "../../_shared/models.ts";
-import { type ReplayExchange, type ReplayExpectation, replyExchange, type ToolCallReply } from "@omega/core/testing";
+import { type ReplayExchange, type ReplayExpectation, replyExchange, type ToolCallReply } from "@future-agi/omega-core/testing";
 
 export const turn = (id: string, reply: { text?: string; calls?: ToolCallReply[] }, expect: ReplayExpectation = {}) =>
   replyExchange(MODELS.openai, { id, ...(reply.text !== undefined ? { text: reply.text } : {}), ...(reply.calls ? { toolCalls: reply.calls } : {}) }, expect);

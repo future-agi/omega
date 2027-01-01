@@ -624,3 +624,39 @@ describe("a chat whose plan is used up", () => {
     expect(chat.question()).toBeUndefined();
   });
 });
+
+describe("a used-up plan behind a finished step, with --retry-window", () => {
+  const isParkedLine = (text: string) => text.includes("the run is parked at its last finished step");
+
+  it("is waited out in one way: the parked run goes on, and no question comes beside it", async () => {
+    const chat = await chatOnClaude(
+      inTurn(claudeLists, usedUp, usedUp, claudeAnswer),
+      true,
+      {},
+      "1",
+      "anthropic",
+      ["--retry-window", "20"],
+    );
+    chat.live.submit("message one");
+    await vi.waitFor(() => expect(chat.messages.join("\n")).toContain("claude answer"), wait);
+    expect(chat.messages.filter(isParkedLine)).toHaveLength(1);
+    expect(chat.question()).toBeUndefined();
+    expect([clocks.length, chat.goesOn.filter((until) => until !== undefined)]).toEqual([0, []]);
+  }, 60_000);
+
+  it("is asked about once when that time is over, and does not wait on by itself past it", async () => {
+    const chat = await chatOnClaude(
+      inTurn(claudeLists, usedUp),
+      true,
+      {},
+      "1",
+      "anthropic",
+      ["--retry-window", "1"],
+    );
+    chat.live.submit("message one");
+    await vi.waitFor(() => expect(chat.question()).toBeDefined(), wait);
+    expect(chat.messages.filter(isParkedLine)).toHaveLength(1);
+    expect(labels(chat.question())![0]).toMatch(/^Go on by itself/u);
+    expect(clocks).toHaveLength(0);
+  }, 60_000);
+});

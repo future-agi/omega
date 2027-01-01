@@ -10,7 +10,7 @@ import {
   type OmegaSpeechProvider,
   type RealtimeRoomLike,
   type RealtimeRoomMediaFrameSourceSubscriptionOptions
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { branchHours, branchLine } from "./branch-desk.ts";
 import { SPEAK, createSpeech } from "./voice-turn.ts";
 

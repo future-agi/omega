@@ -5,7 +5,7 @@ import {
   buildArtifactShareReceipt,
   OMEGA_ARTIFACT_ATTESTATION_GENESIS,
   verifyArtifactShareReceipt
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { loadSales } from "../01-load-the-csv.ts";
 import { main as chartFromRows } from "./01-chart-from-rows.ts";
 

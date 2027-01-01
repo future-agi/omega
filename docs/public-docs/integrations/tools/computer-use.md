@@ -74,8 +74,8 @@ Any model whose provider carries images in tool results: Claude, OpenAI's vision
 
 <!-- include: examples/docs/tutorials/computer-use/02-operate-an-app.ts#L3-L30 -->
 ```ts
-import type { ModelProvider } from "@omega/core";
-import { createComputerUseAgent, formatComputerUseEvent } from "@omega/computer-use-provider";
+import type { ModelProvider } from "@future-agi/omega-core";
+import { createComputerUseAgent, formatComputerUseEvent } from "@future-agi/omega-computer-use-provider";
 import { providerFromCommandLine } from "./model.ts";
 
 export const NOTE = "/home/omega/note.txt";

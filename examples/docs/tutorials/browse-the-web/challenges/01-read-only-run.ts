@@ -4,7 +4,7 @@ import {
   createProviderFromModel,
   type ModelProvider,
   type OmegaPreActionAuthorizer
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { createShopBrowser, outcome } from "../01-allow-one-site.ts";
 
 export const readOnly: OmegaPreActionAuthorizer = {

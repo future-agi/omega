@@ -33,7 +33,7 @@
       "packages/core/src/models.ts:7061": [{ "text": "groq: { baseUrl: \"https://api.groq.com/openai/v1\", apiKeyEnv: \"GROQ_API_KEY\", kind: \"openai-compatible\" },", "sha": "196c579c5dc1" }],
       "packages/core/src/models.ts:7075-7204": [{ "text": "export interface ProviderDefaultsOptOut {", "sha": "f9d6144e127c" }],
       "packages/core/src/models.ts:7241-7243": [{ "text": "const provider = gateway ?? withVendorToolChoiceNoneRecovery(", "sha": "0c73d3380a73" }],
-      "packages/core/src/models.ts:7246": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "71662612ff87" }],
+      "packages/core/src/models.ts:7246": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(withModelMaxRetryAfterFromEnv(typeof options.retry === \"object\" ? options.retry : {}, options.env ?? process.env)));", "sha": "be059aaae050" }],
       "packages/core/src/models.ts:7272-7278": [{ "text": "*/", "sha": "2f99a9fa26f5" }],
       "packages/core/src/models.ts:7293-7316": [{ "text": "if (!(vendor !== \"anthropic\" && vendor !== \"claude\" && Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) && MODEL_VENDOR_ROUTES[vendor]!.kind === \"openai-responses\")) {", "sha": "0ab5e3ce3719" }],
       "packages/core/src/models.ts:7322-7327": [{ "text": "}", "sha": "12f488dfcc06" }],

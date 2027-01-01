@@ -9,7 +9,7 @@ import {
   type ModelProvider,
   type TreeResult,
   type VerifiedTaskTreeOptions
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { GOAL } from "./01-fixed-plan.ts";
 import { certify, logRelease } from "./02-check-each-answer.ts";
 import { solveWithFeedback } from "./03-reflect.ts";

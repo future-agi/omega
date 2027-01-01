@@ -1,5 +1,6 @@
 import { execFileSync } from "../../own-programs.js";
 import { CURSOR_AS_IT_WAS } from "./hardware-cursor.js";
+import { FOCUS_DISABLE, FOCUS_ENABLE, noteTerminalFocus } from "./terminal-focus.js";
 import { enterScreen, leaveScreen } from "./own-ground.js";
 import { MARKING_DISABLE, MARKING_ENABLE, MOUSE_DISABLE, MOUSE_ENABLE } from "./mouse.js";
 import {
@@ -106,7 +107,7 @@ export function restoreTuiAfterStop(options: {
     // Node skips a mode it believes is set already, so switch it off first.
     options.setRawMode(false);
     options.setRawMode(true);
-    writeTtyControlSequence(options.stdout, BRACKETED_PASTE_ENABLE);
+    writeTtyControlSequence(options.stdout, `${BRACKETED_PASTE_ENABLE}${FOCUS_ENABLE}`);
   };
   process.on("SIGCONT", onContinue);
   return () => {
@@ -142,7 +143,7 @@ function giveToShell(options: SuspendTuiToShellOptions, stdout: TtyControlStream
       writeTtyControlSequence(stdout, enterScreen());
     }
     writeTtyControlSequence(stdout, CURSOR_HIDE);
-    writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE);
+    writeTtyControlSequence(stdout, `${BRACKETED_PASTE_ENABLE}${FOCUS_ENABLE}`);
     enableKeyboardEnhance(stdout);
     if (options.mouseEnabled === true) {
       writeTtyControlSequence(stdout, options.marking === true ? MARKING_ENABLE : MOUSE_ENABLE);
@@ -156,7 +157,7 @@ function giveToShell(options: SuspendTuiToShellOptions, stdout: TtyControlStream
     options.holdFrames(true);
     options.setRawMode(false);
     disableKeyboardEnhance(stdout, true);
-    writeTtyControlSequence(stdout, BRACKETED_PASTE_DISABLE);
+    writeTtyControlSequence(stdout, `${FOCUS_DISABLE}${BRACKETED_PASTE_DISABLE}`); noteTerminalFocus(undefined);
     if (options.mouseEnabled === true) {
       writeTtyControlSequence(stdout, options.marking === true ? MARKING_DISABLE : MOUSE_DISABLE);
     }

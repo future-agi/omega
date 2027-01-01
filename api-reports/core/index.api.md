@@ -16781,6 +16781,9 @@ export function checkAgentDeploymentTarget(target: AgentDeploymentTarget, option
 // @public
 export function checkAskAgentHandleStore(createStore: () => AskAgentHandleStore | Promise<AskAgentHandleStore>): Promise<void>;
 
+// @internal
+export function checkedSshTarget(target: SshShellTarget): SshShellTarget;
+
 // @public
 export function checkedWorkflowPruneKeep(value: unknown): number;
 
@@ -26000,6 +26003,9 @@ export function createSqlTableRetrieverQueryEngine(options: SqlTableRetrieverQue
 
 // @public
 export function createSqlTools(options: SqlToolsOptions): ToolDefinition[];
+
+// @public
+export function createSshSandbox(target: string | SshShellTarget, policy?: SshSandboxPolicy): RemoteSandbox;
 
 // @public
 export function createStallTriggeredDecomposer(options: {
@@ -51633,6 +51639,12 @@ export const MODEL_FIRST_BYTE_TIMEOUT_ENV: "OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS";
 export const MODEL_HARD_GATE_CAPABILITIES: readonly ["toolCalling", "streaming", "nonStreaming", "reasoning", "honorsMaxOutputTokens", "visionInput", "audioInput", "videoInput", "fileInput", "interleavedThinking"];
 
 // @public
+export const MODEL_MAX_RETRY_AFTER_ENV = "OMEGA_MODEL_MAX_RETRY_AFTER_MS";
+
+// @public
+export const MODEL_MAX_RETRY_AFTER_LIMIT_MS: number;
+
+// @public
 export const MODEL_PLAN_FROM_TEXT_METADATA_KEY: "omega:planFromText";
 
 // @public
@@ -73311,6 +73323,9 @@ export function parseSimulationScenario(value: unknown): SimulationScenario;
 export function parseSocietyCapabilityMarkers(artifact: string, marker?: string): readonly SocietyCapabilityMarker[];
 
 // @public
+export function parseSshShellTarget(target: string): SshShellTarget;
+
+// @public
 export function parseTraceparent(value: string | readonly string[] | undefined): TraceParent | undefined;
 
 // @public
@@ -82494,6 +82509,9 @@ export function resolveManagedTaskOwner(input: ManagedTaskOwnerInput): ManagedTa
 export function resolveModelCapabilities(layers: readonly ModelCapabilityClaims[]): ModelCapabilitySet;
 
 // @public
+export function resolveModelMaxRetryAfterMs(given?: number, fromEnv?: string): number;
+
+// @public
 export function resolveModelStreamStallLimits(options?: ModelStreamStallOptions, route?: ModelStreamStallRouteOptions): ModelStreamStallLimits;
 
 // @public
@@ -89809,6 +89827,9 @@ export interface ShellJobToolOptions {
     readonly mayTakeInput?: boolean;
 }
 
+// @public
+export function shellLineArgs(shell: string, line: string, loginShell?: boolean): readonly string[];
+
 // @public (undocumented)
 export interface ShellLineGuardPolicy {
     readonly askProgram?: (program: string) => boolean;
@@ -95954,6 +95975,46 @@ export interface SseStreamContext {
     // (undocumented)
     readonly providerId: string;
 }
+
+// @internal
+export const SSH_CONNECT_TIMEOUT_SECONDS = 10;
+
+// @internal
+export const SSH_END_COMMAND: string;
+
+// @internal
+export const SSH_RUN_COMMAND: string;
+
+// @internal
+export interface SshCommand {
+    readonly argv: readonly string[];
+    readonly cwd: string;
+    // (undocumented)
+    readonly env?: Readonly<Record<string, string>>;
+    readonly token: string;
+}
+
+// @internal
+export function sshCommandHeader(input: SshCommand): string;
+
+// @public
+export type SshSandboxPolicy = Pick<LocalSandboxPolicy, "env" | "timeoutMs" | "maxOutputBytes" | "outputEncoding" | "commandAllowlist" | "commandDenylist" | "trustedCommandLines" | "antiLeak" | "commandApproval" | "commandApprover">;
+
+// @internal
+export function sshShellArgv(target: SshShellTarget, remoteCommand: string, connectTimeoutSeconds?: number): string[];
+
+// @public
+export interface SshShellTarget {
+    readonly host: string;
+    // (undocumented)
+    readonly port?: number;
+    readonly root?: string;
+    // (undocumented)
+    readonly user?: string;
+}
+
+// @internal
+export const sshStartedLine: (token: string) => RegExp;
 
 // @public
 export function stableKeyHash(input: string): string;
@@ -105528,6 +105589,9 @@ export function withModelFallback(providers: readonly ModelProvider[], options?:
 
 // @public
 export function withModelFallbacks(primary: ModelProvider, fallbacks: readonly ModelProvider[], options?: ModelFallbackOptions): ModelProvider;
+
+// @public
+export function withModelMaxRetryAfterFromEnv(options: ModelRetryOptions, env: Readonly<Record<string, string | undefined>>): ModelRetryOptions;
 
 // @public
 export function withModelProviderOperationDeadline(provider: ModelProvider, timeoutMs: number): ModelProvider;

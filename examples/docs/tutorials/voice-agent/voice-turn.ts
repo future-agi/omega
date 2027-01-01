@@ -2,7 +2,7 @@
 // agent, then text-to-speech, and OpenAI's audio API does both speech steps.
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { createOmegaOpenAISpeechProvider, runOmegaVoiceTurn } from "@omega/core";
+import { createOmegaOpenAISpeechProvider, runOmegaVoiceTurn } from "@future-agi/omega-core";
 import { answer } from "./branch-desk.ts";
 
 export function createSpeech() {

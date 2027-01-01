@@ -9,7 +9,7 @@ import {
   secretsCheck,
   type DefineAgentGuardrail,
   type ModelProvider
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { refundAgent, refundPolicy } from "./01-refund-agent.ts";
 import { redactPersonalData } from "./02-redact-personal-data.ts";
 

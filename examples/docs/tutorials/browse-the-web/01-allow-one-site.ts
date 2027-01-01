@@ -1,7 +1,7 @@
 // Tutorial "Browse the web inside an allow-list", step 1: a browser agent that may use one site.
 // Each step is a complete program that imports what the steps before it built.
-import { createGovernedBrowserAgent, type OmegaBrowserToolsProviderOptions } from "@omega/browser-tools-provider";
-import { createProviderFromModel, type ModelProvider, type ToolResult } from "@omega/core";
+import { createGovernedBrowserAgent, type OmegaBrowserToolsProviderOptions } from "@future-agi/omega-browser-tools-provider";
+import { createProviderFromModel, type ModelProvider, type ToolResult } from "@future-agi/omega-core";
 
 export const INSTRUCTIONS =
   "You shop for lamps with the browser tools. Answer in at most two sentences, from what the " +

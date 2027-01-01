@@ -1,5 +1,5 @@
 /** A picture, a PDF, a sound or a film named with `@` in a question on one line goes to a model that takes it, and never as text. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryDurableRunStore, InMemoryMemoryStore, LocalSandbox } from "@omega/core";
@@ -14,6 +14,8 @@ const [TEXT, SIGHT] = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"];
 const PIXEL =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const PDF = "%PDF-1.4 fixture";
+const MP3 = "ID3 mp3 fixture!";
+const MP4 = "\x00\x00\x00\x10ftypisom1234";
 
 let root = "";
 let home = "";
@@ -25,8 +27,12 @@ beforeEach(() => {
     writeFileSync(path.join(home, name), Buffer.from(PIXEL, "base64"));
   for (const name of ["words.png", "notes.md"])
     writeFileSync(path.join(home, name), "the word is plum");
-  for (const name of ["report.pdf", "talk.mp3", "clip.mp4"])
-    writeFileSync(path.join(home, name), PDF);
+  for (const [name, bytes] of [
+    ["report.pdf", PDF],
+    ["talk.mp3", MP3],
+    ["clip.mp4", MP4],
+  ] as const)
+    writeFileSync(path.join(home, name), bytes, "latin1");
   writeFileSync(path.join(home, "big.pdf"), Buffer.alloc(4_500_001, 32));
 });
 afterEach(() => {
@@ -187,14 +193,14 @@ describe("the files of a message", () => {
   });
 
   it("go to a model as what they are", async () => {
-    const data = Buffer.from(PDF).toString("base64");
+    const b64 = (text: string) => Buffer.from(text, "latin1").toString("base64");
     const prompt = "read @report.pdf, @talk.mp3 and @clip.mp4";
     expect((await read(prompt)).input).toBe(prompt);
     expect(await forModel(prompt, ["file", "audio", "video"])).toEqual({
       parts: [
-        { type: "file", mimeType: "application/pdf", data, filename: "report.pdf" },
-        { type: "audio", mimeType: "audio/mpeg", data },
-        { type: "video", mimeType: "video/mp4", data },
+        { type: "file", mimeType: "application/pdf", data: b64(PDF), filename: "report.pdf" },
+        { type: "audio", mimeType: "audio/mpeg", data: b64(MP3) },
+        { type: "video", mimeType: "video/mp4", data: b64(MP4) },
       ],
       sent: ["attached report.pdf (16 B)", "attached talk.mp3 (16 B)", "attached clip.mp4 (16 B)"],
       notSent: [],
@@ -218,8 +224,9 @@ describe("the files of a message", () => {
     const many = await forModel(names.map((name) => `@${name}`).join(" "), ["image"]);
     expect(many.parts).toHaveLength(CHAT_IMAGE_INPUT_MAX_COUNT);
     expect(many.notSent[0]).toContain(`${names.at(-1)} was not sent: one message takes 16 files`);
-    for (const name of ["a.pdf", "b.pdf", "c.pdf"])
-      writeFileSync(path.join(home, name), Buffer.alloc(4_400_000, 32));
+    const largePdf = Buffer.alloc(4_400_000, 32);
+    largePdf.write(PDF, 0, "latin1");
+    for (const name of ["a.pdf", "b.pdf", "c.pdf"]) writeFileSync(path.join(home, name), largePdf);
     const large = await forModel("@a.pdf @b.pdf @c.pdf", ["file"]);
     expect(large.parts).toHaveLength(2);
     expect(large.notSent[0]).toContain(
@@ -255,6 +262,19 @@ describe("the files of a message", () => {
   it("are given only to a caller that sends them", async () => {
     const sandbox = new LocalSandbox(chatSandboxPolicy(home));
     expect(await resolveFileMentions(QUESTION_OF_A_PICTURE, sandbox)).not.toHaveProperty("files");
+  });
+
+  it("rejects @file multi-hop symlink chains inside the workspace", async () => {
+    symlinkSync(path.join(home, "shot.png"), path.join(home, "chain-c.png"));
+    symlinkSync(path.join(home, "chain-c.png"), path.join(home, "chain-b.png"));
+    symlinkSync(path.join(home, "chain-b.png"), path.join(home, "chain-a.png"));
+    const result = await resolveFileMentions(
+      "look at @chain-a.png",
+      new LocalSandbox(chatSandboxPolicy(home)),
+      { files: true },
+    );
+    expect(result.files).toBeUndefined();
+    expect(result.notices[0]).toContain("not a regular file");
   });
 });
 

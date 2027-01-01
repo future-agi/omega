@@ -7,7 +7,7 @@
 // fixes it (step 3) or drops #420 instead (step 4), and step 4 splits the release into two sections
 // that each pass. The writer always describes #418 wrongly ("sent twice as fast"), which no id check
 // can see, until the skeptic of step 5 names the flaw.
-import { lastUserText, type ModelRequestView, type ReplyOptions, type Responder } from "@omega/core/testing";
+import { lastUserText, type ModelRequestView, type ReplyOptions, type Responder } from "@future-agi/omega-core/testing";
 import { WRITER } from "./01-fixed-plan.ts";
 import { PLAN } from "./04-split-the-work.ts";
 

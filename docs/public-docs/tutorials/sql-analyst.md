@@ -47,7 +47,7 @@ Level: intermediate. Uses: [Agents](../components/agents.md), [Tools](../compone
 
 ## Before you start
 
-- A built checkout ([Installation](../get-started/installation.md)) on Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later. It ships `node:sqlite`, so there is no database server to install.
+- Install published packages: `npm install @future-agi/omega-core`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/sql-analyst/`.
 - The [Quickstart](../get-started/quickstart.md), for how `runAgent` and `tool` fit together.
 - You first need an API key at [Run it on a real model](#run-it-on-a-real-model). Every step before it runs against recorded model replies, so you can follow along offline.
 
@@ -94,7 +94,7 @@ A model cannot open a file. It sees your data only through tools: a name, a desc
 <!-- include: examples/docs/tutorials/sql-analyst/01-describe-the-database.ts#L3-L27 -->
 ```ts
 import { DatabaseSync } from "node:sqlite";
-import { runAgent, tool, type RunOutput } from "@omega/core";
+import { runAgent, tool, type RunOutput } from "@future-agi/omega-core";
 import { createShop } from "./shop.ts";
 
 export function describeDatabase(path: string) {

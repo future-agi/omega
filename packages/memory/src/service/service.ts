@@ -10,7 +10,7 @@
  *     provenance cannot be spoofed).
  *   - `read` — an exact-mode translator projection over the node set the principal is granted `read` on
  *     (the target node plus descendants it also holds `read` on). Nothing is visible without a grant.
- *   - `deleteNode`/`redactNode` — verifiable removal via the event log's tombstones.
+ *   - `deleteNode`/`redactNode` — append tombstones that hide the content from reads; its text stays in the log.
  *   - `listTree`/`inspectNode` — the tree, effective grants, provenance, and receipts.
  *
  * Durability: on construction it replays the store into the (normally empty) injected tree + ACL, so a
@@ -119,9 +119,9 @@ export interface ManagedMemoryService {
   recall(principal: PrincipalLike, query: MemoryRecallQuery): MemoryPackedContext;
   /** Decide whether a principal may exercise a right at a node; fail-closed. */
   evaluateAccess(principal: PrincipalLike, node: string, right: MemoryRight): MemoryAccessDecision;
-  /** Verifiably delete all live content at a node (event-log tombstones). Returns the count removed. */
+  /** Hide all live content at a node from every read by appending delete tombstones; its text stays in earlier log lines. Returns the count hidden. */
   deleteNode(actor: PrincipalLike, node: string, reason: string): number;
-  /** Verifiably redact all live content at a node (content withheld, existence retained). Returns the count redacted. */
+  /** Withhold all live content at a node from reads, which still show that it exists; its text stays in earlier log lines. Returns the count redacted. */
   redactNode(actor: PrincipalLike, node: string, reason: string): number;
   /** Browse the tree; with a non-admin principal, filtered to nodes it may read. */
   listTree(options?: { readonly principal?: PrincipalLike }): readonly MemoryTreeNodeSummary[];

@@ -9,6 +9,7 @@
 // again in its ⋯, and Mod+Enter continues nothing.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import type { JsonObject } from "@omega/studio-protocol";
 import { useCompareDeepLink, type EntryViewProps } from "../app/EntryView.js";
 import { useLoad } from "../app/hooks.js";
 import { STUDIO_MENU_ITEMS, STUDIO_PANELS, type MenuContext } from "../app/registry.js";
@@ -46,6 +47,8 @@ export interface FoldedModel<Item, Fold> {
 
 export interface FoldedKind<Item, Fold> {
   readonly kind: string;
+  /** Asked before a run from this page starts: it starts with the metadata the card gives, and not when the card is closed. */
+  readonly launch?: (input: unknown, start: (metadata: JsonObject) => void, close: () => void) => ReactElement;
   readonly useItems: (runId: string | undefined, follow: number) => { readonly items: readonly Item[]; readonly state: string };
   readonly fold: (items: readonly Item[]) => Fold;
   /** Optional incremental model. Its `at` result must match `fold(items.slice(0, position))`. */
@@ -116,10 +119,13 @@ export function FoldedEntryView<Item, Fold>({ route, entryId, navigate, onThread
   };
   const selectNode = useCallback((nodeId: string) => navigate(withNode(route, nodeId)), [navigate, route]);
   const closePanel = () => { if (selection?.kind === "input") setInputOpen(false); else go(withoutPanel(route)); };
-  const startRun = (input: unknown) => {
+  const [asked, setAsked] = useState<{ readonly input: unknown }>();
+  const startRun = (input: unknown, metadata?: JsonObject) => {
+    if (view.launch !== undefined && metadata === undefined) { setAsked({ input }); return; }
+    setAsked(undefined);
     setInputOpen(false);
     run.start(input, stateless ? { kind: "stateless" } : threadId === undefined ? { kind: "new-thread" } : { kind: "thread", threadId },
-      { policy: runPolicyOf(runOptions) });
+      { policy: runPolicyOf(runOptions), ...(metadata === undefined ? {} : { metadata }) });
   };
   const newRun = () => {
     navigate(threadId === undefined ? { kind: "entry", entryId, runId: undefined, xray } : { kind: "thread", threadId, runId: undefined, xray });
@@ -189,11 +195,12 @@ export function FoldedEntryView<Item, Fold>({ route, entryId, navigate, onThread
       </div>
       {selection?.kind === "input" && InputPanel !== undefined && (
         <InputPanel selection={selection} entryId={entryId} graph={undefined} runId={runId} run={model} stepIndex={undefined} tab={route.tab}
-          selectTab={(tab) => go(withTab(route, tab))} readOnly={blocked !== undefined} onRun={startRun} runNote={runNote} close={closePanel} />
+          selectTab={(tab) => go(withTab(route, tab))} readOnly={blocked !== undefined} onRun={(input) => startRun(input)} runNote={runNote} close={closePanel} />
       )}
       {selection?.kind === "node" && view.panel(selection.nodeId, shown, position, route.tab, (tab) => go(withTab(route, tab)), closePanel, runId)}
       {help && <ShortcutsSheet workspace="tree" close={() => setHelp(false)} />}
       {continueGuard.sheet}
+      {asked !== undefined && view.launch?.(asked.input, (metadata) => startRun(asked.input, metadata), () => setAsked(undefined))}
       {optionsOpen && (
         <RunOptionsSheet value={runOptions} close={() => setOptionsOpen(false)} onDone={(next) => { setRunOptions(next); setOptionsOpen(false); }} />
       )}

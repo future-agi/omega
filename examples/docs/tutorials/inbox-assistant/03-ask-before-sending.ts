@@ -15,7 +15,7 @@ import {
   type ModelProvider,
   type RuntimePendingToolTurn,
   type ToolApprovalHandler
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { readTools } from "./01-read-and-draft.ts";
 import { openMailbox, type Mailbox, type OutgoingEmail } from "./mailbox.ts";
 

@@ -2,7 +2,7 @@
 // recorded in OpenAI's own wire format and served to the real OpenAI provider code, so everything
 // else is real: the provider parses the replies, the runtime validates the tool call, runs
 // get_weather and sends its result back. Any request that leaves this machine is refused.
-import { installNetworkGuard, replyExchange, withReplay } from "@omega/core/testing";
+import { installNetworkGuard, replyExchange, withReplay } from "@future-agi/omega-core/testing";
 installNetworkGuard();
 import { main as hello } from "./hello.ts";
 

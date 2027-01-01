@@ -43,7 +43,7 @@ Level: intermediate. Uses: [Tools](../components/tools.md), [Web search](../inte
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root ([Installation](../get-started/installation.md)).
+- Install published packages: `npm install @future-agi/omega-core`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/research-assistant/`.
 - The [Quickstart](../get-started/quickstart.md), which introduces `runAgent` and tools.
 - No API key for steps 1 to 4. The model's replies, the search results and recorded copies of the pages are served to the real provider, search and page-reading code; the tools, the workflow, the verifier and the society run for real. [Run it on a real model](#run-it-on-a-real-model) needs a model key; a search key is optional.
 
@@ -73,7 +73,7 @@ import {
   runAgent,
   type ToolResult,
   type WebFetchPort
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export const QUESTION =
   "Can our job queue run on SQLite with four worker processes writing at the same time?";
@@ -179,7 +179,7 @@ import {
   workflowEdge,
   type OmegaAgent,
   type ToolDefinition
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { QUESTION, liveWeb, researchTools } from "./01-researcher.ts";
 ```
 
@@ -285,7 +285,7 @@ import {
   type MemoryEventLog,
   type ToolDefinition,
   type WebFetchPort
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { QUESTION, liveWeb, researchTools, type Web } from "./01-researcher.ts";
 import { PARTS, researcher, researchWorkflow } from "./02-fan-out.ts";
 ```
@@ -428,7 +428,7 @@ import {
   createProviderFromModel,
   runSociety,
   type SocietyRunResult
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { QUESTION, liveWeb } from "./01-researcher.ts";
 import { research } from "./03-verified-claims.ts";
 
@@ -712,7 +712,7 @@ import {
   toolStep,
   workflowEdge,
   type OmegaAgent
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { QUESTION, liveWeb, researchTools } from "../01-researcher.ts";
 import { PARTS, mergeFindings, researcher } from "../02-fan-out.ts";
 

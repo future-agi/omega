@@ -473,11 +473,11 @@ describe("ChatApp (Ink integration)", () => {
 
     await vi.waitFor(() => {
       const frame = lastFrame() ?? "";
-      expect(frame).toContain("workflow routing");
-      expect(frame).toContain("full Omega: /workflow organism");
-      expect(frame).toContain("organism full Omega task tree");
-      expect(frame).toContain("continue parked work: /task-tree drive --route elastic");
-      expect(frame).not.toContain("continue parked work: /task-tree drive --route auto");
+      expect(frame).toContain("How your next messages run");
+      expect(frame).toContain("organism plan first, then agents");
+      expect(frame).toContain("/workflow <mode> changes it.");
+      expect(frame).toContain("/task-tree drive --route elastic goes on with work that was parked.");
+      expect(frame).not.toContain("--route auto");
     });
   });
 
@@ -1957,7 +1957,7 @@ describe("ChatApp — /schedule (Phase V: the wired path App→parser→controll
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, "/schedule when rm -rf build then tell me");
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/not scheduled: Sandbox command is denied by policy: rm/));
-    expect(lastFrame() ?? "").not.toMatch(/⏰ scheduled/);
+    expect(lastFrame() ?? "").not.toMatch(/[⏰◇] scheduled/);
   });
 
   it("`/schedule list` and `/manage` on a schedule file that cannot be read do not end the chat; the first says why", async () => {

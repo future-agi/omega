@@ -3,7 +3,7 @@
 // the budget also bounds the retries.
 import { cpSync } from "node:fs";
 import { join } from "node:path";
-import type { HarnessHandle } from "@omega/core";
+import type { HarnessHandle } from "@future-agi/omega-core";
 import { codingApp, TASK } from "../01-sandbox.ts";
 import { projectPolicy } from "../02-approval.ts";
 import { startHarness } from "../03-governed.ts";

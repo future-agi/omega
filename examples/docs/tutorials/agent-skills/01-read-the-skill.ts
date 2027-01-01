@@ -2,7 +2,7 @@
 // see what Omega makes of it. Each step is a complete program that imports what the steps before
 // it built.
 import { fileURLToPath } from "node:url";
-import { readCapabilityPackFromDirectory } from "@omega/core";
+import { readCapabilityPackFromDirectory } from "@future-agi/omega-core";
 
 /** The skills of this tutorial, one directory each. */
 export const SKILLS_DIR = fileURLToPath(new URL("./skills", import.meta.url));

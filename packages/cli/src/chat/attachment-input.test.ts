@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -98,10 +98,84 @@ describe("buildChatAttachmentInput", () => {
     ).rejects.toThrow(/protected/u);
   });
 
+  it("rejects multi-hop symlink chains and symlinked parent directories for --image and --attach", async () => {
+    const pngBytes = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const workspaceRoot = await fixture({
+      "target.png": pngBytes,
+      "target.pdf": "%PDF-1.4 fixture",
+    });
+    await symlink(path.join(workspaceRoot, "target.png"), path.join(workspaceRoot, "c.png"));
+    await symlink(path.join(workspaceRoot, "c.png"), path.join(workspaceRoot, "b.png"));
+    await symlink(path.join(workspaceRoot, "b.png"), path.join(workspaceRoot, "a.png"));
+
+    await symlink(path.join(workspaceRoot, "target.pdf"), path.join(workspaceRoot, "c.pdf"));
+    await symlink(path.join(workspaceRoot, "c.pdf"), path.join(workspaceRoot, "b.pdf"));
+    await symlink(path.join(workspaceRoot, "b.pdf"), path.join(workspaceRoot, "a.pdf"));
+
+    const realDir = path.join(workspaceRoot, "real-dir");
+    await mkdir(realDir, { recursive: true });
+    await writeFile(path.join(realDir, "inside.png"), pngBytes);
+    await writeFile(path.join(realDir, "inside.pdf"), "%PDF-1.4 nested");
+    await symlink(realDir, path.join(workspaceRoot, "sym-dir"));
+
+    await expect(
+      buildChatAttachmentInput([{ kind: "image", path: "a.png" }], { workspaceRoot }),
+    ).rejects.toThrow(/the path is not a regular file/u);
+    await expect(
+      buildChatAttachmentInput([{ kind: "file", path: "a.pdf" }], { workspaceRoot }),
+    ).rejects.toThrow(/could not attach file "a.pdf": the path is not a regular file/u);
+    await expect(
+      buildChatAttachmentInput([{ kind: "image", path: "sym-dir/inside.png" }], { workspaceRoot }),
+    ).rejects.toThrow(/not a regular file/u);
+    await expect(
+      buildChatAttachmentInput([{ kind: "file", path: "sym-dir/inside.pdf" }], { workspaceRoot }),
+    ).rejects.toThrow(/not a regular file/u);
+
+    // Regular in-workspace files still attach normally.
+    await expect(
+      buildChatAttachmentInput(
+        [
+          { kind: "image", path: "real-dir/inside.png" },
+          { kind: "file", path: "real-dir/inside.pdf" },
+        ],
+        { workspaceRoot },
+      ),
+    ).resolves.toMatchObject({
+      parts: [{ type: "image" }, { type: "file", filename: "inside.pdf" }],
+    });
+  });
+
   it("refuses a file whose media extension does not match its bytes", async () => {
     const workspaceRoot = await fixture({ "bad.pdf": "plain text" });
     await expect(
       buildChatAttachmentInput([{ kind: "file", path: "bad.pdf" }], { workspaceRoot }),
     ).rejects.toThrow(/extension does not match/u);
+  });
+
+  it("does not double-wrap --image refusal prefixes for outside-workspace or protected files", async () => {
+    const workspaceRoot = await fixture({ ".env": "secret" });
+    const outsideRoot = await fixture({ "foo.pdf": "%PDF-1.4" });
+    const outsidePath = path.join(outsideRoot, "foo.pdf");
+    const protectedPath = path.join(workspaceRoot, ".env");
+
+    await expect(
+      buildChatAttachmentInput([{ kind: "image", path: outsidePath }], { workspaceRoot }),
+    ).rejects.toThrow(
+      `could not attach image "${outsidePath}": the path is outside the trusted workspace or is protected`,
+    );
+
+    const protectedError = await buildChatAttachmentInput(
+      [{ kind: "image", path: protectedPath }],
+      { workspaceRoot },
+    ).catch((err: unknown) => err);
+    expect(protectedError).toBeInstanceOf(Error);
+    const message = (protectedError as Error).message;
+    expect(message).toBe(
+      `could not attach image "${protectedPath}": the path is outside the trusted workspace or is protected`,
+    );
+    expect(message.match(/could not attach /gu)).toHaveLength(1);
   });
 });

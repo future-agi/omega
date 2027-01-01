@@ -3,8 +3,8 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createProviderFromModel, RUNTIME_DEFAULT_RECALL, type ModelProvider } from "@omega/core";
-import { explainMemoryRecall, type MemoryQuery, type MemoryRecallExplanation, type MemoryStore } from "@omega/memory";
+import { createProviderFromModel, RUNTIME_DEFAULT_RECALL, type ModelProvider } from "@future-agi/omega-core";
+import { explainMemoryRecall, type MemoryQuery, type MemoryRecallExplanation, type MemoryStore } from "@future-agi/omega-memory";
 import { ingestDocuments, openStore } from "./01-ingest.ts";
 import { ask, QUESTION, sourceOf } from "./02-ask.ts";
 

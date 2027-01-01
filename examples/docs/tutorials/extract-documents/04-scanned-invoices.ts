@@ -2,7 +2,7 @@
 // folder. An image file is sent as an image part next to a line of text; the rest is unchanged.
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
-import { createProviderFromModel, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
 import { createExtractor, DOCUMENTS } from "./01-one-invoice.ts";
 import { extractFolder, textFiles, type DocumentReader } from "./03-extract-a-folder.ts";
 

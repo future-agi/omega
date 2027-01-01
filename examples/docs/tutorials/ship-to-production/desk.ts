@@ -6,7 +6,7 @@ import {
   tool,
   type OmegaAppOptions,
   type ToolApprovalHandler
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { providerFromModel } from "./model.ts";
 
 const ORDERS: Record<string, { status: string; totalUsd: number; daysSinceDelivery?: number }> = {

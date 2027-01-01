@@ -10,8 +10,8 @@ import {
   runAgent,
   type ModelProvider,
   type RunOutput
-} from "@omega/core";
-import type { MemoryRecord, MemoryStore } from "@omega/memory";
+} from "@future-agi/omega-core";
+import type { MemoryRecord, MemoryStore } from "@future-agi/omega-memory";
 import { ingestDocuments, openStore } from "./01-ingest.ts";
 
 export function qaAgent(model: string) {

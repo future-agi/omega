@@ -11,7 +11,7 @@ import { Box, Text, useApp, useInput, useStdin, useStdout, wrapsRows, type DOMEl
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { detectReusableLoginEntries, reusableLoginPaths, type ReusableLoginEntry, type ReusableLoginVendor } from "../reusable-login.js";
 import { ASKS_WHAT_TO_DO, Branding, cardFitsBeside, CardGap, chatsAtStart, FIRST_ON_PAGE, HOW_TO_LEAVE, NOTICE_ROWS_BELOW, noticeStandsBeside, StartGap, WRITE_WHILE_IT_WORKS } from "./components/Branding.js"; import { MARKED } from "./components/choice-hint.js";
-import { isClaudeCodeRoute } from "../claude-code-chat-only.js";
+import { FOCUS_DISABLE, FOCUS_ENABLE, noteTerminalFocus } from "./terminal-focus.js"; import { isClaudeCodeRoute } from "../claude-code-chat-only.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
 import { FindBar } from "./components/FindBar.js";
@@ -213,7 +213,7 @@ import {
 import { renderTuiOverviewCard } from "./overview-card.js";
 import {
   renderSocietyConfigInspect,
-  renderSocietyConfigSetReceipt, renderSocietyMemberCopiesSetReceipt,
+  LargeTeamYes, renderSocietyConfigSetReceipt, renderSocietyMemberCopiesSetReceipt,
   renderSocietyModeSetReceipt,
   type TuiSocietyRoutingReceiptMode,
   WHO_WORKS,
@@ -1271,7 +1271,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   /** The command names no list offers; undefined while they load. The slash menu waits for them, see the Composer. */
   const [unlistedCommandTokens, setUnlistedCommandTokens] = useState<readonly string[] | undefined>(undefined);
   const [connectors, setConnectors] = useState(() => remoteIdentity === undefined ? controller.listConnectors?.() ?? [] : []);
-  // W2-08 — "⏰ daemon armed" HUD chip: true only while the `omega personal` schedule daemon's
+  // W2-08 — "◇ daemon armed" HUD chip: true only while the `omega personal` schedule daemon's
   // heartbeat file is FRESH (written every daemon tick), so the claim "schedules fire without this
   // terminal" is verifiable, never decorative. Polled at a slow cadence; bare mounts (tests, no
   // workspaceRoot) never touch the filesystem and never show the chip.
@@ -1335,7 +1335,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const initialSocietyRouting = controller.societyRoutingMode?.() ?? "off";
   // Society routing (Phase F): when on, turns run through the multi-agent society + live tree. Mirrors the
   // controller's own flag (the controller owns the routing); this copy drives the status/echo.
-  const [societyMode, setSocietyMode] = useState(initialSocietyRouting === "on" || initialSocietyRouting === "elastic");
+  const largeTeamYes = useRef<LargeTeamYes | undefined>(undefined); const [societyMode, setSocietyMode] = useState(initialSocietyRouting === "on" || initialSocietyRouting === "elastic");
   // L4 dual-process AUTO routing (mutually exclusive with explicit on/off): the engagement gate decides per turn.
   const [societyAuto, setSocietyAuto] = useState(initialSocietyRouting === "auto");
   // Address (Phase G): the role/solver the user is addressing (undefined = the whole society). Routes society
@@ -1998,7 +1998,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     holdFrames(true); holdKeys(false); if (isRawModeSupported) setRawMode(false);
     if (stdout?.isTTY) {
       disableKeyboardEnhance(stdout, true);
-      writeTtyControlSequence(stdout, `${BRACKETED_PASTE_DISABLE}${chatHasMouseRef.current ? MARKING_DISABLE : MOUSE_DISABLE}`);
+      writeTtyControlSequence(stdout, `${FOCUS_DISABLE}${BRACKETED_PASTE_DISABLE}${chatHasMouseRef.current ? MARKING_DISABLE : MOUSE_DISABLE}`); noteTerminalFocus(undefined);
       if (fullscreen) {
         writeTtyControlSequence(stdout, leaveScreen());
       }
@@ -2010,7 +2010,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (fullscreen) {
         writeTtyControlSequence(stdout, enterScreen());
       }
-      writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(stdout);
+      writeTtyControlSequence(stdout, `${BRACKETED_PASTE_ENABLE}${FOCUS_ENABLE}`); enableKeyboardEnhance(stdout);
       if (mouseOverlayActiveRef.current) {
         writeTtyControlSequence(stdout, chatHasMouseRef.current ? MARKING_ENABLE : MOUSE_ENABLE);
       }
@@ -2544,8 +2544,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (out.isTTY !== true) return;
     // Fast boot leaves these to the mount while its frame may still be queued on the stream: they go through
     // that stream (no fd, so no direct TTY write), after the frame. The output mask releases a held tail on the next write.
-    if (!inputModesEnabled) { out.write(BRACKETED_PASTE_ENABLE); enableKeyboardEnhance({ isTTY: true, write: (value) => out.write(value) }); }
-    return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, BRACKETED_PASTE_DISABLE); };
+    if (!inputModesEnabled) { out.write(`${BRACKETED_PASTE_ENABLE}${FOCUS_ENABLE}`); enableKeyboardEnhance({ isTTY: true, write: (value) => out.write(value) }); } else { out.write(FOCUS_ENABLE); }
+    return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, `${FOCUS_DISABLE}${BRACKETED_PASTE_DISABLE}`); noteTerminalFocus(undefined); };
   }, []);
 
   // Backend slash commands (the ~250 real registry commands) run through the real chat machinery and
@@ -3287,7 +3287,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     controller.onScheduledFire?.((prompt, _origin, taskId, workflow?: ScheduledWorkflowTarget) => {
       if (workflow !== undefined) {
         const command = `${workflow.command}${workflow.args.length > 0 ? ` ${workflow.args}` : ""}`;
-        dispatch({ type: "system", text: `⏰ scheduled workflow starting: ${command}` });
+        dispatch({ type: "system", text: `◇ scheduled workflow starting: ${command}` });
         controller.dispatchSlash?.(command);
         return;
       }
@@ -3306,12 +3306,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Tagged with its task, so `/schedule cancel` (or `k` in /processes) takes this copy back out.
         const queued = turnQueue.add(prompt, undefined, { scheduledTaskId: taskId });
         dispatch({ type: "system", text: queued.accepted
-          ? `⏰ scheduled task queued — runs after the current turn: ${prompt}`
+          ? `◇ scheduled task queued — runs after the current turn: ${prompt}`
           : formatTuiTurnQueueAddRefusal(queued) });
         return;
       }
       if (controller.holdScheduled?.(prompt) === true) return;
-      dispatch({ type: "system", text: `⏰ scheduled task firing: ${prompt}` });
+      dispatch({ type: "system", text: `◇ scheduled task firing: ${prompt}` });
       dispatch({ type: "localEcho", text: prompt });
       controller.submit(prompt);
     });
@@ -3390,7 +3390,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       approvalSubmission.clear(parked.id);
     }
     if (stopping) {
-      dispatch({ type: "system", text: "⏹ approval denied (ctrl-c) — nothing ran. Stopping the turn." });
+      dispatch({ type: "system", text: "◇ approval denied (ctrl-c) — nothing ran. Stopping the turn." });
       cancelBridgedCommands();
       tally.stopping();
       if (!requestManagedControl("cancel")) {
@@ -3398,7 +3398,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         returnHeldWorkToComposer();
       }
     } else {
-      dispatch({ type: "system", text: "⏹ approval denied (ctrl-c) — nothing ran." });
+      dispatch({ type: "system", text: "◇ approval denied (ctrl-c) — nothing ran." });
     }
   };
 
@@ -3453,7 +3453,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const denied = !isAtCard ? [] : state.approvals.filter((card) =>
           isOfRunningTurn(card) && !approvalSubmission.inFlight(card.id) && (card.allowedDecisions === undefined || card.allowedDecisions.includes("deny")));
         for (const card of denied) decideApproval(card, "deny");
-        if (denied.length > 0) dispatch({ type: "system", text: `⏹ approval denied (ctrl-s)${denied.length > 1 ? `, ${denied.length} questions` : ""} — Omega reads your message next.` });
+        if (denied.length > 0) dispatch({ type: "system", text: `◇ approval denied (ctrl-s)${denied.length > 1 ? `, ${denied.length} questions` : ""} — Omega reads your message next.` });
         composerDraft.setPastes([]);
         queueMicrotask(composerDraft.clear);
         return;
@@ -5297,7 +5297,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (memoryAsTextRef.current || rules === undefined) return false;
     const [asText, sent] = [() => { memoryAsTextRef.current = true; submitWizardCommand("/memory"); }, sentCountRef.current];
     // Whoever writes on meanwhile gets the text in the chat: a list would come over the message.
-    void Promise.all([rules.here(), controller.recallUserFacts?.() ?? [], controller.unusedFacts?.() ?? new Map<string, string>()]).then(([kept, facts, unused]) => (sentCountRef.current !== sent || composerDraft.hasNonWhitespace() ? asText() : setMemoryShown({ rules: kept, facts, files: controller.thingsNow?.instructionFiles() ?? [], unused })), () => dispatch({ type: "system", text: "💭 couldn't read memory just now." }));
+    void Promise.all([rules.here(), controller.recallUserFacts?.() ?? [], controller.unusedFacts?.() ?? new Map<string, string>()]).then(([kept, facts, unused]) => (sentCountRef.current !== sent || composerDraft.hasNonWhitespace() ? asText() : setMemoryShown({ rules: kept, facts, files: controller.thingsNow?.instructionFiles() ?? [], unused })), () => dispatch({ type: "system", text: "◇ couldn't read memory just now." }));
     return true;
   };
 
@@ -6249,7 +6249,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       workflowMode: (mode) => {
         dispatch({ type: "localEcho", text: line });
         if (mode === undefined) {
-          dispatch({ type: "system", text: renderWorkflowModeInspect(controller.workflowMode?.()) });
+          dispatch({ type: "system", text: renderWorkflowModeInspect(controller.workflowMode?.(), isClaudeCodeRoute(state.status.providerId)) });
           return;
         }
         if (controller.setWorkflowMode === undefined) {
@@ -6260,7 +6260,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const uiRouting = workflowModeUiRoutingState(mode);
         setSocietyMode(uiRouting.societyMode);
         setSocietyAuto(uiRouting.societyAuto);
-        dispatch({ type: "system", text: renderWorkflowModeSetReceipt(mode) });
+        dispatch({ type: "system", text: renderWorkflowModeSetReceipt(mode, isClaudeCodeRoute(state.status.providerId)) });
       },
       societyMode: (mode) => {
         // Managed Alpha runs may independently delegate work, but the service rejects an
@@ -6373,22 +6373,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               type: "system",
               text: jsonRequested ? `${text}\n${TUI_MEMORY_JSON_UNSUPPORTED}` : text
             });
-          }).catch(() => dispatch({ type: "system", text: "💭 couldn't read memory just now." }));
+          }).catch(() => dispatch({ type: "system", text: "◇ couldn't read memory just now." }));
           return;
         }
         const recall = controller.recallUserFacts?.();
         if (recall === undefined) {
-          dispatch({ type: "system", text: "💭 memory isn't available in this session." });
+          dispatch({ type: "system", text: "◇ memory isn't available in this session." });
           return;
         }
         void recall.then((facts) => {
           dispatch({
             type: "system",
             text: facts.length === 0
-              ? "💭 saved facts: none yet. Other project notes need inspectProjectMemory — /remember <fact> stores one."
-              : `💭 saved facts (${facts.length}):\n${facts.map((f) => `  • ${f}`).join("\n")}\n/memory search <q>  ·  /forget <what>`
+              ? "◇ No saved facts yet. /remember <fact> saves one."
+              : `◇ saved facts (${facts.length}):\n${facts.map((f) => `  • ${f}`).join("\n")}\n/memory search <q>  ·  /forget <what>`
           });
-        }).catch(() => dispatch({ type: "system", text: "💭 couldn't read memory just now." }));
+        }).catch(() => dispatch({ type: "system", text: "◇ couldn't read memory just now." }));
       },
       memorySearch: (query) => {
         dispatch({ type: "localEcho", text: line });
@@ -6532,7 +6532,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (state.status.busy) {
           const queued = turnQueue.add(prompt);
           dispatch({ type: "system", text: queued.accepted
-            ? `⏳ queued (${turnQueue.size()}) — will run after the current turn finishes`
+            ? `◇ queued (${turnQueue.size()}) — will run after the current turn finishes`
             : formatTuiTurnQueueAddRefusal(queued) });
           return;
         }
@@ -6559,7 +6559,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (verb === "agents" && value !== undefined) {
-          const applied = controller.setSocietyAgents?.(value);
+          largeTeamYes.current ??= new LargeTeamYes(controller.societyConfig?.().maxAgents); const question = largeTeamYes.current.toSay(value, controller.chatLimitUsd?.()); if (question !== undefined) { dispatch({ type: "system", text: question }); return; } const applied = controller.setSocietyAgents?.(value);
           dispatch({ type: "system", text: applied !== undefined ? renderSocietyConfigSetReceipt({ field: "agents", value: applied }) : "society config isn't available in this session." });
           return;
         }
@@ -6882,7 +6882,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             const { applied, notes } = await mig.migrateIntoChat(plan, { env: env ?? process.env, dryRun });
             setMigrateOverlay({
               plan,
-              statusMessage: `${!applied.ok ? "⚠" : dryRun ? "ℹ" : "✓"} ${applied.summary}`,
+              statusMessage: `${!applied.ok ? "⚠" : dryRun ? "◇" : "✓"} ${applied.summary}`,
               ...(applied.backupId !== undefined ? { lastBackupId: applied.backupId } : {})
             });
             if (notes.length > 0) dispatch({ type: "system", text: notes.join("\n") });
@@ -7151,7 +7151,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         void controller.scheduleTask({ prompt: cmd.prompt, ...(cmd.workflow !== undefined ? { workflow: cmd.workflow } : {}), trigger: cmd.trigger })
           .then((created) => {
             const sessionOnly = controller.schedulesSessionOnly?.() === true ? SCHEDULE_SESSION_ONLY_NOTE : "";
-            dispatch({ type: "system", text: `⏰ scheduled ${created.id}: ${describeScheduledTask(created)}${sessionOnly}` });
+            dispatch({ type: "system", text: `◇ scheduled ${created.id}: ${describeScheduledTask(created)}${sessionOnly}` });
           })
           .catch((error: unknown) => { dispatch({ type: "system", text: `⚠ ${error instanceof Error ? error.message : String(error)}` }); });
       }),
@@ -8064,7 +8064,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // The auto-deny TIMER fires regardless of /motion, but with motion off the countdown is
           // frozen — so without this receipt the deny lands with no visible cause. The transcript
           // line does not ride the motion tick; it prints the moment the clock decides.
-          onAutoDeny={() => dispatch({ type: "system", text: "⏱ nobody answered, so nothing ran (auto-denied after timeout). Ask again and the question comes back." })}
+          onAutoDeny={() => dispatch({ type: "system", text: "◇ nobody answered, so nothing ran (auto-denied after timeout). Ask again and the question comes back." })}
           // The card stands where the message line was: text that is no answer to it goes on there.
           onStrayInput={captureOverlayDraft}
           onStrayErase={() => composerDraft.edit(Array.from(composerDraft.editable()).slice(0, -1).join(""))}
@@ -8302,7 +8302,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onDryRun={() => {
             void loadMigrate().then((mig) => {
               const dry = mig.applyMigrationPlan(migrateOverlay.plan, { dryRun: true });
-              setMigrateOverlay((prev) => (prev !== undefined ? { ...prev, statusMessage: `ℹ ${dry.summary}` } : undefined));
+              setMigrateOverlay((prev) => (prev !== undefined ? { ...prev, statusMessage: `◇ ${dry.summary}` } : undefined));
             });
           }}
           onApply={() => {
@@ -9328,7 +9328,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {/* The rows at the bottom of the screen say what runs, in one place; /verbose keeps the rows about it. */}
       {/* W2-08 — HUD chip: shown ONLY while the schedule daemon's heartbeat file is fresh. */}
       {scheduleDaemonArmed && verbose ? (
-        <Text color={theme.muted} wrap="truncate-end">{"⏰ daemon armed — schedules fire without this terminal"}</Text>
+        <Text color={theme.muted} wrap="truncate-end">{"◇ daemon armed — schedules fire without this terminal"}</Text>
       ) : null}
       {/* A browser or device sign-in that is still waiting: what, for how long, and how to stop it. */}
       {pendingLogin.view !== undefined && pendingLogin.view.flow !== "browser" && verbose ? (

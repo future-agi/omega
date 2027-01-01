@@ -7,7 +7,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type RecordedRequest, withRoutedReplay } from "@omega/core/testing";
+import { type RecordedRequest, withRoutedReplay } from "@future-agi/omega-core/testing";
 import { describeInput } from "../../how-to/models/hm1/send-images-and-files/check.ts";
 import { INSTRUCTIONS, main as step1 } from "./01-one-invoice.ts";
 import { main as step2 } from "./02-repair.ts";

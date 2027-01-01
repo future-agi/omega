@@ -9,8 +9,8 @@ import {
   type ModelProvider,
   type RunOutput,
   type SkillManifest
-} from "@omega/core";
-import { defineHarness, type HarnessHandle, type SkillAdmissionResult } from "@omega/sdk";
+} from "@future-agi/omega-core";
+import { defineHarness, type HarnessHandle, type SkillAdmissionResult } from "@future-agi/omega-sdk";
 import { SKILLS_DIR } from "./01-read-the-skill.ts";
 import { analyst, runSql } from "./02-give-it-to-an-agent.ts";
 import { createShop, readRows } from "./shop.ts";

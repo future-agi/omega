@@ -1,5 +1,5 @@
-// Challenge 1: keep the org's memory in a SQLite file instead of PostgreSQL. Only the function that
-// opens the store changes; the agents, tools, refund desk and desk do not.
+// Challenge 1: keep the org's memory in a database-backed store. Only the function that opens the
+// store changes; the agents, tools, refund desk and desk do not. This local fixture uses SQLite.
 import { join } from "node:path";
 import { SqliteVectorMemoryStore } from "@omega/core";
 import { main as twoDays, type ScenarioOptions } from "../scenario.ts";

@@ -57,10 +57,11 @@ const HOME_ENTRIES = [
 export const WRITERS: Readonly<Record<string, Writer>> = {
   // Reads profiles.json for the name of the saved profile; chat/profiles.ts writes it.
   [cli("connect/store.ts")]: { writes: ["connect.json", "connect.lock", "profiles"], other: ["profiles.json"] },
+  [cli("connect/saved-aws-profile.ts")]: { writes: ["aws-profile.json"] },
   [cli("account/session-store.ts")]: { writes: ["account.json"] },
   [cli("chat/home-entries.ts")]: { writes: [], other: HOME_ENTRIES },
   // Reads it to say that an erased fact is still there.
-  [cli("chat/omega-home-residuals.ts")]: { writes: [], other: ["gateway-replies.json"] },
+  [cli("chat/omega-home-residuals.ts")]: { writes: [], other: ["gateway-replies.json", "society-runs.sqlite"] },
   [cli("chat/omega-dir.ts")]: { writes: ["drive-noted"] },
   [cli("doctor/home-drive.ts")]: { writes: [] },
   // Keeps these places closed for a tool that a team wrote, and writes nothing there.
@@ -317,7 +318,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/chat-send-refusal.ts")]: { writes: [] },
   [cli("chat/approval-gate.ts")]: { writes: [] },
   [cli("chat/sandbox-policy.ts")]: { writes: [] },
-  [cli("chat/tui/live-controller.ts")]: { writes: [], other: ["trajectories.jsonl"] },
+  [cli("chat/tui/live-controller.ts")]: { writes: ["limit-cooldowns.json"], other: ["trajectories.jsonl"] },
   [cli("skill-inventory.ts")]: { writes: [] },
   "packages/core/src/sandbox-linux-mount-confinement.ts": { writes: [] },
   "packages/core/src/sandbox-shell-confinement.ts": { writes: [] },
@@ -338,7 +339,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("gateway/gateway-turn-policy.ts")]: { writes: ["gateway"], other: ["chat-sessions.json", "chat-memory.json"] },
   // Read only: it names the user's git credential stores (`~/.config/git/credentials` and others) so a confined review or merge git cannot read them, and writes nothing.
   [cli("delegated-work-git-confinement.ts")]: { writes: [] },
-  "packages/gateway/src/fs-stores.ts": { writes: ["gateway.json", "gateway-pairing.json", "gateway-identity.json", "gateway-salt", "gateway-dedupe.json"] },
+  "packages/gateway/src/fs-stores.ts": { writes: ["gateway.json", "gateway-pairing.json", "gateway-identity.json", "gateway-salt", "gateway-dedupe.json", "gateway-replies.json"] },
   "packages/core/src/mcp-config.ts": { writes: [], other: ["config.json"] },
   // Only read: which files in a folder are Omega's own when it asks whether to trust the folder.
   [cli("chat/trust-answer-kept.ts")]: {

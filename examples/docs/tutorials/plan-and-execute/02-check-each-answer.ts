@@ -8,7 +8,7 @@ import {
   type NodeCertifier,
   type NodeSolver,
   type TreeEvent
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { GOAL, idsIn, problemsIn, writerAgent } from "./01-fixed-plan.ts";
 
 export const WRITER_ID = { id: "writer", lineage: ["docs-team"] };

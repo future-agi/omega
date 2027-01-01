@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useStdin, useStdout } from "ink";
+import { noteTerminalFocus } from "./terminal-focus.js";
 import { askedBackground } from "./background-question.js";
 import { keyRuns } from "./held-key.js";
 import { createKeyPainter } from "./key-painter.js";
@@ -94,6 +95,7 @@ export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): T
         return isTaken;
       },
       onCopy: () => latest.current.onCopy?.() === true,
+      onFocus: noteTerminalFocus,
       onKey: () => latest.current.onKey?.(),
       onEsc: () => latest.current.onEsc?.() === true,
       onOwnMessage: (direction) => latest.current.onOwnMessage?.(direction) === true,

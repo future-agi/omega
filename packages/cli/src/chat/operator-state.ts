@@ -646,3 +646,17 @@ export function prefixCountsIn(prefixes: readonly string[], prefix: string, fold
   }
 }
 import { realpathSync } from "node:fs";
+/**
+ * Whether the chat runs a command that nobody asked for, such as a check of the project, now and without a question: by its level
+ * or by a yes the person gave before, which counts for the open folder only. Never in a folder that the person does not trust,
+ * whatever the level is: full access is a yes to what the model chooses, and here the words of the project itself would run.
+ */
+export function runsUnasked(
+  command: string,
+  cwd: string | undefined,
+  state: { readonly isTrusted: boolean; readonly level: ChatPermissionMode; readonly approvedCommandPrefixes: readonly string[] }
+): boolean {
+  if (!state.isTrusted) return false;
+  if (state.level === "full-access") return true;
+  return state.level !== "plan" && cwd === undefined && state.approvedCommandPrefixes.some((prefix) => commandMatchesApprovedPrefix(command, prefix));
+}

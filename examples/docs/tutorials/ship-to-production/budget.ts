@@ -4,7 +4,7 @@ import {
   OmegaSpendBudgetExceededError,
   knownModelPrice,
   type OmegaSpendBudgetPolicy
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { createDesk, deskModel } from "./desk.ts";
 
 // Your vendor's price per million tokens. These numbers are placeholders, not any vendor's rates.

@@ -1,7 +1,7 @@
 // Step 2 of "Operate a desktop app with an agent": an agent opens the editor, types a note and
 // saves it. The note is read back from the desktop, not taken from what the agent says.
-import type { ModelProvider } from "@omega/core";
-import { createComputerUseAgent, formatComputerUseEvent } from "@omega/computer-use-provider";
+import type { ModelProvider } from "@future-agi/omega-core";
+import { createComputerUseAgent, formatComputerUseEvent } from "@future-agi/omega-computer-use-provider";
 import { providerFromCommandLine } from "./model.ts";
 
 export const NOTE = "/home/omega/note.txt";

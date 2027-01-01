@@ -3,9 +3,9 @@
 // model in place of a vision model (no key): the model is the only thing scripted. From the repo root:
 //   node --import tsx --import ./examples/docs/_shared/preload.ts <this file> 2
 import { randomBytes } from "node:crypto";
-import type { JsonObject } from "@omega/core";
-import { scriptedModel, type ScriptedTurn } from "@omega/core/testing";
-import { describeComputerAction, type ComputerActionApprover } from "@omega/computer-use-provider";
+import type { JsonObject } from "@future-agi/omega-core";
+import { scriptedModel, type ScriptedTurn } from "@future-agi/omega-core/testing";
+import { describeComputerAction, type ComputerActionApprover } from "@future-agi/omega-computer-use-provider";
 import { main as step1 } from "./01-start-the-desktop.ts";
 import { main as step2 } from "./02-operate-an-app.ts";
 import { main as step3 } from "./03-approve-each-action.ts";

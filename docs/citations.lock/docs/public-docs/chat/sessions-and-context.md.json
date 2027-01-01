@@ -3,13 +3,13 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sessions-and-context.md": {
-      "packages/cli/src/chat-command.ts:687-714": [{ "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "296e71732fd1" }, { "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "296e71732fd1" }],
-      "packages/cli/src/chat-command.ts:876-877": [{ "text": "// Same backfill as the TUI entry: an existing `.omega/` gets its self-ignoring `.gitignore` first.", "sha": "ca1006c902e9" }],
+      "packages/cli/src/chat-command.ts:689-716": [{ "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "296e71732fd1" }, { "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "296e71732fd1" }],
+      "packages/cli/src/chat-command.ts:878-879": [{ "text": "// Same backfill as the TUI entry: an existing `.omega/` gets its self-ignoring `.gitignore` first.", "sha": "ca1006c902e9" }],
       "packages/cli/src/chat/session-lifecycle-surface.ts:267-271": [{ "text": "return;", "sha": "8e34e5a6fcaf" }],
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],
       "packages/cli/src/chat/session-store-v2.ts:11-14": [{ "text": "* Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to", "sha": "b39a2349075f" }],
       "packages/cli/src/chat/session-store-v2.ts:942-967": [{ "text": "private async writeRecordFile(filePath: string, record: DurableRunRecord): Promise<KeptRecord & { readonly revision?: string }> {", "sha": "7a6f5872600d" }],
-      "packages/cli/src/chat/slash-command-composition.ts:2049-2319": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "735629ee1a48" }],
+      "packages/cli/src/chat/slash-command-composition.ts:2053-2323": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "735629ee1a48" }],
       "packages/cli/src/chat/tui/App.tsx:1202-1219": [{ "text": "/**", "sha": "b18ae83e8a7c" }],
       "packages/cli/src/chat/tui/App.tsx:1236-1241": [{ "text": "const clearComposerDraft = (): void => {", "sha": "a141261e7e76" }],
       "packages/cli/src/chat/tui/App.tsx:3607-3618": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "89e9b3d8824a" }],

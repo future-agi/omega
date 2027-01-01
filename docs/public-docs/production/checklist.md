@@ -45,7 +45,7 @@ Check each item below before an agent serves real users: every row names the pag
 | --- | --- | --- |
 | Pending approvals and grants are stored on disk | A file-backed approval inbox ([Durable requests and grants](../components/approvals-and-hitl-durable.md#durable-requests-and-grants)) | `examples/docs/components/approvals-and-hitl/durable-inbox.test.ts`; `examples/cookbook/13-durable-approval-inbox/index.test.mjs` |
 | Run records and workflow checkpoints are written to a store | Run records and checkpoints ([Durable runs](../orchestration/durable-runs.md), [Workflows](../orchestration/workflows.md)) | `examples/cookbook/39-crash-safe-workflow/index.test.mjs` |
-| Memory is kept in a store outside the process | A file, SQLite or server store ([Stores](../memory/stores.md)) | `node scripts/docs/run-snippets.mjs --only memory/stores` |
+| Memory is kept in a store outside the process | A file or database backend ([Stores](../memory/stores.md)); terminal chat history uses TrajectDB | `node scripts/docs/run-snippets.mjs --only memory/stores` |
 
 ### Contain commands and secrets
 

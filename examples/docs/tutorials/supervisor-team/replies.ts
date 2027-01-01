@@ -14,7 +14,7 @@ import {
   type ReplyOptions,
   type Responder,
   type ToolCallReply
-} from "@omega/core/testing";
+} from "@future-agi/omega-core/testing";
 import { GOAL } from "./02-delegate-to-a-society.ts";
 import { QUOTES } from "./01-route-to-a-specialist.ts";
 import { DEADLINE_DAYS } from "./05-teams-of-teams.ts";

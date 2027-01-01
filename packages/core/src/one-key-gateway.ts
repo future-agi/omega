@@ -33,7 +33,7 @@ import { VERTEX_CREDENTIAL_ENV_KEYS } from "./vertex-credentials.js";
 import { maskKnownCredentialValues, maskKnownSecretSpellings, registerKnownSecretValuesSource, secretValueSpellings } from "./provider-secret-mask.js";
 import { ModelProviderHttpError, modelRequestDispatchState, retryAfterMsFromHeaders } from "./model-provider-http-error.js"; import { answerClock } from "./provider-error-body.js";
 import { parseGatewayAdmissionRefusal, type GatewayAdmissionRefusal } from "./gateway-admission-refusal.js";
-import { DEFAULT_MODEL_MAX_RETRY_AFTER_MS } from "./model-retry.js";
+import { resolveModelMaxRetryAfterMs } from "./model-retry.js";
 import { ownField } from "./own-fields.js";
 import { markCoreRefusal } from "./refusal-provenance.js";
 import type { ModelProviderBillingSource } from "./types.js";
@@ -1107,8 +1107,8 @@ async function settleGatewayAnswer(
     const retry = context.retry;
     if (gatewayEvidence.dispatched === false && !final && resend !== undefined && retry !== false && rule.retry === "conditional-in-flight" && answer.limitSource === "agentcc_in_flight" && answer.remedyHint === "retry") {
       const waitMs = retryAfterMs ?? IN_FLIGHT_DEFAULT_WAIT_MS;
-      const asked = retry.maxRetryAfterMs;
-      const maxWaitMs = asked !== undefined && Number.isFinite(asked) && asked >= 0 ? asked : DEFAULT_MODEL_MAX_RETRY_AFTER_MS;
+      // The bound matters here as well: a timer keeps no longer wait and would fire at once.
+      const maxWaitMs = resolveModelMaxRetryAfterMs(retry.maxRetryAfterMs);
       if (waitMs <= maxWaitMs) {
         // Headers have already released this attempt; complete refusal classification permits
         // this particular internal resend. Other active attempts still veto at the shared gate.

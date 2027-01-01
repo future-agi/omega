@@ -238,6 +238,7 @@ export function claudeCodeRunText(run: ClaudeCodeWorkerRun): string {
 }
 /** The model to start Claude Code on: under a managed model policy its own default is named too, so that it can be checked. */
 export function permittedClaudeCodeModel(asked: string | undefined, env: NodeJS.ProcessEnv, notice: (line: string) => void): string | undefined {
+  if (localOnlyModeOn(env)) throw new ModelPolicyRefusedError(LOCAL_ONLY_REFUSAL); // Claude Code sends every task on
   const model = checkedModelToStart(asked, env);
   const refusal = commandSignInRefusal(env, CLAUDE_CODE_PROVIDER); // also when no model is named
   if (refusal !== undefined) throw new ModelPolicyRefusedError(refusal);
@@ -268,6 +269,7 @@ import { ModelPolicyRefusedError, requirePermittedModel } from "./model-policy.j
 import { commandSignInRefusal } from "./sign-in-policy.js";
 import { withoutRefusedEnvKeys } from "./chat/chat-model-memory.js";
 import { keysForbidden } from "./connect/own-address.js";
+import { LOCAL_ONLY_REFUSAL, localOnlyModeOn } from "./local-only.js";
 
 /** `env` without a key that the person said no to, and without any where the company allows only sign-ins: not even a proxy gets one then. */
 function withPermittedKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {

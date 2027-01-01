@@ -1,7 +1,7 @@
 # Browse the web inside an allow-list
 <!-- page: type=tutorial status=ready evidence=ci-replay applies-to=sdk -->
 
-> **Experimental package surface:** `@omega/browser-tools-provider`. These entry points may change in a minor release without a deprecation period; pin the version and review the changelog.
+> **Experimental package surface:** `@future-agi/omega-browser-tools-provider`. These entry points may change in a minor release without a deprecation period; pin the version and review the changelog.
 
 Build a web-browsing agent, also called a browser agent. It drives a real Chromium, reads pages, follows links and fills in a form. It may open, click and type only on the site you list, and the browser may contact no other origin. A person approves each click and keystroke before it runs.
 
@@ -55,7 +55,7 @@ The project, as it sits in the repository:
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root.
+- Install published packages: `npm install @future-agi/omega-browser-tools-provider @future-agi/omega-core`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/browse-the-web/`.
 - Playwright's Chromium, installed once per machine. On Linux, add `--with-deps` after `install` to also install the system libraries Chromium needs, as CI does:
 
 <!-- verified-by: examples/docs/_shared/setup-commands.test.mjs -->
@@ -84,8 +84,8 @@ The directory doubles as a starting point for your own agent: its `README.md` sa
 
 <!-- include: examples/docs/tutorials/browse-the-web/01-allow-one-site.ts#L3-L19 -->
 ```ts
-import { createGovernedBrowserAgent, type OmegaBrowserToolsProviderOptions } from "@omega/browser-tools-provider";
-import { createProviderFromModel, type ModelProvider, type ToolResult } from "@omega/core";
+import { createGovernedBrowserAgent, type OmegaBrowserToolsProviderOptions } from "@future-agi/omega-browser-tools-provider";
+import { createProviderFromModel, type ModelProvider, type ToolResult } from "@future-agi/omega-core";
 
 export const INSTRUCTIONS =
   "You shop for lamps with the browser tools. Answer in at most two sentences, from what the " +
@@ -408,7 +408,7 @@ node --import tsx --experimental-loader ./examples/docs/_shared/workspace-resolv
 The project comes from the key file, or from `OMEGA_VERTEX_PROJECT` when you set it. [Use Vertex AI](../how-to/models/use-vertex-ai.md) covers the service account.
 <!-- /tabs -->
 
-The loader resolves `@omega/browser-tools-provider`, which the repository root does not link. A live model writes its own sentences and chooses its own calls: it may answer from the table without opening the lamp's page, or click a link by its text. The gate and the boundary decide every call the same way, whatever the model asks for.
+The loader resolves `@future-agi/omega-browser-tools-provider`, which the repository root does not link. A live model writes its own sentences and chooses its own calls: it may answer from the table without opening the lamp's page, or click a link by its text. The gate and the boundary decide every call the same way, whatever the model asks for.
 
 One run of step 2 on `vertex:gemini-3.5-flash`, on 2026-10-06, in a real Chromium, made 3 model calls. Node also printed a warning about the loader flag, left out here:
 

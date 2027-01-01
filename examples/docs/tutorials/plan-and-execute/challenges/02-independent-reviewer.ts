@@ -6,7 +6,7 @@ import {
   runVerifiedTaskTree,
   type ModelProvider,
   type OrganHook
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { GOAL } from "../01-fixed-plan.ts";
 import { releaseTree } from "../04-split-the-work.ts";
 

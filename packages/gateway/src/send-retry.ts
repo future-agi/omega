@@ -40,6 +40,23 @@ const timer = (ms: number, signal: AbortSignal | undefined): Promise<void> => ne
   signal?.addEventListener("abort", onAbort, { once: true });
 });
 
+/** The codes of a request that never left: no connection to the platform was made. */
+const NEVER_LEFT = /^(?:ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|ENETDOWN|EADDRNOTAVAIL|UND_ERR_CONNECT_TIMEOUT|ERR_INVALID_URL|CERT_.+|ERR_TLS_.+|DEPTH_ZERO_.+|SELF_SIGNED_.+|UNABLE_TO_.+)$/u;
+
+/** What a request that threw says of a sent message: sending again may help, and unless it never left, the platform may have taken it. */
+export function noAnswer(error: unknown): Pick<SendResult, "retryable" | "unanswered"> {
+  const codes: string[] = [];
+  const look = (value: unknown, depth: number): void => {
+    if (depth > 4 || typeof value !== "object" || value === null) return;
+    const { code, cause, errors } = value as { readonly code?: unknown; readonly cause?: unknown; readonly errors?: unknown };
+    if (typeof code === "string") codes.push(code);
+    look(cause, depth + 1);
+    if (Array.isArray(errors)) for (const one of errors) look(one, depth + 1);
+  };
+  look(error, 0);
+  return codes.length > 0 && codes.every((code) => NEVER_LEFT.test(code)) ? { retryable: true } : { retryable: true, unanswered: true };
+}
+
 /** Runs `attempt` until it succeeds, is refused, or runs out of attempts; returns the last result. */
 export async function sendWithRetry(attempt: () => Promise<SendResult>, options: SendRetryOptions = {}): Promise<SendResult> {
   const attempts = Math.max(1, Math.min(options.maxAttempts ?? SEND_RETRY_MAX_ATTEMPTS, SEND_RETRY_FINAL_MAX_ATTEMPTS));

@@ -11,7 +11,7 @@ import {
 } from "@omega/core";
 import type { ChatActiveTurnActivity } from "../chat/active-turn-activity.js";
 import { freeSearchNoticeOnce } from "../chat/free-search-notice.js";
-import { isTransientChatError, isTransientChatErrorForRetryWindow, retryDelayMs } from "../chat/retry-policy.js";
+import { isTransientChatError, isTransientChatErrorForRetryWindow, parkDelayMs, retryDelayMs } from "../chat/retry-policy.js";
 import { providerPause, TurnRetryWindowExpiredError } from "../chat/tui/turn-retry.js";
 import {
   handleStreamRender,
@@ -123,7 +123,7 @@ export async function runChatCommandTurnRuntime(
   let runError: unknown;
   let attempt = 0;
   let retries = 0;
-  let retryWindowStartedAt: number | undefined;
+  let retryWindowStartedAt: number | undefined, windowProbes = 0;
   const now = input.now ?? Date.now;
   const retryWindowMs = Math.max(0, input.retryWindowMs ?? 0);
 
@@ -405,7 +405,7 @@ export async function runChatCommandTurnRuntime(
           runError = new TurnRetryWindowExpiredError(elapsedMs, runError);
           break;
         }
-        delayMs = Math.min(delayMs, windowRemainingMs);
+        delayMs = Math.min(parkDelayMs(windowProbes += 1), windowRemainingMs); // a long outage is not asked every eight seconds
       }
       if (!input.json) {
         const progress = windowRemainingMs === undefined ? `${attempt}/${input.maxRetries}` : `${attempt}`;

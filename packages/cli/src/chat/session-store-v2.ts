@@ -790,8 +790,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const quarantined = reason === "corrupt" ? await quarantineFile(this.indexPath) : undefined;
     const entries: ChatSessionIndexEntry[] = [];
     for (const file of await this.listRecordFiles()) {
-      const record = await this.readRecordFile(file);
-      if (record !== undefined) {
+      const record = await this.readRecordFile(file).catch(unreadable);
+      if (record !== undefined && record !== "unreadable") {
         entries.push(await this.indexEntryForRecord(record, file));
       }
     }
@@ -813,29 +813,29 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     }
     const files = await this.statRecordFiles();
     const kept = read.index.entries.filter((row) => rowMatchesFile(row, files.get(row.file)));
-    const upToDate = new Set(kept.map((row) => row.file));
+    const upToDate = new Set(kept.map((row) => row.file)), old = new Map(read.index.entries.map((row) => [row.file, row]));
     const added: ChatSessionIndexEntry[] = [];
     for (const file of files.keys()) {
       if (!upToDate.has(file)) {
-        const record = await this.readRecordFile(file);
-        if (record !== undefined) {
-          added.push(await this.indexEntryForRecord(record, file));
+        const record = await this.readRecordFile(file).catch(unreadable), row = old.get(file);
+        if (record === "unreadable" ? row !== undefined : record !== undefined) {
+          added.push(record === "unreadable" ? row! : await this.indexEntryForRecord(record!, file)); // what cannot be read now keeps its last row
         }
       }
     }
-    if (added.length > 0 || kept.length !== read.index.entries.length) {
+    if (added.some((row) => row !== old.get(row.file)) || kept.length + added.length !== read.index.entries.length) {
       await this.writeIndexLocked([...kept, ...added]);
     }
   }
 
-  /** Size and time of every record file, by name. */
-  private async statRecordFiles(): Promise<ReadonlyMap<string, RecordFileStat>> {
-    const files = new Map<string, RecordFileStat>();
+  /** Size and time of every record file, by name; "unreadable" for one that is there and cannot be looked at. */
+  private async statRecordFiles(): Promise<ReadonlyMap<string, RecordFileStat | "unreadable">> {
+    const files = new Map<string, RecordFileStat | "unreadable">();
     let sliceEnd = performance.now() + STAT_SLICE_MS;
     for (const file of await this.listRecordFiles()) {
       // One by one without a promise for each: with thousands of chats the promises took longer than the disk.
       const info = statOf(path.join(this.recordsDir, file));
-      if (info !== undefined) files.set(file, { size: info.size, mtimeMs: info.mtimeMs });
+      if (info !== undefined) files.set(file, info === "unreadable" ? info : { size: info.size, mtimeMs: info.mtimeMs });
       if (performance.now() < sliceEnd) continue;
       await new Promise<void>((resolve) => { setImmediate(resolve); });
       sliceEnd = performance.now() + STAT_SLICE_MS;
@@ -1160,12 +1160,12 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 /** So long the files of the chats are looked at before keys and the screen get their turn. */
 const STAT_SLICE_MS = 5;
 
-/** Undefined for a file that was removed since it was listed, or that cannot be looked at. */
-function statOf(filePath: string): RecordFileStat | undefined {
+/** Undefined only for a file that is gone: one that cannot be looked at, as without the right to, is still there. */
+function statOf(filePath: string): RecordFileStat | "unreadable" | undefined {
   try {
     return statSync(filePath, { throwIfNoEntry: false });
-  } catch {
-    return undefined;
+  } catch (error) {
+    return ["ENOENT", "ENOTDIR"].includes(String((error as NodeJS.ErrnoException).code)) ? undefined : "unreadable";
   }
 }
 
@@ -1332,11 +1332,11 @@ interface RecordFileStat {
 }
 
 /** Whether a row was made from the file as it is now. A row an older version wrote has no time or no last message, so its file is read once more. */
-function rowMatchesFile(row: ChatSessionIndexEntry, file: RecordFileStat | undefined): boolean {
-  return file !== undefined && row.size === file.size && row.mtimeMs === file.mtimeMs && typeof row.lastMessage === "string";
+function rowMatchesFile(row: ChatSessionIndexEntry, file: RecordFileStat | "unreadable" | undefined): boolean {
+  return file === "unreadable" || file !== undefined && row.size === file.size && row.mtimeMs === file.mtimeMs && typeof row.lastMessage === "string";
 }
 
-function indexIsOutOfDate(entries: readonly ChatSessionIndexEntry[], files: ReadonlyMap<string, RecordFileStat>): boolean {
+function indexIsOutOfDate(entries: readonly ChatSessionIndexEntry[], files: ReadonlyMap<string, RecordFileStat | "unreadable">): boolean {
   return entries.length !== files.size || entries.some((row) => !rowMatchesFile(row, files.get(row.file)));
 }
 
@@ -1574,3 +1574,9 @@ export const isDiskFull = (error: unknown): boolean => {
   const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
   return code === "ENOSPC" || code === "EDQUOT";
 };
+
+/** For the list of chats: a file without the right to read it says nothing about its chat. Every other failure is thrown on. */
+function unreadable(error: unknown): "unreadable" {
+  if (["EACCES", "EPERM"].includes(String((error as NodeJS.ErrnoException).code))) return "unreadable";
+  throw error;
+}

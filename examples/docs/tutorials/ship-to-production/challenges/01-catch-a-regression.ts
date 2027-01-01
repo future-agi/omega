@@ -7,7 +7,7 @@ import {
   agent,
   createOmega,
   createRegressionSuiteFromEvalResult
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { refundLimit, supportDesk } from "../desk.ts";
 import { loadSuite, verdicts } from "../evals.ts";
 import { providerFromModel } from "../model.ts";

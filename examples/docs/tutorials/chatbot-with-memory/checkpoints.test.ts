@@ -16,10 +16,10 @@ import {
   verifiablyDeleteMemory,
   type GuardDetector,
   type RunOutput
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { readMemoryStoreText } from "../../../../packages/cli/src/memory-store-reader.test-helper.ts";
 import { MODELS } from "../../_shared/models.ts";
-import { withReplay } from "@omega/core/testing";
+import { withReplay } from "@future-agi/omega-core/testing";
 import { assistant as firstAssistant, main as step1, send } from "./01-remember-the-conversation.ts";
 import { assistant, remember } from "./02-remember-the-user.ts";
 import { EMAIL, EXAMPLE_KEY, TURN, screenWrites } from "./03-keep-secrets-out.ts";

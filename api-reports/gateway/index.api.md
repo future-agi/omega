@@ -151,6 +151,7 @@ export interface DeliverStreamingOptions {
         readonly start: number;
         readonly onSent: (count: number) => void;
     };
+    readonly resume?: GatewayReplyRecord;
     readonly retry?: SendRetryOptions;
     readonly runner: GatewayRunner;
 }
@@ -159,6 +160,7 @@ export interface DeliverStreamingOptions {
 export interface DeliveryResult extends TurnResult {
     readonly delivered?: boolean;
     readonly deliveryError?: string;
+    readonly left?: GatewayReplyRecord;
 }
 
 // @public
@@ -254,7 +256,9 @@ export interface GatewayDedupeStore {
     begin?(key: string): GatewayDedupeState;
     claim(key: string): boolean;
     finish?(key: string, gaveUp?: boolean): void;
+    keepReply?(key: string, reply: GatewayReplyRecord): void;
     release?(key: string): void;
+    reply?(key: string): GatewayReplyRecord | undefined;
 }
 
 // @public
@@ -325,6 +329,19 @@ export interface GatewayPlatformConfig {
     readonly phoneNumberId?: string;
     readonly verifyToken?: string;
     readonly webhookSecret?: string;
+}
+
+// @public
+export interface GatewayReplyRecord {
+    readonly accepted: readonly {
+        readonly part: number;
+        readonly messageId?: string;
+    }[];
+    readonly draft?: string;
+    readonly open: readonly number[];
+    readonly parts: readonly string[];
+    readonly reply: string;
+    readonly told?: true;
 }
 
 // @public
@@ -721,6 +738,7 @@ export interface SendResult {
     readonly retryable?: boolean;
     readonly retryAfterMs?: number;
     readonly success: boolean;
+    readonly unanswered?: true;
 }
 
 // @public
@@ -991,6 +1009,7 @@ export interface WebhookDeadLetterQueue {
         readonly event: MessageEvent_2;
         readonly attempts: number;
         readonly error: unknown;
+        readonly left?: GatewayReplyRecord | undefined;
     }): WebhookDeadLetterRecord;
     // (undocumented)
     get(id: string): WebhookDeadLetterRecord | undefined;
@@ -1021,6 +1040,7 @@ export interface WebhookDeadLetterRecord {
     readonly lastError: string;
     // (undocumented)
     readonly lastFailedAt: string;
+    readonly left?: GatewayReplyRecord | undefined;
     // (undocumented)
     readonly platform: string;
     // (undocumented)

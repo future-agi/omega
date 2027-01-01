@@ -3,7 +3,7 @@
 // (STUDIO-10X §4: conversations are titled by their first input), else "Conversation N"; sent without a conversation
 // (the API's stateless run) it belongs to none and creates none. Every run starts in the background, so the page follows it live.
 
-import { STUDIO_CHAT_MESSAGE_LIMIT, StudioClientError, type StudioBreakpoints, StudioClient, StudioPresetRef, type StudioReasoningEffort, StudioRunPolicy, StudioRunView, StudioThread } from "@omega/studio-protocol/client";
+import { STUDIO_CHAT_MESSAGE_LIMIT, StudioClientError, type StudioBreakpoints, StudioClient, StudioPresetRef, type StudioReasoningEffort, StudioRunPolicy, StudioRunView, StudioThread } from "@omega/studio-protocol/client"; import type { JsonObject } from "@omega/studio-protocol";
 import { rememberCreatedThread } from "./created-threads.js";
 
 export type RunTarget =
@@ -31,6 +31,8 @@ export interface RunStartOptions {
   readonly model?: string | undefined;
   /** The reasoning effort chosen in Run settings; absent sends none (the agent's or the provider's applies). */
   readonly reasoningEffort?: StudioReasoningEffort | undefined;
+  /** What the run keeps beside its input, such as the limits of a society (society/society-launch.ts). */
+  readonly metadata?: JsonObject | undefined;
   /** The tracing project (name) the run is recorded into (Run settings > Project); absent records it in none. */
   readonly project?: string | undefined;
   /**
@@ -65,6 +67,7 @@ export function entryRunBody(entryId: string, input: unknown, target: RunTarget,
   return {
     ...(target.kind === "stateless" ? { entry: entryId } : {}), input: input as never,
     ...(options.policy ?? {}),
+    ...(options.metadata === undefined ? {} : { metadata: options.metadata }),
     ...(options.preset === undefined ? {} : { preset: options.preset }),
     ...(options.breakpoints === undefined ? {} : { breakpoints: options.breakpoints }),
     ...(target.kind === "thread" && Object.hasOwn(options, "fromThreadState") && options.fromThreadState === true ? { fromThreadState: true } : {}),

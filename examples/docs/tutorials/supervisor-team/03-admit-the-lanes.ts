@@ -7,7 +7,7 @@ import {
   createProviderFromModel,
   type ModelProvider,
   type ToolResult
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { approveDelegation, GOAL, leadAgent } from "./02-delegate-to-a-society.ts";
 
 export function admittedTool(provider: ModelProvider) {

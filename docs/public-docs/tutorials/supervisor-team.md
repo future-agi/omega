@@ -60,7 +60,7 @@ The project in the repository:
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root ([Installation](../get-started/installation.md)).
+- Install published packages: `npm install @future-agi/omega-core`.
 - The [Quickstart](../get-started/quickstart.md), which introduces agents and tools.
 - No API key. Every Checkpoint runs the real OpenAI provider code against recorded replies, and refuses any request that would leave your machine. The recorded replies play the models; the handoffs, the society, the ledger and your check are the real runtime. [Run it on a real model](#run-it-on-a-real-model) switches to your own key.
 

@@ -99,7 +99,7 @@ export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
   "--no-auto-compact", "--no-learning", "--no-memory-blocks", "--no-learned-skills", "--rsi", "--forge-tools", "--forge-tools-in-process", "--no-forge-tools", "--forge-governed", "--no-forge-governed",
   ...ORCHESTRATION_TOGGLE_FLAGS,
   "--dangerously-allow-all-tools", "--yolo", "--full-access", "--plain", "--preaction-deny",
-  "--workspace-remote", "--managed-agent-tui",
+  "--workspace-remote", "--managed-agent-tui", "--no-upload", // the last keeps the files a message names on this computer (chat/workspace-launch-flags.ts)
   "--society-auto", "--no-society-auto", "--no-society-roster-seed", "--no-sleep-inhibitor", "--browser-approve", "--allow-metered-failover",
   // Society lane toggles (same harness-forwarded launch args as the value flags above).
   "--solo", "--lean",

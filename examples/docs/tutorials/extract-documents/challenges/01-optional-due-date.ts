@@ -1,6 +1,6 @@
 // Challenge 1 of "Extract structured data from a pile of documents": some invoices print a due date
 // and some do not. Add a `dueDate` field the model may leave out, rather than one it must invent.
-import { createProviderFromModel, jsonObjectOutput, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, jsonObjectOutput, type ModelProvider } from "@future-agi/omega-core";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {

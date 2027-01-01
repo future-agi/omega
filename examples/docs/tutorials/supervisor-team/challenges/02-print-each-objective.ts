@@ -5,7 +5,7 @@ import {
   createProviderFromModel,
   type ModelProvider,
   type SocietyTreeStreamEvent
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { approveDelegation, delegateTool, GOAL, leadAgent } from "../02-delegate-to-a-society.ts";
 
 export function objectiveLog() {

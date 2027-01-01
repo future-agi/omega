@@ -9,7 +9,7 @@
  */
 import { retryAfterMs, transientStatus } from "./send-failure.js";
 import { verifyHmacSignature } from "../signature.js";
-import { toWhatsAppText } from "../format/markdown.js";
+import { toWhatsAppText } from "../format/markdown.js"; import { noAnswer } from "../send-retry.js";
 import type { GatewayWebhookResult, HeaderAccessor } from "../webhook-registry.js";
 import type { MessageEvent, PlatformAdapter, SendResult } from "../types.js";
 
@@ -230,14 +230,14 @@ export function createWhatsAppAdapter(options: WhatsAppAdapterOptions): WhatsApp
     }
   };
   /** `refusedQuote`: a final refusal (not retryable) with HTTP 400 or Meta code 131009, which an invalid quote gets. */
-  async function post(message: Record<string, unknown>, chatId: string): Promise<{ readonly result: SendResult; readonly refusedQuote: boolean }> {
+  async function post(message: Record<string, unknown>, chatId: string): Promise<{ readonly result: SendResult; readonly refusedQuote: boolean }> { let answered = false;
     try {
       const res = await doFetch(url, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${options.accessToken}` },
         body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: chatId, ...message })
       });
-      const json = (await res.json()) as { messages?: ReadonlyArray<{ id?: string }>; error?: { message?: string; code?: number; is_transient?: boolean } };
+      const json = (await res.json()) as { messages?: ReadonlyArray<{ id?: string }>; error?: { message?: string; code?: number; is_transient?: boolean } }; answered = true;
       const id = json.messages?.[0]?.id;
       if (json.error === undefined) {
         return { result: { success: true, ...(id !== undefined ? { messageId: id } : {}) }, refusedQuote: false };
@@ -249,7 +249,7 @@ export function createWhatsAppAdapter(options: WhatsAppAdapterOptions): WhatsApp
         retryable, ...(wait !== undefined ? { retryAfterMs: wait } : {}) },
         refusedQuote: !retryable && (res.status === 400 || json.error.code === META_INVALID_PARAMETER) };
     } catch (error) {
-      return { result: { success: false, error: error instanceof Error ? error.message : String(error), retryable: true }, refusedQuote: false };
+      return { result: { success: false, error: error instanceof Error ? error.message : String(error), ...(answered ? { retryable: true } : noAnswer(error)) }, refusedQuote: false };
     }
   }
 }
