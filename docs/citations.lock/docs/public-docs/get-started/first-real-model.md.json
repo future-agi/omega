@@ -17,7 +17,7 @@
       "packages/core/src/models.ts:742-779": [{ "text": "readonly provider?: {", "sha": "985698a89931" }],
       "packages/core/src/one-key-gateway.ts:1018-1042": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "c5d1701e8165" }],
       "packages/core/src/one-key-gateway.ts:518-579": [{ "text": "export function oneKeyGatewayRoute(", "sha": "428d113cd9c9" }],
-      "packages/core/src/open-router-options.ts:162-380": [{ "text": "export function openRouterBody(baseUrl: string, input: unknown, request?: ModelRequest): JsonObject {", "sha": "7487970b712b" }],
+      "packages/core/src/open-router-options.ts:161-379": [{ "text": "export function openRouterBody(baseUrl: string, input: unknown, request?: ModelRequest): JsonObject {", "sha": "7487970b712b" }],
       "packages/core/src/runtime.ts:1697-1705": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/spend-budget.ts:108-109": [{ "text": "const BUILT_IN_LIST_PRICES = OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.builtIn);", "sha": "3d443cfb45cc" }],
       "packages/core/src/vertex-credentials.ts:3-18": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "8084985d4df3" }]

@@ -161,7 +161,7 @@ There is no setting to turn it off. Line mode writes no history file. Within one
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:21-25`, `packages/cli/src/chat/tui/input-history-store.ts:38-41` and `packages/cli/src/chat/tui/input-history-store.ts:139-183`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:205-210` and `packages/cli/src/connect/store.ts:231-235`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:1202-1219`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1236-1241` (called at `packages/cli/src/chat/tui/App.tsx:4619-4630`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:3607-3618`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:21-25`, `packages/cli/src/chat/tui/input-history-store.ts:38-41` and `packages/cli/src/chat/tui/input-history-store.ts:139-183`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:205-210` and `packages/cli/src/connect/store.ts:231-235`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:1246-1263`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1280-1285` (called at `packages/cli/src/chat/tui/App.tsx:4731-4742`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:3705-3716`.
 
 </details>
 
@@ -217,7 +217,7 @@ What follows `--continue` decides which session opens:
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:689-716`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:2053-2323`.
+Title matching: `packages/cli/src/chat-command.ts:689-716`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:2056-2326`.
 
 </details>
 

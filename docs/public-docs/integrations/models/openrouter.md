@@ -238,7 +238,7 @@ On a direct `openrouter:` call, a request that sends a response schema (`nativeS
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7293-7316`, `packages/core/src/models.ts:7032-7033`, `packages/core/src/models.ts:7319-7327`, `packages/core/src/open-router-options.ts:7-57`, `packages/core/src/open-router-options.ts:33-57`, `packages/core/src/open-router-options.ts:210-236`, `packages/core/src/models.ts:742-777`, `packages/core/src/models.ts:1613-1655`, `packages/core/src/models.ts:10342-10347`.
+`packages/core/src/models.ts:7293-7316`, `packages/core/src/models.ts:7032-7033`, `packages/core/src/models.ts:7319-7327`, `packages/core/src/open-router-options.ts:6-56`, `packages/core/src/open-router-options.ts:32-56`, `packages/core/src/open-router-options.ts:209-235`, `packages/core/src/models.ts:742-777`, `packages/core/src/models.ts:1613-1655`, `packages/core/src/models.ts:10342-10347`.
 
 </details>
 
@@ -246,7 +246,7 @@ On a direct `openrouter:` call, a request that sends a response schema (`nativeS
 
 <details><summary>Source</summary>
 
-`preset`: `packages/core/src/models.ts:780-784`, `packages/core/src/open-router-options.ts:191-200`. The model name after the first colon is sent as written: `packages/core/src/models.ts:7193-7195`. Hard-budget refusals: `packages/core/src/models.ts:1199-1233`. Pinned by `packages/core/src/open-router-presets-variants.test.ts:1-245`.
+`preset`: `packages/core/src/models.ts:780-784`, `packages/core/src/open-router-options.ts:190-199`. The model name after the first colon is sent as written: `packages/core/src/models.ts:7193-7195`. Hard-budget refusals: `packages/core/src/models.ts:1199-1233`. Pinned by `packages/core/src/open-router-presets-variants.test.ts:1-245`.
 
 </details>
 
@@ -408,7 +408,7 @@ The HTTP error: `packages/core/src/models.ts:1307-1309`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The body fields the provider can send: `packages/core/src/models.ts:1657-1725`; the run's output cap: `packages/core/src/runtime.ts:5466-5473`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1717-1722`; the sampling fields `packages/core/src/chat-completions-sampling.ts:18-50` and log probabilities `packages/core/src/models.ts:8917-8925`; the `openRouter` fields, sent only to `https://openrouter.ai/api/v1`, `packages/core/src/open-router-options.ts:161-380`; a JSON schema only when `nativeStructuredOutput` is on, `packages/core/src/structured-output-native.ts:162-165`. What it reads from a reply: `packages/core/src/models.ts:1320-1378`, `packages/core/src/models.ts:8847-8915`; the cache-write count and reported cost on the direct route, `packages/core/src/models.ts:1585-1600`; how a budget prices cache writes, `packages/core/src/spend-budget.ts:66-106`. The rate limiter: `packages/core/src/model-rate-limiter.ts:34-79`. The error: `packages/core/src/models.ts:1307-1309`, `packages/core/src/models.ts:1433-1435`.
+The body fields the provider can send: `packages/core/src/models.ts:1657-1725`; the run's output cap: `packages/core/src/runtime.ts:5466-5473`, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1717-1722`; the sampling fields `packages/core/src/chat-completions-sampling.ts:18-50` and log probabilities `packages/core/src/models.ts:8917-8925`; the `openRouter` fields, sent only to `https://openrouter.ai/api/v1`, `packages/core/src/open-router-options.ts:160-379`; a JSON schema only when `nativeStructuredOutput` is on, `packages/core/src/structured-output-native.ts:162-165`. What it reads from a reply: `packages/core/src/models.ts:1320-1378`, `packages/core/src/models.ts:8847-8915`; the cache-write count and reported cost on the direct route, `packages/core/src/models.ts:1585-1600`; how a budget prices cache writes, `packages/core/src/spend-budget.ts:66-106`. The rate limiter: `packages/core/src/model-rate-limiter.ts:34-79`. The error: `packages/core/src/models.ts:1307-1309`, `packages/core/src/models.ts:1433-1435`.
 
 </details>
 
