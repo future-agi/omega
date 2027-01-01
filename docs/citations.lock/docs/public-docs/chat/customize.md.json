@@ -66,7 +66,7 @@
       "packages/cli/src/chat/tui/terminal-background.ts:349-362": [{ "text": "/**", "sha": "8fe87f1cd250" }],
       "packages/cli/src/chat/tui/terminal-background.ts:88-92": [{ "text": "/** `OMEGA_TUI_BACKGROUND=light|dark` (case-insensitive); anything else is ignored, not an error. */", "sha": "42c54ae124bd" }],
       "packages/cli/src/chat/tui/terminal-background.ts:94-103": [{ "text": "/**", "sha": "49848954cecf" }],
-      "packages/cli/src/chat/tui/terminal-input-guard.ts:362-440": [{ "text": "const replies = options.replies ?? createTerminalReplyFilter({ now, ...(options.onFocusIn !== undefined ? { onFocusIn: options.onFocusIn } : {}) });", "sha": "cfe0d1e0c8ac" }],
+      "packages/cli/src/chat/tui/terminal-input-guard.ts:362-440": [{ "text": "const replies = options.replies ?? createTerminalReplyFilter({ now, onFocusIn: () => { options.onFocus?.(true); options.onFocusIn?.(); }, onFocusOut: () => options.onFocus?.(false) });", "sha": "19a2e597bf8b" }],
       "packages/cli/src/chat/tui/terminal-input.ts:284-435": [{ "text": "/**", "sha": "b4674c2de3c9" }],
       "packages/cli/src/chat/tui/theme.ts:180-229": [{ "text": "* (no-color.org). Every word keeps the terminal's default foreground, secondary text and hints too: they carry", "sha": "7a63c85aa097" }],
       "packages/cli/src/chat/tui/theme.ts:257": [{ "text": "| \"midnight-obsidian\"", "sha": "945d5a0ae02f" }],
