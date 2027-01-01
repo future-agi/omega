@@ -7844,10 +7844,23 @@ async function evalSpec(args: string[]): Promise<number> {
 
   const agent = parseAgentSpec(await readEvalInputFile(specPath, "spec"));
   const suite = parseEvalSuite(await readEvalInputFile(suitePath, "suite"));
+  const defaultEvalSessionId = `eval:${suite.name ?? path.basename(suitePath)}:${agent.id}`
+    .replaceAll("\r", "_")
+    .replaceAll("\n", "_")
+    .replaceAll("\0", "_");
+  const evalSessionId = valueAfter(args, "--session-id")?.trim() || defaultEvalSessionId;
+  const evalFlexEnv = process.env["OMEGA_EVAL_FLEX"]?.trim().toLowerCase();
+  const evalFlex =
+    hasFlag(args, "--eval-flex") ||
+    evalFlexEnv === "1" ||
+    evalFlexEnv === "true" ||
+    evalFlexEnv === "yes" ||
+    evalFlexEnv === "on";
   const provider = await agentModelProviders({
     args,
     files: [agent],
     backend: true,
+    gatewayRouting: { surface: "omega_eval", sessionId: evalSessionId, ...(evalFlex ? { evalFlex: true } : {}) },
     create: () => createProvider(args),
     infer: (model) => tryCreateProviderFromSpecModel(model, process.env),
   });

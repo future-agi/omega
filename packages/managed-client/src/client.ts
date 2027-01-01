@@ -77,8 +77,52 @@ export type OmegaJsonValue =
   | readonly OmegaJsonValue[]
   | { readonly [key: string]: OmegaJsonValue };
 
+/** Public gateway/control-plane routing surfaces emitted via `X-Omega-Surface`. */
+export const OMEGA_CLIENT_SURFACES = ["omega_tui", "omega_eval"] as const;
+export type OmegaClientSurface = (typeof OMEGA_CLIENT_SURFACES)[number];
+
+/** Public routing options for sticky prompt-cache affinity and surface/flex routing headers. */
+export interface OmegaClientRoutingOptions {
+  /** Public routing surface (`omega_tui` or `omega_eval`) emitted as `X-Omega-Surface`. */
+  readonly surface?: OmegaClientSurface;
+  /** Sticky prompt-cache session affinity identifier emitted as `X-Omega-Session-Id`. */
+  readonly sessionId?: string;
+  /** Request flex/batch eval routing via `X-Omega-Eval-Flex: 1` (eval workloads only). */
+  readonly evalFlex?: boolean;
+}
+
+/** Build validated public routing headers (`X-Omega-Surface`, `X-Omega-Session-Id`, `X-Omega-Eval-Flex`). */
+export function buildOmegaRoutingHeaders(options?: OmegaClientRoutingOptions): Record<string, string> {
+  if (options === undefined) return {};
+  const headers: Record<string, string> = {};
+  const surface = Object.hasOwn(options, "surface") ? options.surface : undefined;
+  const sessionId = Object.hasOwn(options, "sessionId") ? options.sessionId : undefined;
+  if (surface !== undefined) {
+    if (!(OMEGA_CLIENT_SURFACES as readonly string[]).includes(surface)) {
+      throw new TypeError(`Invalid Omega client surface: ${String(surface)}`);
+    }
+    headers["x-omega-surface"] = surface;
+  }
+  if (sessionId !== undefined) {
+    const trimmed = sessionId.trim();
+    if (trimmed.length > 0) {
+      if (/[\r\n\0]/.test(trimmed)) {
+        throw new TypeError("Omega sessionId header value must not contain CR, LF, or NUL characters.");
+      }
+      headers["x-omega-session-id"] = trimmed;
+    }
+  }
+  if (options.evalFlex === true) {
+    if (surface === "omega_tui") {
+      throw new TypeError("X-Omega-Eval-Flex is restricted to eval requests and cannot be enabled for omega_tui.");
+    }
+    headers["x-omega-eval-flex"] = "1";
+  }
+  return headers;
+}
+
 /** Construction options. `apiKey` (aka `bearer`) is sent as `Authorization: Bearer <key>`. */
-export interface OmegaClientOptions {
+export interface OmegaClientOptions extends OmegaClientRoutingOptions {
   /** The Console API key issued at `/auth/keys`. Sent as a bearer token on authenticated calls. */
   readonly apiKey?: string;
   /** Alias for {@link apiKey} — the raw bearer token. `apiKey` wins if both are set. */
@@ -103,7 +147,7 @@ export interface OmegaClientOptions {
 }
 
 /** Per-call overrides for a single request (Stripe/OpenAI-style trailing options bag). */
-export interface OmegaRequestOptions {
+export interface OmegaRequestOptions extends OmegaClientRoutingOptions {
   /**
    * Idempotency key for a mutation. Omit and the client auto-generates one per logical call, reused across
    * retries when that operation permits them. The key supports server deduplication and reconciliation; it
@@ -146,6 +190,12 @@ export interface OmegaRequestInit {
   readonly timeout?: number;
   /** Extra headers for this request, merged over the client defaults. */
   readonly headers?: Readonly<Record<string, string>>;
+  /** Optional per-request routing surface (`X-Omega-Surface`). */
+  readonly surface?: OmegaClientSurface;
+  /** Optional per-request sticky session affinity (`X-Omega-Session-Id`). */
+  readonly sessionId?: string;
+  /** Optional per-request flex/batch eval routing (`X-Omega-Eval-Flex: 1`). */
+  readonly evalFlex?: boolean;
   /** Internal fenced connector lease value. The transport emits it only as X-Omega-Sync-Lease. */
   readonly syncLease?: string;
   /** Internal trusted org selector. `null` suppresses any inherited X-Omega-Org header for this request. */
@@ -2069,7 +2119,8 @@ function isSensitiveJsonField(name: string): boolean {
     normalized === "credential" ||
     normalized.endsWith("secret") ||
     normalized.endsWith("password") ||
-    normalized.endsWith("token")
+    normalized.endsWith("token") ||
+    normalized.endsWith("jwt")
   );
 }
 
@@ -11218,6 +11269,8 @@ export class OmegaClient implements OmegaTransport, OmegaSessionController {
   private sessionBearer: string | undefined;
   private readonly doFetch: typeof fetch;
   private readonly extraHeaders: Readonly<Record<string, string>>;
+  private readonly defaultSurface: OmegaClientSurface | undefined;
+  private readonly defaultEvalFlex: boolean | undefined;
   private readonly maxRetries: number;
   private readonly timeout: number | undefined;
 
@@ -11239,7 +11292,16 @@ export class OmegaClient implements OmegaTransport, OmegaSessionController {
       throw new Error("OmegaClient: no `fetch` available — pass options.fetch on a runtime without a global fetch.");
     }
     this.doFetch = keepCallerHeadersOnHost(injected);
-    this.extraHeaders = options.headers ?? {};
+    const defaultSurface = Object.hasOwn(options, "surface") ? options.surface : undefined;
+    const defaultSessionId = Object.hasOwn(options, "sessionId") ? options.sessionId : undefined;
+    const routingDefaults = buildOmegaRoutingHeaders({
+      ...(defaultSurface !== undefined ? { surface: defaultSurface } : {}),
+      ...(defaultSessionId !== undefined ? { sessionId: defaultSessionId } : {}),
+      ...(options.evalFlex !== undefined ? { evalFlex: options.evalFlex } : {})
+    });
+    this.defaultSurface = defaultSurface;
+    this.defaultEvalFlex = options.evalFlex;
+    this.extraHeaders = { ...routingDefaults, ...(options.headers ?? {}) };
     this.maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
     this.timeout = options.timeout;
     this.runs = new OmegaRunsResource(this);
@@ -11388,7 +11450,22 @@ export class OmegaClient implements OmegaTransport, OmegaSessionController {
       init.idempotencyKey ??
       (init.autoIdempotencyKey !== false && MUTATION_METHODS.has(init.method) ? generateIdempotencyKey() : undefined);
 
-    const headers = mergeCallerHeaders(this.extraHeaders, init.headers);
+    const initSurface = Object.hasOwn(init, "surface") ? init.surface : undefined;
+    const initSessionId = Object.hasOwn(init, "sessionId") ? init.sessionId : undefined;
+    const effectiveSurface = initSurface ?? this.defaultSurface;
+    const effectiveEvalFlex = init.evalFlex ?? this.defaultEvalFlex;
+    if (effectiveEvalFlex === true && effectiveSurface === "omega_tui") {
+      throw new TypeError("X-Omega-Eval-Flex is restricted to eval requests and cannot be enabled for omega_tui.");
+    }
+    const perRequestRouting = buildOmegaRoutingHeaders({
+      ...(initSurface !== undefined ? { surface: initSurface } : {}),
+      ...(initSessionId !== undefined ? { sessionId: initSessionId } : {}),
+      ...(init.evalFlex !== undefined ? { evalFlex: init.evalFlex } : {})
+    });
+    const headers = mergeCallerHeaders(this.extraHeaders, { ...perRequestRouting, ...(init.headers ?? {}) });
+    if (init.evalFlex === false) {
+      delete headers["x-omega-eval-flex"];
+    }
     if (init.omegaOrg !== undefined) {
       delete headers[OMEGA_ORG_HEADER];
       if (init.omegaOrg !== null) headers[OMEGA_ORG_HEADER] = init.omegaOrg;

@@ -9,9 +9,9 @@ export function strictEvalArgs(args: readonly string[]): string[] | undefined {
       "--backend", "--provider", "--provider-id", "--base-url", "--model", "--api-key-env",
       "--service-account", "--project", "--location", "--max-output-tokens",
       "--max-turns", "--repeats", "--concurrency", "--trace-out",
-      "--regression-out", "--regression", "--eval-store", "--label", "--junit"
+      "--regression-out", "--regression", "--eval-store", "--label", "--junit", "--session-id"
     ],
-    booleanFlags: ["--record-run", "--json", "--fail-on-regression"]
+    booleanFlags: ["--record-run", "--json", "--fail-on-regression", "--eval-flex"]
   };
   let parsed = parseStrictFlags(args, table);
   if (parsed.ok) {

@@ -65,6 +65,7 @@ import {
   loadGatewayAuth,
   loadGatewayAuthStrict,
   resolveGatewayAuthPath,
+  resolveGatewayAuthUrl,
   updateStoredGatewayBalance,
   type StoredGatewayAuth
 } from "../../gateway-auth-store.js";
@@ -4086,7 +4087,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   const openGatewayModels = (gateway: StoredGatewayAuth, otherwise: () => void, isAsked = false): void => {
     setGatewayModelPicker({ models: [], loading: true, isAsked });
-    void loadGatewayClient().then((gw) => gw.fetchGatewayModels({ gatewayUrl: gateway.gatewayUrl, accessToken: gateway.accessToken, env: env ?? process.env }))
+    void loadGatewayClient()
+      .then(async (gw) => {
+        const fresh = await gw.ensureFreshGatewayAuth(gateway, { env: env ?? process.env });
+        if (fresh.accessToken !== gateway.accessToken) setGatewayAuth(fresh);
+        return await gw.fetchGatewayModels({ gatewayUrl: fresh.gatewayUrl, authUrl: resolveGatewayAuthUrl(fresh), accessToken: fresh.accessToken, env: env ?? process.env });
+      })
       .then((models) => { setGatewayModelPicker((prev) => (prev !== undefined ? { ...prev, models, loading: false } : undefined)); })
       .catch(() => { setGatewayModelPicker(undefined); otherwise(); });
   };
@@ -5024,7 +5030,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
         if (plan.dropGateway && plan.currentGateway !== undefined) {
           const revokedRemote = await loadGatewayClient()
-            .then((gw) => gw.logoutGatewaySession({ gatewayUrl: plan.currentGateway!.gatewayUrl, accessToken: plan.currentGateway!.accessToken }))
+            .then((gw) =>
+              gw.logoutGatewaySession({
+                gatewayUrl: plan.currentGateway!.gatewayUrl,
+                authUrl: resolveGatewayAuthUrl(plan.currentGateway!),
+                accessToken: plan.currentGateway!.accessToken,
+                ...(plan.currentGateway!.refreshToken !== undefined ? { refreshToken: plan.currentGateway!.refreshToken } : {}),
+                ...(plan.currentGateway!.deviceId !== undefined ? { deviceId: plan.currentGateway!.deviceId } : {}),
+                ...(plan.currentGateway!.expiresAt !== undefined ? { expiresAt: plan.currentGateway!.expiresAt } : {})
+              })
+            )
             .catch(() => false);
           let removedGateway = false;
           try {
@@ -7074,7 +7089,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({ type: "system", text: "Not logged in to Future AGI AI Gateway. Run `omega login --device` or `/login` to view live credits." });
           return;
         }
-        void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken, env: env ?? process.env }))
+        void loadGatewayClient()
+          .then(async (gw) => {
+            const fresh = await gw.ensureFreshGatewayAuth(current, { env: env ?? process.env });
+            if (fresh.accessToken !== current.accessToken) setGatewayAuth(fresh);
+            return await gw.fetchGatewayCredits({ gatewayUrl: fresh.gatewayUrl, authUrl: resolveGatewayAuthUrl(fresh), accessToken: fresh.accessToken, env: env ?? process.env });
+          })
           .then((credits) => {
             const quota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
             updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
@@ -7105,7 +7125,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         };
         setSubscribeOverlay(initial);
         if (current) {
-          void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken, env: env ?? process.env }))
+          void loadGatewayClient()
+            .then(async (gw) => {
+              const fresh = await gw.ensureFreshGatewayAuth(current, { env: env ?? process.env });
+              if (fresh.accessToken !== current.accessToken) setGatewayAuth(fresh);
+              return await gw.fetchGatewayCredits({ gatewayUrl: fresh.gatewayUrl, authUrl: resolveGatewayAuthUrl(fresh), accessToken: fresh.accessToken, env: env ?? process.env });
+            })
             .then((live) => {
               const quota = gatewayMonthlyQuota(live.monthlyLimitUsd, live.monthlySpendUsd, live.monthlyLimitSource);
               updateStoredGatewayBalance({ balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
@@ -8617,7 +8642,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               setInsufficientCredits(undefined);
               return;
             }
-            void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken, env: env ?? process.env }))
+            void loadGatewayClient()
+              .then(async (gw) => {
+                const fresh = await gw.ensureFreshGatewayAuth(current, { env: env ?? process.env });
+                if (fresh.accessToken !== current.accessToken) setGatewayAuth(fresh);
+                return await gw.fetchGatewayCredits({ gatewayUrl: fresh.gatewayUrl, authUrl: resolveGatewayAuthUrl(fresh), accessToken: fresh.accessToken, env: env ?? process.env });
+              })
               .then((credits) => {
                 const quota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
                 updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
@@ -8646,7 +8676,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onRefresh={() => {
             const current = loadGatewayAuth(env) ?? gatewayAuth;
             if (!current) return;
-            void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken, env: env ?? process.env }))
+            void loadGatewayClient()
+              .then(async (gw) => {
+                const fresh = await gw.ensureFreshGatewayAuth(current, { env: env ?? process.env });
+                if (fresh.accessToken !== current.accessToken) setGatewayAuth(fresh);
+                return await gw.fetchGatewayCredits({ gatewayUrl: fresh.gatewayUrl, authUrl: resolveGatewayAuthUrl(fresh), accessToken: fresh.accessToken, env: env ?? process.env });
+              })
               .then((credits) => {
                 const quota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
                 updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
@@ -8686,7 +8721,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onRefresh={() => {
             const current = loadGatewayAuth(env) ?? gatewayAuth;
             if (!current) return;
-            void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken, env: env ?? process.env }))
+            void loadGatewayClient()
+              .then(async (gw) => {
+                const fresh = await gw.ensureFreshGatewayAuth(current, { env: env ?? process.env });
+                if (fresh.accessToken !== current.accessToken) setGatewayAuth(fresh);
+                return await gw.fetchGatewayCredits({ gatewayUrl: fresh.gatewayUrl, authUrl: resolveGatewayAuthUrl(fresh), accessToken: fresh.accessToken, env: env ?? process.env });
+              })
               .then((live) => {
                 const quota = gatewayMonthlyQuota(live.monthlyLimitUsd, live.monthlySpendUsd, live.monthlyLimitSource);
                 updateStoredGatewayBalance({ balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);

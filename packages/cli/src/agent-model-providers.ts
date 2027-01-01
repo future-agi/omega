@@ -33,6 +33,8 @@ export interface AgentModelProvidersInput {
   readonly infer: (model: string) => ModelProvider | undefined;
   /** The command reads `--backend`. */
   readonly backend?: boolean;
+  /** Optional public gateway routing options forwarded to `--backend gateway` (e.g. `omega_eval` + flex). */
+  readonly gatewayRouting?: OmegaGatewayRoutingOptions;
 }
 
 export async function agentModelProviders(
@@ -44,7 +46,11 @@ export async function agentModelProviders(
   const kind = args.includes("--provider");
   if (input.backend === true && args.includes("--backend") && !kind) {
     const { resolveBackendProvider, unknownBackendError } = await import("./backend-provider.js");
-    const resolved = await resolveBackendProvider(args, process.env);
+    const resolved = await resolveBackendProvider(
+      args,
+      process.env,
+      input.gatewayRouting !== undefined ? { gatewayRouting: input.gatewayRouting } : {},
+    );
     if (!resolved.ok) {
       const noKey = (await import("./run-key-lines.js")).noKeySentence(
         args[args.indexOf("--backend") + 1],
@@ -189,3 +195,4 @@ function missingModelStep(model: string): string {
     ? `pass ${flags}.`
     : `set ${environmentVariableNameForMessage(key)} and run again, or pass ${flags}.`;
 }
+import type { OmegaGatewayRoutingOptions } from "@omega/model-provider-adapter";

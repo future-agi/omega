@@ -1,4 +1,13 @@
 import { Box, Text } from "ink";
+import {
+  formatBundleComingSoonLabel,
+  formatBundlePlanTierLabel,
+  formatBundleWindowParts,
+  formatModelTierBadge,
+  formatUsageBySurfaceParts,
+  formatUtcTimestamp,
+  resolveModelTierBadgeLabel
+} from "../../../bundle-status.js";
 import type { GatewayCreditsResponse } from "../../../gateway-client.js";
 import type { WithTheme } from "../types.js";
 import { ChoiceScreen } from "./ChoiceScreen.js";
@@ -69,6 +78,80 @@ export function GatewayCreditsCard({ theme, accountLabel, orgName, credits, sess
             {month}
           </Text>
         ) : null}
+        {credits.bundleStatus !== undefined ? (() => {
+          const b = credits.bundleStatus;
+          const comingSoonLabel = formatBundleComingSoonLabel(b);
+          const windowParts = formatBundleWindowParts(b);
+          const hasWindowData =
+            b.usagePct > 0 ||
+            b.window5hPct !== undefined ||
+            b.windowWeeklyPct !== undefined ||
+            b.windowResetsAt !== undefined;
+          const surfaceParts = formatUsageBySurfaceParts(b.usageBySurface);
+          const promoDetails: string[] = [];
+          if (b.promoExpiresAt !== undefined) promoDetails.push(`ends ${formatUtcTimestamp(b.promoExpiresAt)}`);
+          const notice = b.noAutoChargeNotice?.trim();
+          if (notice !== undefined && notice.length > 0) promoDetails.push(notice);
+          else if (b.autoChargeAfterPromo === false) promoDetails.push("no auto-charge");
+          const promoText = [b.promoLabel?.trim() || "Promo", ...promoDetails].join(" · ");
+          return (
+            <>
+              <Text color={theme.text} wrap="truncate-end">
+                <Text color={theme.muted}>{"Bundle      "}</Text>
+                {`${formatBundlePlanTierLabel(b)}${comingSoonLabel !== undefined ? ` · ${comingSoonLabel}` : ""}${b.zdrVerified ? " · ZDR" : ""}`}
+              </Text>
+              {b.promoActive ? (
+                <Text color={theme.text} wrap="truncate-end">
+                  <Text color={theme.muted}>{"Promo       "}</Text>
+                  {promoText}
+                </Text>
+              ) : null}
+              {comingSoonLabel === undefined || hasWindowData ? (
+                <Text color={b.fallbackActive || b.usagePct >= 90 ? theme.warn : theme.text} wrap="truncate-end">
+                  <Text color={theme.muted}>{"Windows     "}</Text>
+                  {windowParts.join(" · ")}
+                </Text>
+              ) : null}
+              {b.dailyRequestsUsed !== undefined && b.dailyRequestsLimit !== undefined && b.dailyRequestsLimit > 0 ? (
+                <Text color={theme.text} wrap="truncate-end">
+                  <Text color={theme.muted}>{"Daily       "}</Text>
+                  {`${b.dailyRequestsUsed} / ${b.dailyRequestsLimit} requests`}
+                </Text>
+              ) : null}
+              {surfaceParts.length > 0 ? (
+                <Text color={theme.text} wrap="truncate-end">
+                  <Text color={theme.muted}>{"Surfaces    "}</Text>
+                  {surfaceParts.join(" · ")}
+                </Text>
+              ) : null}
+              {b.usageDegraded === true ? (
+                <Text color={theme.warn} wrap="truncate-end">
+                  <Text color={theme.muted}>{"Meter       "}</Text>
+                  {"Live usage temporarily unavailable"}
+                </Text>
+              ) : null}
+              {b.fallbackActive ? (
+                <Text color={theme.warn} wrap="truncate-end">
+                  <Text color={theme.muted}>{"Pool        "}</Text>
+                  {"Fallback active (non-blocking slow lane)"}
+                </Text>
+              ) : null}
+              {b.modelTierBadges.length > 0 ? (
+                <Text color={theme.text} wrap="truncate-end">
+                  <Text color={theme.muted}>{"Tiers       "}</Text>
+                  {b.modelTierBadges
+                    .map((badge) =>
+                      formatModelTierBadge(badge, {
+                        badgeLabel: resolveModelTierBadgeLabel("", undefined, badge, b),
+                        zdrVerified: b.zdrVerified
+                      })
+                    )
+                    .join(" · ")}
+                </Text>
+              ) : null}
+            </>
+          );
+        })() : null}
         <AddressRow theme={theme} name="Add credit  " address={credits.topUpUrl} />
       </Box>
       {credits.transactions.length > 0 ? (

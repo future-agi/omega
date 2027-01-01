@@ -235,6 +235,8 @@ describe("@omega/managed-client root surface", () => {
   it("exports the client's values and nothing from the authoring API", () => {
     expect(Object.keys(managed).sort()).toEqual(
       [
+        "OMEGA_AUTH_REFRESH_ERROR_CODES",
+        "OMEGA_CLIENT_SURFACES",
         "OMEGA_MANAGED_RUNS_CHANNEL_ID",
         "OMEGA_MANAGED_RUN_EVENT_TYPES",
         "OMEGA_MANAGED_TASK_EVENTS_CHANNEL_ID",
@@ -243,7 +245,13 @@ describe("@omega/managed-client root surface", () => {
         "OmegaApiError",
         "OmegaClient",
         "OmegaResponseValidationError",
+        "buildOmegaRoutingHeaders",
         "isOmegaApiError",
+        "isTokenFamilyRevokedError",
+        "parseOmegaBillingBundleStatus",
+        "parseOmegaBundlePlanTier",
+        "parseOmegaModelTierBadge",
+        "readAuthRefreshFailure",
         "readTeamStopReplyRefusal"
       ].sort()
     );

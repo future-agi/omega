@@ -32,15 +32,21 @@ export async function knownSecretValues(env: NodeJS.ProcessEnv = process.env): P
       if (cred.accessToken.length > 0) values.push(cred.accessToken);
       if (cred.refreshToken !== undefined && cred.refreshToken.length > 0) values.push(cred.refreshToken);
     }
-    if (keyring.legacyGateway !== undefined && keyring.legacyGateway.accessToken.length > 0) {
-      values.push(keyring.legacyGateway.accessToken);
+    if (keyring.legacyGateway !== undefined) {
+      if (keyring.legacyGateway.accessToken.length > 0) values.push(keyring.legacyGateway.accessToken);
+      if (keyring.legacyGateway.refreshToken !== undefined && keyring.legacyGateway.refreshToken.length > 0) {
+        values.push(keyring.legacyGateway.refreshToken);
+      }
     }
     return values;
   }).catch(() => [] as string[]);
   const gatewaySecrets = await import("../gateway-auth-store.js").then(({ loadGatewayAuth }) => {
     const gw = loadGatewayAuth(env);
-    if (gw === undefined || gw.accessToken.length === 0) return [] as string[];
-    return [gw.accessToken];
+    if (gw === undefined) return [] as string[];
+    const values: string[] = [];
+    if (gw.accessToken.length > 0) values.push(gw.accessToken);
+    if (gw.refreshToken !== undefined && gw.refreshToken.length > 0) values.push(gw.refreshToken);
+    return values;
   }).catch(() => [] as string[]);
   const environment = environmentSecretValues(env);
   const storeSecrets = [...ofSavedProfile, ...ofHome, ...keyringSecrets, ...gatewaySecrets];

@@ -325,15 +325,22 @@ async function getJson(
 }
 
 async function readOrThrow(response: Response, fallback: string): Promise<Record<string, unknown>> {
-  if (response.status === 401) {
-    throw new AccountAuthError(401, "This session is no longer valid. Run `omega account login` again.");
-  }
   const text = await response.text();
   let parsed: Record<string, unknown> = {};
   try {
     parsed = text.length > 0 ? JSON.parse(text) as Record<string, unknown> : {};
   } catch {
     parsed = {};
+  }
+  if (response.status === 401) {
+    const failure = readAuthRefreshFailure({ status: 401, body: parsed });
+    if (failure?.familyRevoked === true) {
+      throw new AccountAuthError(401, TOKEN_FAMILY_REVOKED_MESSAGE, {
+        code: "token_family_revoked",
+        tokenFamilyRevoked: true
+      });
+    }
+    throw new AccountAuthError(401, "This session is no longer valid. Run `omega account login` again.");
   }
   if (!response.ok) {
     throw new AccountAuthError(response.status, serverMessage(parsed) ?? `${fallback} (HTTP ${response.status})`);
@@ -382,4 +389,5 @@ import type { JsonObject } from "@omega/core";
 import { maskServerPostBody } from "../omega-server-client.js";
 import { pathSegment } from "../path-segment.js";
 import { wordToCopy } from "../copy-line.js";
-import { onItsServer } from "./attach-client.js";
+import { onItsServer, TOKEN_FAMILY_REVOKED_MESSAGE } from "./attach-client.js";
+import { readAuthRefreshFailure } from "@omega/managed-client";
