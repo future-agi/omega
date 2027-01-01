@@ -310,7 +310,8 @@ describe("a tall draft with the caret on its top row (composer row budget)", () 
     const lines = screen.split("\n");
     const at = lines.findIndex((line) => line.includes(firstLine));
     expect(at, screen).toBeGreaterThan(0);
-    expect(lines[at - 1], screen).toMatch(/^\s*╭/);
+    const above = lines[at - 1]?.includes("goes out next") ? at - 2 : at - 1;
+    expect(lines[above], screen).toMatch(/^\s*─/);
   }
 
   it("opening the @ menu keeps the composer's top border and the caret row on screen", async () => {
@@ -333,11 +334,11 @@ describe("a tall draft with the caret on its top row (composer row budget)", () 
     harness.stdin.type("queued follow-up");
     await pause(60);
     harness.stdin.type("\r");
-    await vi.waitFor(() => expect(viewport(harness.terminal)).toContain("⏳ 1. queued follow-up"));
+    await vi.waitFor(() => expect(viewport(harness.terminal)).toContain("↳ queued follow-up"));
     await typeTallDraftCaretOnTop(harness);
     await vi.waitFor(() => {
       const screen = viewport(harness.terminal);
-      expect(screen).toContain("⏳ 1. queued follow-up");
+      expect(screen).toContain("↳ queued follow-up");
       expectTopBorderAbove(screen, "draft line 01");
     });
   }, 30_000);

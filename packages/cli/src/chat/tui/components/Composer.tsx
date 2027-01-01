@@ -33,7 +33,7 @@ import {
 } from "../slash-menu-enter.js";
 import { CHOICE_HINT, GROUPS_HINT, SEARCH_HINT, SEND_HINT } from "./choice-hint.js";
 import {
-  SlashMenu,
+  SlashMenu, MENU_ROWS,
   SlashCommandHint,
   SlashNoMatchesHint,
   activeSlashCommandHint,
@@ -2832,7 +2832,8 @@ export const Composer = memo(function Composer({
   // The hardware cursor sits on the row that holds the caret, behind the text before it.
   const cursorRow = visualLines.findIndex((vline) => vline.cursorCol !== undefined);
   const cursorRowLine = cursorRow >= 0 ? visualLines[cursorRow] : undefined;
-  const shownRows = draftWindow(visualLines.length, cursorRow, stdout?.isTTY === true ? stdout.rows : undefined);
+  const menuHeight = Math.min(MENU_ROWS, mentionOpen ? mentionMatches.length : slashOpen ? menuMatches.length : slashArgOpen ? slashArgMatches.length : 0);
+  const shownRows = draftWindow(visualLines.length, cursorRow, stdout?.isTTY === true ? stdout.rows - menuHeight : undefined);
   const cursorColumn = historySearch !== undefined
     ? displayWidth(withHiddenKeys(historySearch.query))
     : cursorRowLine === undefined

@@ -359,7 +359,7 @@ export interface TerminalInputGuard {
 
 export function createTerminalInputGuard(options: TerminalInputGuardOptions): TerminalInputGuard {
   const now = options.now ?? (() => Date.now());
-  const replies = options.replies ?? createTerminalReplyFilter({ now, ...(options.onFocusIn !== undefined ? { onFocusIn: options.onFocusIn } : {}) });
+  const replies = options.replies ?? createTerminalReplyFilter({ now, onFocusIn: () => { options.onFocus?.(true); options.onFocusIn?.(); }, onFocusOut: () => options.onFocus?.(false) });
   const paste = options.paste ?? createPasteHold(now);
   let lastCtrlCAt = options.firstCtrlCAt;
   let win32Buffer = "";
@@ -432,7 +432,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
 
       const focusEvent = parseTerminalFocusEvent(rawEvent);
       if (focusEvent !== undefined) {
-        if (focusEvent === "focus-in") options.onFocusIn?.();
+        options.onFocus?.(focusEvent === "focus-in"); if (focusEvent === "focus-in") options.onFocusIn?.();
         return undefined;
       }
       const event = replies.filter(rawEvent);

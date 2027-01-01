@@ -211,7 +211,7 @@ describe("detectColorCapability (T3)", () => {
 describe("resolveSpinnerFrames", () => {
   it("returns a known style's frames", () => {
     expect(resolveSpinnerFrames("line")).toEqual(["|", "/", "-", "\\"]);
-    expect(resolveSpinnerFrames("star")).toEqual([...TUI_SPINNER_FRAMES]);
+    expect(resolveSpinnerFrames("star")).toEqual(["✧", "✦", "✶", "✴", "✶", "✦"]);
     expect(resolveSpinnerFrames("braille")[0]).toBe("⠋");
   });
   it("falls back to the star for an unknown style", () => {

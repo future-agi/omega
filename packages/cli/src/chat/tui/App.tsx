@@ -3609,7 +3609,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const isOpenRun = fullscreen && !focusMode && (verbose || !progressGrouping), rowsInChat = useMemo(() => (isOpenRun ? inPieces(drawnMessages) : fullscreen && focusMode ? focusedMessages : drawnMessages), [isOpenRun, drawnMessages, focusedMessages, fullscreen, focusMode]);
   // The steps of a message open below its closing row, in the chat itself (open-steps.ts).
   const [openSteps, setOpenSteps, liveOpenSteps] = useLiveState<OpenSteps | undefined>(undefined), [stepsInChat] = useState(createStepsInChat);
-  const hasStepsInChat = fullscreen && !isOpenRun && !focusMode && !plain && !isRaw;
+  const hasStepsInChat = !hasWorkCards && fullscreen && !isOpenRun && !focusMode && !plain && !isRaw;
   const ownScreenMessages = useMemo(() => (hasStepsInChat ? stepsInChat(rowsInChat, { source: tally.steps, open: openSteps, width: insideMargins(cols), rows }) : rowsInChat), [hasStepsInChat, stepsInChat, rowsInChat, tally, openSteps, cols, rows]);
   const omegaRows = useMemo(() => (fullscreen ? omegaBegins(ownScreenMessages, (message) => isRaw || !hasNoRow(message)) : undefined), [ownScreenMessages, fullscreen, isRaw]);
   const waysDown = useRef<WaysDown>({ hasKeys: false, escStops: false, hasMouse: false }); // written below, where the keys are known
@@ -3636,7 +3636,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     },
     copyOnSelect: copyOnSelectPref,
     copySaid: (word) => { if (word.includes(" · ") && preferencesRef.current?.ownMarkingSaid !== true) persistPreference({ ownMarkingSaid: true }); },
-    open: (address) => address.startsWith(COPY_CODE) ? (copyCode(address.slice(COPY_CODE.length)), true) : address === "omega://steps" || address.startsWith("omega://steps/") ? (setStepsRequested({ kind: "all" }), true) : isWorkAddress(address) ? (openWork(address), true) : clicks.open(address), opensNow: () => !approvalShown, // while Omega asks, the mouse opens nothing
+    open: (address) => address.startsWith(COPY_CODE) ? (copyCode(address.slice(COPY_CODE.length)), true) : hasStepsInChat && runAt(address) !== undefined ? (setOpenSteps(toggled(runAt(address)!, tally.steps, liveOpenSteps())), true) : address === "omega://steps" || address.startsWith("omega://steps/") ? (setStepsRequested({ kind: "all" }), true) : isWorkAddress(address) ? (openWork(address), true) : clicks.open(address), opensNow: () => !approvalShown, // while Omega asks, the mouse opens nothing
     rightSide: {
       current: () => { if (!agentRows.below.isThere()) return undefined; const page = team.openPage(); return { jobs: agentRows.below.current(), onTop: agentRows.below.onTop(), open: page === "everything" ? undefined : page, at: agentRows.below.at(), marked: agentRows.markedOpens }; },
       onOpen: (page) => openJob(page),
@@ -4684,7 +4684,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     // The steps of the newest message that has some, in the chat itself; where the rows of the chat cannot change, the list of all steps.
     if (key.ctrl && _input === "n" && ![...resolvedKeymap.values()].some((binding) => binding.ctrl && !binding.meta && binding.input === "n")) {
-      const newest = hasStepsInChat ? newestSteps(ownScreenMessages, tally.steps) : undefined;
+      const newest = hasStepsInChat || hasWorkCards ? newestSteps(ownScreenMessages, tally.steps) : undefined; if (hasWorkCards && newest !== undefined) { openWork(workAddress(newest.run)); return; }
       if (liveOpenSteps() !== undefined) setOpenSteps(undefined);
       else if (newest !== undefined) setOpenSteps(newest);
       else setStepsRequested({ kind: "all" });

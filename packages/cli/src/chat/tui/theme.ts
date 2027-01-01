@@ -716,7 +716,7 @@ export const FUTURE_AGI_STAR_SPINNER = ["✧", "✦", "✶", "✴", "✶", "✦"
 
 export const SPINNER_STYLES: Readonly<Record<string, readonly string[]>> = {
   star: FUTURE_AGI_STAR_SPINNER,
-  braille: TUI_SPINNER_FRAMES,
+  braille: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
   line: ["|", "/", "-", "\\"],
   arc: ["◜", "◠", "◝", "◞", "◡", "◟"],
   circle: ["◴", "◷", "◶", "◵"],

@@ -46,13 +46,13 @@ describe("the focus of the terminal", () => {
         env={{ HOME: "/nowhere/focus", OMEGA_HOME: "/nowhere/focus/.omega" }}
       />,
     );
-    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("What should we do?"));
+    await vi.waitFor(() => expect(view.lastFrame() ?? "").toContain("Ask anything"));
     expect(terminalFocusNow()).toBeUndefined();
     view.stdin.write("\u001b[O");
     await vi.waitFor(() => expect(terminalFocusNow()).toBe(false));
     view.stdin.write("\u001b[I");
     await vi.waitFor(() => expect(terminalFocusNow()).toBe(true));
-    expect(view.lastFrame()).toContain("What should we do?");
+    expect(view.lastFrame()).toContain("Ask anything");
     view.unmount();
   });
 

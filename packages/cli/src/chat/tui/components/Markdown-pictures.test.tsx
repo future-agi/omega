@@ -194,7 +194,7 @@ describe("a picture in an answer", () => {
       // Omega may not look there, or it is on another computer: no judgement.
       for (const elsewhere of [
         "/etc/gone.png",
-        "../../gone.png",
+        "../".repeat(dir.split(path.sep).length) + "gone.png",
         "https://example.com/gone.png",
         "//host.invalid/gone.png",
         "~another/gone.png",

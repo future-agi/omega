@@ -292,6 +292,17 @@ describe("the work above an answer", () => {
     expect(chat.sent).toEqual([]);
   });
 
+  it("Ctrl+N toggles the newest work card without opening the all-steps overlay", async () => {
+    const chat = await openChat();
+    begin(chat);
+    end(chat);
+    await chat.seen("▸ Worked");
+    await chat.type("\u000e");
+    await chat.seen("▾ Worked");
+    await chat.type("\u000e");
+    await chat.seen("▸ Worked");
+  });
+
   it("goes with the keys alone: F4, Down, Enter, and Esc leads back to the message", async () => {
     const chat = await openChat();
     begin(chat);

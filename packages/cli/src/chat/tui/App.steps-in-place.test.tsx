@@ -15,6 +15,12 @@ vi.mock("../reusable-login.js", async (importOriginal) => ({
   detectReusableLoginEntries: () => [],
 }));
 
+// The accessible transcript uses the text rows instead of the interactive work card.
+vi.mock("./preferences.js", async (original) => {
+  const prefs = await original<typeof import("./preferences.js")>();
+  return { ...prefs, memoryTuiPreferencesStore: () => prefs.memoryTuiPreferencesStore({ motion: "off", theme: "plain", skin: "mono" }) };
+});
+
 import { Terminal } from "@xterm/headless";
 import { render as inkRender } from "ink";
 import { ChatApp } from "./App.js";
@@ -222,7 +228,8 @@ describe("the steps of a message, in the chat itself", () => {
     await chat.click(/▸ 3 steps/u);
     await chat.click(/ls src/u);
     const rows = chat.screen();
-    expect(rows.indexOf("basket.ts")).toBeGreaterThan(rows.indexOf("Answer 1."));
+    expect(rows.indexOf("basket.ts")).toBeGreaterThanOrEqual(0);
+    expect(rows.indexOf("basket.ts")).toBeLessThan(rows.indexOf("Answer 1."));
     expect(rows.indexOf("basket.ts")).toBeLessThan(rows.indexOf("Answer 2."));
   }, 30_000);
 });
@@ -255,7 +262,7 @@ describe("the height of the screen", () => {
       expect(chat.screen()).toContain("row 399 of 299"); // its end
       expect(chat.screen()).toMatch(/more lines above · \/steps 300 shows all/u);
       expect(chat.screen()).toMatch(/of 300 steps · Ctrl\+O shows all/u);
-      expect(chat.screen()).toContain("What should we do?"); // the message box stays
+      expect(chat.screen()).toContain("Ask anything"); // the message box stays
     },
     40_000,
   );

@@ -117,7 +117,7 @@ async function start(args: readonly string[], behind: () => Promise<number>) {
   const screen = renderToTest(seen.screen as ReactElement);
   seen.screen = undefined;
   await vi.waitFor(() =>
-    expect(given).toHaveBeenCalledExactlyOnceWith([...args, "--workspace", workspace]),
+    expect(given).toHaveBeenCalledExactlyOnceWith([...args.map((arg) => arg.replace(/^-c(?==|$)/u, "--continue")), "--workspace", workspace]),
   );
   const type = async (...keys: readonly string[]) => {
     for (const key of keys) {
@@ -145,7 +145,7 @@ describe("which starts have the first screen with the checks behind it", () => {
   ])("%j", async (args, checked) => {
     expect(await starts(args)).toEqual({
       kind: "screen",
-      args: [...args, "--workspace", workspace],
+      args: [...args.map((arg) => arg.replace(/^-c(?==|$)/u, "--continue")), "--workspace", workspace],
       checked,
     });
   });
