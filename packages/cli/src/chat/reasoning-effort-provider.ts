@@ -90,12 +90,15 @@ export function createChatReasoningEffortProvider(
     return effort === undefined ? sped : { ...sped, reasoningEffort: effort };
   };
   const spendBinding = inner[OMEGA_MODEL_PROVIDER_SPEND_BINDING];
+  const forwardCapabilities = options.overrideExplicitRequestEffort !== true;
+  const field = forwardCapabilities ? Object.getOwnPropertyDescriptor(inner, "capabilities") : undefined;
+  const ownData = field !== undefined && Object.hasOwn(field, "value");
   const wrapped: ModelProvider = {
     id: inner.id,
     ...(options.forwardLimits === true && inner.limits !== undefined ? { limits: inner.limits } : {}),
     get supports() { return inner.supports; },
     get toolResultMedia() { return inner.toolResultMedia; },
-    ...(options.overrideExplicitRequestEffort !== true && inner.capabilities !== undefined ? { capabilities: inner.capabilities } : {}),
+    ...(ownData && field.value !== undefined ? { capabilities: field.value } : {}),
     ...(inner.requestModel !== undefined ? { requestModel: inner.requestModel } : {}),
     ...(inner.billingSource !== undefined ? { billingSource: inner.billingSource } : {}),
     ...(inner.cacheWriteTtl !== undefined ? { cacheWriteTtl: inner.cacheWriteTtl } : {}),
@@ -106,11 +109,15 @@ export function createChatReasoningEffortProvider(
     ...(spendBinding !== undefined ? { [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: spendBinding } : {}),
     // Keep the pricing identity; forward only the selector's effort evidence. A strict wrapper
     // can replace explicit effort, so its selector must retain generic output headroom.
-    ...memorySelectionProviderDeclaration(inner, options.overrideExplicitRequestEffort !== true),
+    ...memorySelectionProviderDeclaration(inner, forwardCapabilities),
     generate: (request) => (options.callProvider?.() ?? inner).generate(
       projectModelRequestForProviderToolResultMedia(inner, withEffort(request))
     )
   };
+  if (forwardCapabilities && !ownData && "capabilities" in inner) {
+    // Forward getters with their original receiver without turning them into selector evidence.
+    Object.defineProperty(wrapped, "capabilities", { enumerable: true, configurable: true, get: () => inner.capabilities });
+  }
   if (inner.stream !== undefined) {
     const stream = (request: ModelRequest) => (options.callProvider?.() ?? inner).stream!(request);
     (wrapped as { stream?: ModelProvider["stream"] }).stream = async function* (request): AsyncIterable<ModelStreamEvent> {
