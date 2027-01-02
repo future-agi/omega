@@ -11,27 +11,36 @@
 
 import { ownField, regExpExec, regExpReplace, regExpTest, setOwn } from "./own-fields.js";
 
+/** Wire protocol version string for goal loop policy payloads. */
 export const GOAL_LOOP_POLICY_PROTOCOL = "omega-goal-loop-policy/v1" as const;
 
+/** Lifecycle status of an active or terminal goal run. */
 export type ActiveGoalStatus =
   "active" | "verifying" | "paused" | "recovering" | "completed" | "failed" | "stopped";
 
+/** Lifecycle status of a single milestone within a goal run. */
 export type GoalMilestoneStatus = "pending" | "in_progress" | "completed" | "failed" | "skipped";
 
+/** Outcome status of goal completion verification checks. */
 export type GoalVerificationStatus = "pending" | "passed" | "failed" | "unverified" | "abstained";
 
+/** Mechanism used to verify goal completion criteria. */
 export type GoalVerificationMode = "injected" | "executed_spec" | "criteria_check" | "manual";
 
+/** Recovery action taken when a goal run stalls or encounters repeated failures. */
 export type GoalRecoveryTactic =
   | "replan_and_change_approach"
   | "summarize_blockers_and_inspect"
   | "run_verification_checks"
   | "recover_from_transient_error";
 
+/** Next control-loop action recommended by the goal progress evaluator. */
 export type GoalProgressAction = "continue" | "verify" | "recover" | "pause" | "complete" | "fail";
 
+/** Execution mode for an active goal (`autonomous` or interactive `session`). */
 export type ActiveGoalMode = "autonomous" | "session";
 
+/** Complete set of valid {@link ActiveGoalStatus} values. */
 export const ACTIVE_GOAL_STATUSES: ReadonlySet<ActiveGoalStatus> = new Set([
   "active",
   "verifying",
@@ -42,6 +51,7 @@ export const ACTIVE_GOAL_STATUSES: ReadonlySet<ActiveGoalStatus> = new Set([
   "stopped",
 ]);
 
+/** Subset of goal statuses for which the persistent UI indicator should remain visible. */
 export const ACTIVE_GOAL_VISIBLE_STATUSES: ReadonlySet<ActiveGoalStatus> = new Set([
   "active",
   "verifying",
@@ -49,12 +59,14 @@ export const ACTIVE_GOAL_VISIBLE_STATUSES: ReadonlySet<ActiveGoalStatus> = new S
   "recovering",
 ]);
 
+/** Subset of goal statuses representing active execution where elapsed time advances. */
 export const ACTIVE_GOAL_RUNNING_STATUSES: ReadonlySet<ActiveGoalStatus> = new Set([
   "active",
   "verifying",
   "recovering",
 ]);
 
+/** Complete set of valid {@link GoalMilestoneStatus} values. */
 export const GOAL_MILESTONE_STATUSES: ReadonlySet<GoalMilestoneStatus> = new Set([
   "pending",
   "in_progress",
@@ -63,6 +75,7 @@ export const GOAL_MILESTONE_STATUSES: ReadonlySet<GoalMilestoneStatus> = new Set
   "skipped",
 ]);
 
+/** Complete set of valid {@link GoalVerificationStatus} values. */
 export const GOAL_VERIFICATION_STATUSES: ReadonlySet<GoalVerificationStatus> = new Set([
   "pending",
   "passed",
@@ -85,6 +98,7 @@ const VALID_RECOVERY_TACTICS: ReadonlySet<GoalRecoveryTactic> = new Set([
   "recover_from_transient_error",
 ]);
 
+/** Structured milestone entry tracked inside an active goal snapshot. */
 export interface GoalMilestone {
   readonly id: string;
   readonly label: string;
@@ -93,6 +107,7 @@ export interface GoalMilestone {
   readonly note?: string;
 }
 
+/** Recorded verification result proving whether goal criteria were satisfied. */
 export interface GoalVerificationReceipt {
   readonly status: GoalVerificationStatus;
   readonly checkedAt: string;
@@ -104,6 +119,7 @@ export interface GoalVerificationReceipt {
   readonly failedChecks?: readonly string[];
 }
 
+/** Canonical immutable snapshot of an active or settled goal run. */
 export interface ActiveGoalSnapshot {
   readonly id: string;
   readonly title: string;
@@ -131,6 +147,7 @@ export interface ActiveGoalSnapshot {
   readonly mode?: ActiveGoalMode;
 }
 
+/** Aggregated completion counts and display ratio for goal milestones. */
 export interface GoalMilestoneSummary {
   readonly completed: number;
   readonly total: number;
@@ -140,6 +157,7 @@ export interface GoalMilestoneSummary {
   readonly ratioLabel?: string;
 }
 
+/** Compact structured goal anchor preserved across context compaction boundaries. */
 export interface GoalCompactionAnchor {
   readonly protocol: typeof GOAL_LOOP_POLICY_PROTOCOL;
   readonly goalId: string;
@@ -159,17 +177,20 @@ export interface GoalCompactionAnchor {
   readonly recoveryDirective?: string;
 }
 
+/** Record of a successful tool or action call observed during a goal turn. */
 export interface GoalSucceededCall {
   readonly name: string;
   readonly arguments?: unknown;
 }
 
+/** Record of a failed tool or action call observed during a goal turn. */
 export interface GoalFailedCall {
   readonly name: string;
   readonly arguments?: unknown;
   readonly error: string;
 }
 
+/** Threshold configuration for detecting stalled, thrashing, or looping goal runs. */
 export interface GoalWatchdogConfig {
   /** Consecutive zero-progress turns before triggering a recovery tactic (default: 2). */
   readonly stallRecoveryThreshold?: number;
@@ -195,6 +216,7 @@ export interface GoalWatchdogConfig {
   readonly maxUnverifiedCompletionRetries?: number;
 }
 
+/** Default thresholds used by the goal progress watchdog. */
 export const DEFAULT_GOAL_WATCHDOG_CONFIG: Required<
   Omit<GoalWatchdogConfig, "maxIterations" | "maxTokens">
 > = {
@@ -209,6 +231,8 @@ export const DEFAULT_GOAL_WATCHDOG_CONFIG: Required<
   maxUnverifiedCompletionRetries: 1,
 };
 
+/** Mutable counters and signatures tracked across turns by the goal watchdog. */
+/** Stateful watchdog interface evaluating consecutive goal turn observations. */
 export interface GoalProgressWatchdogState {
   readonly stallCount: number;
   readonly consecutiveZeroToolCalls: number;
@@ -225,6 +249,7 @@ export interface GoalProgressWatchdogState {
   readonly lastFilesChangedCount: number;
 }
 
+/** Per-turn telemetry fed into the goal progress watchdog. */
 export interface GoalProgressObservation {
   readonly iteration: number;
   readonly assistantText: string;
@@ -247,6 +272,7 @@ export interface GoalProgressObservation {
   readonly nowIso?: string;
 }
 
+/** Watchdog evaluation outcome indicating whether execution is progressing or needs recovery. */
 export interface GoalProgressDecision {
   readonly action: GoalProgressAction;
   readonly nextStatus: ActiveGoalStatus;
@@ -273,12 +299,14 @@ export interface GoalProgressDecision {
   readonly nextWatchdogState: GoalProgressWatchdogState;
 }
 
+/** Stateful watchdog interface evaluating consecutive goal turn observations. */
 export interface GoalProgressWatchdog {
   readonly state: () => GoalProgressWatchdogState;
   readonly resetForResume: () => void;
   readonly evaluate: (observation: GoalProgressObservation) => GoalProgressDecision;
 }
 
+/** Input parameters for initializing a new {@link ActiveGoalSnapshot}. */
 export interface CreateActiveGoalSnapshotInput {
   readonly id?: string;
   readonly title?: string;
@@ -306,6 +334,7 @@ export interface CreateActiveGoalSnapshotInput {
   readonly mode?: ActiveGoalMode;
 }
 
+/** Input patch applied when transitioning an {@link ActiveGoalSnapshot} to a new state. */
 export interface TransitionActiveGoalSnapshotInput {
   readonly status?: ActiveGoalStatus;
   readonly title?: string;
@@ -330,17 +359,20 @@ export interface TransitionActiveGoalSnapshotInput {
   readonly mode?: ActiveGoalMode;
 }
 
+/** Options controlling compaction anchor size and formatting. */
 export interface BuildGoalCompactionAnchorOptions {
   readonly recoveryDirective?: string;
   readonly maxItems?: number;
 }
 
+/** Milestone and status cues extracted from an assistant reply. */
 export interface GoalReplyAnchorUpdates {
   readonly completedMilestones: readonly string[];
   readonly remainingSteps: readonly string[];
   readonly summary?: string;
 }
 
+/** Context provided when building a recovery directive prompt for a stalled goal. */
 export interface RecoveryDirectiveContext {
   readonly objective?: string;
   readonly repeatedFailureLabel?: string;
@@ -351,6 +383,7 @@ export interface RecoveryDirectiveContext {
   readonly remainingSteps?: readonly string[];
 }
 
+/** Context provided when building a verification gate prompt before completing a goal. */
 export interface VerificationGateContext {
   readonly objective?: string;
   readonly acceptanceCriteria?: readonly string[];
@@ -358,6 +391,7 @@ export interface VerificationGateContext {
   readonly summary?: string;
 }
 
+/** Combined goal snapshot, observation, and verification state for progress evaluation. */
 export interface EvaluateGoalProgressInput {
   readonly observation: GoalProgressObservation;
   readonly watchdogState?: GoalProgressWatchdogState;
@@ -1420,6 +1454,7 @@ export function verificationGateDirective(context: VerificationGateContext = {})
   return "Completion cannot be finalized without verification evidence. Run concrete verification checks (tests, build, or direct state inspection) confirming the objective is truly met, then emit [[goal-met]].";
 }
 
+/** Create a fresh zeroed {@link GoalProgressWatchdogState}. */
 export function createInitialWatchdogState(): GoalProgressWatchdogState {
   return {
     stallCount: 0,
@@ -1990,6 +2025,7 @@ export function createGoalProgressWatchdog(config: GoalWatchdogConfig = {}): Goa
   };
 }
 
+/** Return true when an error message indicates a transient retryable failure. */
 export function isTransientGoalErrorText(message: string | undefined): boolean {
   if (message === undefined || message.trim().length === 0) return false;
   return regExpTest(
