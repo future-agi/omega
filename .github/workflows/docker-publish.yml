@@ -24,8 +24,8 @@ on:
 permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
 
 concurrency:
-  group: docker-images-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: docker-images-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   docker-smoke:

@@ -22,7 +22,7 @@ on:
 
 concurrency:
   group: omega-kind-serve-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {} # workflow token holds no scope; each job declares its own (.github/workflow-policy.json)
 

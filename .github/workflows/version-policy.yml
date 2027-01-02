@@ -23,8 +23,8 @@ on:
 # or replaces another: each push's run is what gates that push's commits (github.event.before..sha),
 # so each gets its own group.
 concurrency:
-  group: omega-version-policy-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  group: omega-version-policy-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
 
