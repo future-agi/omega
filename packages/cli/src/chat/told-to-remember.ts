@@ -87,10 +87,14 @@ const IMPLICIT_TASK_OR_QUESTION_START =
   /^(?:what|how|why|when|where|which|who|whose|whom|can|could|would|will|shall|should|do|does|did|is|are|was|were|have|has|had|write|implement|explain|compare|derive|show|fix|repair|debug|refactor|create|generate|delete|remove|revert|review|update|rename|look|find|search|check|list|help|tell|give|make|print|calculate|compute|convert|parse|sort|translate|summarize|run|build|deploy|test|please\s+(?:write|implement|explain|compare|derive|show|fix|debug|check|find|search|run|help|tell|give|make|review|update|delete|remove|create|summarize|translate))\b/iu;
 
 const IMPLICIT_BUG_OR_TRANSIENT =
-  /\b(?:fails?|failing|crashes?|crashing|broken|bug|bugs|error|errors|exception|404|500|502|503|returns?\s+(?:null|undefined|0|false)|does\s+not\s+work|doesn['’]t\s+work|not\s+working|is\s+down|timed?\s+out)\b/iu;
+  /\b(?:fails?|failing|crashes?|crashing|broken|bug|bugs|error|errors|exception|404|500|502|503|returns?\s+(?:null|undefined|0|false)|does\s+not\s+work|doesn['’]t\s+work|not\s+working|is\s+down|timed?\s+out|is\s+(?:showing|displaying|rendering|returning|missing|wrong|slow|stuck|hanging|freezing|flaky)|looks?\s+(?:off|wrong|broken)|wrong\s+(?:title|label|color|colour|text|page|button|value|output)|currently\s+shows?|right\s+now)\b/iu;
+
+/** Sensitive financial, medical, credential, or personal-secret statements must require explicit `/remember`. */
+const IMPLICIT_SENSITIVE_OR_PRIVATE =
+  /\b(?:salary|salaries|income|wage|wages|paycheck|compensation|bonus|net\s+worth|bank\s+account|routing\s+number|iban|credit\s+card|debit\s+card|ssn|social\s+security|passport|password|passphrase|pin\s+code|secret\s+key|api\s+key|access\s+token|private\s+key|medical|diagnosis|prescription|medication|tax\s+id|mortgage|loan\s+balance|debt|locker)\b/iu;
 
 const IMPLICIT_PREFERENCE_RE =
-  /^(?:i|we)\s+(?:prefer|like|dislike|hate|avoid|want|usually|always|never)\b/iu;
+  /^(?:i|we)\s+(?:prefer|like|dislike|hate|avoid|usually|always|never)\b/iu;
 
 const IMPLICIT_CORRECTION_LEAD_RE =
   /^(?:actually|btw|by the way|fyi|note(?:\s+that)?|correction|update|for context)\s*[:,]?\s+(.+)$/iu;
@@ -98,8 +102,11 @@ const IMPLICIT_CORRECTION_LEAD_RE =
 const IMPLICIT_CONVENTION_RE =
   /^(?:always|never|from now on|going forward|in this (?:repo|repository|project|codebase)|we\s+(?:name|use|deploy|run|store|host|keep|manage|build|test|format|lint|commit|push|ship|sign|route|serve|require|enforce|switched|migrated|moved|replaced|rewrote|changed))\b/iu;
 
-const IMPLICIT_DECLARATIVE_FACT_RE =
-  /^(?:our|my|the|production|staging|dev|development|local|primary|main|default|legacy|internal|backend|frontend|mobile|ci|cd)\s+[\p{L}\p{N}_./-]{2,}(?:\s+[\p{L}\p{N}_./-]{1,}){0,7}\s+(?:is|are|uses?|runs?|lives?|connects?|requires?|listens?|deploys?|targets?|handles?|compiles?|persists?|syncs?|executes?|enforces?|escalates?|signs?|ships?|toggles?|settles?|sits?|starts?|expires?|renews?|rotates?|migrated|switched|moved)\b/iu;
+const IMPLICIT_MY_DURABLE_RE =
+  /^my\s+(?:name|full\s+name|role|job\s+title|team|timezone|time\s+zone|editor|ide|shell|preferred\s+[\p{L}\p{N}_-]+|github|handle|os|laptop|workstation)\s+(?:is|are)\b/iu;
+
+const IMPLICIT_PROJECT_TECH_DECL_RE =
+  /^(?:(?:our|production|staging|dev|development|local|primary|main|default|legacy|internal|backend|frontend|mobile|ci|cd)\s+[\p{L}\p{N}_./-]{2,}(?:\s+[\p{L}\p{N}_./-]{1,}){0,7}|the\s+(?:legacy|primary|main|default|production|staging|dev|development|local|internal|backend|frontend|mobile|api|db|database|server|service|repo|repository|project|codebase|app|build|ci|cd|deploy|deployment|pipeline|test|cron|queue|cache|cluster|redis|postgres|docker|branch|release|monorepo|workspace|package|cli|sdk)(?:\s+[\p{L}\p{N}_./-]{1,}){0,6})\s+(?:is|are|uses?|runs?|lives?|connects?|requires?|listens?|deploys?|targets?|handles?|compiles?|persists?|syncs?|executes?|enforces?|escalates?|signs?|ships?|toggles?|settles?|sits?|starts?|expires?|renews?|rotates?|migrated|switched|moved)\b/iu;
 
 const IMPLICIT_FOLLOWUP_CONVENTION_RE =
   /^also\s+(?:always\s+|never\s+)?(?:check|use|run|keep|avoid|ensure|verify|format|lint|test|include|prefer|remember)\b/iu;
@@ -111,7 +118,8 @@ function cleanImplicitClause(raw: string): string {
 /**
  * Extract durable implicit user preferences, project conventions, corrections, and architecture/environment
  * facts from a natural conversational turn without requiring `/remember` or an extra LLM round-trip.
- * Strictly ignores questions, coding tasks, error reports, pasted code blocks, and short filler.
+ * Strictly ignores questions, coding tasks, transient UI/bug statements, sensitive/financial/private facts,
+ * generic prose, pasted code blocks, and short filler.
  */
 export function extractImplicitTurnFacts(message: string): readonly string[] {
   const whole = message.trim();
@@ -138,6 +146,10 @@ export function extractImplicitTurnFacts(message: string): readonly string[] {
       priorWasConvention = false;
       continue;
     }
+    if (IMPLICIT_SENSITIVE_OR_PRIVATE.test(clause)) {
+      priorWasConvention = false;
+      continue;
+    }
     const ordered = toldToRemember(clause);
     if (ordered !== undefined) {
       const key = ordered.toLowerCase();
@@ -153,7 +165,7 @@ export function extractImplicitTurnFacts(message: string): readonly string[] {
     if (corr !== null) {
       clause = cleanImplicitClause(corr[1] ?? "");
       fromCorrection = true;
-      if (clause.length < 12) {
+      if (clause.length < 12 || IMPLICIT_SENSITIVE_OR_PRIVATE.test(clause)) {
         priorWasConvention = false;
         continue;
       }
@@ -164,8 +176,8 @@ export function extractImplicitTurnFacts(message: string): readonly string[] {
     }
     const isConv: boolean = IMPLICIT_CONVENTION_RE.test(clause) || (priorWasConvention && IMPLICIT_FOLLOWUP_CONVENTION_RE.test(clause));
     const isPref = IMPLICIT_PREFERENCE_RE.test(clause);
-    const isDecl = IMPLICIT_DECLARATIVE_FACT_RE.test(clause);
-    if (isConv || isPref || isDecl || fromCorrection) {
+    const isDecl = IMPLICIT_MY_DURABLE_RE.test(clause) || IMPLICIT_PROJECT_TECH_DECL_RE.test(clause);
+    if (isConv || isPref || isDecl || (fromCorrection && /\b(?:not|instead|actually)\b/iu.test(clause))) {
       const normalized = clause.endsWith(".") || clause.endsWith("!") ? clause : `${clause}.`;
       const key = normalized.toLowerCase();
       if (!seen.has(key)) {

@@ -1,6 +1,6 @@
-import { InMemoryMemoryStore } from "@omega/core";
+import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
 import { describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -17,6 +17,8 @@ import {
   rememberVerifiedUserFact,
   scrubForgottenFactsFromSessionStore,
   searchProjectMemoryRecords,
+  shownFacts,
+  unusedFactsOf,
   userFactContents
 } from "./memory-operator.js";
 
@@ -304,7 +306,7 @@ describe("automatic superseding and session-transcript erasure scrubbing", () =>
       const canary = "CANARY_TUI_FORGET_991827";
       await writeFile(
         path.join(storeDir, "index.json"),
-        JSON.stringify({ sessions: [{ id: "s1", preview: `/remember secret ${canary}` }] }),
+        JSON.stringify({ sessions: [{ id: "s1", preview: `/remember My token is ${canary}.` }] }),
         "utf8",
       );
       await writeFile(
@@ -330,5 +332,135 @@ describe("automatic superseding and session-transcript erasure scrubbing", () =>
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("R6 Claude P0-1, P2-2, P1-1, P2-3 regressions", () => {
+  it("P0-1 & P2-2: scrubForgottenFactsFromSessionStore only scrubs exact whole forgotten fact text, preserves structure & 0o600 mode, and works via sessionStore", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-scrub-r6-"));
+    try {
+      const storeDir = path.join(dir, "chat-sessions.v2");
+      await mkdir(path.join(storeDir, "records"), { recursive: true });
+      const fact = "My assistant uses docker in 2027 with token CANARY_R6_SAFE_42.";
+      const recFile = path.join(storeDir, "records", "s1.json");
+      await writeFile(
+        recFile,
+        JSON.stringify({
+          id: "s1",
+          sessionId: "sess-docker-2027",
+          type: "assistant",
+          createdAt: "2027-01-02T00:00:00.000Z",
+          updatedAt: "2027-01-02T00:01:00.000Z",
+          messages: [
+            { role: "user", content: `/remember ${fact}` },
+            { role: "assistant", content: "Use docker-compose.yml and run docker build in 2027." },
+          ],
+        }),
+        { encoding: "utf8", mode: 0o600 },
+      );
+
+      const scrubbed = await scrubForgottenFactsFromSessionStore(storeDir, [fact], "docker");
+      expect(scrubbed).toBe(1);
+      const parsed = JSON.parse(await readFile(recFile, "utf8")) as {
+        id: string;
+        sessionId: string;
+        type: string;
+        createdAt: string;
+        updatedAt: string;
+        messages: Array<{ role: string; content: string }>;
+      };
+      // Structural fields and unrelated messages containing individual words MUST stay intact!
+      expect(parsed.id).toBe("s1");
+      expect(parsed.sessionId).toBe("sess-docker-2027");
+      expect(parsed.type).toBe("assistant");
+      expect(parsed.createdAt).toBe("2027-01-02T00:00:00.000Z");
+      expect(parsed.updatedAt).toBe("2027-01-02T00:01:00.000Z");
+      expect(parsed.messages[0]!.role).toBe("user");
+      expect(parsed.messages[0]!.content).not.toContain("CANARY_R6_SAFE_42");
+      expect(parsed.messages[1]!.role).toBe("assistant");
+      expect(parsed.messages[1]!.content).toBe("Use docker-compose.yml and run docker build in 2027.");
+      if (process.platform !== "win32") {
+        const mode = (await stat(recFile)).mode & 0o777;
+        expect(mode).toBe(0o600);
+      }
+
+      // Via DurableRunStore (P2-2): scrubs input, metadata, and output cleanly without touching structural fields.
+      const runStore = new InMemoryDurableRunStore();
+      const created = await runStore.create({
+        agentId: "omega-chat",
+        input: { input: fact, sessionId: "sess-1" },
+        metadata: {
+          chatPreview: `/remember ${fact}`,
+          chatSavedAt: "2027-01-02T00:00:00.000Z",
+          chatTranscript: [
+            { role: "user", content: fact },
+            { role: "assistant", content: "Use docker-compose.yml." },
+          ],
+        },
+      });
+      await runStore.update(created.id, {
+        status: "completed",
+        output: {
+          runId: created.id,
+          agentId: "omega-chat",
+          status: "completed",
+          finalOutput: `Saved: ${fact}`,
+          messages: [{ role: "assistant", content: "Use docker-compose.yml." }],
+          toolCalls: [],
+        } as never,
+      });
+      const storeScrubbed = await scrubForgottenFactsFromSessionStore(storeDir, [fact], "docker", runStore);
+      expect(storeScrubbed).toBe(1);
+      const updated = await runStore.get(created.id);
+      expect(updated).toBeDefined();
+      expect(String(updated!.input.input)).not.toContain("CANARY_R6_SAFE_42");
+      expect(JSON.stringify(updated!.metadata)).not.toContain("CANARY_R6_SAFE_42");
+      expect(JSON.stringify(updated!.output)).not.toContain("CANARY_R6_SAFE_42");
+      expect(updated!.metadata?.["chatSavedAt"]).toBe("2027-01-02T00:00:00.000Z");
+      expect(JSON.stringify(updated!.metadata?.["chatTranscript"])).toContain("Use docker-compose.yml.");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-1: findAutoSupersededFactIds preserves all 5 coexisting same-entity fact pairs while superseding genuine slot replacements", async () => {
+    const coexistingPairs: readonly [string, string][] = [
+      ["Our API uses Postgres.", "Our API runs on port 8080."],
+      ["My dog is called Rex.", "My dog is five years old."],
+      ["My sister is allergic to nuts.", "My sister is visiting in May."],
+      ["Payments service is owned by Dana.", "Payments service deploy moved to Friday."],
+      ["The backend is written in Go.", "The backend is slow on Mondays."],
+    ];
+    for (const [first, second] of coexistingPairs) {
+      const store = new InMemoryMemoryStore();
+      await rememberVerifiedUserFact(store, first, SCOPE, "slash");
+      const superseded = findAutoSupersededFactIds(await listProjectMemoryRecords(store, SCOPE), second, { scope: "workspace", workspaceId: SCOPE.projectId, agentId: SCOPE.agentId });
+      expect(superseded, `should NOT supersede "${first}" when adding "${second}"`).toEqual([]);
+    }
+
+    const replacingPairs: readonly [string, string][] = [
+      ["Production region is us-east-1.", "Production region is eu-west-3."],
+      ["I live in Lisbon.", "I live in Porto."],
+      ["We use yarn for packages.", "We switched from yarn to pnpm."],
+      ["Our API runs on port 8080.", "Our API runs on port 9090."],
+    ];
+    for (const [older, newer] of replacingPairs) {
+      const store = new InMemoryMemoryStore();
+      const r1 = await rememberVerifiedUserFact(store, older, SCOPE, "slash");
+      const superseded = findAutoSupersededFactIds(await listProjectMemoryRecords(store, SCOPE), newer, { scope: "workspace", workspaceId: SCOPE.projectId, agentId: SCOPE.agentId });
+      expect(superseded, `should supersede "${older}" when adding "${newer}"`).toEqual([r1.id]);
+    }
+  });
+
+  it("P2-3: shownFacts, unusedFactsOf, and formatTuiMemoryBoard hide or label superseded facts", async () => {
+    const store = new InMemoryMemoryStore();
+    await rememberVerifiedUserFact(store, "Production region is us-east-1.", SCOPE, "slash");
+    await rememberVerifiedUserFact(store, "Production region is eu-west-3.", SCOPE, "slash");
+    const records = await listProjectMemoryRecords(store, SCOPE);
+    expect(shownFacts(records).map((r) => r.content)).toEqual(["Production region is eu-west-3."]);
+    expect([...unusedFactsOf(records).entries()]).toEqual([]);
+    const board = formatTuiMemoryBoard(records);
+    expect(board).toContain("Production region is us-east-1. (replaced)");
+    expect(board).toContain("Production region is eu-west-3.");
   });
 });

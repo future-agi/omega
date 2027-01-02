@@ -1,10 +1,24 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
+  InMemoryDurableRunStore,
+  InMemoryMemoryStore,
   type JsonObject,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
   type ToolApprovalRequest,
   type ToolDefinition,
   type ToolExecutionContext,
   withBuiltInToolIdentity,
 } from "@omega/core";
+import { vi } from "vitest";
+import { chatCommand } from "../chat-command.js";
+import { CHAT_AGENT_ID } from "./agent-runtime.js";
+import { SwarmControls } from "./swarm-controls.js";
+import { createLiveTuiController } from "./tui/live-controller.js";
+import type { TuiEventHandlers, TuiMessage, TuiStatus } from "./tui/types.js";
 import { describe, expect, it } from "vitest";
 import { SwarmLiveBus, type SwarmAgent } from "./swarm-live-bus.js";
 import {
@@ -323,4 +337,270 @@ describe("the lines of the person", () => {
     expect(lines.isFor("@backend use it")).toBe(false);
     expect(lines.whom("use it")).toBeUndefined();
   });
+});
+
+describe("R6 Codex P1-1 & Claude P1-5: live /swarm model, effort, routes, on/off/auto & Coordinator-First E2E", () => {
+  it("mutates live session routes and coordinator mode with clear confirmations (never generic help)", () => {
+    const controls = new SwarmControls();
+    const modes: string[] = [];
+    const replies: string[] = [];
+    const lines = createSwarmLines({
+      bus: new SwarmLiveBus(),
+      controls,
+      setCoordinatorMode: (mode) => {
+        modes.push(mode);
+        return `Swarm Coordinator Mode: ${mode.toUpperCase()}`;
+      },
+      chat: () => "c1",
+      say: (_id, text) => replies.push(text),
+      start: async () => undefined,
+    });
+
+    lines.take("/swarm model implementer openai:gpt-6.3-astra high", false);
+    lines.take("/swarm effort verifier max", false);
+    lines.take("/swarm routes", false);
+    lines.take("/swarm on", false);
+    lines.take("/swarm auto", false);
+    lines.take("/swarm off", false);
+    lines.take("/swarm model reset", false);
+
+    expect(replies[0]).toContain("implementer");
+    expect(replies[0]).toContain("openai:gpt-6.3-astra");
+    expect(replies[0]).not.toContain("/swarm steer <words>");
+    expect(replies[1]).toContain("verifier");
+    expect(replies[1]).toContain("max");
+    expect(replies[2]).toContain("openai:gpt-6.3-astra");
+    expect(replies[3]).toContain("ON");
+    expect(replies[4]).toContain("AUTO");
+    expect(replies[5]).toContain("OFF");
+    expect(replies[6]).toMatch(/reset|cleared/iu);
+    expect(modes).toEqual(["on", "auto", "off"]);
+    expect(controls.getMemberRouteOverrides()).toEqual({});
+  });
+
+  it.each(["full", "core"] as const)(
+    "Codex P1-1 E2E (%s surface): /swarm model all openrouter:openai/gpt-5-mini high + /swarm new strips main execution tools AND routes both workers with openai/gpt-5-mini + high effort",
+    async (surfaceMode) => {
+      const root = mkdtempSync(path.join(tmpdir(), `omega-swarm-p11-${surfaceMode}-`));
+      const workspaceRoot = path.join(root, "ws");
+      const omegaHome = path.join(root, "omega-home");
+      const omegaBrain = path.join(root, "omega-brain");
+      mkdirSync(workspaceRoot, { recursive: true });
+
+      const mainRequests: ModelRequest[] = [];
+      const workerRequests: ModelRequest[] = [];
+      let mainCallCount = 0;
+
+      const provider: ModelProvider = {
+        id: "openrouter:openai/gpt-4o-mini",
+        supports: ["text", "tools"],
+        async generate(request: ModelRequest): Promise<ModelResponse> {
+          if (request.agent.id === CHAT_AGENT_ID) {
+            mainRequests.push(request);
+            mainCallCount += 1;
+            if (mainCallCount === 1) {
+              return {
+                content: "",
+                toolCalls: [
+                  {
+                    id: "call_swarm_p11",
+                    name: "delegate_to_society",
+                    arguments: {
+                      task: "Review the sample records blue and green independently",
+                      children: [
+                        { id: "blue", goal: "Review sample record blue." },
+                        { id: "green", goal: "Review sample record green." },
+                      ],
+                    },
+                  },
+                ],
+              };
+            }
+            return { content: "Both blue and green records have been reviewed by the two helpers." };
+          }
+          workerRequests.push(request);
+          return { content: `Reviewed worker subtask on ${request.agent.model}.` };
+        },
+
+      };
+
+      const messages: TuiMessage[] = [];
+      const deltas: string[] = [];
+      const statuses: Partial<TuiStatus>[] = [];
+      const controller = createLiveTuiController({
+        workspaceRoot,
+        args: ["--model", "openrouter:openai/gpt-4o-mini", "--dangerously-allow-all-tools", "--max-retries", "0"],
+        io: {
+          provider,
+          memory: new InMemoryMemoryStore(),
+          sessionStore: new InMemoryDurableRunStore(),
+          workspace: workspaceRoot,
+          env: {
+            ...process.env,
+            OMEGA_HOME: omegaHome,
+            OMEGA_BRAIN_DIR: omegaBrain,
+            ...(surfaceMode === "full" ? { OMEGA_CHAT_TOOL_SURFACE: "full" } : {}),
+          },
+        },
+      });
+      const handlers: TuiEventHandlers = {
+        onMessage: (m) => messages.push(m),
+        onStreamDelta: (t) => deltas.push(t),
+        onStreamEnd: () => undefined,
+        onTool: () => undefined,
+        onThinking: () => undefined,
+        onStatus: (s) => statuses.push(s),
+        onApproval: (req) => controller.resolveApproval(req.id, "once"),
+        onModelOptions: () => undefined,
+        onExit: () => undefined,
+      };
+
+      try {
+        await controller.start(handlers);
+        controller.setWorkflowMode?.("direct");
+
+        // 1. Live /swarm model & /swarm routes return confirmation, NOT generic help.
+        controller.dispatchSlash!("/swarm model all openrouter:openai/gpt-5-mini high");
+        controller.dispatchSlash!("/swarm routes");
+        const sysText = messages.filter((m) => m.role === "system").map((m) => m.text).join("\n");
+        expect(sysText).toContain("openrouter:openai/gpt-5-mini");
+        expect(sysText).toContain("high");
+        expect(sysText).not.toContain("/swarm steer <words>");
+
+        // 2. Run Codex's exact /swarm new prompt with 2 read-only helpers!
+        controller.dispatchSlash!(
+          "/swarm new Use two helpers to review the sample records blue and green independently",
+        );
+
+        await vi.waitFor(
+          () => {
+            expect(workerRequests).toHaveLength(2);
+            const allAssistantText = [
+              deltas.join(""),
+              ...messages.filter((m) => m.role === "assistant").map((m) => m.text),
+            ].join("\n");
+            expect(allAssistantText).toContain("Both blue and green records have been reviewed");
+          },
+          { timeout: 30_000 },
+        );
+
+        // 3. Main thread MUST expose delegate_to_society and MUST strip heavy execution tools!
+        expect(mainRequests.length).toBeGreaterThanOrEqual(1);
+        const firstMainTools = new Set(mainRequests[0]!.tools.map((t) => t.name));
+        expect(firstMainTools.has("delegate_to_society")).toBe(true);
+        expect(firstMainTools.has("shell")).toBe(false);
+        expect(firstMainTools.has("file_write")).toBe(false);
+        expect(firstMainTools.has("file_read")).toBe(false);
+        expect(firstMainTools.has("web_search")).toBe(false);
+        const systemPrompt = mainRequests[0]!.messages
+          .filter((m) => m.role === "system")
+          .map((m) => String(m.content))
+          .join("\n");
+        expect(systemPrompt).toMatch(/Coordinator-First|delegate_to_society/iu);
+
+        // 4. BOTH worker requests MUST carry the requested model AND high reasoning effort!
+        expect(workerRequests).toHaveLength(2);
+        for (const req of workerRequests) {
+          expect(req.agent.model).toBe("openai/gpt-5-mini");
+          expect(req.reasoningEffort).toBe("high");
+        }
+      } finally {
+        await controller.shutdown?.();
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+    45_000,
+  );
+
+  it("Codex P1-1 line mode: chatCommand applies /swarm model, /swarm routes, /swarm on, and coordinator-first tool filtering", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-swarm-line-p11-"));
+    const workspaceRoot = path.join(root, "ws");
+    const omegaHome = path.join(root, "omega-home");
+    const omegaBrain = path.join(root, "omega-brain");
+    mkdirSync(workspaceRoot, { recursive: true });
+
+    const mainRequests: ModelRequest[] = [];
+    const workerRequests: ModelRequest[] = [];
+    let mainCalls = 0;
+    const provider: ModelProvider = {
+      id: "openrouter:openai/gpt-4o-mini",
+      supports: ["text", "tools"],
+      async generate(request: ModelRequest): Promise<ModelResponse> {
+        if (request.agent.id === CHAT_AGENT_ID) {
+          mainRequests.push(request);
+          mainCalls += 1;
+          if (mainCalls === 1) {
+            return {
+              content: "",
+              toolCalls: [
+                {
+                  id: "call_line_swarm",
+                  name: "delegate_to_society",
+                  arguments: {
+                    task: "Inspect blue and green records",
+                    children: [
+                      { id: "blue", goal: "Inspect blue." },
+                      { id: "green", goal: "Inspect green." },
+                    ],
+                  },
+                },
+              ],
+            };
+          }
+          return { content: "Line swarm complete." };
+        }
+        workerRequests.push(request);
+        return { content: "Line worker ok." };
+      },
+    };
+
+    const inputs = [
+      "/swarm model all openrouter:openai/gpt-5-mini high",
+      "/swarm routes",
+      "/swarm on",
+      "/swarm new Inspect blue and green records",
+      "/exit",
+    ];
+    const out: string[] = [];
+    try {
+      await chatCommand(
+        ["--no-tui", "--model", "openrouter:openai/gpt-4o-mini", "--dangerously-allow-all-tools", "--max-retries", "0"],
+        {
+          provider,
+          memory: new InMemoryMemoryStore(),
+          sessionStore: new InMemoryDurableRunStore(),
+          workspace: workspaceRoot,
+          env: {
+            ...process.env,
+            OMEGA_HOME: omegaHome,
+            OMEGA_BRAIN_DIR: omegaBrain,
+            OMEGA_CHAT_TOOL_SURFACE: "full",
+          },
+          stdin: (async function* () {
+            yield* inputs;
+          })(),
+          stdout: { write: (chunk: string) => (out.push(chunk), true) },
+          stderr: { write: () => true },
+          isTty: false,
+          color: false,
+        } as unknown as Parameters<typeof chatCommand>[1],
+      );
+      const output = out.join("");
+      expect(output).toContain("openrouter:openai/gpt-5-mini");
+      expect(output).toContain("Swarm Coordinator Mode: ON");
+      expect(output).not.toContain("/swarm steer <words>");
+      expect(mainRequests.length).toBeGreaterThanOrEqual(1);
+      const mainTools = new Set(mainRequests[0]!.tools.map((t) => t.name));
+      expect(mainTools.has("delegate_to_society")).toBe(true);
+      expect(mainTools.has("shell")).toBe(false);
+      expect(mainTools.has("file_write")).toBe(false);
+      expect(workerRequests).toHaveLength(2);
+      for (const req of workerRequests) {
+        expect(req.agent.model).toBe("openai/gpt-5-mini");
+        expect(req.reasoningEffort).toBe("high");
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 45_000);
 });

@@ -83,14 +83,14 @@ const BARE_BACKGROUND = /\b(?:in|into)\s+(?:the\s+)?background\b(?!\s+(?:colou?r
 // "inspect the repo in the background" asks for a background lane; "check background tasks" has no
 // preposition and stays a read-only status turn.
 /** The execution verb must govern the background phrase in the same sentence, in either word order. */
-const BACKGROUND_WORK_VERB = String.raw`(?:use|run|execute|do|start|launch|spawn|delegate|route|drive|check|review|inspect|audit|analy[sz]e|explore|scan|research|investigate|work|handle)`;
-const BACKGROUND_EXECUTION_BEFORE = new RegExp(String.raw`\b${BACKGROUND_WORK_VERB}\b[^.!?;\n]{0,240}\b(?:in|into)\s+(?:the\s+)?background\b`, "iu");
-const BACKGROUND_EXECUTION_AFTER = new RegExp(String.raw`\b(?:in|into)\s+(?:the\s+)?background\b[^.!?;\n]{0,240}\b${BACKGROUND_WORK_VERB}\b`, "iu");
+const BACKGROUND_WORK_VERB = String.raw`(?:use|run|execute|do|start|launch|spawn|delegate|route|drive|check|review|inspect|audit|analy[sz]e|explore|scan|research|investigate|work|handle)`, BACKGROUND_WORK_VERB_ONLY = new RegExp(String.raw`\b${BACKGROUND_WORK_VERB}\b`, "iu");
+const BACKGROUND_EXECUTION_BEFORE = new RegExp(String.raw`\b${BACKGROUND_WORK_VERB}\b[^.!?;\n]{0,240}\b(?:in|into)\s+(?:the\s+)?background$`, "iu");
+const BACKGROUND_EXECUTION_AFTER = new RegExp(String.raw`^(?:in|into)\s+(?:the\s+)?background\b[^.!?;\n]{0,240}\b${BACKGROUND_WORK_VERB}\b`, "iu");
 /** Visual or auditory descriptions use "background" as the subject matter, not a work lane. */
-const BACKGROUND_VISUAL_DESCRIPTION = /\b(?:identify|describe|inspect|explain)\b[^.!?;\n]{0,64}\b(?:person|people|landmark|building|logo|scene|sky|tree|wall)\b[^.!?;\n]{0,32}\b(?:in|into)\s+(?:the\s+)?background\b/iu;
-const BACKGROUND_AUDIO_DESCRIPTION = /\b(?:identify|describe|research|explain)\b[^.!?;\n]{0,64}\b(?:song|music|noise|sound|audio)\b[^.!?;\n]{0,32}\b(?:play(?:s|ed|ing)?|heard|in|into)\b[^.!?;\n]{0,24}\b(?:in|into)\s+(?:the\s+)?background\b/iu;
+const BACKGROUND_VISUAL_DESCRIPTION = /\b(?:identify|describe|inspect|explain)\b[^.!?;\n]{0,64}\b(?:person|people|landmark|building|logo|scene|sky|tree|wall)\b[^.!?;\n]{0,32}\b(?:in|into)\s+(?:the\s+)?background$/iu;
+const BACKGROUND_AUDIO_DESCRIPTION = /\b(?:identify|describe|research|explain)\b[^.!?;\n]{0,64}\b(?:song|music|noise|sound|audio)\b[^.!?;\n]{0,32}\b(?:play(?:s|ed|ing)?|heard|in|into)\b[^.!?;\n]{0,24}\b(?:in|into)\s+(?:the\s+)?background$/iu;
 /** "run the dev server in the background" is a shell job for the foreground agent, not a lane. */
-const SHELL_BACKGROUND_JOB = /\b(?:run|start|launch|spawn|keep|leave)\b[^.!?;\n]{0,60}\b(?:servers?|watch(?:er)?|daemon|process(?:es)?|commands?|scripts?|npm|pnpm|yarn|bun|docker|compose|tail|builds?|tests?|test\s+suite|jobs?)\b[^.!?;\n]{0,40}\bin\s+(?:the\s+)?background\b/iu;
+const SHELL_BACKGROUND_JOB = /\b(?:run|start|launch|spawn|keep|leave)\b[^.!?;\n]{0,60}\b(?:servers?|watch(?:er)?|daemon|process(?:es)?|commands?|scripts?|npm|pnpm|yarn|bun|docker|compose|tail|builds?|tests?|test\s+suite|jobs?)\b[^.!?;\n]{0,40}\bin\s+(?:the\s+)?background$/iu, BACKGROUND_LOOK_WINDOW = 280;
 /** A preposition form ("in the task tree") needs a work verb; "show me what's in the task tree" is not a request. */
 const WORK_VERB = /\b(?:put|run|do|execute|handle|process|work|review|inspect|audit|analy[sz]e|explore|scan|research|investigate|fix|build|implement|refactor|rewrite|write|test|split|distribute|send|move|launch|start|spawn|route|drive|dispatch|delegate|finish|complete|tackle|continue|redo|parallel(?:ize|ise)|plan|break|migrate|port|update|upgrade|improve|optimi[sz]e|clean|debug|evaluate|compare|study|summari[sz]e|draft|push|queue|schedule|solve|take|farm|offload|hand|use|using)\b/iu;
 /** Distributing requests, tickets or traffic across agents is a product feature, not orchestration. */
@@ -254,10 +254,19 @@ function hasInClause(text: string, start: number, end: number, pattern: RegExp):
 
 /** "how do I use the task tree?", "is it possible to run background lanes here?", "can you use subagents?" */
 function capabilityQuestion(text: string, start: number, end: number): boolean {
-  const sentence = sentenceAround(text, start, end).trim();
-  if (AUXILIARY_QUESTION.test(sentence)) return true;
-  if (WH_WORD.test(sentence) && (sentence.endsWith("?") || WH_AUXILIARY.test(sentence))) return true;
-  return POLITE_CAPABILITY_QUESTION.test(sentence);
+  const from = lastBreakBefore(text, start, SENTENCE_BREAK);
+  const to = firstBreakAt(text, end, SENTENCE_BREAK);
+  const { has } = readOf(text);
+  const key = `cap ${from} ${to}`;
+  const cached = has.get(key);
+  if (cached !== undefined) return cached;
+  const sentence = text.slice(from, to).trim();
+  const result =
+    AUXILIARY_QUESTION.test(sentence) ||
+    (WH_WORD.test(sentence) && (sentence.endsWith("?") || WH_AUXILIARY.test(sentence))) ||
+    POLITE_CAPABILITY_QUESTION.test(sentence);
+  has.set(key, result);
+  return result;
 }
 
 interface RequestArm {
@@ -286,9 +295,13 @@ const TASK_TREE_ARMS: readonly RequestArm[] = [
   {
     pattern: BARE_BACKGROUND,
     accepts: (text, start, end) => {
-      const sentence = sentenceAround(text, start, end);
-      const governed = BACKGROUND_EXECUTION_BEFORE.test(sentence) || BACKGROUND_EXECUTION_AFTER.test(sentence);
-      return governed && !BACKGROUND_VISUAL_DESCRIPTION.test(sentence) && !BACKGROUND_AUDIO_DESCRIPTION.test(sentence) && !SHELL_BACKGROUND_JOB.test(sentence);
+      const sFrom = lastBreakBefore(text, start, SENTENCE_BREAK);
+      const sTo = firstBreakAt(text, end, SENTENCE_BREAK);
+      if (!hasBetween(text, sFrom, sTo, BACKGROUND_WORK_VERB_ONLY)) return false;
+      const before = text.slice(Math.max(sFrom, start - BACKGROUND_LOOK_WINDOW), end);
+      const after = text.slice(start, Math.min(sTo, end + BACKGROUND_LOOK_WINDOW));
+      const governed = BACKGROUND_EXECUTION_BEFORE.test(before) || BACKGROUND_EXECUTION_AFTER.test(after);
+      return governed && !BACKGROUND_VISUAL_DESCRIPTION.test(before) && !BACKGROUND_AUDIO_DESCRIPTION.test(before) && !SHELL_BACKGROUND_JOB.test(before);
     },
   },
 ];

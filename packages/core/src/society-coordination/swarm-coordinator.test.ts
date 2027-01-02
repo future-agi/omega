@@ -476,3 +476,56 @@ describe("society-coordination/swarm-coordinator", () => {
     });
   });
 });
+
+describe("SwarmCoordinator P1-4 / P1-1 / P3-2 hardening", () => {
+  it("excludes echo/mock/stub/fake test providers from cross-family verifier and fast-tier pool selection", () => {
+    const route = resolveSwarmMemberRoute({
+      role: "verifier",
+      baseModel: "openrouter:openai/gpt-4o-mini",
+      implementerModel: "openrouter:openai/gpt-4o-mini",
+      availableProviders: [
+        { id: "echo" },
+        { id: "mock:fast-1", tier: "fast" },
+        { id: "stub-provider" },
+      ],
+    });
+    expect(route.model).toBe("openrouter:openai/gpt-4o-mini");
+    expect(route.crossFamilySelected).toBe(false);
+
+    const explorer = resolveSwarmMemberRoute({
+      role: "explorer",
+      baseModel: "openrouter:openai/gpt-4o-mini",
+      availableProviders: [{ id: "echo" }, { id: "fake-fast", tier: "fast" }],
+    });
+    expect(explorer.model).toBe("openrouter:openai/gpt-4o-mini");
+  });
+
+  it("parses bare /swarm model reset and /swarm effort reset as clearing all overrides", () => {
+    expect(parseSwarmRouteCommand("/swarm model reset")).toEqual({
+      kind: "clear-route",
+      target: "all",
+    });
+    expect(parseSwarmRouteCommand("/swarm effort reset")).toEqual({
+      kind: "clear-route",
+      target: "all",
+    });
+  });
+
+  it("caps SwarmTreeTracker nodes at 200, evicting oldest terminal nodes first", () => {
+    const tracker = createSwarmTreeTracker("run-cap");
+    for (let i = 0; i < 240; i += 1) {
+      tracker.upsertNode({
+        id: `n-${i}`,
+        name: `worker-${i}`,
+        status: i < 210 ? "done" : "running",
+      });
+    }
+    const snap = tracker.snapshot();
+    expect(snap.totalNodes).toBeLessThanOrEqual(200);
+    // All 30 still-running nodes survive eviction of older done nodes.
+    const ids = new Set(flattenSwarmTree(snap.roots).map((n) => n.id));
+    for (let i = 210; i < 240; i += 1) {
+      expect(ids.has(`n-${i}`)).toBe(true);
+    }
+  });
+});

@@ -9,8 +9,12 @@ import {
   INPUT_HISTORY_MAX_FILE_BYTES,
   memoryTuiInputHistoryStore,
   parseInputHistoryJsonl,
+  scrubInputHistoryFile,
   tuiInputHistoryFilePath,
 } from "./input-history-store.js";
+import { InMemoryMemoryStore } from "@omega/core";
+import { forgetUserFactsReport, rememberVerifiedUserFact } from "../memory-operator.js";
+import { erasePastTurns, withConfirmedForgetPromptScrub } from "../past-turns-erasure.js";
 
 describe("tuiInputHistoryFilePath (W1-13)", () => {
   it("lives in the Omega home dir and honors OMEGA_HOME", () => {
@@ -248,5 +252,53 @@ describe("memoryTuiInputHistoryStore", () => {
     store.append(giant);
     store.append("also kept");
     expect(store.load()).toEqual(["kept", "also kept"]);
+  });
+});
+
+describe("R6 Codex P1-2: confirmed /forget scrubs ~/.omega/chat-input-history.jsonl to zero plaintext bytes", () => {
+  it("scrubInputHistoryFile and confirmed forgetUserFactsReport leave 0 plaintext bytes of remembered fact and /forget command", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-hist-forget-p12-"));
+    try {
+      const omegaHome = path.join(dir, "omega-home");
+      const env = { ...process.env, OMEGA_HOME: omegaHome } as NodeJS.ProcessEnv;
+      const histFile = tuiInputHistoryFilePath(env);
+      const store = fileTuiInputHistoryStore(histFile);
+      const fact = "My favorite sailboat name is lagoon-7Q48.";
+      store.append("unrelated previous prompt");
+      store.append(`/remember ${fact}`);
+      store.append("What is my favorite sailboat name?");
+      store.append("/forget lagoon-7Q48");
+
+      const memory = new InMemoryMemoryStore();
+      const scope = { projectId: "proj-sailboat", sessionId: "sess-1", agentId: "omega-chat" };
+      await rememberVerifiedUserFact(memory, fact, scope, "slash");
+
+      const report = await forgetUserFactsReport(memory, "lagoon-7Q48", scope);
+      expect(report.erased).toHaveLength(1);
+      expect(report.erased[0]!.verified).toBe(true);
+      const turns = withConfirmedForgetPromptScrub("lagoon-7Q48", () =>
+        erasePastTurns(
+          { userId: undefined, workspaceRoot: dir, env, files: [] },
+          () => false,
+          report.erased.map((e) => e.content),
+        ),
+      );
+      expect(turns.lines).toEqual([]);
+      expect(turns.isClean).toBe(true);
+
+      const rawBytes = readFileSync(histFile, "utf8");
+      expect(rawBytes).not.toContain("lagoon-7Q48");
+      expect(rawBytes).not.toContain("/forget lagoon-7Q48");
+      // Unrelated history entries stay intact and readable!
+      const remaining = fileTuiInputHistoryStore(histFile).load();
+      expect(remaining).toContain("unrelated previous prompt");
+      expect(remaining).toContain("What is my favorite sailboat name?");
+      expect(remaining.some((line) => line.includes("lagoon-7Q48"))).toBe(false);
+
+      // Direct unit check on scrubInputHistoryFile idempotency
+      expect(scrubInputHistoryFile(histFile, [fact], "lagoon-7Q48").scrubbed).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

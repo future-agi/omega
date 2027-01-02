@@ -305,3 +305,37 @@ it("filterRelevantFactHits abstains on unrelated coding prompts while keeping sp
   ]);
   expect(semantic.map((h) => h.record.id)).toEqual(["3"]);
 });
+
+it("R6 Claude P1-2 & cli-serial-1: recalls short 4-char direct lookups (logo, name) without false positives on greetings", () => {
+  const mkHit = (id: string, content: string, score: number) => ({
+    record: {
+      id,
+      scope: "workspace" as const,
+      content,
+      tags: ["user-fact"],
+      importance: 0.9,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    },
+    score,
+    reason: "lexical",
+  });
+
+  const logoHits = filterRelevantFactHits("what colour is our logo?", [
+    mkHit("logo-1", "Our logo is green.", 0.8),
+    mkHit("other-1", "Production deploys happen on Tuesdays.", 0.3),
+  ]);
+  expect(logoHits.map((h) => h.record.id)).toEqual(["logo-1"]);
+
+  const nameHits = filterRelevantFactHits("what is my name?", [
+    mkHit("name-1", "The user's name is Tomasz Nowak.", 0.78),
+    mkHit("other-2", "Staging database is Postgres 16.", 0.3),
+  ]);
+  expect(nameHits.map((h) => h.record.id)).toEqual(["name-1"]);
+
+  const greetingHits = filterRelevantFactHits("hello there", [
+    mkHit("name-1", "The user's name is Tomasz Nowak.", 0.6),
+    mkHit("logo-1", "Our logo is green.", 0.6),
+  ]);
+  expect(greetingHits).toEqual([]);
+});

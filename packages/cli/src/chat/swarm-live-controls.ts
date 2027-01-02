@@ -431,7 +431,9 @@ export type SwarmCommand =
       readonly task: string;
       readonly files: readonly string[];
     }
-  | { readonly kind: "new"; readonly task: string };
+  | { readonly kind: "new"; readonly task: string }
+  | { readonly kind: "route"; readonly command: SwarmRouteCommand; readonly raw: string }
+  | { readonly kind: "mode"; readonly mode: "on" | "off" | "auto" };
 
 const SWARM_ID = /^(swarm-?\d+)(?:\s+|$)/iu;
 const asId = (id: string): string => id.toLowerCase().replace(/^swarm-?/u, "swarm-");
@@ -449,12 +451,22 @@ export function parseSwarmCommand(line: string): SwarmCommand | undefined {
     rest = rest.slice(id.length).trim();
     return { swarm: asId(id) };
   };
+  const routeCmd = parseSwarmRouteCommand(line);
+  if (routeCmd !== undefined) {
+    return { kind: "route", command: routeCmd, raw: line.trim() };
+  }
   switch (word.toLowerCase()) {
     case "":
     case "list":
     case "ls":
     case "status":
       return { kind: "list" };
+    case "on":
+    case "off":
+    case "auto":
+      return rest === ""
+        ? { kind: "mode", mode: word.toLowerCase() as "on" | "off" | "auto" }
+        : { kind: "help" };
     case "steer":
     case "tell":
     case "redirect": {
@@ -496,6 +508,8 @@ export const SWARM_HELP = [
   "/swarm add <task>                one more agent; /swarm add 20 <task> for twenty",
   "/swarm new <task>                another swarm beside those that work",
   "/swarm list                      the swarms that work now",
+  "/swarm on | off | auto           toggle Coordinator-First off-main-thread execution mode",
+  SWARM_ROUTE_COMMAND_HELP,
 ].join("\n");
 
 /** `add 20 more agents to test the levels`, written while a swarm holds the answer and no model can read it. */
@@ -518,6 +532,12 @@ export interface SwarmLinesOptions {
   readonly say: (id: string, text: string, echoId?: string) => void;
   /** Starts a swarm beside the answer that is written now; what it gives back says why it cannot. */
   readonly start: (task: string) => Promise<string | undefined>;
+  /** Active session swarm controls storing per-worker / per-role model & effort route overrides. */
+  readonly controls?: SwarmControls;
+  /** Toggle Swarm Coordinator-First execution mode (`on`, `off`, `auto`) and return confirmation text. */
+  readonly setCoordinatorMode?: (mode: "on" | "off" | "auto") => string;
+  /** Invoked right before `/swarm new <task>` starts an idle turn so coordinator-first filtering engages. */
+  readonly onNewSwarm?: (task: string) => void;
 }
 
 /**
@@ -537,6 +557,7 @@ export const newSwarmRequest = (task: string, isBeside: boolean): string =>
 
 export function createSwarmLines(of: SwarmLinesOptions): TuiSwarmLive {
   const { bus } = of;
+  const routeControls = of.controls ?? new SwarmControls();
   let rows = 0;
   const row = (): string => {
     rows += 1;
@@ -575,15 +596,16 @@ export function createSwarmLines(of: SwarmLinesOptions): TuiSwarmLive {
     const found = bus.find(of.chat(), wanted.swarm === undefined ? {} : { swarm: wanted.swarm });
     const id = row();
     if ("why" in found) {
-      if (live().length === 0)
+      if (live().length === 0) {
+        const taskText =
+          parts.length === 1
+            ? parts[0]!.goal
+            : `${asked} agents: ${parts[0]!.goal.split("\n", 1)[0]!}`;
+        of.onNewSwarm?.(taskText);
         return {
-          send: newSwarmRequest(
-            parts.length === 1
-              ? parts[0]!.goal
-              : `${asked} agents: ${parts[0]!.goal.split("\n", 1)[0]!}`,
-            false,
-          ),
+          send: newSwarmRequest(taskText, false),
         };
+      }
       of.say(id, found.why);
       return {};
     }
@@ -627,8 +649,27 @@ export function createSwarmLines(of: SwarmLinesOptions): TuiSwarmLive {
             sharesOf({ goal: command.task, files: command.files }, command.count),
             command.count,
           );
+        case "route": {
+          const outcome = routeControls.applySwarmRouteCommand(command.raw);
+          of.say(row(), outcome.handled ? outcome.message : SWARM_HELP);
+          return {};
+        }
+        case "mode": {
+          const note =
+            of.setCoordinatorMode?.(command.mode) ??
+            (command.mode === "on"
+              ? "Swarm Coordinator Mode: ON (coordinator-first off-main-thread execution active)."
+              : command.mode === "off"
+                ? "Swarm Coordinator Mode: OFF (inline main-thread tools restored)."
+                : "Swarm Coordinator Mode: AUTO (delegates when work calls for a swarm).");
+          of.say(row(), note);
+          return {};
+        }
         case "new": {
-          if (!isAnswering) return { send: newSwarmRequest(command.task, live().length > 0) };
+          if (!isAnswering) {
+            of.onNewSwarm?.(command.task);
+            return { send: newSwarmRequest(command.task, live().length > 0) };
+          }
           const id = row();
           of.say(id, "Another swarm starts beside this one.");
           void of.start(command.task).then((why) => {
@@ -737,3 +778,10 @@ export async function startedOrWhyNot(
     return `No swarm was started: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
+
+import {
+  parseSwarmRouteCommand,
+  SWARM_ROUTE_COMMAND_HELP,
+  SwarmControls,
+  type SwarmRouteCommand,
+} from "./swarm-controls.js";

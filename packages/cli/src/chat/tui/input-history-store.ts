@@ -260,3 +260,27 @@ export async function readHistoryAhead(filePath: string, turn: () => Promise<voi
 }
 import { endOfFile, isNoPlainFile, plainFileText } from "../../connect/bounded-file.js";
 import { lookForKeysAhead, withLookedAt, type WithoutKeys } from "../typed-keys.js";
+
+function normHist(t: string): string { return t.normalize("NFC").replace(/\s+/gu, " ").trim().toLowerCase(); }
+export function scrubInputHistoryFile(filePath: string, facts: readonly string[], forgetQuery?: string): { readonly scrubbed: number } {
+  const needles = new Set<string>();
+  for (const raw of facts) { const n = normHist(raw); if (n.length >= 4) needles.add(n); let e = n.length; while (e > 0 && ".!?。।".includes(n[e - 1]!)) e -= 1; const p = n.slice(0, e).trim(); if (p.length >= 4) needles.add(p); }
+  const qNorm = forgetQuery !== undefined ? normHist(forgetQuery) : "";
+  if (needles.size === 0 && qNorm.length < 2) return { scrubbed: 0 };
+  try {
+    if (!existsSync(filePath) || isNoPlainFile(filePath)) return { scrubbed: 0 };
+    let scrubbed = 0;
+    changeLinesInPlace(filePath, (line) => {
+      const t = line.trim();
+      if (t.length === 0) return undefined;
+      let text = t;
+      try { const o: unknown = JSON.parse(t); if (o !== null && typeof o === "object" && typeof (o as { text?: unknown }).text === "string") text = (o as { text: string }).text; } catch {}
+      const n = normHist(text);
+      if (n.length === 0) return undefined;
+      for (const nd of needles) if (n.includes(nd)) { scrubbed += 1; return ""; }
+      if (qNorm.length >= 2 && regExpTest(/^\/forget\b/iu, n) && n.includes(qNorm)) { scrubbed += 1; return ""; }
+      return undefined;
+    });
+    return { scrubbed };
+  } catch { return { scrubbed: 0 }; }
+}

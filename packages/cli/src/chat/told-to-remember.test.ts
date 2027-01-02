@@ -164,4 +164,13 @@ describe("extractImplicitTurnFacts (implicit cross-session fact capture)", () =>
   ])("does not extract noise from coding task / question: %s", (msg) => {
     expect(extractImplicitTurnFacts(msg)).toEqual([]);
   });
+
+  it.each([
+    "My cobalt salary is 71 thousand.",
+    "The login page is showing the wrong title. I want the button to be blue.",
+    "The lawyer is Mrs Gonzalez and the word for the door is Sonnenblume.",
+    "My password is super-secret-pass-99.",
+  ])("R6 P1-3 / cli-17 / #163: does not auto-save sensitive, transient UI, or narrative prose: %s", (msg) => {
+    expect(extractImplicitTurnFacts(msg)).toEqual([]);
+  });
 });

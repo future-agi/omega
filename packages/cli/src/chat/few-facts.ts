@@ -67,9 +67,9 @@ const tokensOf = (lines: readonly string[]): number =>
  * Words of a wish, a limit or an allergy in some languages. They only say who comes first where there is too little room: a fact without them goes by
  * its age, and what finds no room still comes by its words.
  */
-/** Standing personal wishes, preferences, allergies, or reply rules that belong in every system prompt even on unrelated turns. */
+/** Standing personal wishes, preferences, allergies, identity, or imperative guardrails/rules that belong in every system prompt even on unrelated turns. */
 const STANDING_PREFERENCE_FACT =
-  /(?<![\p{L}\p{M}])(?:prefers?|likes?|dislikes?|allerg\p{L}*|vegetarian|vegan|my name is|call (?:me|them|him|her)|answer(?:s)? in|reply in|speak in|bullet points|concise|(?:is|are)\s+always|(?:always|never)\s+(?:use|answer|reply|respond|write|run|format|keep|check|include|avoid|speak|prefer)|(?:do not|don['’]t)\s+(?:use|answer|reply|respond|include|mention|write))(?![\p{L}\p{M}])|हमेशा|कभी|नहीं|总是|不要|从不|過敏|过敏|必ず|いつも|しないで|항상|절대/iu;
+  /(?<![\p{L}\p{M}])(?:prefers?|likes?|dislikes?|allerg\p{L}*|vegetarian|vegan|my name is|the user['’]?s name is|call (?:me|them|him|her)|answer(?:s)? in|reply in|speak in|bullet points|concise|(?:is|are)\s+always|(?:always|never|do not|don['’]t|must(?:\s+not)?|forbid|avoid)\s+[\p{L}]{2,}|from now on|going forward)(?![\p{L}\p{M}])|हमेशा|कभी|नहीं|总是|不要|从不|過敏|过敏|必ず|いつも|しないで|항상|절대/iu;
 
 const COMES_FIRST =
   /(?<![\p{L}\p{M}])(?:always|never|don['’]?t|do not|must(?: not)?|prefers?|wants?|avoid|leave|allerg\p{L}*|vegetarian|vegan|answers?|reply|language|call (?:me|them|him|her)|name|immer|nie(?:mals)?|nicht|kein\p{L}*|möchte|sprache|toujours|jamais|veut|préfère|siempre|nunca|quiere|prefiere|sempre|vuole|altijd|nooit|geen|hamesha|kabhi)(?![\p{L}\p{M}])|हमेशा|कभी|नहीं|总是|不要|从不|必须|過敏|过敏|必ず|いつも|しないで|항상|절대/iu;

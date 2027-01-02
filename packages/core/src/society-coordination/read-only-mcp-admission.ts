@@ -21,10 +21,120 @@ import {
  * or exfiltrate) and `submit` (form/order/request submission has side effects).
  */
 export const MUTATING_MCP_VERBS: ReadonlySet<string> = new Set(
-  "create add insert new make build write edit update upsert patch put post set assign append replace modify mutate change rename move copy clone fork delete remove rm del destroy drop wipe purge erase clear clean trash archive unarchive revert rollback reset restore send mail email forward reply comment notify broadcast publish unpublish deploy release merge rebase push commit tag close reopen approve reject deny cancel abort kill stop terminate start restart pause resume run exec execute eval shell bash terminal spawn invoke trigger fire dispatch schedule pay payment wire transfer charge bill refund withdraw deposit mint burn sign rotate revoke grant permit allow block ban unban enable disable lock unlock invite share unshare upload import install uninstall sync writefile mkdir chmod chown sql submit".split(
+  "create add insert new make build write edit update upsert patch put post set assign append replace modify mutate change rename move copy clone fork delete remove rm del destroy drop wipe purge erase clear clean trash archive unarchive revert rollback reset restore send mail email forward reply comment notify broadcast publish unpublish deploy release merge rebase push commit tag close reopen approve reject deny cancel abort kill stop terminate start restart pause resume run exec execute eval shell bash terminal spawn invoke trigger fire dispatch schedule pay payment wire transfer charge bill refund withdraw deposit mint burn sign rotate revoke grant permit allow block ban unban enable disable lock unlock invite share unshare upload import install uninstall sync writefile mkdir chmod chown sql submit save purchase place register truncate overwrite store".split(
     " ",
   ),
 );
+
+/** Strong mutating verb prefixes caught even in run-together lowercase compound names (e.g. `deletefile`, `sendmessage`, `runsql`). */
+const MUTATING_COMPOUND_PREFIXES: readonly string[] = [
+  "delete",
+  "remove",
+  "destroy",
+  "drop",
+  "wipe",
+  "purge",
+  "erase",
+  "truncate",
+  "overwrite",
+  "write",
+  "create",
+  "insert",
+  "update",
+  "upsert",
+  "modify",
+  "mutate",
+  "send",
+  "publish",
+  "deploy",
+  "execute",
+  "exec",
+  "spawn",
+  "invoke",
+  "kill",
+  "terminate",
+  "revoke",
+  "grant",
+  "upload",
+  "install",
+  "uninstall",
+  "purchase",
+  "charge",
+  "refund",
+  "transfer",
+  "withdraw",
+  "deposit",
+  "submit",
+  "rename",
+  "chmod",
+  "chown",
+  "mkdir",
+  "save",
+  "place",
+  "register",
+  "store",
+];
+const COMPOUND_READ_SAFE_NOUNS: ReadonlySet<string> = new Set([
+  "storage",
+  "storefront",
+  "storefronts",
+  "placement",
+  "placements",
+  "registry",
+  "registries",
+  "registration",
+  "registrations",
+  "deployment",
+  "deployments",
+  "creation",
+  "creator",
+  "creators",
+  "publisher",
+  "publishers",
+  "executor",
+  "executors",
+  "installer",
+  "installers",
+  "sender",
+  "senders",
+  "writer",
+  "writers",
+  "modifier",
+  "modifiers",
+  "saver",
+  "savers",
+  "grants",
+  "charges",
+  "deposits",
+  "transfers",
+  "purchases",
+  "refunds",
+  "submissions",
+  "updates",
+  "deletions",
+  "removals",
+]);
+const RUN_SQL_COMPOUND = /^(?:run|exec|execute|query)sql$/u;
+
+function isCompoundMutatingToken(token: string): boolean {
+  if (COMPOUND_READ_SAFE_NOUNS.has(token)) return false;
+  if (RUN_SQL_COMPOUND.test(token)) return true;
+  for (const prefix of MUTATING_COMPOUND_PREFIXES) {
+    if (token.length >= prefix.length + 2 && token.startsWith(prefix)) {
+      const suffix = token.slice(prefix.length);
+      if (
+        suffix === "s" ||
+        suffix === "ed" ||
+        suffix === "er" ||
+        suffix === "ing" ||
+        suffix.length >= 3
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 /** Namespace nouns that may appear ONLY as token 0 immediately before an explicit read-only action verb (e.g. `mail_search`, `mail_get_thread`). */
 const NAMESPACE_READ_PREFIX_VERBS: ReadonlySet<string> = new Set(["mail", "email"]);
@@ -103,7 +213,10 @@ export function isMutatingMcpName(name: string): boolean {
   if (tokens.length === 0) return true;
   for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i]!;
-    if (!MUTATING_MCP_VERBS.has(token)) continue;
+    if (!MUTATING_MCP_VERBS.has(token)) {
+      if (isCompoundMutatingToken(token)) return true;
+      continue;
+    }
     // Allow `mail_search`, `mail_get_thread`, `email_list`, etc. where `mail`/`email` is purely the
     // leading namespace noun immediately followed by an explicit read-only action verb.
     if (

@@ -17,7 +17,7 @@ import { createSocietyExecutorAskTools, runWithScopedTools, societyCannotAskNote
 import type { ElasticMemberRunner, ElasticMemberRunnerInput } from "./elastic-turn.js";
 import { MEMBER_SEARCH_QUERY_GUIDANCE } from "./society-turn.js"; import { countsAsReadOnlyTool, isVerifiedReadOnlyMcpTool, toolScopeHintsCount } from "../chat/approval-tool-source.js";
 import { createMemberToolIdentityTracker, type MemberToolIdentity, type MemberToolPlanContext, type MemberToolResultContext } from "./member-tool-identity.js";
-import { ownField } from "../own-fields.js"; import { askingForOwner, type SwarmReadOnlyMcpAllowance } from "../chat/approval-owner-scope.js";
+import { ownField, regExpTest } from "../own-fields.js"; import { askingForOwner, type SwarmReadOnlyMcpAllowance } from "../chat/approval-owner-scope.js";
 import { roleOfMemberLabel } from "./roster.js";
 import { omegaWrote } from "../chat/request-lines.js";
 
@@ -1222,11 +1222,12 @@ interface EffectiveMemberRoute {
   readonly depth: number;
 }
 
+const SYNTHETIC_PROVIDER_ID_RE = /^(?:echo|mock|stub|fake|fixture)(?:[:/_-]|$)/iu;
+
 function runtimeHasProvider(runtime: ToolCapableMemberRuntime, modelId: string): boolean | undefined {
   const providers = ownField(runtime, "providers");
   if (providers === undefined || providers === null || typeof providers !== "object") return undefined;
-  const hasFn = ownField(providers, "has");
-  return typeof hasFn === "function" ? Boolean(hasFn.call(providers, modelId)) : undefined;
+  return typeof providers.has === "function" ? Boolean(providers.has(modelId)) : undefined;
 }
 
 function runtimeProviderCandidates(
@@ -1236,13 +1237,16 @@ function runtimeProviderCandidates(
   if (explicit !== undefined && explicit.length > 0) return explicit;
   const providers = ownField(runtime, "providers");
   if (providers === undefined || providers === null || typeof providers !== "object") return undefined;
-  const listFn = ownField(providers, "list");
-  if (typeof listFn !== "function") return undefined;
-  const ids = listFn.call(providers);
+  if (typeof providers.list !== "function") return undefined;
+  const ids = providers.list();
   if (!Array.isArray(ids) || ids.length === 0) return undefined;
-  return ids
-    .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+  const filtered = ids
+    .filter(
+      (id): id is string =>
+        typeof id === "string" && id.trim().length > 0 && !regExpTest(SYNTHETIC_PROVIDER_ID_RE, id.trim()),
+    )
     .map((id) => ({ id }));
+  return filtered.length > 0 ? filtered : undefined;
 }
 
 async function resolveExecutableModel(
@@ -1253,12 +1257,16 @@ async function resolveExecutableModel(
     return desiredModel;
   }
   const registered = runtimeHasProvider(options.runtime, desiredModel);
-  if (registered === true || registered === undefined) {
+  if (registered === true) {
     return desiredModel;
   }
   if (options.ensureModelProvider !== undefined) {
     const ready = await options.ensureModelProvider(desiredModel);
     if (ready) return desiredModel;
+    return options.baseAgent.model;
+  }
+  if (registered === undefined) {
+    return desiredModel;
   }
   return options.baseAgent.model;
 }

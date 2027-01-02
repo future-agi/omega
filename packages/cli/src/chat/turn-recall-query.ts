@@ -155,10 +155,21 @@ function discriminativeTerms(text: string): readonly string[] {
   return out;
 }
 
+const DIRECT_PERSONAL_OR_PROJECT_LOOKUP =
+  /\b(?:my|our|user['’]?s)\b/iu;
+
+const DIRECT_LOOKUP_ATTRIBUTE_TERMS: ReadonlySet<string> = new Set([
+  "name", "names", "port", "host", "branch", "url", "role", "time", "date", "day", "mode",
+  "project", "user", "version", "key", "keys", "rule", "rules", "flag", "flags", "limit",
+  "order", "group", "path", "node", "cluster", "server", "service", "storage", "cache",
+  "database", "region", "language", "timezone", "email", "address", "phone",
+]);
+
 function matchedTermCount(
   queryTerms: readonly string[],
   specificIds: ReadonlySet<string>,
   content: string,
+  allowDirectAttributeSingleton: boolean,
 ): { readonly count: number; readonly hasSpecific: boolean } {
   const lower = content.toLowerCase();
   const contentWords = new Set(wordsIn(lower));
@@ -173,7 +184,8 @@ function matchedTermCount(
     if (
       specificIds.has(term) ||
       UNSPACED.test(term) ||
-      (term.length >= 5 && !GENERIC_SINGLETON_TERMS.has(term))
+      (term.length >= 3 && !GENERIC_SINGLETON_TERMS.has(term)) ||
+      (allowDirectAttributeSingleton && DIRECT_LOOKUP_ATTRIBUTE_TERMS.has(term))
     ) {
       hasSpecific = true;
     }
@@ -193,6 +205,8 @@ export function filterRelevantFactHits(
   if (hits.length === 0) return [];
   const queryTerms = discriminativeTerms(asked);
   const specificIds = querySpecificIdentifiers(asked);
+  const allowDirectAttributeSingleton =
+    queryTerms.length <= 2 && DIRECT_PERSONAL_OR_PROJECT_LOOKUP.test(asked);
 
   const scored: Array<{
     readonly hit: MemorySearchResult;
@@ -216,7 +230,7 @@ export function filterRelevantFactHits(
       continue;
     }
     if (queryTerms.length === 0) continue;
-    const { count, hasSpecific } = matchedTermCount(queryTerms, specificIds, hit.record.content);
+    const { count, hasSpecific } = matchedTermCount(queryTerms, specificIds, hit.record.content, allowDirectAttributeSingleton);
     if (count >= 2 || (count === 1 && hasSpecific)) {
       scored.push({ hit, overlap: count, bypass: false });
     }

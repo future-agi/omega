@@ -329,12 +329,21 @@ function candidateFamily(candidate: SwarmProviderCandidate): string {
   return inferProviderFamily(candidate.id);
 }
 
+const SYNTHETIC_TEST_PROVIDER_RE = /^(?:echo|mock|stub|fake|fixture)(?:[:/_-]|$)/iu;
+
+function isSyntheticTestProviderId(id: string): boolean {
+  return SYNTHETIC_TEST_PROVIDER_RE.test(id.trim());
+}
+
 function selectFastPoolModel(
   candidates: readonly SwarmProviderCandidate[] | undefined,
   baseModel: string,
 ): string | undefined {
   if (candidates === undefined || candidates.length === 0) return undefined;
-  const eligible = candidates.filter((candidate) => ownField(candidate, "available") !== false);
+  const eligible = candidates.filter(
+    (candidate) =>
+      ownField(candidate, "available") !== false && !isSyntheticTestProviderId(candidate.id),
+  );
   const explicitFast = eligible.find((candidate) => ownField(candidate, "tier") === "fast");
   if (explicitFast !== undefined && explicitFast.id !== baseModel) return explicitFast.id;
   const inferredFast = eligible.find((candidate) => {
@@ -357,6 +366,7 @@ function selectCrossFamilyVerifierModel(
   const refFamily = inferProviderFamily(referenceModel);
   const eligible = candidates.filter((candidate) => {
     if (ownField(candidate, "available") === false) return false;
+    if (isSyntheticTestProviderId(candidate.id)) return false;
     if (candidate.id === referenceModel) return false;
     const fam = candidateFamily(candidate);
     if (refFamily !== "unknown" && fam !== "unknown") return fam !== refFamily;
@@ -1052,6 +1062,13 @@ export interface SwarmTreeTracker {
 }
 
 const DEFAULT_MAX_BOARD_POSTS = 200;
+const DEFAULT_MAX_TREE_NODES = 200;
+const TERMINAL_TREE_NODE_STATUSES: ReadonlySet<SwarmNodeStatus> = new Set([
+  "done",
+  "failed",
+  "stopped",
+  "timed_out",
+]);
 
 function metaText(
   metadata: Readonly<Record<string, unknown>> | undefined,
@@ -1087,10 +1104,28 @@ export function createSwarmTreeTracker(
   const boardPosts: SwarmBoardPostRecord[] = [];
   let boardSeq = 0;
 
+  const pruneNodesIfNeeded = (): void => {
+    while (nodes.size > DEFAULT_MAX_TREE_NODES) {
+      let evictKey: string | undefined;
+      for (const [id, node] of nodes) {
+        if (TERMINAL_TREE_NODE_STATUSES.has(node.status)) {
+          evictKey = id;
+          break;
+        }
+      }
+      if (evictKey === undefined) {
+        evictKey = nodes.keys().next().value;
+      }
+      if (evictKey === undefined) break;
+      nodes.delete(evictKey);
+    }
+  };
+
   const upsertNode = (next: SwarmTreeNodeInput): void => {
     const prev = nodes.get(next.id);
     if (prev === undefined) {
       nodes.set(next.id, { ...next });
+      pruneNodesIfNeeded();
       return;
     }
     nodes.set(next.id, {
@@ -1332,6 +1367,7 @@ export function parseSwarmRouteCommand(line: string): SwarmRouteCommand | undefi
     if (parts.length === 0) return { kind: "show-routes" };
     const first = parts[0]!.toLowerCase();
     if (first === "reset" || first === "clear") {
+      if (parts.length === 1) return { kind: "clear-route", target: "all" };
       const target = parts[1]?.replace(/^@+/u, "").trim();
       return target !== undefined && target.length > 0 && parts.length === 2
         ? { kind: "clear-route", target }
@@ -1353,6 +1389,7 @@ export function parseSwarmRouteCommand(line: string): SwarmRouteCommand | undefi
     if (parts.length === 0) return { kind: "show-routes" };
     const first = parts[0]!.toLowerCase();
     if (first === "reset" || first === "clear") {
+      if (parts.length === 1) return { kind: "clear-route", target: "all" };
       const target = parts[1]?.replace(/^@+/u, "").trim();
       return target !== undefined && target.length > 0 && parts.length === 2
         ? { kind: "clear-route", target }

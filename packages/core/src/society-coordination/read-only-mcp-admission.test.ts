@@ -264,4 +264,45 @@ describe("read-only MCP admission policy", () => {
       "Server-declared read-only MCP (srv): get_item_1, get_item_2, get_item_3, get_item_4, get_item_5, get_item_6, +2 more",
     );
   });
+
+  it("blocks additional mutating verbs (save/purchase/place/register/truncate/overwrite/store) and run-together compounds", () => {
+    for (const verb of [
+      "save",
+      "purchase",
+      "place",
+      "register",
+      "truncate",
+      "overwrite",
+      "store",
+    ]) {
+      expect(MUTATING_MCP_VERBS.has(verb), verb).toBe(true);
+    }
+    const blocked = [
+      "save_record",
+      "purchase_item",
+      "place_order",
+      "register_user",
+      "truncate_table",
+      "overwrite_file",
+      "store_secret",
+      "deletefile",
+      "sendmessage",
+      "writefile",
+      "createorder",
+      "runsql",
+      "submitform",
+      "overwriteconfig",
+    ];
+    for (const name of blocked) {
+      expect(isMutatingMcpName(name), `expected mutating: ${name}`).toBe(true);
+      expect(
+        isVerifiedReadOnlyMcpTool(makeUntrustedMcpTool(name)),
+        `expected rejected: ${name}`,
+      ).toBe(false);
+    }
+    // Benign read-only nouns remain admitted.
+    for (const safe of ["get_storage", "list_registry", "sqlite_inspect", "mysql_describe"]) {
+      expect(isMutatingMcpName(safe), `expected read-only: ${safe}`).toBe(false);
+    }
+  });
 });

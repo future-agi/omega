@@ -3896,7 +3896,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // split that was already a shipped bug for `onSocietyTree`. The hooks FAIL OPEN (see
   // `society-lane-tree`), so attaching them cannot change whether a delegation succeeds.
   const societyLaneTree = createSocietyLaneTree();
-  let activeSocietyControl: SocietyTreeControl | undefined; const swarmControls = new SwarmControls(), swarmLiveBus = new SwarmLiveBus(), swarmByCommand = new AsyncLocalStorage<true>(); let isTeamClosedFn = (): boolean => false;
+  let activeSocietyControl: SocietyTreeControl | undefined; const swarmControls = new SwarmControls(), swarmLiveBus = new SwarmLiveBus(), swarmByCommand = new AsyncLocalStorage<true>(); let isTeamClosedFn = (): boolean => false; let pendingSwarmCoordinatorTurn = false, activeTurnSwarmCoordinator = false, liveDelegateSocietyWiring: { setCoordinatorPolicy?: (policy: SwarmOfChat["coordinatorPolicy"]) => void } | undefined;
   let foregroundSocietyEpoch: number | undefined;
   // The turn identity lanes are stamped with. Mutable + read lazily per hook call because `/resume`
   // switches the session under a run that is still going.
@@ -4216,7 +4216,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // route (submit) and bound to that turn's epoch, so it dies with the turn: an interrupt, a newer turn
   // or an idle slash command (no model turn active) all read `false`. See turnAsksForOrchestration.
   let turnOrchestrationConsent = { epoch: -1, requested: false, text: "" };
-  const swarm = new SwarmOfChat({ costOf: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route, endpoint: overlayVendor() }), limitUsd: () => tuiHardBudget?.budgetUsd }); swarm.readOnlyMcpSummary = (trusted) => readOnlyMcpDisclosure(liveTools, trusted); swarmLiveBus.names = (one) => { const names = new Map<string, string>(); swarm.liveSnapshot({ hearsName: ({ runId, part, name }) => { if (runId === one.runId) names.set(part, displayAgentName(name)); } }, one.chat); return names; }; void import("../team-copies-tidy.js").then(({ tidyCopies }) => tidyCopies(options.io.env ?? process.env)).catch(() => {});
+  const swarm = new SwarmOfChat({ costOf: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route, endpoint: overlayVendor() }), limitUsd: () => tuiHardBudget?.budgetUsd }), unDeferSwarmCoordinatorTools = () => unDeferCoordinatorSurface(liveToolSurface), syncSwarmCoordinatorPolicy = (mode: "on" | "off" | "auto") => applyLiveSwarmCoordinatorMode(swarm, liveDelegateSocietyWiring, liveToolSurface, mode); swarm.readOnlyMcpSummary = (trusted) => readOnlyMcpDisclosure(liveTools, trusted); swarmLiveBus.names = (one) => { const names = new Map<string, string>(); swarm.liveSnapshot({ hearsName: ({ runId, part, name }) => { if (runId === one.runId) names.set(part, displayAgentName(name)); } }, one.chat); return names; }; void import("../team-copies-tidy.js").then(({ tidyCopies }) => tidyCopies(options.io.env ?? process.env)).catch(() => {});
   const orchestrationRequestedThisTurn = (request: ToolApprovalRequest): boolean => {
     if (!modelTurnActive || turnOrchestrationConsent.epoch !== turnEpoch) return false;
     const drivable = scheduledContinuations.drivableTrees(taskTreesStartedHere);
@@ -4982,21 +4982,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const currentActiveGoalSnapshot = (): ActiveGoalSnapshot | undefined => {
     const loopSnap = goalLoop.activeSnapshot();
     if (isActiveGoalIndicatorVisible(loopSnap)) return loopSnap;
-    const passive = liveOperatorState?.goal;
-    if (passive !== undefined && passive.trim().length > 0) {
-      passiveGoalStartedAt ??= new Date().toISOString();
-      return createActiveGoalSnapshot({
-        objective: passive,
-        status: "active",
-        iteration: 0,
-        startedAt: passiveGoalStartedAt,
-        lastProgressAt: passiveGoalStartedAt,
-        elapsedMs: 0,
-        milestones: [],
-        stallCount: 0,
-        mode: "session",
-      });
-    }
+    /* R6 P3-3: passive `/goal <text>` stores a session objective note without
+     * displaying a running `GOAL ACTIVE` elapsed clock when no autonomous goal
+     * loop is active. Only `goalLoop.activeSnapshot()` drives the live banner.
+     *
+     *
+     *
+     *
+     *
+     *
+     *
+     *
+     *
+     *
+     *
+     */
     passiveGoalStartedAt = undefined;
     return undefined;
   };
@@ -5559,7 +5559,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           lastTaskTreeSocietyTreeMs = now;
           h.onSocietyTree?.(tree);
         };
-        const delegateSocietyWiring = createDelegateSocietyWiring(swarmControls, swarmLiveBus); delegateSocietyWiring.attachSecretRead?.((source) => noteSecretRead(readsOfTurn, source)); isTeamClosedFn = () => teamIsClosed(companyToolRules(options.io.env ?? process.env), captureIo.getPermissionProfile?.()?.tools); swarmLiveBus.onBegin = () => { for (const name of SWARM_LIVE_TOOL_NAMES) (liveToolSurface?.deferred as Set<string> | undefined)?.delete(name); };
+        const delegateSocietyWiring = createDelegateSocietyWiring(swarmControls, swarmLiveBus); liveDelegateSocietyWiring = delegateSocietyWiring; delegateSocietyWiring.setCoordinatorPolicy?.(swarm.coordinatorPolicy); delegateSocietyWiring.attachSecretRead?.((source) => noteSecretRead(readsOfTurn, source)); isTeamClosedFn = () => teamIsClosed(companyToolRules(options.io.env ?? process.env), captureIo.getPermissionProfile?.()?.tools); swarmLiveBus.onBegin = () => { for (const name of SWARM_LIVE_TOOL_NAMES) (liveToolSurface?.deferred as Set<string> | undefined)?.delete(name); };
         delegateSocietyWiring.attachSocietyTreeSink(emitTaskTreeSocietyTree, () => Date.now() - lastTaskTreeSocietyTreeMs >= 120);
         // Society Watch's board for the societies a model turn starts through a tool (delegate_to_society, run_task_tree).
         const emitToolSocietyStreamEvent = (event: SocietyTreeStreamEvent): void => {
@@ -6811,7 +6811,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // Members are sent their own (member-safe) tools, so their prompt is rendered for those
         // tools rather than the chat's lean surface (`chatMemberBaseAgentSpec`).
         const memberBaseSpec = (spec: AgentSpec): AgentSpec => chatMemberBaseAgentSpec(spec, memberSafeTools(liveTools), liveMemoryBlockSection);
-        const memberRuntime = trackMemberInstructionFiles(omega.app.runtime, currentSessionId, instructionFileEvents);
+        const memberRuntime = { ...trackMemberInstructionFiles(omega.app.runtime, currentSessionId, instructionFileEvents), providers: omega.app.runtime.providers };
         createElasticMemberRunner = (hooks) => {
           if (liveMemberBaseAgentSpec === undefined) return undefined;
           const toolCallBudget = delegatedToolCallBudget(activeTurnToolCallBudget, hooks?.toolCallBudget);
@@ -6858,7 +6858,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(userId !== undefined ? { userId } : {}),
               ...(activeTurnToolCallBudget !== undefined
                 ? { toolCallBudget: activeTurnToolCallBudget }
-                : {}), writing: teamWriting({ workspaceRoot: options.workspaceRoot, tools: liveTools, places: swarm.places, claims: writingClaims, worktrees: () => swarmWorktreeNow(options.workspaceRoot, options.io.env ?? process.env), wrap: wrapGovernedSandbox, level: permissionModeForRun, history: { undoStack: structuredEditUndoStack, redoStack: structuredEditRedoStack, reply: () => editReply }, ...(scheduleMonitorConfirm !== undefined ? { confirm: refusedTeamChanges.watch(scheduleMonitorConfirm) } : {}), say: (text) => h.onMessage({ id: `team-files-${createIdentifierSuffix()}`, role: "system", text }) }),
+                : {}), writing: teamWriting({ workspaceRoot: options.workspaceRoot, tools: liveTools, places: swarm.places, claims: writingClaims, worktrees: () => swarmWorktreeNow(options.workspaceRoot, options.io.env ?? process.env), wrap: wrapGovernedSandbox, level: permissionModeForRun, history: { undoStack: structuredEditUndoStack, redoStack: structuredEditRedoStack, reply: () => editReply }, ...(scheduleMonitorConfirm !== undefined ? { confirm: refusedTeamChanges.watch(scheduleMonitorConfirm) } : {}), say: (text) => h.onMessage({ id: `team-files-${createIdentifierSuffix()}`, role: "system", text }) }), ensureModelProvider: (desiredModel) => ensureLiveSwarmWorkerModelProvider({ desiredModel, providers: omega.app.runtime.providers, fallbackVendor: activeBackend || activeProvider, injectedProvider: sessionUsesInjectedProvider ? liveProvider : undefined, overrides: swarmControls.getMemberRouteOverrides(), workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env, fetchFn: options.io.fetch, meterCallsOn, guardLiveProvider, forwardLimits: chatAutoCompactEnabled(options.args, controllerEnv), resolveRebind: resolveTuiProviderRebind }),
               // A society depth set above the default lets members of a delegated society delegate in turn.
               ...(societyDepth !== undefined && societyDepth > DEFAULT_MAX_DEPTH ? { nestingDepth: societyDepth } : {}),
             });
@@ -8494,7 +8494,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const asTyped = keepsPrompt ? withoutFront(input.input, liveTurnFront) : undefined; // what was recalled for the message goes behind it there
           const unfronted = asTyped ?? withoutFront(input.input, liveTurnFront), recallText = unfronted === undefined ? undefined : liveTurnSearchFront === "" ? asTyped !== undefined ? undefined /* the run has the bare message, and looks at the one before it by itself */ : turnRecallQuery(textToSearchWith(unfronted), input.history ?? []) : textToSearchWith(typeof unfronted === "string" ? `${liveTurnSearchFront}${unfronted}` : [{ type: "text", text: liveTurnSearchFront }, ...unfronted]); // the facts of the block are there already: searched with, they would fill the places of all else
           const sentInput = unfronted === undefined ? input : { ...input, input: asTyped ?? input.input, ...(recallText === undefined ? {} : { recallText }) };
-          const turnNotes = [asTyped === undefined ? undefined : liveTurnFront.trimEnd(), liveTurnPriorTrajectoriesHint, liveTurnCostFacts, unknownOutcomesNote].filter((note) => note !== undefined);
+          const coordinatorModeActive = activeTurnSwarmCoordinator || swarm.coordinatorPolicy.enabled; if (coordinatorModeActive) unDeferSwarmCoordinatorTools(); const turnNotes = [asTyped === undefined ? undefined : liveTurnFront.trimEnd(), liveTurnPriorTrajectoriesHint, liveTurnCostFacts, unknownOutcomesNote, coordinatorModeActive ? (swarm.coordinatorDirective({ baseModel: model, overrides: swarmControls.getMemberRouteOverrides(), forceEnabled: true }) || undefined) : undefined].filter((note) => note !== undefined);
           const turnPrompt = liveTurnPrompts.next({ // the same system prompt every turn where the vendor caches it
             chatBefore: liveChatBefore, spec: agent!.spec, detailed: detailedSelfAwarenessSpec, note: turnNotes.length > 0 ? turnNotes.join("\n\n") : undefined, historyLength: history.length,
             keep: keepsPrompt
@@ -8506,15 +8506,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const baseDispatchAgent = dispatchMemoryForTurn(unguardedDispatchAgent, {
             trivialTurn: isTrivialChatPrompt(turnInquiryText, { hasPriorAssistantTurn: turn > 0 }) || foldedRunInputs.has(input),
             defaultProfileOff: effectiveMemoryProfile === "off" || foldedRunInputs.has(input),
-            disableAutoWrites: suppressAutomaticConversationWrites || (options.io.memory === undefined && effectiveMemoryProfile === "off"),
+            disableAutoWrites: suppressAutomaticConversationWrites || (options.headless !== true && options.io.memory === undefined && effectiveMemoryProfile === "off"),
           });
-          const dispatchToolNames = dispatchToolNamesForPass({
+          const dispatchToolNames = filterLiveCoordinatorTools(dispatchToolNamesForPass({
             baseToolNames: baseDispatchAgent.tools,
             allowedToolNames,
             registeredToolNames: omega.app.runtime.tools.list().map((tool) => tool.name),
             initialToolChoice,
             toolsDisabled: recoveryReadOnly || toolCallBudgetExhaustedForRun,
-          });
+          }), baseDispatchAgent.tools, swarm, coordinatorModeActive && !recoveryReadOnly && !toolCallBudgetExhaustedForRun);
           const dispatchAgent = dispatchToolNames === undefined
             ? baseDispatchAgent
             : { ...baseDispatchAgent, tools: dispatchToolNames };
@@ -9662,7 +9662,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         ? savedWithUnsentFiles.get(text) ?? attachmentHistoryText(submittedImageInput.cleanedText, submittedImageInput.refs.map(({ value }) => value), [], given !== undefined)
         : text;
       const submittedRouteText = pendingSubmittedTurnRouteText ?? text;
-      pendingSubmittedTurnRouteText = undefined;
+      pendingSubmittedTurnRouteText = undefined; activeTurnSwarmCoordinator = pendingSwarmCoordinatorTurn || swarm.coordinatorPolicy.enabled; pendingSwarmCoordinatorTurn = false; if (activeTurnSwarmCoordinator) unDeferSwarmCoordinatorTools();
       const routeImageInput = submittedRouteText === text
         ? submittedImageInput
         : detectAttachmentRefs(submittedRouteText, farFiles.isThere, given);
@@ -13048,7 +13048,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               : savedLine(await controller.rememberUserFact!(told), { isFirst: !saidWhereFactsStand });
             if (!inPlanMode) saidWhereFactsStand = true;
             h.onMessage({ id: `told-${turn}-${createIdentifierSuffix()}`, role: "system", text: line });
-          } else if (canImplicitExtract && permissionModeFn() !== "plan") { for (const extractedFact of extractImplicitTurnFacts(routeText)) { if (await heldChatFact({ memory: memoryStore!, workspaceId }, userId, extractedFact) === undefined) await controller.rememberUserFact!(extractedFact).catch(() => undefined); } }
+          } else if (canImplicitExtract && permissionModeFn() !== "plan") { for (const extractedFact of extractImplicitTurnFacts(routeText)) { if (await heldChatFact({ memory: memoryStore!, workspaceId }, userId, extractedFact) === undefined) await rememberVerifiedUserFact(memoryStore!, extractedFact, { projectId: workspaceId, sessionId: currentSessionId(), agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { userId } : {}) }, "implicit-turn").catch(() => undefined); } }
           // What of this turn was not saved, in plain words and never a value: the automatic writes, the accepted ones above,
           // and the facts the chat's `remember` tool stored, which its results report.
           if (out !== undefined) out = withMaskedMemoryWrites(out, []);
@@ -14018,8 +14018,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
       if (slashToken === "/new" || slashToken === "/reset") {
         lastInterruptedInput = undefined;
-        activeTurnInput = undefined;
-      }
+        activeTurnInput = undefined; activeTurnSwarmCoordinator = false;
+      } else if ((slashToken === "/swarm" || slashToken === "/swarms") && dispatchSlashImpl !== undefined && swarmLive.isFor(line)) { const taken = swarmLive.take(line, modelTurnActive); if (taken?.send !== undefined) controller.submit(taken.send); return; }
       if (dispatchSlashImpl === undefined) {
         const failure = startupFailure;
         if (failure !== undefined) {
@@ -14439,7 +14439,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       void Promise.resolve(killSweep).catch(() => undefined).then(() => endLeftBehind(stoppedCommands)).catch(() => undefined);
       restoreTaskPermissionMode();
       lastInterruptedInput = activeTurnInput;
-      activeTurnInput = undefined;
+      activeTurnInput = undefined; activeTurnSwarmCoordinator = false;
       // Findings 21/30 — UI and model context must AGREE: onStreamEnd below settles the partial
       // streamed reply into the visible transcript, so the same text joins model history (with an
       // interrupted marker the model can see) and the persisted transcript. Without this, "your next
@@ -15809,7 +15809,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           forgottenRecords.keep(report.snapshots, forgetRun(query));
         }
         if (report.erased.length > 0) {
-          lastRecallSig = ""; dropTurnWork(history); await scrubForgottenFactsFromSessionStore(resolveSessionStorePath(options.args, options.workspaceRoot, options.io.env ?? process.env), report.erased.map((e) => e.content), query).catch(() => undefined); void queueTranscriptSave(); // the steps of a stopped turn can hold the fact, too
+          lastRecallSig = ""; dropTurnWork(history); await scrubAfterConfirmedForget(options.args, options.workspaceRoot, options.io.env ?? process.env, report.erased.map((e) => e.content), query, sessionStore).catch(() => undefined); void queueTranscriptSave(); // the steps of a stopped turn can hold the fact, too
         }
         await tellNamedUserMatches(query);
         if (report.erased.length === 0 && report.failed.length === 0 && report.closest === undefined) await tellChatsWithWords(query);
@@ -16088,7 +16088,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       activeTurnToolCallBudget = undefined;
       lastInterruptedInput = undefined;
       heldKeylessTasks.length = 0;
-      activeTurnInput = undefined;
+      activeTurnInput = undefined; activeTurnSwarmCoordinator = false;
       governedCommandShutdown.abort();
       abort?.abort();
       restoreTaskPermissionMode();
@@ -16334,7 +16334,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // OMEGA-QA-003 — the same predicate `registerSteer` refuses on, exposed BEFORE the text is
     // consumed so the footer and the Ctrl-S handler can agree about what the key will do.
     canSteerNow: () => modelTurnActive,
-  }; const swarmLive = createSwarmLines({  bus: swarmLiveBus, chat: () => currentSessionId(), say: (id, text, echoId) => handlers?.onMessage({ id, role: "system", text, updatesRow: true, ...(echoId === undefined ? {} : { steerEchoId: echoId }) }), start: async (task) => { const delegate = liveTools.find(({ name }) => name === "delegate_to_society"); if (delegate === undefined || isTeamClosedFn()) return "Agents cannot be started in this chat."; return startedOrWhyNot(async () => swarmByCommand.run(true, async () => delegate.execute(callForNewSwarm(task), { messages: [...history] } as unknown as ToolExecutionContext))); } });
+  }; const swarmLive = createSwarmLines({ bus: swarmLiveBus, controls: swarmControls, setCoordinatorMode: syncSwarmCoordinatorPolicy, onNewSwarm: () => { pendingSwarmCoordinatorTurn = true; unDeferSwarmCoordinatorTools(); }, chat: () => currentSessionId(), say: (id, text, echoId) => handlers?.onMessage({ id, role: "system", text, updatesRow: true, ...(echoId === undefined ? {} : { steerEchoId: echoId }) }), start: async (task) => { const delegate = liveTools.find(({ name }) => name === "delegate_to_society"); if (delegate === undefined || isTeamClosedFn()) return "Agents cannot be started in this chat."; return startedOrWhyNot(async () => swarmByCommand.run(true, async () => delegate.execute(callForNewSwarm(task), { messages: [...history] } as unknown as ToolExecutionContext))); } });
 
   // W1-03 — expose the turn queue on the controller instance so the App renders/drains the SAME
   // queue `/queue` manages (`tuiTurnQueueOf` narrows it back out; the interface stays unchanged).
@@ -16552,4 +16552,37 @@ async function runPassWithContextOverflowFold<T>(options: {
       options.onFold(currentRunInput);
     }
   }
+}
+
+
+// R6 P1-1 & P1-2 helpers (placed at EOF so all cited lines above preserve 0-line-delta).
+import type { ProviderRegistry } from "@omega/core";
+
+function unDeferCoordinatorSurface(surface: ChatToolSurface | undefined): void {
+  const d = surface?.deferred as Set<string> | undefined;
+  if (d === undefined) return;
+  d.delete("delegate_to_society");
+  for (const n of SWARM_LIVE_TOOL_NAMES) d.delete(n);
+}
+
+function applyLiveSwarmCoordinatorMode(swarm: SwarmOfChat, wiring: { setCoordinatorPolicy?: (policy: SwarmOfChat["coordinatorPolicy"]) => void } | undefined, surface: ChatToolSurface | undefined, mode: "on" | "off" | "auto"): string {
+  const pol = swarm.setExecutionMode(mode);
+  wiring?.setCoordinatorPolicy?.(pol);
+  if (pol.enabled) unDeferCoordinatorSurface(surface);
+  return mode === "on" ? "Swarm Coordinator Mode: ON — main thread strips heavy execution tools and delegates parallel work to workers." : mode === "off" ? "Swarm Coordinator Mode: OFF — inline main-thread execution tools restored." : "Swarm Coordinator Mode: AUTO — inline by default, coordinator-first when /swarm new runs.";
+}
+
+function filterLiveCoordinatorTools(raw: string[] | undefined, base: readonly string[] | undefined, swarm: SwarmOfChat, active: boolean): string[] | undefined {
+  const c = raw ?? base;
+  return !active || c === undefined ? raw : swarm.filterMainThreadTools(c.map((name) => ({ name })), { forceEnabled: true }).map((e) => e.name);
+}
+
+async function scrubAfterConfirmedForget(args: readonly string[], workspaceRoot: string, env: NodeJS.ProcessEnv, erased: readonly string[], query: string, sessionStore: DurableRunStore | undefined): Promise<void> {
+  const { scrubAfterConfirmedForgetImpl } = await import("../session-forget-scrub.js");
+  await scrubAfterConfirmedForgetImpl(resolveSessionStorePath(args, workspaceRoot, env), env, erased, query, sessionStore);
+}
+
+async function ensureLiveSwarmWorkerModelProvider(p: { readonly desiredModel: string; readonly providers: ProviderRegistry; readonly fallbackVendor: string | undefined; readonly injectedProvider: ModelProvider | undefined; readonly overrides: Readonly<Record<string, unknown>>; readonly workspaceRoot: string; readonly env: NodeJS.ProcessEnv; readonly fetchFn: typeof fetch | undefined; readonly meterCallsOn: (meta: () => { readonly providerId: string; readonly model: string; readonly route?: ModelProvider["route"] }) => { wrapProvider: (prov: ModelProvider) => ModelProvider }; readonly guardLiveProvider: (wrapped: ModelProvider, raw: ModelProvider) => ModelProvider; readonly forwardLimits: boolean; readonly resolveRebind: (spec: { readonly vendor: string; readonly model: string; readonly workspaceRoot: string; readonly env: NodeJS.ProcessEnv; readonly fetch?: typeof fetch }) => Promise<{ readonly ok: true; readonly rebind: { readonly provider: ModelProvider; readonly model: string } } | { readonly ok: false }> }): Promise<boolean> {
+  const { ensureSwarmWorkerWithRebind } = await import("../swarm-worker-provider.js");
+  return ensureSwarmWorkerWithRebind({ desiredModel: p.desiredModel, hasProvider: (id) => p.providers.has(id), registerProvider: (prov) => registerChatWorkflowRuntimeProvider(p.providers, prov), fallbackVendor: p.fallbackVendor, injectedProvider: p.injectedProvider, overrides: p.overrides, forwardLimits: p.forwardLimits, rebind: async ({ vendor, model }) => { const r = await p.resolveRebind({ vendor, model, workspaceRoot: p.workspaceRoot, env: p.env, ...(p.fetchFn !== undefined ? { fetch: p.fetchFn } : {}) }); return r.ok ? { provider: p.meterCallsOn(() => ({ providerId: p.desiredModel.trim(), model: r.rebind.model, route: r.rebind.provider.route })).wrapProvider(r.rebind.provider), model: r.rebind.model } : undefined; }, wrapResolved: (raw, dec) => p.guardLiveProvider(dec, raw) });
 }

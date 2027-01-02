@@ -23,6 +23,7 @@ import { memoryCommand } from "../memory-command.js";
 
 import type { SocietyBrain } from "../society/brain.js";
 import { CHAT_AGENT_ID } from "./agent-runtime.js";
+import { forgetUserFactsReport, rememberVerifiedUserFact } from "./memory-operator.js";
 import { withCrossProjectUserMemory } from "./chat-user-memory.js";
 import {
   chatUserMayUse,
@@ -1231,6 +1232,88 @@ describe("withCrossProjectUserMemory (--user scope across projects)", () => {
       await storeBAlice.delete(aliceListed[0]!.id);
       const afterDelete = await storeBAlice.list("user");
       expect(afterDelete).toEqual([]);
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("R6 Claude P0-2 & P2-1: cross-project --user erasure and temporal superseding", () => {
+  it("P0-2: forgetUserFactsReport erases from BOTH project store and ~/.omega/user-memory.json via UNFILTERED", async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), "omega-user-forget-r6-"));
+    try {
+      const env = { ...process.env, OMEGA_HOME: path.join(rootDir, "omega-home") };
+      const projectA = new InMemoryMemoryStore();
+      const storeA = withCrossProjectUserMemory(projectA, {
+        userId: "dave",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const scopeA = { projectId: "proj-alpha", sessionId: "sess-a", agentId: CHAT_AGENT_ID, userId: "dave" };
+      await rememberVerifiedUserFact(storeA, "My backup harbor is mariner-8812.", scopeA, "slash");
+
+      // Verify project B sees the mirrored fact before forgetting.
+      const storeB = withCrossProjectUserMemory(new InMemoryMemoryStore(), {
+        userId: "dave",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const scopeB = { projectId: "proj-beta", sessionId: "sess-b", agentId: CHAT_AGENT_ID, userId: "dave" };
+      expect((await storeB.list("user")).some((r) => r.content.includes("mariner-8812"))).toBe(true);
+
+      // Forget in project A (uses UNFILTERED under the hood).
+      const report = await forgetUserFactsReport(storeA, "mariner-8812", scopeA);
+      expect(report.erased).toHaveLength(1);
+      expect(report.erased[0]!.verified).toBe(true);
+      expect(report.failed).toEqual([]);
+
+      // Verify ZERO traces remain in project A, project B, or ~/.omega/user-memory.json!
+      expect((await storeA.list("user")).filter((r) => r.content.includes("mariner-8812"))).toEqual([]);
+      expect((await storeB.list("user")).filter((r) => r.content.includes("mariner-8812"))).toEqual([]);
+      const hitsB = await storeB.search({
+        text: "mariner-8812",
+        scopes: ["user"],
+        ownerId: "dave",
+        workspaceId: scopeB.projectId,
+        agentId: CHAT_AGENT_ID,
+        limit: 5,
+      });
+      expect(hitsB).toEqual([]);
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("P2-1: updating a --user fact supersedes the stale value across BOTH project and ~/.omega/user-memory.json", async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), "omega-user-update-r6-"));
+    try {
+      const env = { ...process.env, OMEGA_HOME: path.join(rootDir, "omega-home") };
+      const storeA = withCrossProjectUserMemory(new InMemoryMemoryStore(), {
+        userId: "dave",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const scopeA = { projectId: "proj-alpha", sessionId: "sess-a", agentId: CHAT_AGENT_ID, userId: "dave" };
+      await rememberVerifiedUserFact(storeA, "Production region is us-east-1.", scopeA, "slash");
+      await rememberVerifiedUserFact(storeA, "Production region is eu-west-3.", scopeA, "slash");
+
+      // Second project recalls ONLY eu-west-3 (stale us-east-1 is superseded in user-memory.json too).
+      const storeB = withCrossProjectUserMemory(new InMemoryMemoryStore(), {
+        userId: "dave",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const hitsB = await storeB.search({
+        text: "What is our production region?",
+        scopes: ["user"],
+        ownerId: "dave",
+        workspaceId: "proj-beta",
+        agentId: CHAT_AGENT_ID,
+        limit: 5,
+      });
+      const contents = hitsB.map((h) => h.record.content);
+      expect(contents).toContain("Production region is eu-west-3.");
+      expect(contents).not.toContain("Production region is us-east-1.");
     } finally {
       rmSync(rootDir, { recursive: true, force: true });
     }

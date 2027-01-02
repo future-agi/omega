@@ -317,4 +317,18 @@ describe("standingOnly fewFacts and suppressAllUserFacts deduplication", () => {
       "Operational lesson: run pnpm build before tests.",
     );
   });
+
+  it("R6 Claude P1-2: standingOnly injects imperative never/do-not rules even alongside >5 project facts", async () => {
+    const memory = new InMemoryMemoryStore();
+    await rememberVerifiedUserFact(memory, "Never push to the release branch.", SCOPE, "slash");
+    await rememberVerifiedUserFact(memory, "Do not touch the payments folder.", SCOPE, "slash");
+    for (let i = 1; i <= 5; i += 1) {
+      await rememberVerifiedUserFact(memory, `Project service ${i} runs on node ${18 + i}.`, SCOPE, "slash");
+    }
+    const facts = fewFacts(memory, () => SCOPE, { standingOnly: true, maxTokens: 300 });
+    const block = await facts.section(undefined);
+    expect(block).toContain("Never push to the release branch.");
+    expect(block).toContain("Do not touch the payments folder.");
+    expect(block).toContain(MORE_ARE_SAVED);
+  });
 });
