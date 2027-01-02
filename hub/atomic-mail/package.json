@@ -1,0 +1,8 @@
+{
+  "name": "omega-hub-atomic-mail",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@omega/core": "npm:@future-agi/omega-core@^1.17.0"
+  }
+}

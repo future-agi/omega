@@ -1,0 +1,3 @@
+{"version":2,"width":100,"height":4,"title":"atomic-mail (keyless)","env":{"TERM":"xterm-256color"}}
+[1,"o","No inbox key supplied. Omega loads 0 mail servers.\r\n"]
+[1.003,"o","Offline preview for https://mcp.atomicmail.ai/mcp\r\nEnabled tools: search_messages, read_inbox, read_message\r\nTry asking for the latest email about a delivery date.\r\n"]

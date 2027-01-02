@@ -1,0 +1,43 @@
+{
+  "$schema": "../../packages/hub/schema/omega.hub.schema.json",
+  "schema": "omega-hub/v1",
+  "id": "atomic-mail",
+  "title": "Atomic Mail inbox search",
+  "tagline": "Find a customer email and read the original message in an agent inbox without enabling send or reply tools.",
+  "kind": "plugin",
+  "cover": { "emoji": "📬", "from": "blue", "to": "indigo" },
+  "author": { "github": "7supersayin", "kind": "community" },
+  "tags": [
+    "atomicmail",
+    "email",
+    "inbox",
+    "search",
+    "mcp",
+    "plugin"
+  ],
+  "difficulty": "starter",
+  "license": "Apache-2.0",
+  "added": "2026-12-30",
+  "models": { "keyless": "none", "live": [] },
+  "keys": [
+    {
+      "name": "ATOMIC_MAIL_API_KEY",
+      "why": "Connect the installed plugin to one dedicated agent inbox.",
+      "get": "https://dashboard.atomicmail.ai",
+      "for": "service",
+      "secret": true
+    }
+  ],
+  "disclosure": {
+    "summary": "The installed plugin shares inbox searches and selected mail with your Omega agent.",
+    "network": "The preview stays offline. The installed plugin connects to https://mcp.atomicmail.ai/mcp over HTTPS.",
+    "files": "The preview reads the local plugin manifest. The plugin does not write mail to disk.",
+    "shell": "The plugin runs no local commands.",
+    "background": "The plugin starts no background process.",
+    "credentials": "ATOMIC_MAIL_API_KEY grants full access to one inbox. Omega enables only search and read tools."
+  },
+  "run": { "keyless": ["node", "--import", "tsx", "main.ts"] },
+  "test": "main.test.ts",
+  "demo": { "cast": "demo.cast" },
+  "install": { "plugin": "plugin" }
+}

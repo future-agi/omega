@@ -1,0 +1,26 @@
+{
+  "manifest": "omega-plugin/v1",
+  "id": "atomicmail.inbox",
+  "name": "Atomic Mail inbox search",
+  "version": "1.0.0",
+  "description": "Search and read email from a dedicated Atomic Mail inbox.",
+  "engines": { "omega": ">=1.17.0" },
+  "config": [
+    {
+      "name": "ATOMIC_MAIL_API_KEY",
+      "description": "The inbox API key from the Connect dialog for a linked Atomic Mail inbox.",
+      "required": true,
+      "secret": true
+    }
+  ],
+  "contributes": {
+    "mcpServers": [
+      {
+        "name": "mail",
+        "url": "https://mcp.atomicmail.ai/mcp",
+        "headers": { "X-API-Key": "${config:ATOMIC_MAIL_API_KEY}" },
+        "tools": ["search_messages", "read_inbox", "read_message"]
+      }
+    ]
+  }
+}
