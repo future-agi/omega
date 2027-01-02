@@ -1,3 +1,4 @@
+import { regExpTest } from "../../own-fields.js";
 /**
  * The right side of a wide window: every swarm, workflow, plan, agent and command of the chat by name, with who needs you,
  * live activity, elapsed time and token usage. It is to look at, arrow through, and click.
@@ -38,7 +39,16 @@ import { bidiVisualText } from "./bidi.js";
 import type { MouseButtonEvent } from "./mouse.js";
 import { FROM_COLUMNS, FROM_ROWS, surfaceEdge, surfaceWidth, withoutMark } from "./page.js";
 import { inColour } from "./scroll-rows.js";
-import type { TeamHelper } from "./team-rows.js";
+import {
+  boardEntryMatchesAgent,
+  classifyBoardPostTag,
+  formatModelEffortPill,
+  stripBoardTagPrefix,
+  SWARM_BOARD_RING_CAPACITY,
+  type BoardHandoffEntry,
+  type BoardPostTag,
+} from "./team-feed.js";
+import type { TeamGroup, TeamHelper } from "./team-rows.js";
 import { AGENT, countOf, plainNumber, teamClock } from "./team-words.js";
 import { rolesOf, type TuiTheme } from "./theme.js";
 
@@ -78,12 +88,33 @@ export const hasSideJobs = ({ jobs }: Pick<JobsNow, "jobs">): boolean =>
 // ---- What stands in it
 
 /** What a piece of text is, for its colour. */
-type Look = "job" | "agent" | "soft" | "text" | "barDone" | "barRest" | "mark" | AgentState;
+type Look =
+  | "job"
+  | "agent"
+  | "soft"
+  | "text"
+  | "barDone"
+  | "barRest"
+  | "mark"
+  | "rail"
+  | "chevron"
+  | "pill"
+  | "badge"
+  | "sender"
+  | "recipient"
+  | "pillDone"
+  | "pillFinding"
+  | "pillStall"
+  | "pillError"
+  | AgentState;
 
 interface Words {
   readonly text: string;
   readonly look: Look;
 }
+
+export type SideBoardAction =
+  { readonly kind: "toggle-filter" } | { readonly kind: "toggle-post"; readonly seq: number };
 
 export interface SideRow {
   /** Empty for a row that only keeps two things apart. */
@@ -98,6 +129,18 @@ export interface SideRow {
   readonly opens?: JobPage;
   /** True when the keyboard cursor or open page stands on this row. */
   readonly marked?: boolean;
+  /** Parent tree node key toggled when clicking the chevron or pressing Enter/Space. */
+  readonly toggleKey?: string;
+  /** Column span `[start, end)` relative to sidebar left where the dropdown chevron sits. */
+  readonly chevronSpan?: readonly [start: number, end: number];
+  /** Stable tree node key for selection and Message Board filtering. */
+  readonly nodeKey?: string;
+  /** Display label for `[@agent]` filter pill. */
+  readonly agentLabel?: string;
+  /** Normalized agent refs (self + descendants) used when filtering the docked Message Board. */
+  readonly filterNames?: readonly string[];
+  /** Click action when this row belongs to the docked bottom Message Board. */
+  readonly boardAction?: SideBoardAction;
 }
 
 const EMPTY: SideRow = { left: [] };
@@ -196,13 +239,30 @@ function agentRowOf(
   const words = fittedName(displayName ?? humanAgentName(helper.name), agentMost);
   const state = agentStateOf(helper);
   const opens = pageOf(job, helper);
+  const modelPill =
+    helper.model !== undefined || helper.effort !== undefined
+      ? formatModelEffortPill(helper.model, helper.effort, room < 44)
+      : undefined;
+  const pillBudget = room - (SET_IN + cellWidth(words) + 2) - 10;
+  const leftPieces: Words[] = [{ text: words, look: "agent" as const }];
+  let leftWidth = SET_IN + cellWidth(words);
+  if (modelPill !== undefined && pillBudget >= 6) {
+    const fittedPill = fitted(modelPill, Math.min(pillBudget, 18));
+    if (fittedPill !== "") {
+      leftPieces.push({ text: ` ${fittedPill}`, look: "pill" });
+      leftWidth += 1 + cellWidth(fittedPill);
+    }
+  }
   const base = {
-    left: [{ text: words, look: "agent" as const }],
+    left: leftPieces,
     setIn: SET_IN,
     opens,
+    nodeKey: helper.id,
+    agentLabel: displayName ?? humanAgentName(helper.name),
+    filterNames: collectHelperRefs(helper),
     ...(marked ? { marked: true as const } : {}),
   };
-  const at = Math.max(column, SET_IN + cellWidth(words) + 2);
+  const at = Math.max(column, leftWidth + 2);
   const rawDoes = agentDoes(helper, now)[0];
   const compactRaw =
     rawDoes === undefined || rawDoes === ""
@@ -574,6 +634,769 @@ function stepRows(
 const pageOf = ({ open }: Job, { id }: TeamHelper): JobPage =>
   "board" in open ? { ...open, agent: id } : open;
 
+// ---- Recursive Agent -> Sub-agent -> Sub-sub-agent Dropdown Tree & Docked Message Board
+
+export interface SideTreeNode {
+  readonly key: string;
+  readonly id: string;
+  readonly helper?: TeamHelper;
+  readonly group?: TeamGroup;
+  readonly name: string;
+  readonly state: AgentState;
+  readonly depth: number;
+  readonly model?: string;
+  readonly effort?: string;
+  readonly children: readonly SideTreeNode[];
+  /** Total recursive descendants across all depths below this node. */
+  readonly descendantCount: number;
+  readonly urgentDescendant?: "needs you" | "failed";
+  readonly opens: JobPage;
+  /** Normalized refs of this node and all its descendants for `[@agent]` board filtering. */
+  readonly filterNames: readonly string[];
+}
+
+/** Stable key for the collapsible `▸ Previous agents · N` section at the bottom of the right-side Agent Tree. */
+export const SIDE_PREVIOUS_AGENTS_KEY = "__previous_agents__";
+
+const SIDE_TERMINAL_STATES: ReadonlySet<AgentState> = new Set(["done", "failed", "stopped"]);
+
+/** True when a right-side tree node and its entire subtree are terminal (`done`, `failed`, `stopped`). */
+export function isSideSubtreeTerminal(node: SideTreeNode): boolean {
+  if (!SIDE_TERMINAL_STATES.has(node.state)) return false;
+  return node.children.every((child) => isSideSubtreeTerminal(child));
+}
+
+function sideSubtreeEndedAt(node: SideTreeNode): number {
+  let latest = node.helper?.endedAt ?? node.helper?.heardAt ?? node.helper?.handedAt ?? 0;
+  for (const child of node.children) {
+    latest = Math.max(latest, sideSubtreeEndedAt(child));
+  }
+  return latest;
+}
+
+/** Partition top-level right-side tree roots into active subtrees (top) and terminal previous subtrees (bottom, most-recently-finished first). */
+export function partitionSideTreeRoots(roots: readonly SideTreeNode[]): {
+  readonly active: readonly SideTreeNode[];
+  readonly previous: readonly SideTreeNode[];
+  readonly previousFailedCount: number;
+} {
+  const active: SideTreeNode[] = [];
+  const prevIndexed: { readonly node: SideTreeNode; readonly idx: number; readonly fin: number }[] =
+    [];
+  roots.forEach((node, idx) => {
+    if (isSideSubtreeTerminal(node)) {
+      prevIndexed.push({ node, idx, fin: sideSubtreeEndedAt(node) });
+    } else {
+      active.push(node);
+    }
+  });
+  prevIndexed.sort((a, b) => (b.fin !== a.fin ? b.fin - a.fin : b.idx - a.idx));
+  const previous = prevIndexed.map((entry) => entry.node);
+  const hasFailed = (n: SideTreeNode): boolean =>
+    n.state === "failed" || n.children.some((c) => hasFailed(c));
+  return { active, previous, previousFailedCount: previous.filter(hasFailed).length };
+}
+
+export interface SideLayoutOptions {
+  /** Keys of parent tree nodes currently collapsed (`▸`). */
+  readonly collapsed?: ReadonlySet<string>;
+  /** Whether the collapsible `▸ Previous agents · N` section is expanded (default false = collapsed). */
+  readonly previousExpanded?: boolean;
+  /** Sequence numbers of long Message Board posts currently expanded. */
+  readonly expandedPosts?: ReadonlySet<number>;
+  /** Keyboard focus region: top Agent Tree or bottom Message Board (`Tab` toggles). */
+  readonly focus?: "tree" | "board";
+  /** When true, filter the bottom Message Board to the selected agent (and its subtree). */
+  readonly filterBySelected?: boolean;
+  /** Currently selected tree node key. */
+  readonly selectedNodeKey?: string;
+  /** Currently selected board post sequence number (when focus === "board"). */
+  readonly selectedPostSeq?: number;
+  /** Lines scrolled upward from the bottom of the Message Board (0 = pinned at bottom). */
+  readonly boardScrollOffset?: number;
+  /** Auto-follow newest Message Board posts when pinned at bottom (default true). */
+  readonly boardAutoFollow?: boolean;
+  /** Additional or explicit Message Board posts (bounded to 200). */
+  readonly messages?: readonly BoardHandoffEntry[];
+  /** Force rendering the recursive dropdown tree even for flat jobs. */
+  readonly treeMode?: boolean;
+  /** Force rendering the docked Message Board section even when empty. */
+  readonly showBoard?: boolean;
+}
+
+const normalizeRef = (value: string | undefined): string =>
+  typeof value === "string" ? value.trim().replace(/^@+/u, "").toLowerCase() : "";
+
+function collectHelperRefs(helper: TeamHelper): readonly string[] {
+  const refs = new Set<string>();
+  for (const raw of [
+    helper.id,
+    helper.memberId,
+    helper.name,
+    typeof helper.name === "string" ? humanAgentName(helper.name) : undefined,
+  ]) {
+    const n = normalizeRef(raw);
+    if (n !== "") refs.add(n);
+  }
+  return [...refs];
+}
+
+function stateGlyph(state: AgentState): { readonly glyph: string; readonly look: Look } {
+  switch (state) {
+    case "needs you":
+      return { glyph: "!", look: "needs you" };
+    case "failed":
+      return { glyph: "✗", look: "failed" };
+    case "done":
+      return { glyph: "✓", look: "done" };
+    case "waiting":
+      return { glyph: "○", look: "waiting" };
+    case "stopped":
+      return { glyph: "–", look: "stopped" };
+    case "stopping":
+      return { glyph: "●", look: "stopping" };
+    default:
+      return { glyph: "●", look: "barDone" };
+  }
+}
+
+function collectOrderedHelpers(job: Job): readonly TeamHelper[] {
+  const ordered: TeamHelper[] = [];
+  const seen = new Set<string>();
+  const addHelper = (helper: TeamHelper): void => {
+    if (seen.has(helper.id)) return;
+    seen.add(helper.id);
+    ordered.push(helper);
+    if (Array.isArray(helper.teams)) for (const sub of helper.teams) walkGroup(sub);
+  };
+  const walkGroup = (group: TeamGroup): void => {
+    for (const helper of group.helpers) addHelper(helper);
+    for (const sub of group.teams) walkGroup(sub);
+  };
+  if (job.groups !== undefined && job.groups.length > 0) {
+    for (const group of job.groups) walkGroup(group);
+  }
+  for (const helper of [...job.agents()].reverse()) {
+    if (!seen.has(helper.id)) {
+      seen.add(helper.id);
+      ordered.push(helper);
+    }
+  }
+  return ordered;
+}
+
+/** True when a job carries multi-level agent hierarchy (`helper.teams`, `group.teams`, or `helper.parentId`). */
+export function hasNestedHierarchy(job: Job): boolean {
+  if (job.groups !== undefined) {
+    for (const group of job.groups) {
+      if (group.teams.length > 0) return true;
+      for (const helper of group.helpers) {
+        if (
+          (Array.isArray(helper.teams) && helper.teams.length > 0) ||
+          helper.parentId !== undefined
+        )
+          return true;
+      }
+    }
+  }
+  for (const helper of job.agents()) {
+    if ((Array.isArray(helper.teams) && helper.teams.length > 0) || helper.parentId !== undefined)
+      return true;
+  }
+  return false;
+}
+
+/** Build an arbitrary-depth recursive `Agent -> Sub-agent -> Sub-sub-agent` tree for a job. */
+export function buildSideTree(job: Job): readonly SideTreeNode[] {
+  const helpers = collectOrderedHelpers(job);
+  if (helpers.length === 0) return [];
+
+  const byId = new Map<string, TeamHelper>();
+  const byRef = new Map<string, TeamHelper>();
+  for (const helper of helpers) {
+    byId.set(helper.id, helper);
+    for (const ref of [helper.id, helper.memberId, helper.name]) {
+      const k = normalizeRef(ref);
+      if (k !== "" && !byRef.has(k)) byRef.set(k, helper);
+    }
+  }
+
+  // Group-to-leader lookup: when a TeamGroup has a single leader helper (or one matching nodeId),
+  // sub-groups inside `group.teams` nest cleanly beneath that leader helper.
+  const leaderOfGroup = new Map<TeamGroup, TeamHelper>();
+  const registerLeaders = (group: TeamGroup): void => {
+    const exact = group.helpers.find(
+      (h) => normalizeRef(h.memberId) === normalizeRef(group.nodeId),
+    );
+    const leader = exact ?? (group.helpers.length === 1 ? group.helpers[0] : undefined);
+    if (leader !== undefined) leaderOfGroup.set(group, leader);
+    for (const h of group.helpers)
+      if (Array.isArray(h.teams)) for (const sub of h.teams) registerLeaders(sub);
+    for (const sub of group.teams) registerLeaders(sub);
+  };
+  if (job.groups !== undefined) {
+    for (const group of job.groups) registerLeaders(group);
+  }
+
+  const parentOf = new Map<string, TeamHelper>();
+  for (const helper of helpers) {
+    let parent: TeamHelper | undefined;
+    if (helper.parentId !== undefined) {
+      const found = byId.get(helper.parentId) ?? byRef.get(normalizeRef(helper.parentId));
+      if (found !== undefined && found.id !== helper.id) parent = found;
+    }
+    if (parent === undefined && helper.team?.of !== undefined && byId.has(helper.team.of.id)) {
+      if (helper.team.of.id !== helper.id) parent = helper.team.of;
+    }
+    if (parent === undefined && helper.team?.parent !== undefined) {
+      const parentLeader = leaderOfGroup.get(helper.team.parent);
+      if (parentLeader !== undefined && parentLeader.id !== helper.id) parent = parentLeader;
+    }
+    if (parent !== undefined) {
+      // Guard against cycles before committing edge.
+      let walk: TeamHelper | undefined = parent;
+      let cyclic = false;
+      const seen = new Set<string>([helper.id]);
+      while (walk !== undefined) {
+        if (seen.has(walk.id)) {
+          cyclic = true;
+          break;
+        }
+        seen.add(walk.id);
+        walk = parentOf.get(walk.id);
+      }
+      if (!cyclic) parentOf.set(helper.id, parent);
+    }
+  }
+
+  const childrenOf = new Map<string, TeamHelper[]>();
+  const roots: TeamHelper[] = [];
+  for (const helper of helpers) {
+    const parent = parentOf.get(helper.id);
+    if (parent === undefined) {
+      roots.push(helper);
+    } else {
+      const list = childrenOf.get(parent.id);
+      if (list === undefined) childrenOf.set(parent.id, [helper]);
+      else list.push(helper);
+    }
+  }
+
+  const labels = humanAgentNames(helpers.map((h) => h.name));
+
+  const toNode = (helper: TeamHelper, depth: number, trail: ReadonlySet<string>): SideTreeNode => {
+    const nextTrail = new Set(trail);
+    nextTrail.add(helper.id);
+    const directChildren = (childrenOf.get(helper.id) ?? []).filter((c) => !nextTrail.has(c.id));
+    const children = directChildren.map((child) => toNode(child, depth + 1, nextTrail));
+    let descendantCount = 0;
+    let urgentDescendant: "needs you" | "failed" | undefined;
+    const refs = new Set<string>(collectHelperRefs(helper));
+    for (const child of children) {
+      descendantCount += 1 + child.descendantCount;
+      for (const ref of child.filterNames) refs.add(ref);
+      if (child.state === "needs you" || child.urgentDescendant === "needs you") {
+        urgentDescendant = "needs you";
+      } else if (
+        urgentDescendant === undefined &&
+        (child.state === "failed" || child.urgentDescendant === "failed")
+      ) {
+        urgentDescendant = "failed";
+      }
+    }
+    const memberId = typeof helper.memberId === "string" ? helper.memberId.trim() : "";
+    const isReadableHandle =
+      memberId.length >= 2 &&
+      memberId.length <= 32 &&
+      regExpTest(/^[a-zA-Z][a-zA-Z0-9._-]*$/u, memberId) &&
+      !regExpTest(/^[a-f0-9]{16,}$/iu, memberId);
+    const rawName = isReadableHandle
+      ? memberId
+      : (labels.get(helper.name) ?? humanAgentName(helper.name));
+    return {
+      key: helper.id,
+      id: helper.id,
+      helper,
+      name: clean(rawName) || clean(helper.name),
+      state: agentStateOf(helper),
+      depth,
+      ...(helper.model !== undefined ? { model: helper.model } : {}),
+      ...(helper.effort !== undefined ? { effort: helper.effort } : {}),
+      children,
+      descendantCount,
+      ...(urgentDescendant !== undefined ? { urgentDescendant } : {}),
+      opens: pageOf(job, helper),
+      filterNames: [...refs],
+    };
+  };
+
+  return roots.map((root) => toNode(root, 0, new Set()));
+}
+
+/** Flatten visible recursive tree nodes respecting `collapsed` set. */
+export function flattenSideTree(
+  roots: readonly SideTreeNode[],
+  collapsed: ReadonlySet<string> = new Set(),
+): readonly {
+  readonly node: SideTreeNode;
+  readonly rails: string;
+  readonly branch: string;
+  readonly isCollapsed: boolean;
+}[] {
+  const out: {
+    readonly node: SideTreeNode;
+    readonly rails: string;
+    readonly branch: string;
+    readonly isCollapsed: boolean;
+  }[] = [];
+
+  const visit = (nodes: readonly SideTreeNode[], rails: string, isRootLevel: boolean): void => {
+    nodes.forEach((node, index) => {
+      const isLast = index === nodes.length - 1;
+      const branch = isRootLevel ? "" : isLast ? "└ " : "├ ";
+      const hasKids = node.children.length > 0;
+      const isCollapsed = hasKids && collapsed.has(node.key);
+      out.push({ node, rails, branch, isCollapsed });
+      if (hasKids && !isCollapsed) {
+        const nextRails = isRootLevel ? rails : rails + (isLast ? "  " : "│ ");
+        visit(node.children, nextRails, false);
+      }
+    });
+  };
+
+  visit(roots, "", true);
+  return out;
+}
+
+/** Render one recursive tree node row with Menlo-safe chevrons, rails, status dot, `@name`, `+N` badge, `model · effort` pill, action, and elapsed time. */
+function treeNodeRow(
+  entry: {
+    readonly node: SideTreeNode;
+    readonly rails: string;
+    readonly branch: string;
+    readonly isCollapsed: boolean;
+  },
+  room: number,
+  now: number | undefined,
+  marked: boolean,
+): SideRow {
+  const { node, rails, branch, isCollapsed } = entry;
+  const hasKids = node.children.length > 0;
+  // Cap deep indentation gracefully on narrow widths so @name + status always stay readable.
+  const maxRailCells = Math.max(0, Math.min(12, Math.floor(room * 0.35)));
+  const rawPrefix = `${rails}${branch}`;
+  const prefix =
+    cellWidth(rawPrefix) <= maxRailCells
+      ? rawPrefix
+      : rawPrefix.slice(Math.max(0, rawPrefix.length - maxRailCells));
+
+  const left: Words[] = [];
+  let used = 0;
+  if (prefix !== "") {
+    left.push({ text: frameSigns(prefix), look: "rail" });
+    used += cellWidth(prefix);
+  }
+
+  let chevronSpan: readonly [number, number] | undefined;
+  if (hasKids) {
+    const start = PAD + used;
+    const chev = isCollapsed ? "▸ " : "▾ ";
+    left.push({ text: chev, look: "chevron" });
+    used += cellWidth(chev);
+    chevronSpan = [start, PAD + used];
+  }
+
+  const { glyph, look: glyphLook } = stateGlyph(node.state);
+  left.push({ text: `${glyph} `, look: glyphLook });
+  used += 2;
+
+  const badgeText =
+    isCollapsed && node.descendantCount > 0 ? ` +${plainNumber(node.descendantCount)}` : "";
+  const badgeLook: Look =
+    node.urgentDescendant === "failed"
+      ? "failed"
+      : node.urgentDescendant === "needs you"
+        ? "needs you"
+        : "badge";
+
+  const elapsed = node.helper !== undefined ? helperElapsed(node.helper, now) : undefined;
+  const rightText =
+    elapsed !== undefined ? elapsed : node.state !== "working" ? node.state : undefined;
+  const rightLook: Look =
+    elapsed !== undefined
+      ? node.state === "failed"
+        ? "failed"
+        : node.state === "needs you"
+          ? "needs you"
+          : "soft"
+      : node.state;
+  const rightWords: Words | undefined =
+    rightText !== undefined ? { text: rightText, look: rightLook } : undefined;
+  const rightReserve = rightWords !== undefined ? cellWidth(rightWords.text) + 1 : 0;
+
+  const rawPill = formatModelEffortPill(node.model, node.effort, room < 52);
+  const availForNameAndExtras = Math.max(4, room - used - rightReserve);
+
+  const nameBudget = Math.max(
+    4,
+    Math.min(
+      room >= 52 ? 20 : 15,
+      availForNameAndExtras - cellWidth(badgeText) - (rawPill !== undefined && room >= 38 ? 9 : 0),
+    ),
+  );
+  const rawLabel = node.name.startsWith("@") ? node.name : `@${node.name}`;
+  const fittedLabel = fittedName(rawLabel, nameBudget);
+  left.push({ text: fittedLabel, look: node.depth === 0 ? "job" : "agent" });
+  used += cellWidth(fittedLabel);
+
+  if (badgeText !== "" && used + cellWidth(badgeText) <= room - rightReserve) {
+    left.push({ text: badgeText, look: badgeLook });
+    used += cellWidth(badgeText);
+  }
+
+  // Model · effort pill right beside the agent name when room allows
+  if (rawPill !== undefined) {
+    const pillAvail = room - used - rightReserve - 1;
+    if (pillAvail >= 5) {
+      const pillShown = fitted(rawPill, Math.min(pillAvail, room >= 52 ? 18 : 13));
+      if (pillShown !== "") {
+        left.push({ text: ` ${pillShown}`, look: "pill" });
+        used += 1 + cellWidth(pillShown);
+      }
+    }
+  }
+
+  // Concise live action if remaining space allows
+  let does: Words | undefined;
+  const actionAvail = room - used - rightReserve - 2;
+  if (actionAvail >= 6 && node.helper !== undefined) {
+    const rawDoes = agentDoes(node.helper, now)[0];
+    const compactRaw =
+      rawDoes === undefined || rawDoes === ""
+        ? undefined
+        : /^Waits for the model\b/u.test(rawDoes)
+          ? "Thinking"
+          : /^Waits for /u.test(rawDoes)
+            ? "Waiting"
+            : rawDoes;
+    if (compactRaw !== undefined) {
+      const action = fitted(withoutFolders(clean(compactRaw)), actionAvail);
+      if (action !== "") does = { text: action, look: "soft" };
+    }
+  }
+
+  return {
+    left,
+    setIn: 0,
+    ...(does !== undefined ? { does } : {}),
+    ...(rightWords !== undefined ? { right: rightWords } : {}),
+    opens: node.opens,
+    ...(marked ? { marked: true as const } : {}),
+    ...(hasKids ? { toggleKey: node.key } : {}),
+    ...(chevronSpan !== undefined ? { chevronSpan } : {}),
+    nodeKey: node.key,
+    agentLabel: node.name,
+    filterNames: node.filterNames,
+  };
+}
+
+function treeRowsOf(
+  job: Job,
+  room: number,
+  most: number,
+  now: number | undefined,
+  activeMark: JobPage | undefined,
+  options?: SideLayoutOptions,
+): Body {
+  const roots = buildSideTree(job);
+  if (roots.length === 0) return { rows: [] };
+  const collapsed = options?.collapsed ?? new Set<string>();
+  const selectedKey = options?.selectedNodeKey;
+  const { active, previous, previousFailedCount } = partitionSideTreeRoots(roots);
+  const previousExpanded = options?.previousExpanded === true;
+
+  const allRows: SideRow[] = [];
+  for (const entry of flattenSideTree(active, collapsed)) {
+    const isMarked =
+      options?.focus !== "board" &&
+      (selectedKey !== undefined
+        ? entry.node.key === selectedKey
+        : samePage(entry.node.opens, activeMark));
+    allRows.push(treeNodeRow(entry, room, now, isMarked));
+  }
+
+  if (previous.length > 0) {
+    const prevRefs = new Set<string>();
+    for (const prev of previous) {
+      for (const ref of prev.filterNames) prevRefs.add(ref);
+    }
+    const chev = previousExpanded ? "▾ " : "▸ ";
+    const label = `Previous agents · ${plainNumber(previous.length)}`;
+    const failSuffix =
+      previousFailedCount > 0 ? ` · ${plainNumber(previousFailedCount)} failed` : "";
+    const left: Words[] = [
+      { text: chev, look: previousFailedCount > 0 ? "failed" : "chevron" },
+      { text: fitted(label, Math.max(8, room - cellWidth(failSuffix) - 3)), look: "soft" },
+      ...(failSuffix !== "" ? [{ text: failSuffix, look: "failed" as const }] : []),
+    ];
+    allRows.push({
+      left,
+      setIn: 0,
+      toggleKey: SIDE_PREVIOUS_AGENTS_KEY,
+      chevronSpan: [PAD, PAD + room],
+      nodeKey: SIDE_PREVIOUS_AGENTS_KEY,
+      agentLabel: "Previous",
+      filterNames: [...prevRefs],
+      ...(options?.focus !== "board" && selectedKey === SIDE_PREVIOUS_AGENTS_KEY
+        ? { marked: true as const }
+        : {}),
+    });
+    if (previousExpanded) {
+      const prevFlat = flattenSideTree(previous, collapsed);
+      const lastPrevRoot = previous.at(-1);
+      let seenLastRoot = false;
+      for (const entry of prevFlat) {
+        const isPrevRoot = entry.node.depth === 0;
+        if (isPrevRoot && entry.node === lastPrevRoot) seenLastRoot = true;
+        const indented = isPrevRoot
+          ? { ...entry, rails: "", branch: entry.node === lastPrevRoot ? "└ " : "├ " }
+          : { ...entry, rails: `${seenLastRoot ? "  " : "│ "}${entry.rails}` };
+        const isMarked =
+          options?.focus !== "board" &&
+          (selectedKey !== undefined
+            ? entry.node.key === selectedKey
+            : samePage(entry.node.opens, activeMark));
+        allRows.push(treeNodeRow(indented, room, now, isMarked));
+      }
+    }
+  }
+
+  const shown = allRows.length <= most ? allRows : allRows.slice(0, Math.max(1, most - 1));
+  const hidden = allRows.length - shown.length;
+  const rows: SideRow[] = [...shown];
+  if (hidden > 0) {
+    rows.push({
+      left: [{ text: `+${plainNumber(hidden)} more agents`, look: "soft" }],
+      setIn: SET_IN,
+      opens: job.open,
+    });
+  }
+  return { rows };
+}
+
+/** Collect deduplicated, chronologically ordered board messages capped to `SWARM_BOARD_RING_CAPACITY` (200). */
+export function collectSideBoardMessages(
+  jobs: readonly Job[],
+  extra?: readonly BoardHandoffEntry[],
+): readonly BoardHandoffEntry[] {
+  const merged: BoardHandoffEntry[] = [];
+  const seen = new Set<string>();
+  let fallbackSeq = 0;
+  const add = (entry: BoardHandoffEntry): void => {
+    const content = clean(entry.content);
+    if (content === "") return;
+    const from = clean(entry.from) || "agent";
+    const to = clean(entry.to) || "board";
+    const key = `${entry.no}\u0000${from}\u0000${to}\u0000${content}\u0000${entry.at}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    fallbackSeq += 1;
+    const tag = classifyBoardPostTag({
+      kind: entry.kind,
+      content,
+      ...(entry.tag !== undefined ? { tag: entry.tag } : {}),
+    });
+    merged.push({
+      ...entry,
+      no: entry.no > 0 ? entry.no : fallbackSeq,
+      from,
+      to,
+      content,
+      ...(tag !== undefined ? { tag } : {}),
+    });
+  };
+  for (const job of jobs) {
+    const feed = job.boardFeed?.();
+    if (feed !== undefined) {
+      for (const entry of feed) add(entry);
+    }
+  }
+  if (extra !== undefined) {
+    for (const entry of extra) add(entry);
+  }
+  merged.sort((a, b) => (a.at !== b.at ? a.at - b.at : a.no - b.no));
+  return merged.length > SWARM_BOARD_RING_CAPACITY
+    ? merged.slice(-SWARM_BOARD_RING_CAPACITY)
+    : merged;
+}
+
+function wrapBoardText(text: string, width: number): readonly string[] {
+  const cleanText = clean(text);
+  if (cleanText === "" || width <= 0) return [];
+  const words = cleanText.split(" ");
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    if (current === "") {
+      if (cellWidth(word) <= width) {
+        current = word;
+      } else {
+        let rest = word;
+        while (cellWidth(rest) > width) {
+          const piece = headCells(rest, width);
+          if (piece === "") break;
+          lines.push(piece);
+          rest = rest.slice(piece.length);
+        }
+        current = rest;
+      }
+      continue;
+    }
+    const candidate = `${current} ${word}`;
+    if (cellWidth(candidate) <= width) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      if (cellWidth(word) <= width) {
+        current = word;
+      } else {
+        let rest = word;
+        while (cellWidth(rest) > width) {
+          const piece = headCells(rest, width);
+          if (piece === "") break;
+          lines.push(piece);
+          rest = rest.slice(piece.length);
+        }
+        current = rest;
+      }
+    }
+  }
+  if (current !== "") lines.push(current);
+  return lines;
+}
+
+function tagLookOf(tag: BoardPostTag): Look {
+  switch (tag) {
+    case "done":
+      return "pillDone";
+    case "finding":
+      return "pillFinding";
+    case "stall":
+      return "pillStall";
+    case "error":
+      return "pillError";
+    default:
+      return "pill";
+  }
+}
+
+function buildBoardSectionRows(
+  allMessages: readonly BoardHandoffEntry[],
+  room: number,
+  height: number,
+  options: SideLayoutOptions | undefined,
+  selectedLabel: string | undefined,
+  selectedFilterNames: ReadonlySet<string> | undefined,
+): readonly SideRow[] {
+  if (height < 2) return [];
+  const isFiltered =
+    options?.filterBySelected === true &&
+    selectedFilterNames !== undefined &&
+    selectedFilterNames.size > 0;
+  const shownMessages = isFiltered
+    ? allMessages.filter((entry) => boardEntryMatchesAgent(entry, selectedFilterNames))
+    : allMessages;
+
+  const isBoardFocused = options?.focus === "board";
+  const filterPill =
+    isFiltered && selectedLabel !== undefined
+      ? `[@${fittedName(selectedLabel.replace(/^@+/u, ""), Math.max(4, Math.min(14, Math.floor(room * 0.35))))}]`
+      : "[All]";
+  const titleText = ` Message Board · ${plainNumber(shownMessages.length)} `;
+  const rulePrefix = "───";
+  const fillWidth = Math.max(
+    1,
+    room - cellWidth(rulePrefix) - cellWidth(titleText) - cellWidth(filterPill) - 1,
+  );
+
+  const headerRow: SideRow = {
+    left: [
+      { text: frameSigns(rulePrefix), look: isBoardFocused ? "chevron" : "rail" },
+      { text: titleText, look: isBoardFocused ? "mark" : "job" },
+      { text: frameSigns("─".repeat(fillWidth)), look: isBoardFocused ? "chevron" : "rail" },
+    ],
+    right: { text: filterPill, look: isFiltered ? "badge" : "pill" },
+    boardAction: { kind: "toggle-filter" },
+  };
+
+  const bodyBudget = height - 1;
+  if (shownMessages.length === 0) {
+    const emptyText =
+      isFiltered && selectedLabel !== undefined
+        ? `No posts for @${selectedLabel.replace(/^@+/u, "")}`
+        : "No board messages yet";
+    return [headerRow, { left: [{ text: fitted(emptyText, room), look: "soft" }] }];
+  }
+
+  const expanded = options?.expandedPosts ?? new Set<number>();
+  const selectedSeq = options?.selectedPostSeq ?? shownMessages.at(-1)?.no;
+  const previewMaxLines = room >= 40 ? 2 : 1;
+  const bodyWrapWidth = Math.max(8, room - 2);
+
+  const rendered: SideRow[] = [];
+  for (const post of shownMessages) {
+    const isSelected = isBoardFocused && post.no === selectedSeq;
+    const isExpanded = expanded.has(post.no);
+    const fromLabel = post.from.startsWith("@") ? post.from : `@${post.from}`;
+    const toLabel = post.to.startsWith("@") ? post.to : `@${post.to}`;
+    const tag = classifyBoardPostTag(post);
+    const headerLeft: Words[] = [
+      { text: `#${plainNumber(post.no)} `, look: "soft" },
+      { text: fittedName(fromLabel, Math.max(6, Math.floor(room * 0.3))), look: "sender" },
+      { text: " → ", look: "soft" },
+      { text: fittedName(toLabel, Math.max(6, Math.floor(room * 0.3))), look: "recipient" },
+    ];
+    const headerRight: Words | undefined =
+      tag !== undefined ? { text: `[${tag}]`, look: tagLookOf(tag) } : undefined;
+    const action: SideBoardAction = { kind: "toggle-post", seq: post.no };
+    rendered.push({
+      left: headerLeft,
+      ...(headerRight !== undefined ? { right: headerRight } : {}),
+      ...(isSelected ? { marked: true as const } : {}),
+      boardAction: action,
+    });
+
+    const bodyText = stripBoardTagPrefix(post.content) || post.content;
+    const wrapped = wrapBoardText(bodyText, bodyWrapWidth);
+    const linesToShow = isExpanded ? wrapped : wrapped.slice(0, previewMaxLines);
+    const truncated = !isExpanded && wrapped.length > previewMaxLines;
+    linesToShow.forEach((line, idx) => {
+      const suffix = truncated && idx === linesToShow.length - 1 ? "…" : "";
+      const text =
+        suffix === "" ? line : `${fitted(line, Math.max(1, bodyWrapWidth - 1))}${suffix}`;
+      rendered.push({
+        left: [{ text: `  ${text}`, look: "text" }],
+        boardAction: action,
+      });
+    });
+  }
+
+  const autoFollow = options?.boardAutoFollow !== false;
+  const maxOffset = Math.max(0, rendered.length - bodyBudget);
+  const offset = autoFollow ? 0 : Math.min(maxOffset, Math.max(0, options?.boardScrollOffset ?? 0));
+  const end = rendered.length - offset;
+  const start = Math.max(0, end - bodyBudget);
+  const visible = rendered.slice(start, end);
+
+  if (!autoFollow && offset > 0 && visible.length >= 2) {
+    visible[visible.length - 1] = {
+      left: [{ text: `↓ ${plainNumber(offset)} more lines below · End to follow`, look: "badge" }],
+    };
+  }
+
+  return [headerRow, ...visible];
+}
+
 const bodyOf = (
   job: Job,
   room: number,
@@ -581,11 +1404,15 @@ const bodyOf = (
   before: readonly string[],
   now: number | undefined,
   activeMark: JobPage | undefined,
+  options?: SideLayoutOptions,
 ): Body => {
   if (most <= 0 || job.kind === "command") return { rows: [] };
   if (job.steps !== undefined) return stepRows(job, job.steps, room, most, activeMark);
-  if (job.parts !== undefined && job.parts.length > 0)
+  if (job.parts !== undefined && job.parts.length > 0 && options?.treeMode !== true)
     return partRows(job, room, most, now, activeMark);
+  if (options?.treeMode === true || hasNestedHierarchy(job)) {
+    return treeRowsOf(job, room, most, now, activeMark, options);
+  }
   if (job.kind !== "agent") return agentRows(job, room, most, before, now, activeMark);
   const does = atWork(job.numbers) > 0 ? job.now?.does : undefined;
   if (does === undefined) return { rows: [] };
@@ -729,34 +1556,64 @@ export function layOutSide(
   before: SideLayout["kept"] = new Map(),
   now?: number,
   marked?: JobPage,
+  options?: SideLayoutOptions,
 ): SideLayout {
   const room = columns - 2 * PAD;
   const activeMark = marked ?? open;
   const keptOf = ({ id }: Job): readonly string[] => before.get(id) ?? [];
-  const free = high - HEAD_ROWS - 1;
+  const free = Math.max(0, high - HEAD_ROWS - 1);
+  const boardMessages = collectSideBoardMessages(jobs, options?.messages);
+  const hasBoard = (boardMessages.length > 0 || options?.showBoard === true) && free >= 7;
+  const minBoardRows = hasBoard
+    ? Math.min(Math.max(6, Math.floor(free * 0.44)), Math.max(4, free - 4))
+    : 0;
+  const treeBudget = hasBoard ? Math.max(3, free - minBoardRows - 1) : free;
+
+  const appendBoard = (topRows: SideRow[], kept: Map<string, readonly string[]>): SideLayout => {
+    if (!hasBoard) return { rows: topRows, kept };
+    const selectedRow =
+      options?.selectedNodeKey !== undefined
+        ? topRows.find((r) => r.nodeKey === options.selectedNodeKey)
+        : topRows.find((r) => r.marked === true && r.agentLabel !== undefined);
+    const selectedLabel = selectedRow?.agentLabel;
+    const selectedFilterNames =
+      selectedRow?.filterNames !== undefined ? new Set(selectedRow.filterNames) : undefined;
+    const usedTop = topRows.length;
+    const boardHeight = Math.max(2, high - 1 - usedTop - 1);
+    const boardRows = buildBoardSectionRows(
+      boardMessages,
+      room,
+      boardHeight,
+      options,
+      selectedLabel,
+      selectedFilterNames,
+    );
+    return {
+      rows: [...topRows, EMPTY, ...boardRows].slice(0, Math.max(0, high - 1)),
+      kept,
+    };
+  };
 
   // Single job: objective title + calm progress bar on rows 1-2, agents directly below — no duplicate header.
   if (jobs.length === 1 && jobs[0]!.kind !== "command") {
     const job = jobs[0]!;
-    const isMarked = samePage(job.open, activeMark);
+    const isMarked = samePage(job.open, activeMark) && options?.focus !== "board";
     const title = singleTitle(job, room - (isMarked ? 2 : 0));
-    const body = bodyOf(job, room, free, keptOf(job), now, activeMark);
+    const body = bodyOf(job, room, treeBudget, keptOf(job), now, activeMark, options);
     const kept = new Map<string, readonly string[]>();
     if (body.working !== undefined) kept.set(job.id, body.working);
-    return {
-      rows: [
-        EMPTY,
-        {
-          left: [{ text: title, look: "job" }],
-          opens: job.open,
-          ...(isMarked ? { marked: true as const } : {}),
-        },
-        progressRow(job, room, now),
-        EMPTY,
-        ...body.rows,
-      ],
-      kept,
-    };
+    const topRows: SideRow[] = [
+      EMPTY,
+      {
+        left: [{ text: title, look: "job" }],
+        opens: job.open,
+        ...(isMarked ? { marked: true as const } : {}),
+      },
+      progressRow(job, room, now),
+      EMPTY,
+      ...body.rows,
+    ];
+    return appendBoard(topRows, kept);
   }
 
   const { kinds, agents } = sumWords(sum);
@@ -778,13 +1635,21 @@ export function layOutSide(
     EMPTY,
   ];
   // The last row of the window stays empty, as the first one does.
-  const isAiry = jobs.length * 2 - 1 <= free;
-  const shown = jobs.length <= free ? jobs : jobs.slice(0, free - 1);
-  const whole = shown.map((job) => bodyOf(job, room, free, keptOf(job), now, activeMark));
+  const isAiry = jobs.length * 2 - 1 <= treeBudget;
+  const shown = jobs.length <= treeBudget ? jobs : jobs.slice(0, Math.max(1, treeBudget - 1));
+  const whole = shown.map((job) =>
+    bodyOf(job, room, treeBudget, keptOf(job), now, activeMark, options),
+  );
   const given = shares(
     whole.map(({ rows: { length } }) => length),
     shown.map(({ numbers }) => numbers.needsYou > 0),
-    free - shown.length - (isAiry ? jobs.length - 1 : 0) - (shown.length < jobs.length ? 1 : 0),
+    Math.max(
+      0,
+      treeBudget -
+        shown.length -
+        (isAiry ? jobs.length - 1 : 0) -
+        (shown.length < jobs.length ? 1 : 0),
+    ),
   );
   const kept = new Map<string, readonly string[]>();
   for (const [at, job] of shown.entries()) {
@@ -792,15 +1657,18 @@ export function layOutSide(
     const body =
       whole[at]!.rows.length <= given[at]!
         ? whole[at]!
-        : bodyOf(job, room, given[at]!, keptOf(job), now, activeMark);
+        : bodyOf(job, room, given[at]!, keptOf(job), now, activeMark, options);
     if (body.working !== undefined) kept.set(job.id, body.working);
-    rows.push(headOf(job, room, samePage(job.open, activeMark)), ...body.rows);
+    rows.push(
+      headOf(job, room, samePage(job.open, activeMark) && options?.focus !== "board"),
+      ...body.rows,
+    );
   }
   if (shown.length < jobs.length) {
     const text = `and ${countOf(jobs.length - shown.length, "more", "more")}`;
     rows.push({ left: [{ text, look: "soft" }] });
   }
-  return { rows, kept };
+  return appendBoard(rows, kept);
 }
 
 // ---- Painting
@@ -842,6 +1710,16 @@ export function paintSide(
     stopping: [text],
     waiting: [roles.muted],
     stopped: [roles.muted],
+    rail: [roles.rest],
+    chevron: [roles.accent],
+    pill: [roles.muted],
+    badge: [roles.accent, true],
+    sender: [roles.accent, true],
+    recipient: [bright],
+    pillDone: [roles.good, true],
+    pillFinding: [roles.accent, true],
+    pillStall: [roles.waits, true],
+    pillError: [roles.bad, true],
   };
   const { column } = namesIn(columns - 2 * PAD);
   // Without a surface only words are written.
@@ -1046,7 +1924,37 @@ export class RightSide {
 
   private kept: SideLayout["kept"] = new Map();
 
-  private pressed: { readonly row: number; readonly opens: JobPage | undefined } | undefined;
+  private pressed:
+    | {
+        readonly row: number;
+        readonly col: number;
+        readonly opens: JobPage | undefined;
+        readonly toggleKey: string | undefined;
+        readonly nodeKey: string | undefined;
+        readonly hitChevron: boolean;
+        readonly boardAction: SideBoardAction | undefined;
+      }
+    | undefined;
+
+  private readonly collapsed = new Set<string>();
+
+  private previousExpanded = false;
+
+  private readonly expandedPosts = new Set<number>();
+
+  private focus: "tree" | "board" = "tree";
+
+  private filterBySelected = false;
+
+  private selectedNodeKey: string | undefined;
+
+  private selectedPostSeq: number | undefined;
+
+  private boardAutoFollow = true;
+
+  private boardScrollOffset = 0;
+
+  private uiVersion = 0;
 
   private reaches = new Map<string, number>();
 
@@ -1113,6 +2021,7 @@ export class RightSide {
       surface,
       bright,
       plate,
+      this.uiVersion,
     ];
     if (
       this.last === undefined ||
@@ -1128,6 +2037,7 @@ export class RightSide {
         this.kept,
         shown.at,
         shown.marked,
+        this.layoutOptions(),
       );
       this.kept = kept;
       this.last = {
@@ -1150,6 +2060,212 @@ export class RightSide {
    * True when this button belongs to the right side: it went down there. A click opens what stood in that row when the
    * button went down, and nothing while a question waits for an answer.
    */
+  /** Snapshot of interactive sidebar state (tree collapse, focus, board filter, auto-follow). */
+  interactiveState(): {
+    readonly focus: "tree" | "board";
+    readonly collapsed: ReadonlySet<string>;
+    readonly previousExpanded: boolean;
+    readonly expandedPosts: ReadonlySet<number>;
+    readonly filterBySelected: boolean;
+    readonly selectedNodeKey: string | undefined;
+    readonly selectedPostSeq: number | undefined;
+    readonly boardAutoFollow: boolean;
+    readonly boardScrollOffset: number;
+  } {
+    return {
+      focus: this.focus,
+      collapsed: new Set(this.collapsed),
+      previousExpanded: this.previousExpanded,
+      expandedPosts: new Set(this.expandedPosts),
+      filterBySelected: this.filterBySelected,
+      selectedNodeKey: this.selectedNodeKey,
+      selectedPostSeq: this.selectedPostSeq,
+      boardAutoFollow: this.boardAutoFollow,
+      boardScrollOffset: this.boardScrollOffset,
+    };
+  }
+
+  private layoutOptions(): SideLayoutOptions {
+    return {
+      collapsed: this.collapsed,
+      previousExpanded: this.previousExpanded,
+      expandedPosts: this.expandedPosts,
+      focus: this.focus,
+      filterBySelected: this.filterBySelected,
+      ...(this.selectedNodeKey !== undefined ? { selectedNodeKey: this.selectedNodeKey } : {}),
+      ...(this.selectedPostSeq !== undefined ? { selectedPostSeq: this.selectedPostSeq } : {}),
+      boardAutoFollow: this.boardAutoFollow,
+      boardScrollOffset: this.boardScrollOffset,
+    };
+  }
+
+  /** Toggle expand/collapse on a parent tree node (or the bottom `Previous agents` group). */
+  toggleNode(key: string): void {
+    if (key === SIDE_PREVIOUS_AGENTS_KEY) {
+      this.previousExpanded = !this.previousExpanded;
+    } else if (!this.collapsed.delete(key)) {
+      this.collapsed.add(key);
+    }
+    this.uiVersion += 1;
+    this.repaint();
+  }
+
+  /** Scroll the docked Message Board by `by` lines (-1 up, +1 down); reaching bottom re-pins auto-follow. */
+  scrollBoard(by: number): void {
+    if (by < 0) {
+      this.boardAutoFollow = false;
+      this.boardScrollOffset += Math.abs(by);
+    } else if (by > 0) {
+      this.boardScrollOffset = Math.max(0, this.boardScrollOffset - by);
+      if (this.boardScrollOffset === 0) this.boardAutoFollow = true;
+    }
+    this.uiVersion += 1;
+    this.repaint();
+  }
+
+  /** Handle keyboard navigation (`Tab`, `↑/↓`, `Enter`/`Space`, `f`, `End`) inside the sidebar. */
+  handleKey(key: {
+    readonly tab?: boolean;
+    readonly upArrow?: boolean;
+    readonly downArrow?: boolean;
+    readonly leftArrow?: boolean;
+    readonly rightArrow?: boolean;
+    readonly return?: boolean;
+    readonly end?: boolean;
+    readonly ch?: string;
+  }): boolean {
+    const { onScreen, shown } = this;
+    if (onScreen === undefined) return false;
+    const rows =
+      shown !== undefined && onScreen.of.at(-1) !== this.uiVersion
+        ? layOutSide(
+            inOrder(shown),
+            { columns: onScreen.room.columns, rows: onScreen.painted.length },
+            shown.open,
+            this.kept,
+            shown.at,
+            shown.marked,
+            this.layoutOptions(),
+          ).rows
+        : onScreen.rows;
+    const treeRows = rows.filter((r) => r.nodeKey !== undefined);
+    const hasBoard = rows.some((r) => r.boardAction !== undefined);
+    if (key.tab === true) {
+      if (!hasBoard) return false;
+      this.focus = this.focus === "tree" ? "board" : "tree";
+      this.uiVersion += 1;
+      this.repaint();
+      return true;
+    }
+    if (key.ch === "f" || key.ch === "F") {
+      if (!hasBoard) return false;
+      this.filterBySelected = !this.filterBySelected;
+      this.boardAutoFollow = true;
+      this.boardScrollOffset = 0;
+      this.uiVersion += 1;
+      this.repaint();
+      return true;
+    }
+    if (this.focus === "board") {
+      const postSeqs: number[] = [];
+      for (const r of rows) {
+        if (r.boardAction?.kind === "toggle-post" && !postSeqs.includes(r.boardAction.seq)) {
+          postSeqs.push(r.boardAction.seq);
+        }
+      }
+      if (key.end === true || key.ch === "G") {
+        this.boardAutoFollow = true;
+        this.boardScrollOffset = 0;
+        this.selectedPostSeq = postSeqs.at(-1);
+        this.uiVersion += 1;
+        this.repaint();
+        return true;
+      }
+      if (key.upArrow === true) {
+        this.scrollBoard(-1);
+        return true;
+      }
+      if (key.downArrow === true) {
+        this.scrollBoard(1);
+        return true;
+      }
+      if (key.return === true || key.ch === " ") {
+        const seq = this.selectedPostSeq ?? postSeqs.at(-1);
+        if (seq !== undefined) {
+          this.selectedPostSeq = seq;
+          if (!this.expandedPosts.delete(seq)) this.expandedPosts.add(seq);
+          this.uiVersion += 1;
+          this.repaint();
+          return true;
+        }
+      }
+      return false;
+    }
+    // Tree focus
+    if (treeRows.length === 0) return false;
+    const currentIndex = Math.max(
+      0,
+      treeRows.findIndex((r) => r.nodeKey === this.selectedNodeKey),
+    );
+    const current = treeRows[currentIndex]!;
+    if (key.upArrow === true) {
+      const next = treeRows[Math.max(0, currentIndex - 1)]!;
+      this.selectedNodeKey = next.nodeKey;
+      this.uiVersion += 1;
+      this.repaint();
+      return true;
+    }
+    if (key.downArrow === true) {
+      const next = treeRows[Math.min(treeRows.length - 1, currentIndex + 1)]!;
+      this.selectedNodeKey = next.nodeKey;
+      this.uiVersion += 1;
+      this.repaint();
+      return true;
+    }
+    if (key.leftArrow === true && current.toggleKey !== undefined) {
+      if (current.toggleKey === SIDE_PREVIOUS_AGENTS_KEY) {
+        if (this.previousExpanded) {
+          this.previousExpanded = false;
+          this.uiVersion += 1;
+          this.repaint();
+        }
+        return true;
+      }
+      if (!this.collapsed.has(current.toggleKey)) {
+        this.collapsed.add(current.toggleKey);
+        this.uiVersion += 1;
+        this.repaint();
+      }
+      return true;
+    }
+    if (key.rightArrow === true && current.toggleKey !== undefined) {
+      if (current.toggleKey === SIDE_PREVIOUS_AGENTS_KEY) {
+        if (!this.previousExpanded) {
+          this.previousExpanded = true;
+          this.uiVersion += 1;
+          this.repaint();
+        }
+        return true;
+      }
+      if (this.collapsed.delete(current.toggleKey)) {
+        this.uiVersion += 1;
+        this.repaint();
+      }
+      return true;
+    }
+    if (key.ch === " " || key.return === true) {
+      if (current.toggleKey !== undefined) {
+        this.toggleNode(current.toggleKey);
+        return true;
+      }
+      if (key.return === true && current.opens !== undefined) {
+        this.input?.onOpen(current.opens);
+        return true;
+      }
+    }
+    return false;
+  }
+
   mouse({ kind, button, row, col }: MouseButtonEvent, mayOpen: boolean): boolean {
     const { onScreen } = this;
     if (kind === "press") {
@@ -1157,7 +2273,21 @@ export class RightSide {
       const isHere = onScreen !== undefined && col - 1 >= onScreen.room.from;
       if (!isHere) return false;
       const isMeant = button === "left" && mayOpen;
-      this.pressed = { row, opens: isMeant ? onScreen.rows[row - 1]?.opens : undefined };
+      const target = isMeant ? onScreen.rows[row - 1] : undefined;
+      const relCol = col - 1 - onScreen.room.from;
+      const hitChevron =
+        target?.chevronSpan !== undefined &&
+        relCol >= target.chevronSpan[0] &&
+        relCol < target.chevronSpan[1];
+      this.pressed = {
+        row,
+        col,
+        opens: target?.opens,
+        toggleKey: target?.toggleKey,
+        nodeKey: target?.nodeKey,
+        hitChevron,
+        boardAction: target?.boardAction,
+      };
       return true;
     }
     const { pressed } = this;
@@ -1165,7 +2295,32 @@ export class RightSide {
     if (kind === "release") {
       this.pressed = undefined;
       const isOver = onScreen !== undefined && col - 1 >= onScreen.room.from && row === pressed.row;
-      if (isOver && mayOpen && pressed.opens !== undefined) this.input?.onOpen(pressed.opens);
+      if (!isOver || !mayOpen) return true;
+      if (pressed.boardAction !== undefined) {
+        if (pressed.boardAction.kind === "toggle-filter") {
+          this.filterBySelected = !this.filterBySelected;
+          this.boardAutoFollow = true;
+          this.boardScrollOffset = 0;
+        } else {
+          this.focus = "board";
+          this.selectedPostSeq = pressed.boardAction.seq;
+          if (!this.expandedPosts.delete(pressed.boardAction.seq)) {
+            this.expandedPosts.add(pressed.boardAction.seq);
+          }
+        }
+        this.uiVersion += 1;
+        this.repaint();
+        return true;
+      }
+      if (pressed.nodeKey !== undefined) {
+        this.focus = "tree";
+        this.selectedNodeKey = pressed.nodeKey;
+      }
+      if (pressed.toggleKey !== undefined && (pressed.hitChevron || pressed.opens === undefined)) {
+        this.toggleNode(pressed.toggleKey);
+        return true;
+      }
+      if (pressed.opens !== undefined) this.input?.onOpen(pressed.opens);
     }
     return true;
   }

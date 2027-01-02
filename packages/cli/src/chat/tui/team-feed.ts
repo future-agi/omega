@@ -1,3 +1,4 @@
+import { regExpTest } from "../../own-fields.js";
 /**
  * What the helpers of a team tell each other, in order of time (pure). Only what was really said or recorded is a
  * message. The newest messages are kept whole in memory; of older ones the first line stays, and what falls out at the
@@ -211,7 +212,10 @@ export function involves(message: TeamMessage, party: TeamParty): boolean {
   return message.from === party || message.to.includes(party);
 }
 
-/** Bounded live inter-agent handoff or shared finding shown in inline swarm cards and the team board. */
+/** Semantic badge pill attached to a live Swarm Message Board post. */
+export type BoardPostTag = "done" | "finding" | "stall" | "handoff" | "error";
+
+/** Bounded live inter-agent handoff or shared finding shown in inline swarm cards, sidebar board, and the team board. */
 export interface BoardHandoffEntry {
   readonly no: number;
   readonly at: number;
@@ -220,4 +224,168 @@ export interface BoardHandoffEntry {
   readonly to: string;
   readonly content: string;
   readonly topic?: string;
+  readonly tag?: BoardPostTag;
+}
+
+/** Max rendered Message Board posts kept in memory per sidebar/board ring buffer. */
+export const SWARM_BOARD_RING_CAPACITY = 200;
+
+/** Infer a concise semantic pill tag (`[done]`, `[finding]`, `[stall]`, `[error]`) for a board post. */
+const TAG_DONE_RE = /^\[done\](?:\s|$)/iu;
+const TAG_STALL_RE = /^\[(?:stall|stalled|blocked)\](?:\s|$)/iu;
+const TAG_ERROR_RE = /^\[(?:error|failed|fail)\](?:\s|$)/iu;
+const TAG_FINDING_RE = /^\[finding\](?:\s|$)/iu;
+
+export function classifyBoardPostTag(entry: {
+  readonly kind: "finding" | "handoff";
+  readonly content: string;
+  readonly tag?: BoardPostTag;
+}): BoardPostTag | undefined {
+  if (entry.tag !== undefined) return entry.tag;
+  const trimmed = entry.content.trim();
+  if (regExpTest(TAG_DONE_RE, trimmed)) return "done";
+  if (regExpTest(TAG_STALL_RE, trimmed)) return "stall";
+  if (regExpTest(TAG_ERROR_RE, trimmed)) return "error";
+  if (regExpTest(TAG_FINDING_RE, trimmed)) return "finding";
+  if (entry.kind === "finding") return "finding";
+  return undefined;
+}
+
+/** Strip redundant leading `[done]` / `[finding]` / `[stall]` / `[error]` tag when the pill is rendered separately. */
+export function stripBoardTagPrefix(content: string): string {
+  return content
+    .replace(/^\[(?:done|finding|stall|stalled|blocked|error|failed|fail)\]\s*/iu, "")
+    .trim();
+}
+
+const normalizeAgentRef = (ref: string): string => ref.trim().replace(/^@+/u, "").toLowerCase();
+
+/** True when a board post involves any of `agentNames` (as sender, recipient, or `@mention`). */
+export function boardEntryMatchesAgent(
+  entry: Pick<BoardHandoffEntry, "from" | "to" | "content">,
+  agentNames: ReadonlySet<string>,
+): boolean {
+  if (agentNames.size === 0) return true;
+  const fromNorm = normalizeAgentRef(entry.from);
+  const toNorm = normalizeAgentRef(entry.to);
+  if (agentNames.has(fromNorm) || agentNames.has(toNorm)) return true;
+  const mentions = entry.content.matchAll(/@([a-zA-Z0-9._-]+)/gu);
+  for (const match of mentions) {
+    const mentioned = match[1]?.toLowerCase();
+    if (mentioned !== undefined && agentNames.has(mentioned)) return true;
+  }
+  return false;
+}
+
+/** Bounded ring buffer for live Swarm Message Board posts with strictly monotonic sequence numbers. */
+export class SwarmBoardRingBuffer {
+  readonly capacity: number;
+  private readonly items: BoardHandoffEntry[] = [];
+  private nextSeq = 0;
+  private dropped = 0;
+
+  constructor(capacity = SWARM_BOARD_RING_CAPACITY) {
+    this.capacity = Math.max(1, Math.floor(capacity));
+  }
+
+  get size(): number {
+    return this.items.length;
+  }
+
+  get totalSeen(): number {
+    return this.nextSeq;
+  }
+
+  get droppedCount(): number {
+    return this.dropped;
+  }
+
+  push(input: Omit<BoardHandoffEntry, "no"> & { readonly no?: number }): BoardHandoffEntry {
+    const seq = input.no !== undefined && input.no > this.nextSeq ? input.no : this.nextSeq + 1;
+    this.nextSeq = Math.max(this.nextSeq, seq);
+    const tag = classifyBoardPostTag({
+      kind: input.kind,
+      content: input.content,
+      ...(input.tag !== undefined ? { tag: input.tag } : {}),
+    });
+    const entry: BoardHandoffEntry = {
+      no: seq,
+      at: input.at,
+      kind: input.kind,
+      from: input.from,
+      to: input.to,
+      content: input.content,
+      ...(input.topic !== undefined ? { topic: input.topic } : {}),
+      ...(tag !== undefined ? { tag } : {}),
+    };
+    this.items.push(entry);
+    if (this.items.length > this.capacity) {
+      const excess = this.items.length - this.capacity;
+      this.items.splice(0, excess);
+      this.dropped += excess;
+    }
+    return entry;
+  }
+
+  entries(): readonly BoardHandoffEntry[] {
+    return this.items;
+  }
+
+  filtered(agentNames?: ReadonlySet<string>): readonly BoardHandoffEntry[] {
+    if (agentNames === undefined || agentNames.size === 0) return this.items;
+    return this.items.filter((entry) => boardEntryMatchesAgent(entry, agentNames));
+  }
+
+  clear(): void {
+    this.items.length = 0;
+    this.nextSeq = 0;
+    this.dropped = 0;
+  }
+}
+
+const EFFORT_SHORT = new Map<string, string>([
+  ["minimal", "min"],
+  ["low", "low"],
+  ["medium", "med"],
+  ["med", "med"],
+  ["high", "high"],
+  ["xhigh", "xhigh"],
+  ["max", "max"],
+  ["off", "off"],
+]);
+
+/** Shorten a provider/model id for crisp tree pills (`claude-opus-4-6` -> `opus-4.6`). */
+export function compactModelLabel(model: string, compact = false): string {
+  const raw = model.trim();
+  if (raw === "") return "";
+  const slash = raw.lastIndexOf("/");
+  const base = (slash >= 0 ? raw.slice(slash + 1) : raw).replace(/-\d{8}$/u, "");
+  const claude = /^claude-(opus|sonnet|haiku)-(\d+)[.-](\d+)/iu.exec(base);
+  if (claude !== null) {
+    const family = claude[1]!.toLowerCase();
+    return compact ? family : `${family}-${claude[2]}.${claude[3]}`;
+  }
+  const claudeShort = /^claude-(opus|sonnet|haiku)\b/iu.exec(base);
+  if (claudeShort !== null) return claudeShort[1]!.toLowerCase();
+  if (compact) {
+    const gem = /^gemini-([0-9.]+)/iu.exec(base);
+    if (gem !== null) return `gem-${gem[1]}`;
+    if (base.length > 12) return `${base.slice(0, 11)}…`;
+  }
+  return base.length > 18 ? `${base.slice(0, 17)}…` : base;
+}
+
+/** Format an agent's optional `model` + `effort` into a crisp Menlo-safe pill (`opus-4.6 · high`). */
+export function formatModelEffortPill(
+  model?: string,
+  effort?: string,
+  compact = false,
+): string | undefined {
+  const m = model === undefined ? "" : compactModelLabel(model, compact);
+  const rawEffort = effort?.trim().toLowerCase() ?? "";
+  const e = rawEffort === "" ? "" : (EFFORT_SHORT.get(rawEffort) ?? rawEffort);
+  if (m !== "" && e !== "") return compact ? `${m}·${e}` : `${m} · ${e}`;
+  if (m !== "") return m;
+  if (e !== "") return e;
+  return undefined;
 }

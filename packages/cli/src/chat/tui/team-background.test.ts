@@ -216,7 +216,9 @@ describe("background tasks on the team board", () => {
     expect(openHelpers(board)).toBe(3);
     expect(rowOf(board)).toMatch(/0 of 6 done, 3 work, 3 to come in the background/u);
     expect(drawn(board)).not.toMatch(/Ended|stopped|no end|not begun/u);
-    expect(drawn(board)).toMatch(/└ five laptops +● working[^\n]*\n[^\n]*waits for its 2 agents/u);
+    expect(drawn(board)).toMatch(
+      /└ ▾ five laptops +● working[^\n]*\n[^\n]*waits for its 2 agents/u,
+    );
     expect(drawn(board)).toMatch(/├ laptop-1 +● working/u);
     // Another message in between has nothing to do with them.
     says("what is two and two");

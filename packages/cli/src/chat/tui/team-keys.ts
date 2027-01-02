@@ -249,8 +249,14 @@ function enter(screen: TeamScreen): TeamPress {
     return act({ ...screen, view: { ...view, chosen: item.key } }, item.act);
   if ((item.kind === "omega" && board.omegaAsks !== undefined) || item.helper?.needs !== undefined)
     return { view, effect: askedBy(item.helper) };
-  if (item.helper !== undefined)
+  if (item.helper !== undefined) {
+    if (item.hasChildren === true && item.isCollapsed === true) {
+      const collapsed = new Set(view.collapsed ?? []);
+      collapsed.delete(item.key);
+      return { view: { ...view, collapsed, chosen: item.key } };
+    }
     return { view: { ...view, chosen: item.key, reader: { kind: "helper", id: item.helper.id } } };
+  }
   if (item.kind === "omega") return { view: { ...view, reader: { kind: "team" } } };
   const key = item.kind === "more" ? item.key.replace(/^more /u, "") : item.key;
   const open = new Set(view.open);
@@ -375,6 +381,26 @@ function pressLetter(screen: TeamScreen, ch: string): TeamPress {
       return { view: { ...view, input: { mode: "search", text: view.search } } };
     case "a":
       return { view: { ...view, all: !view.all, search: "", filter: undefined, open: new Set() } };
+    case " ": {
+      if (view.half !== "team" || view.reader !== undefined) return { view };
+      const { item } = chosenItem(screen);
+      if (item === undefined || item.hasChildren !== true) return { view };
+      if (item.kind === "group") {
+        const open = new Set(view.open);
+        if (!open.delete(item.key)) open.add(item.key);
+        return { view: { ...view, open, chosen: item.key } };
+      }
+      const collapsed = new Set(view.collapsed ?? []);
+      if (!collapsed.delete(item.key)) collapsed.add(item.key);
+      return { view: { ...view, collapsed, chosen: item.key } };
+    }
+    case "F":
+      return {
+        view: {
+          ...view,
+          boardFilter: view.boardFilter === "selected" ? "all" : "selected",
+        },
+      };
     case "f":
       return {
         view: {
