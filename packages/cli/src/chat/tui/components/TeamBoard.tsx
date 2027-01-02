@@ -48,3 +48,9 @@ export function TeamBoard(props: TeamBoardProps) {
     </Box>
   );
 }
+
+const swarmTreeSidebar = laterScreen(() =>
+  import("./SocietyLiveCard.js").then(({ SwarmTreeSidebar: Sidebar }) => Sidebar),
+);
+export const SwarmTreeSidebarScreen = swarmTreeSidebar.Screen;
+export const loadSwarmTreeSidebar = (): void => void swarmTreeSidebar.load();

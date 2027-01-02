@@ -9,7 +9,7 @@ import { numbersOf, whyFewer } from "../swarm-numbers.js";
 import { type AgentState, agentStateOf, doesAgain, newestFirst, withTeams } from "./agent-tries.js";
 import type { TrayEntry } from "./background-tray.js";
 import type { TeamBoards } from "./team-boards.js";
-import type { TeamParty } from "./team-feed.js";
+import type { BoardHandoffEntry, TeamParty } from "./team-feed.js";
 import { foldersIn, isReservedName, roleName, shortName } from "./team-names.js";
 import { jobName, nameKey } from "./team-names.js";
 import {
@@ -107,6 +107,10 @@ export interface Job {
   readonly open: JobPage;
   /** It has not begun and waits for the job of this name; `now` says so in words. */
   readonly waitsFor?: string;
+  /** Root TeamGroups preserving recursive Agent -> Sub-agent -> Sub-sub-agent hierarchy. */
+  readonly groups?: readonly TeamGroup[];
+  /** Live bounded Message Board posts belonging to this job's board. */
+  readonly boardFeed?: () => readonly BoardHandoffEntry[];
 }
 
 export interface JobsSum {
@@ -582,6 +586,8 @@ function buildJobsOf(board: TeamBoardModel): Job[] {
       ...(tryNumber > 1 ? { isSecondTry: true as const } : {}),
       agents,
       open: { board: board.startedAt, group: key },
+      ...(groups.length > 0 ? { groups } : {}),
+      boardFeed: () => board.boardFeed,
     });
   }
   const result = [...jobs, ...jobsInLine(board, jobs)];
@@ -656,6 +662,8 @@ function singleJob(
     ...(tryNumber > 1 ? { isSecondTry: true as const } : {}),
     agents,
     open: { board: board.startedAt, group: group.id, agent: helper.id },
+    ...(helper.teams.length > 0 ? { groups: [group] } : {}),
+    boardFeed: () => board.boardFeed,
   };
 }
 
