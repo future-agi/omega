@@ -23,6 +23,7 @@ import { memoryCommand } from "../memory-command.js";
 
 import type { SocietyBrain } from "../society/brain.js";
 import { CHAT_AGENT_ID } from "./agent-runtime.js";
+import { withCrossProjectUserMemory } from "./chat-user-memory.js";
 import {
   chatUserMayUse,
   countNamedUserRecords,
@@ -1158,4 +1159,80 @@ describe("omega chat with several users in one project", () => {
     );
     expect(await recordsIn(at)).toHaveLength(1);
   }, 60_000);
+});
+
+describe("withCrossProjectUserMemory (--user scope across projects)", () => {
+  it("persists user-scoped facts from Project A to Project B while isolating other users and workspace facts", async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), "omega-cross-user-"));
+    try {
+      const env = { OMEGA_HOME: path.join(rootDir, "omega-home") };
+      const storeA = withCrossProjectUserMemory(new InMemoryMemoryStore(), {
+        userId: "alice",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      await storeA.put({
+        scope: "user",
+        ownerId: "alice",
+        workspaceId: "proj-a",
+        agentId: CHAT_AGENT_ID,
+        content: "Alice prefers dark mode with JetBrains Mono.",
+        tags: ["user-fact"],
+        importance: 0.9,
+      });
+      await storeA.put({
+        scope: "workspace",
+        workspaceId: "proj-a",
+        agentId: CHAT_AGENT_ID,
+        content: "Project A secret codename is ORION_991.",
+        tags: ["user-fact"],
+        importance: 0.9,
+      });
+
+      const storeBAlice = withCrossProjectUserMemory(new InMemoryMemoryStore(), {
+        userId: "alice",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const aliceHits = await storeBAlice.search({
+        text: "JetBrains Mono dark mode",
+        scopes: ["user", "workspace"],
+        ownerId: "alice",
+        workspaceId: "proj-b",
+        agentId: CHAT_AGENT_ID,
+        limit: 5,
+      });
+      expect(aliceHits.map((h) => h.record.content)).toContain(
+        "Alice prefers dark mode with JetBrains Mono.",
+      );
+      expect(aliceHits.map((h) => h.record.content)).not.toContain(
+        "Project A secret codename is ORION_991.",
+      );
+
+      // Different user must NOT see Alice cross-project facts.
+      const storeBBob = withCrossProjectUserMemory(new InMemoryMemoryStore(), {
+        userId: "bob",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const bobHits = await storeBBob.search({
+        text: "JetBrains Mono dark mode",
+        scopes: ["user"],
+        ownerId: "bob",
+        workspaceId: "proj-b",
+        agentId: CHAT_AGENT_ID,
+        limit: 5,
+      });
+      expect(bobHits).toEqual([]);
+
+      // Deleting from Project B erases the mirrored personal fact too.
+      const aliceListed = await storeBAlice.list("user");
+      expect(aliceListed.length).toBeGreaterThan(0);
+      await storeBAlice.delete(aliceListed[0]!.id);
+      const afterDelete = await storeBAlice.list("user");
+      expect(afterDelete).toEqual([]);
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true });
+    }
+  });
 });

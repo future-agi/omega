@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { KnownCredentialMemoryWriteRefusedError } from "./known-credential-memory.js";
-import { decidedByModel, rememberedLine, toldToRemember } from "./told-to-remember.js";
+import { decidedByModel, extractImplicitTurnFacts, rememberedLine, toldToRemember } from "./told-to-remember.js";
 
 describe("what a message orders Omega to remember", () => {
   it.each([
@@ -129,5 +129,39 @@ describe("what the chat says about it", () => {
     expect(decidedByModel([{ ...call, ok: true }])).toBe(true);
     expect(decidedByModel([{ ...call, ok: false }])).toBe(true);
     expect(decidedByModel([{ ...call, name: "recall", ok: true }])).toBe(false);
+  });
+});
+
+describe("extractImplicitTurnFacts (implicit cross-session fact capture)", () => {
+  it.each([
+    ["Our payments service is written in Go 1.23 with gRPC and SQLC.", "SQLC"],
+    ["I prefer concise bullet points over long prose explanations.", "bullet points"],
+    ["Production Redis runs on port 6389 with TLS required.", "6389"],
+    ["We name all feature branches feat/<linear-id>-<slug>.", "linear-id"],
+    ["Actually, our main test runner is Vitest, not Jest.", "Vitest"],
+    ["The legacy billing cron runs every Tuesday at 03:15 UTC.", "03:15 UTC"],
+    [
+      "Always use pnpm instead of npm in this repo. Also check the lockfile before pushing.",
+      "pnpm",
+    ],
+    [
+      "Our staging database is Neon Postgres — can you check the connection pool settings?",
+      "Neon Postgres",
+    ],
+  ])("extracts natural durable fact from: %s", (msg, needle) => {
+    const facts = extractImplicitTurnFacts(msg);
+    expect(facts.length).toBeGreaterThan(0);
+    expect(facts.join(" ")).toContain(needle);
+  });
+
+  it.each([
+    "Write a binary search function in Rust with generic Ord bounds.",
+    "What port does production Redis run on?",
+    "Can you explain how Raft leader election works?",
+    "Fix the TypeError in src/index.ts line 42.",
+    "hello",
+    "Here is the snippet:\n```ts\nconst x = 1;\n```",
+  ])("does not extract noise from coding task / question: %s", (msg) => {
+    expect(extractImplicitTurnFacts(msg)).toEqual([]);
   });
 });

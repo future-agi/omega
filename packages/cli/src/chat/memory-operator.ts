@@ -76,8 +76,10 @@ export function recordBelongsToProject(record: MemoryRecord, ctx: MemoryProjectS
       return record.workspaceId !== undefined && record.workspaceId === ctx.projectId && chatUserMayUse(record, ownField(ctx, "userId"));
     case "session":
       return (record.sessionId === undefined || record.sessionId === ctx.sessionId) && ownerMatches(record, ctx);
-    case "user":
-      return ctx.userId !== undefined && record.ownerId === ctx.userId && record.workspaceId === ctx.projectId;
+    case "user": {
+      const ws = record.workspaceId;
+      return ctx.userId !== undefined && record.ownerId === ctx.userId && (ws === undefined || ws === ctx.projectId || ownField(record.metadata ?? {}, "crossProjectUser") === true);
+    }
     default:
       return false;
   }
@@ -133,16 +135,33 @@ export async function rememberVerifiedUserFact(
   const content = fact.trim();
   if (content.length === 0) return { ok: false, content, failure: "empty" };
   try {
+    const scope = ctx.userId !== undefined ? "user" : "workspace";
+    const ownUserId = ownField(ctx, "userId");
+    const existing = typeof store.list === "function" ? await store.list(scope).catch(() => [] as MemoryRecord[]) : [];
+    const autoSupersedes = findAutoSupersededFactIds(existing, content, {
+      scope,
+      workspaceId: ctx.projectId,
+      ...(ownUserId !== undefined ? { ownerId: ownUserId } : {}),
+      agentId: ctx.agentId,
+    });
     const stored = await store.put({
-      scope: ctx.userId !== undefined ? "user" : "workspace",
+      scope,
       ...(ctx.userId !== undefined ? { ownerId: ctx.userId } : {}),
       agentId: ctx.agentId,
       workspaceId: ctx.projectId,
       content,
       tags: [MEMORY_USER_FACT_TAG, "conversation"],
       importance: 0.9,
-      metadata: { sessionId: ctx.sessionId, via }
+      metadata: {
+        sessionId: ctx.sessionId,
+        via,
+        ...(autoSupersedes.length > 0 ? { [MEMORY_SUPERSEDES_METADATA_KEY]: autoSupersedes } : {}),
+      }
     });
+    if (autoSupersedes.length > 0) {
+      const olderTexts = existing.filter((r) => autoSupersedes.includes(r.id)).map((r) => r.content);
+      if (olderTexts.length > 0) await suppressSupersededFactArtifacts(store, olderTexts);
+    }
     const durability = await checkMemoryDurability(store, stored.id);
     const masked = maskedMemoryWrite(stored);
     return durability.durable
@@ -400,7 +419,7 @@ export function copiesToForget(
     names(fact) && !held.some(({ content }) => sameWords(content, fact)));
   for (const record of stored) {
     if (own.has(record.id) || isUserFactRecord(record) || !ofProject(record, ctx)) continue;
-    const found = facts.filter((fact) => hasFact(record.content, fact.content)), isMine = readable.has(record.id);
+    const found = facts.filter((fact) => hasFact(record.content, fact.content) || (record.scope === "session" && sharesDistinctiveCanary(record.content, fact.content))), isMine = readable.has(record.id);
     if (isMine && found.some((fact) => !onlyRecalled(record.content, fact.content))) said.push(record);
     else {
       const before = isMine ? factsErasedBefore(record) : [];
@@ -839,4 +858,268 @@ export function isSameText(left: string, right: string): boolean {
   const plain = (text: string): string =>
     text.normalize("NFC").replace(/\s+/gu, " ").trim().replace(/^["“„«'‘‚](.*)["”“»'’‘]$/su, "$1").replace(/ ?[.。।۔｡．]$/u, "").replace(/^\p{L}/u, (letter) => letter.toLowerCase());
   return plain(left) === plain(right);
+}
+
+import { randomUUID as opRandomUUID } from "node:crypto";
+import { existsSync as opExistsSync, readdirSync as opReaddirSync, readFileSync as opReadFileSync, renameSync as opRenameSync, writeFileSync as opWriteFileSync } from "node:fs";
+import opPath from "node:path";
+import { MEMORY_SUPERSEDES_METADATA_KEY } from "@omega/core";
+import { detectPlainLanguageContradictions } from "@omega/memory";
+import { supersededMemoryIds as opSupersededMemoryIds } from "@omega/memory/machinery";
+import { keepTurnsOut as opKeepTurnsOut } from "./forgotten-turns.js";
+
+const AUTO_SUPERSEDE_UPDATE_CUE =
+  /\b(?:migrated|switched|replaced|rewrote|moved|changed|updated|upgraded|transitioned|now\s+uses?|is\s+now|are\s+now|instead\s+of|no\s+longer)\b/iu;
+
+const AUTO_SUPERSEDE_STOP = new Set([
+  "the", "and", "for", "that", "this", "with", "from", "our", "your", "their", "now", "uses", "use",
+  "using", "runs", "run", "are", "was", "were", "have", "has", "had", "into", "over", "migrated",
+  "switched", "replaced", "rewrote", "moved", "changed", "updated", "upgraded", "transitioned",
+  "instead", "longer", "legacy", "new", "old", "also", "all",
+]);
+
+function supersessionSubjectTerms(text: string): ReadonlySet<string> {
+  return new Set(
+    (text.toLowerCase().match(/[a-z0-9]+/gu) ?? []).filter((w) => w.length >= 3 && !AUTO_SUPERSEDE_STOP.has(w)),
+  );
+}
+
+function subjectAndPredicate(text: string): { readonly subject: string; readonly participle?: string } | undefined {
+  const re = /^(?:(?:our|my|the)\s+)?([a-z0-9][a-z0-9 '_-]{2,50}?)\s+(is|are|was|were|uses?|runs?\s+on|lives?\s+(?:at|in)|connects?\s+to|targets?|now\s+uses?|is\s+now|moved\s+to)(?:\s+([a-z]+))?/iu;
+  const m = re.exec(text.trim());
+  if (!m?.[1]) return undefined;
+  const subject = m[1].toLowerCase().replace(/\s+/gu, " ").trim();
+  const verb = (m[2] ?? "").toLowerCase();
+  const nextWord = (m[3] ?? "").toLowerCase();
+  const isCopula = verb === "is" || verb === "are" || verb === "was" || verb === "were";
+  const participle = isCopula && /(?:ed|en|wn)$/u.test(nextWord) && nextWord !== "now" ? nextWord : undefined;
+  return participle !== undefined ? { subject, participle } : { subject };
+}
+
+/**
+ * Identify live prior user-facts in the same tenancy that `newContent` contradicts or updates,
+ * so `/remember`, implicit extraction, and `remember` without explicit `replaces` automatically
+ * link `metadata.supersedes` and prevent stale v1 facts from outranking or contradicting v2.
+ */
+export function findAutoSupersededFactIds(
+  existingRecords: readonly MemoryRecord[],
+  newContent: string,
+  tenancy: { readonly scope: MemoryRecord["scope"]; readonly workspaceId?: string; readonly ownerId?: string; readonly agentId?: string },
+): string[] {
+  const cleaned = newContent.trim();
+  if (cleaned.length === 0) return [];
+  const tWorkspaceId = ownField(tenancy, "workspaceId");
+  const tOwnerId = ownField(tenancy, "ownerId");
+  const tAgentId = ownField(tenancy, "agentId");
+  const sameTenant = existingRecords.filter(
+    (r) =>
+      isUserFactRecord(r) &&
+      ownField(r, "scope") === tenancy.scope &&
+      ownField(r, "workspaceId") === tWorkspaceId &&
+      ownField(r, "ownerId") === tOwnerId &&
+      ownField(r, "agentId") === tAgentId,
+  );
+  if (sameTenant.length === 0) return [];
+  const alreadySuperseded = opSupersededMemoryIds(sameTenant);
+  const live = sameTenant.filter((r) => !alreadySuperseded.has(r.id) && !isSameText(r.content, cleaned));
+  if (live.length === 0) return [];
+
+  const matched = new Set<string>();
+  const syntheticId = "__incoming_candidate__";
+  const nowIso = new Date(Date.now() + 1000).toISOString();
+  const candidate: MemoryRecord = {
+    id: syntheticId,
+    scope: tenancy.scope,
+    ...(tWorkspaceId !== undefined ? { workspaceId: tWorkspaceId } : {}),
+    ...(tOwnerId !== undefined ? { ownerId: tOwnerId } : {}),
+    ...(tAgentId !== undefined ? { agentId: tAgentId } : {}),
+    content: cleaned,
+    tags: [MEMORY_USER_FACT_TAG],
+    importance: 0.9,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  const hasUpdateCue = AUTO_SUPERSEDE_UPDATE_CUE.test(cleaned);
+  const newTerms = supersessionSubjectTerms(cleaned);
+  const newSP = subjectAndPredicate(cleaned);
+  const isDistinctPassive = (olderContent: string): boolean => {
+    const oldSP = subjectAndPredicate(olderContent);
+    return (
+      !hasUpdateCue &&
+      newSP !== undefined &&
+      oldSP !== undefined &&
+      newSP.participle !== undefined &&
+      oldSP.participle !== undefined &&
+      newSP.participle !== oldSP.participle
+    );
+  };
+
+  try {
+    const conflicts = detectPlainLanguageContradictions([...live, candidate], { crossSession: true });
+    for (const c of conflicts) {
+      if (c.newer.id === syntheticId && c.older.id !== syntheticId && !isDistinctPassive(c.older.content)) {
+        matched.add(c.older.id);
+      }
+    }
+  } catch {
+    // Best-effort plain-language contradiction scan.
+  }
+
+  for (const older of live) {
+    if (matched.has(older.id)) continue;
+    const oldSP = subjectAndPredicate(older.content);
+    if (newSP !== undefined && oldSP !== undefined && newSP.subject === oldSP.subject) {
+      // Complementary passive predicates on the same entity (e.g. "boat is called Swift" vs "boat is moored in north harbour") do not supersede each other.
+      const distinctPassivePredicates =
+        !hasUpdateCue &&
+        newSP.participle !== undefined &&
+        oldSP.participle !== undefined &&
+        newSP.participle !== oldSP.participle;
+      if (!distinctPassivePredicates) {
+        matched.add(older.id);
+        continue;
+      }
+    }
+    if (!hasUpdateCue) continue;
+    const oldTerms = supersessionSubjectTerms(older.content);
+    let shared = 0;
+    for (const term of oldTerms) {
+      if (newTerms.has(term)) shared += 1;
+    }
+    if (shared >= 2) {
+      matched.add(older.id);
+    }
+  }
+  return [...matched];
+}
+
+function scrubJsonValue(value: unknown, needles: readonly string[]): { readonly next: unknown; readonly changed: boolean } {
+  if (typeof value === "string") {
+    let cur = value;
+    let changed = false;
+    for (const needle of needles) {
+      if (needle.length >= 4 && cur.includes(needle)) {
+        cur = cur.split(needle).join("[forgotten]");
+        changed = true;
+      }
+    }
+    return { next: cur, changed };
+  }
+  if (Array.isArray(value)) {
+    let changed = false;
+    const next = value.map((item) => {
+      const res = scrubJsonValue(item, needles);
+      if (res.changed) changed = true;
+      return res.next;
+    });
+    return { next: changed ? next : value, changed };
+  }
+  if (value !== null && typeof value === "object") {
+    let changed = false;
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value)) {
+      const res = scrubJsonValue((value as Record<string, unknown>)[key], needles);
+      if (res.changed) changed = true;
+      out[key] = res.next;
+    }
+    return { next: changed ? out : value, changed };
+  }
+  return { next: value, changed: false };
+}
+
+/**
+ * Scrub erased fact texts and distinctive identifiers from `.omega/chat-sessions.v2` session files
+ * so `/forget` leaves zero plaintext canary bytes in local durable session transcripts.
+ */
+export async function scrubForgottenFactsFromSessionStore(
+  sessionStorePath: string,
+  erasedFacts: readonly string[],
+  query: string,
+): Promise<number> {
+  const needleSet = new Set<string>();
+  for (const text of [query, ...erasedFacts]) {
+    const trimmed = text.trim();
+    if (trimmed.length >= 6) needleSet.add(trimmed);
+    for (const token of trimmed.match(/[A-Za-z0-9][A-Za-z0-9_.:/-]{5,}/gu) ?? []) {
+      if (/\d/u.test(token) || token.includes("_")) needleSet.add(token);
+    }
+  }
+  const needles = [...needleSet].sort((a, b) => b.length - a.length);
+  if (needles.length === 0) return 0;
+
+  const files: string[] = [];
+  if (opExistsSync(sessionStorePath)) files.push(sessionStorePath);
+  const v2Dir = opPath.join(opPath.dirname(sessionStorePath), "chat-sessions.v2");
+  const idxFile = opPath.join(v2Dir, "index.json");
+  if (opExistsSync(idxFile)) files.push(idxFile);
+  const recDir = opPath.join(v2Dir, "records");
+  if (opExistsSync(recDir)) {
+    try {
+      for (const entry of opReaddirSync(recDir)) {
+        if (entry.endsWith(".json")) files.push(opPath.join(recDir, entry));
+      }
+    } catch {
+      // Best-effort directory scan.
+    }
+  }
+
+  let modified = 0;
+  for (const file of files) {
+    try {
+      const raw = opReadFileSync(file, "utf8");
+      if (!needles.some((n) => raw.includes(n))) continue;
+      const parsed: unknown = JSON.parse(raw);
+      const { next, changed } = scrubJsonValue(parsed, needles);
+      if (!changed) continue;
+      const tmp = `${file}.forget.${process.pid}.${opRandomUUID()}.tmp`;
+      opWriteFileSync(tmp, JSON.stringify(next, null, 2), "utf8");
+      opRenameSync(tmp, file);
+      modified += 1;
+    } catch {
+      // Never corrupt a session file on partial/non-JSON state.
+    }
+  }
+  return modified;
+}
+
+function sharesDistinctiveCanary(text: string, fact: string): boolean {
+  const hay = text.toLowerCase();
+  for (const tok of fact.toLowerCase().match(/[a-z0-9]+(?:[_-][a-z0-9]+)+/gu) ?? []) {
+    if (tok.length >= 8 && /\d/u.test(tok) && hay.includes(tok)) return true;
+  }
+  return false;
+}
+
+/**
+ * Suppresses TrajectDB turns and deletes LivingMemory episode notes carrying superseded v1 facts
+ * so stale facts cannot be resurrected into the prompt after being replaced by v2.
+ */
+export async function suppressSupersededFactArtifacts(
+  store: MemoryStore,
+  olderTexts: readonly string[],
+): Promise<void> {
+  if (olderTexts.length === 0) return;
+  try {
+    opKeepTurnsOut(store, turnsOfFacts(olderTexts, undefined, []));
+  } catch {
+    // Best-effort trajectory suppression.
+  }
+  try {
+    const all = await store.list();
+    for (const rec of all) {
+      if (isUserFactRecord(rec)) continue;
+      const isEpisode =
+        rec.tags.includes("episode") ||
+        rec.tags.includes("action_episode") ||
+        rec.tags.includes("living_memory") ||
+        rec.content.startsWith("Task [");
+      if (!isEpisode) continue;
+      if (olderTexts.some((older) => carriesFact(rec.content, older))) {
+        await store.delete(rec.id).catch(() => false);
+      }
+    }
+  } catch {
+    // Best-effort episode cleanup.
+  }
 }

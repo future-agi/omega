@@ -278,3 +278,43 @@ describe("the opening of a conversation", () => {
     expect(openingOf([{ role: "user", content: [{ type: "text", text: "look" }] }])).toBe("look");
   });
 });
+
+describe("standingOnly fewFacts and suppressAllUserFacts deduplication", () => {
+  it("standingOnly keeps standing preferences within budget and suppresses unconditional trivia spam at scale", async () => {
+    const memory = new InMemoryMemoryStore();
+    for (let i = 1; i <= 8; i += 1) {
+      await rememberVerifiedUserFact(memory, `Service ${i} runs on cluster ch-east-0${i}.`, SCOPE, "slash");
+    }
+    const noPrefs = fewFacts(memory, () => SCOPE, { standingOnly: true, maxTokens: 250 });
+    expect(await noPrefs.section(undefined)).toBe("");
+    await rememberVerifiedUserFact(memory, "I prefer concise bullet points.", SCOPE, "slash");
+    const withPref = fewFacts(memory, () => SCOPE, { standingOnly: true, maxTokens: 250 });
+    const text = await withPref.section(undefined);
+    expect(text).toContain("concise bullet points");
+    expect(text).not.toContain("ch-east-01");
+  });
+
+  it("withoutFactsInBlock with suppressAllUserFacts suppresses user-fact duplication in core Memory context", async () => {
+    const memory = new InMemoryMemoryStore();
+    await rememberVerifiedUserFact(memory, "Production API uses Apollo Router.", SCOPE, "slash");
+    await memory.put({
+      scope: "workspace",
+      workspaceId: SCOPE.projectId,
+      agentId: SCOPE.agentId,
+      content: "Operational lesson: run pnpm build before tests.",
+      tags: ["lesson"],
+      importance: 0.7,
+    });
+    const facts = fewFacts(memory, () => SCOPE, { standingOnly: true, maxTokens: 250 });
+    const filtered = withoutFactsInBlock(memory, facts, { suppressAllUserFacts: true });
+    const hits = await filtered.search({
+      text: "Apollo Router pnpm build",
+      scopes: ["workspace"],
+      workspaceId: SCOPE.projectId,
+    });
+    expect(hits.map((h) => h.record.content)).not.toContain("Production API uses Apollo Router.");
+    expect(hits.map((h) => h.record.content)).toContain(
+      "Operational lesson: run pnpm build before tests.",
+    );
+  });
+});
