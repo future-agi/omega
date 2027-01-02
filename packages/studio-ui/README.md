@@ -639,7 +639,8 @@ is kept on the queue item and also written to the run as feedback (key `team_not
 deleted. Deleting a queue keeps each run and the feedback on it, and removes the queue, its list of runs and their review
 status. The open "Skipped (n)" list sits below the run, in a block that scrolls on its own and does not cover the run.
 
-Runs are added from the Runs sheet or from "Add to review queue…" on a run. The Runs sheet shows each run's first input line,
+Runs are added from the Runs sheet or from "Add to review queue…" on a run. The Runs sheet shows each run's first input line
+(shortened with “…” without splitting a Unicode code point),
 agent and relative time, marks runs already in a queue ("In <queue>"), and does not add a run to a queue twice. A run's feedback
 shows under its turn, in Chat and in Graph (who rated it, the rating in words, the comment and the team note), and in the run record. The Review pages load on demand,
 so they add nothing to the page's first load. The screens use the `/studio/v1/annotation-queues` routes through
