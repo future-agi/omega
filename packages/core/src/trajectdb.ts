@@ -1235,7 +1235,7 @@ export class TrajectDB {
       agentId: input.agentId,
       orgId: input.orgId ?? "org_default",
       tenantId: input.tenantId ?? input.orgId ?? "tenant_default",
-      surface: input.surface ?? "harness",
+      surface: ownField(input, "surface") ?? "harness",
       status: input.parentTrajectoryId !== undefined ? "forked" : "running",
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -1561,6 +1561,7 @@ export class TrajectDB {
   /** List indexed trajectory summaries (newest first), optionally filtered by tenant/agent/surface/status. */
   listTrajectories(filter: TrajectListFilter = {}): readonly TrajectSummary[] {
     const out: TrajectSummary[] = [];
+    const surface = ownField(filter, "surface");
     for (let i = this.order.length - 1; i >= 0; i -= 1) {
       const id = this.order[i]!;
       const trj = this.byId.get(id);
@@ -1568,7 +1569,7 @@ export class TrajectDB {
       if (filter.tenantId !== undefined && trj.tenantId !== filter.tenantId) continue;
       if (filter.orgId !== undefined && trj.orgId !== filter.orgId) continue;
       if (filter.agentId !== undefined && trj.agentId !== filter.agentId) continue;
-      if (filter.surface !== undefined && trj.surface !== filter.surface) continue;
+      if (surface !== undefined && trj.surface !== surface) continue;
       if (filter.status !== undefined && trj.status !== filter.status) continue;
       out.push(this.summaryOf(trj));
       if (filter.limit !== undefined && out.length >= filter.limit) break;
@@ -2195,7 +2196,7 @@ export class TrajectDBTraceSink implements TraceSink {
       agentId,
       ...(this.defaults.orgId !== undefined ? { orgId: this.defaults.orgId } : {}),
       ...(this.defaults.tenantId !== undefined ? { tenantId: this.defaults.tenantId } : {}),
-      surface: this.defaults.surface ?? "harness",
+      surface: ownField(this.defaults, "surface") ?? "harness",
       promptPrefix: typeof data["input"] === "string" ? data["input"] : "",
     });
     const entry: PendingRunCapture = {

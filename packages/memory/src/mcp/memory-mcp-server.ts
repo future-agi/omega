@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import http from "node:http";
 import { DEFAULT_RECALL_RETRIEVAL } from "../default-recall-retrieval.js";
 import { scanPoison } from "../guards/poison-heuristics.js";
+import { ownField } from "../internal/own-fields.js";
 import { RECORD_LINK_FIELDS, onlyDigitShapes, withoutDigitShapesInIds } from "../guards/record-id-fields.js";
 import { redactFindings, scanSecretsAndPii } from "../guards/secret-scan.js";
 import type { GuardSpan } from "../guards/types.js";
@@ -566,10 +567,8 @@ export class OmegaMemoryMcpServer {
           ? request.params
           : {};
       const toolName = asString(params["name"]);
-      const args =
-        params["arguments"] !== null && typeof params["arguments"] === "object" && !Array.isArray(params["arguments"])
-          ? (params["arguments"] as Record<string, unknown>)
-          : {};
+      const given = ownField(params, "arguments");
+      const args = given !== null && typeof given === "object" && !Array.isArray(given) ? (given as Record<string, unknown>) : {};
 
       if (!toolName) {
         return {
