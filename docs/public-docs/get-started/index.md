@@ -5,7 +5,8 @@
 
 <!-- cards cols=2 -->
 - [Installation](installation.md): Install from npm or build the checkout examples from source, then check that they run.
-- [Quickstart](quickstart.md): Run an agent with one tool and read its trace.
+- [Quickstart from npm](quickstart-npm.md): From an empty folder to a workflow in Studio and its first test.
+- [Quickstart](quickstart.md): Build the repository, run an agent with one tool and read its trace.
 - [Your first real model](first-real-model.md): Set a vendor key and choose a model with one string.
 - [Ways to run an agent](ways-to-run.md): `runAgent`, `createOmega`, `omega run` and the chat.
 - [Project structure](project-structure.md): An agent kept as files, and what lives in `.omega/`.

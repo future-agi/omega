@@ -1005,7 +1005,7 @@ Fallback is per model call: each call of a multi-turn run starts again at the fi
 
 A spend budget caps what one run may spend, in tokens or US dollars, and refuses a model call before it is sent when the call would pass the cap. Pass `spendBudget` to `runAgent` or `createOmega`:
 
-<!-- include: examples/docs/get-started/first-real-model.ts#L7-L25 -->
+<!-- include: examples/docs/get-started/first-real-model.ts#L20-L38 -->
 ```ts
 // Your vendor's price per million tokens. Omega has built-in prices only for Vertex AI, so a
 // budget on any other vendor needs this entry. A price above the real one makes the cap stricter.

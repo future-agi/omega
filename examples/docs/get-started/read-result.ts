@@ -1,5 +1,5 @@
 // Read what one run returns, and find its trace events: the result's traceId links the two.
-import { InMemoryTraceSink, runAgent } from "@omega/core";
+import { InMemoryTraceSink, runAgent } from "@future-agi/omega-core";
 import { getWeather } from "./hello.ts";
 
 export async function main() {

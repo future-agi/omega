@@ -8,6 +8,7 @@ Choose the entry point for the work you want to do. Omega Agents and the core ru
 | You want | Start here | Package or import | Checked example |
 | --- | --- | --- | --- |
 | An assembled agent for work in a folder | [Omega Agents](../components/omega-agents.md#smallest-working-example) | `createOmegaAgent` from `@future-agi/omega-agent-harness/agents` | File read and approved write: `examples/docs/components/omega-agents/quickstart.ts` |
+| A workflow of your own in Studio, installed from npm | [Quickstart from npm](quickstart-npm.md) | `defineWorkflow` from `@future-agi/omega-core` | `examples/docs/get-started/npm-quickstart/workflow.ts` |
 | Your own tools and application around a model/tool loop | [Core quickstart](quickstart.md) | `runAgent` from `@future-agi/omega-core` | [One tool, one run](../../../examples/cookbook/01-first-agent/README.md) |
 
 Install published packages from the `@future-agi` npm scope, or [build from source](installation.md). Do not install packages from the unrelated `@omega` npm scope.

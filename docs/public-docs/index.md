@@ -27,10 +27,9 @@ The agent for one tool loop can hand off, join a team or society, or solve part 
 
 One tool, one agent, one run.
 
-<!-- include: examples/docs/get-started/hello.ts#L3-L38 -->
+<!-- include: examples/docs/get-started/hello.ts#L3-L37 -->
 ```ts
 import { runAgent, tool } from "@future-agi/omega-core";
-import { runExample } from "./run-example.ts";
 
 const FORECASTS: Record<string, string> = {
   lisbon: "sunny, 24 degrees",
@@ -64,15 +63,15 @@ export async function main(model = "openai:gpt-6-luna") {
   return result;
 }
 
-if (process.argv[1] === import.meta.filename) await runExample(main);
+if (process.argv[1] === import.meta.filename) await main(process.argv[2]);
 ```
 
 <!-- annotations -->
 1. The model picks a tool by name and description.
-2. The runtime checks every call against this schema before `execute` runs.
+2. Checked against this schema before `execute` runs.
 3. Any `vendor:model` string, such as `anthropic:claude-sonnet-4-6`.
 
-With no key, `hello-no-key.ts` runs the same agent against recorded OpenAI replies:
+From npm: `npm init -y && npm pkg set type=module && npm install @future-agi/omega-core` ([Quickstart from npm](get-started/quickstart-npm.md)); keyless: `hello-no-key.ts`:
 
 <!-- output-of: node --import tsx examples/docs/get-started/hello-no-key.ts -->
 ```text

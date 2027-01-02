@@ -1,7 +1,6 @@
 // The quickstart agent: one tool, run once with runAgent. Pass a `vendor:model` string to choose
 // the model; the default is OpenAI's. Each vendor's key comes from its own environment variable.
 import { runAgent, tool } from "@future-agi/omega-core";
-import { runExample } from "./run-example.ts";
 
 const FORECASTS: Record<string, string> = {
   lisbon: "sunny, 24 degrees",
@@ -35,4 +34,4 @@ export async function main(model = "openai:gpt-6-luna") {
   return result;
 }
 
-if (process.argv[1] === import.meta.filename) await runExample(main);
+if (process.argv[1] === import.meta.filename) await main(process.argv[2]);

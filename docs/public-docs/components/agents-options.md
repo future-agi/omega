@@ -1409,7 +1409,7 @@ The verifier runs its checks in a disposable, isolated attempt that the sandbox 
 
 ### Spend: `spendBudget`
 
-<!-- include: examples/docs/get-started/first-real-model.ts#L11-L21 -->
+<!-- include: examples/docs/get-started/first-real-model.ts#L24-L34 -->
 ```ts
 export async function main(model = "openai:gpt-6-luna") {
   const result = await runAgent(

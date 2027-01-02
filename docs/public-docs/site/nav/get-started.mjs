@@ -7,7 +7,7 @@ export const GET_STARTED = tab("Get started", [
     items: [
       { page: "index", title: "Overview" },
       { page: "get-started/index", title: "Get started" },
-      ...under("get-started/", ["start", "installation", "quickstart", "use-cases", "first-real-model", "project-structure", "ways-to-run", "see-your-run", "cli", "why-omega"])
+      ...under("get-started/", ["start", "installation", "quickstart-npm", "quickstart", "use-cases", "first-real-model", "project-structure", "ways-to-run", "see-your-run", "cli", "why-omega"])
     ]
   },
   { title: "Learning path", items: ["get-started/learning-path"] },

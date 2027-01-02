@@ -98,11 +98,11 @@ The trace says that `get_weather` ran and succeeded. It does not hold the tool's
 
 ## 3. Read the result
 
-The result of `runAgent` holds the answer, every tool result, the whole conversation and the token usage. Its `traceId` finds the run's events in the sink the run wrote to:
+The result of `runAgent` holds the answer, every tool result, the whole conversation and the token usage (reusing `getWeather` from `hello.ts` in [Quickstart](quickstart.md)). Its `traceId` finds the run's events in the sink the run wrote to:
 
 <!-- include: examples/docs/get-started/read-result.ts#L2-L28 -->
 ```ts
-import { InMemoryTraceSink, runAgent } from "@omega/core";
+import { InMemoryTraceSink, runAgent } from "@future-agi/omega-core";
 import { getWeather } from "./hello.ts";
 
 export async function main() {

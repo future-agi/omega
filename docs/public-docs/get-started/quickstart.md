@@ -3,6 +3,8 @@
 
 Clone the repository, build it, and run an agent with one tool: first with no API key, then on your own model. You finish by reading the trace of the run.
 
+To start from npm, with no clone and no build, follow [Quickstart from npm](quickstart-npm.md).
+
 <!-- tabs sync=reader -->
 <!-- tab: By hand -->
 Follow the steps below from a terminal. Every command runs from the repository root.
@@ -94,10 +96,9 @@ pnpm build
 
 This is the whole agent. A tool is a name, a description the model reads, an input schema and the code that runs. `runAgent` runs one agent once:
 
-<!-- include: examples/docs/get-started/hello.ts#L3-L38 -->
+<!-- include: examples/docs/get-started/hello.ts#L3-L37 -->
 ```ts
 import { runAgent, tool } from "@future-agi/omega-core";
-import { runExample } from "./run-example.ts";
 
 const FORECASTS: Record<string, string> = {
   lisbon: "sunny, 24 degrees",
@@ -131,13 +132,16 @@ export async function main(model = "openai:gpt-6-luna") {
   return result;
 }
 
-if (process.argv[1] === import.meta.filename) await runExample(main);
+if (process.argv[1] === import.meta.filename) await main(process.argv[2]);
 ```
 
 <!-- annotations -->
 1. The model sees the name and the description, and chooses a tool by them.
 2. Shorthand for a JSON Schema object with one required string property. The runtime checks every call against it before `execute` runs.
 3. A `vendor:model` string. `runAgent` builds that vendor's provider and reads the key from the vendor's environment variable. The command line can pass another one.
+
+> [!TIP]
+> **Running `hello.ts` in a standalone npm folder.** Save the code above as `hello.ts` in an empty folder, run `npm init -y && npm pkg set type=module && npm install @future-agi/omega-core` (`"type": "module"` is required for ESM and top-level `await` on npm 12 and Node.js 22), export your provider key, and run `node hello.ts` (or `node hello.ts anthropic:claude-sonnet-4-6`).
 
 `hello-no-key.ts` runs this same `main` with no key. It serves two recorded OpenAI replies to the real OpenAI provider code, and refuses any request that would leave your machine:
 
@@ -229,7 +233,7 @@ node --import tsx examples/docs/get-started/hello.ts google:gemini-3.5-flash
 Ollama and Vertex AI also accept `ollama:<model>` and `vertex:<model>`. For endpoint configuration, see [Use a local model](../how-to/models/use-a-local-model.md) and [Use Vertex AI](../how-to/models/use-vertex-ai.md). Vertex AI also supports the explicit `@region` suffix. See [Native route configuration](first-real-model.md#1-choose-a-vendor-and-set-its-key) for host, authentication, project and region settings. Provider objects remain available for custom endpoints or options.
 <!-- /tabs -->
 
-A missing or refused key prints one line, ending with `Run with --debug for the full error.`: `No API key for anthropic. Set ANTHROPIC_API_KEY and run again.`, then a link to the troubleshooting page, for a key that is not set, and `Anthropic refused the key (401: invalid x-api-key). Set ANTHROPIC_API_KEY to a valid key and run again.` for a key the vendor refuses. A missing key fails before any request is sent. With no network, a keyed run prints `Could not reach api.anthropic.com: the name did not resolve (ENOTFOUND)`, then what to check. Add `--debug` to the command to see the full error, its cause first and its stack last; in your own program, `error.cause` holds the vendor's reply, masked and cut to 2 KiB. [Troubleshooting](../help/troubleshooting/models-and-keys.md#the-model-provider-refused-the-key-401-or-403) has the steps.
+A missing or refused key fails with `No API key for anthropic. Set ANTHROPIC_API_KEY and run again.` (before any request is sent) or `Anthropic refused the key (401: invalid x-api-key). Set ANTHROPIC_API_KEY to a valid key and run again.`, with a link to the troubleshooting page; in your own program, `error.cause` holds the vendor's reply, masked and cut to 2 KiB. Inside a checkout, run `node --import tsx examples/docs/get-started/run-example.ts examples/docs/get-started/hello.ts <vendor:model>` for a single-line summary ending with `Run with --debug for the full error.` (and add `--debug` for the full error and network diagnostics). [Troubleshooting](../help/troubleshooting/models-and-keys.md#the-model-provider-refused-the-key-401-or-403) has the steps.
 
 > [!NOTE]
 > Tested in CI against fixture responses: the test runs `hello.ts` on every vendor above, each against that vendor's own wire format, and checks that the key comes from the vendor's variable. CI does not call any vendor.

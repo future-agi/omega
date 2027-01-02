@@ -2,6 +2,7 @@
 // the key comes from the vendor's variable, the budget reserves and caps each call, and the run's
 // usage carries its cost at the stated price.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { OmegaSpendBudgetExceededError, runAgent } from "@omega/core";
 import { MODEL_KEY_ENV, MODELS, routeEnv, type ModelVendor } from "../_shared/models.ts";
@@ -73,4 +74,11 @@ test("first-real-model-no-key.ts prints the answer and the priced usage", async 
     `answer: ${ANSWER}`,
     'usage: {"inputTokens":100,"outputTokens":20,"totalTokens":120,"costUsd":0.0009}'
   ]);
+});
+
+test("first-real-model.ts is self-contained for standalone npm users (no relative or @omega/* imports)", () => {
+  const source = readFileSync(new URL("./first-real-model.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /from\s+["']\.\.?\//, "first-real-model.ts must not import repo-only relative files");
+  assert.doesNotMatch(source, /from\s+["']@omega\//, "first-real-model.ts must use published @future-agi/* package names");
+  assert.match(source, /await main\(process\.argv\[2\]\)/, "first-real-model.ts runs main() when executed directly");
 });

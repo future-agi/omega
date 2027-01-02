@@ -1,6 +1,6 @@
 // An application: register the agent once with createOmega, then run it with app.run, or through a
 // session that gives every run the same session id and user.
-import { agent, createOmega, createProviderFromModel } from "@omega/core";
+import { agent, createOmega, createProviderFromModel } from "@future-agi/omega-core";
 import { getWeather } from "./hello.ts";
 
 export async function main() {

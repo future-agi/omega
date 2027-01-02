@@ -1,5 +1,5 @@
 // One agent, run once: runAgent builds a one-agent app, and the provider for the model string.
-import { runAgent } from "@omega/core";
+import { runAgent } from "@future-agi/omega-core";
 import { getWeather } from "./hello.ts";
 
 export async function main() {
