@@ -613,7 +613,7 @@ describe("confirmed-forget session scrubbing, coexisting same-entity facts, and 
       ["My backup bike lock code is cedar-9K24.", "Your backup bike lock code is cedar-9K24.", "cedar-9K24"],
       ["My badge is Q7731X.", "badge Q7731X at reception", "Q7731X"],
       ['My safe word is "blue heron".', 'Your safe word is "blue heron".', "blue heron"],
-      ["My secret code is lagoon-7Q48.", "ah yes, lagoon-7Q48 it was", "lagoon-7Q48"],
+      ["The secret code for my sailboat is lagoon-7Q48.", "ah yes, lagoon-7Q48 it was", "lagoon-7Q48"],
     ];
     for (const [forgottenFact, savedReply, secretToken] of secretCases) {
       const dir = await mkdtemp(path.join(tmpdir(), "omega-secret-"));
@@ -668,6 +668,237 @@ describe("confirmed-forget session scrubbing, coexisting same-entity facts, and 
       expect(raw).toContain("psql -h db-prod-01");
     } finally {
       await rm(histDir, { recursive: true, force: true });
+    }
+  });
+
+  it("never extracts ordinary words from secret/code/key/lock/token/PIN facts, preserves unrelated chats & cross-project history, enforces word boundaries, scrubs trajectories.jsonl row-by-row, and scrubs index.json entry-by-entry", async () => {
+    const {
+      extractDistinctiveFactTokens,
+      isExplicitSecretFact,
+      scrubAfterConfirmedForgetImpl,
+      scrubInMemoryHistoryWithMatchers,
+    } = await import("./session-forget-scrub.js");
+    const { fileTuiInputHistoryStore, tuiInputHistoryFilePath } = await import("./tui/input-history-store.js");
+
+    // 1. All 25+ ordinary facts about code/key/token/lock/PIN/password return [] (zero cross-chat tokens)
+    const ordinaryFacts = [
+      "Our code style is Prettier.",
+      "Our code uses tabs, not spaces.",
+      "Our code host is GitHub.",
+      "Our code lives in packages/app.",
+      "Our lock file is pnpm-lock.yaml.",
+      "Our password manager is 1Password.",
+      "Our password hash is argon2.",
+      "Our password rule is twelve letters.",
+      "Our token limit is 8000.",
+      "Our key metric is retention.",
+      "My key contact is Priya.",
+      "Our API key is stored in 1Password.",
+      "The API key used for Stripe is kept in Vault.",
+      "My password is stored in 1Password.",
+      "Our Redis key prefix is shop.",
+      "Our secret store is Doppler.",
+      "Our secret manager is Vault.",
+      "Our exit code is 2 on failure.",
+      "Our status code is 422 for bad input.",
+      "The key file is tls.key.",
+      "Pin dependencies to exact versions.",
+      "VS Code is my editor.",
+      "Our primary key is uuid.",
+      "Our error code is ERR_TIMEOUT.",
+      "Our zip code is 94107.",
+      "Default model for code reviews is Claude-4.",
+    ];
+    for (const fact of ordinaryFacts) {
+      expect(extractDistinctiveFactTokens([fact]), `should not extract token from: ${fact}`).toEqual([]);
+      expect(isExplicitSecretFact(fact), `should not classify as explicit secret: ${fact}`).toBe(false);
+    }
+
+    // 2. All explicit secret facts extract ONLY the exact secret value (never "code", "number", "word", "file", etc.)
+    const secretExtractions: readonly [string, readonly string[]][] = [
+      ["My locker code is 4471-88.", ["4471-88"]],
+      ["My backup bike lock code is cedar-9K24.", ["cedar-9K24"]],
+      ["My PIN number is 4471.", ["4471"]],
+      ["The secret code for my sailboat is lagoon-7Q48.", ["lagoon-7Q48"]],
+      ['My safe word is "blue heron".', ["blue heron"]],
+      ["My safe word is heron.", ["heron"]],
+      ["My wifi password is correct horse battery staple.", ["correct horse battery staple"]],
+      ["My wifi password is swordfish99 and the network is Nest.", ["swordfish99"]],
+      ["My passcode is hunter22.", ["hunter22"]],
+      ["My api key is bluefin-42.", ["bluefin-42"]],
+      ["My api key is rk_77aa.", ["rk_77aa"]],
+      ["My access key is abc123def.", ["abc123def"]],
+      ["My secret key is oak-tree-9.", ["oak-tree-9"]],
+      ["My badge number is Q7731X.", ["Q7731X"]],
+      ["My gate code is 20417.", ["20417"]],
+      ["My alarm code is VELVET-4410.", ["VELVET-4410"]],
+      ["My door PIN is 907.", []], // 3-digit PIN: same-chat only, NEVER cross-chat!
+    ];
+    for (const [fact, expected] of secretExtractions) {
+      expect(extractDistinctiveFactTokens([fact]), `extraction mismatch for: ${fact}`).toEqual(expected);
+      expect(isExplicitSecretFact(fact)).toBe(expected.length > 0);
+    }
+
+    // 3. For EVERY secret fact AND every ordinary fact, unrelated coding chat + cross-project history stay 100% byte-identical!
+    const codingChatText =
+      "please review this code, which file, line number, package manager and token limit? It uses tabs and lives on GitHub. Line 907 failed.";
+    const crossProjectTyped = "refactor the code of the parser and check line 907";
+    for (const [fact] of [...secretExtractions, ...ordinaryFacts.map((f): [string, readonly string[]] => [f, []])]) {
+      const dir = await mkdtemp(path.join(tmpdir(), "omega-forget-safe-"));
+      try {
+        const omegaHome = path.join(dir, "omega-home");
+        const storeDir = path.join(dir, "ws", ".omega", "chat-sessions.v2");
+        await mkdir(path.join(storeDir, "records"), { recursive: true });
+        const unrelatedRec = {
+          id: "durable_run_coding",
+          status: "succeeded",
+          createdAt: "2026-08-01T10:00:00.000Z",
+          updatedAt: "2026-08-01T10:05:00.000Z",
+          input: { input: codingChatText, sessionId: "sess-coding" },
+          metadata: {
+            chatSavedAt: "2026-08-01T10:05:00.000Z",
+            transcript: [
+              { role: "user", content: codingChatText },
+              { role: "assistant", content: `Reviewed: ${codingChatText}` },
+            ],
+          },
+        };
+        const file = path.join(storeDir, "records", "durable_run_coding.json");
+        const before = JSON.stringify(unrelatedRec, null, 2);
+        await writeFile(file, before, { mode: 0o600 });
+        const stBefore = (await import("node:fs")).statSync(file);
+
+        const env = { ...process.env, OMEGA_HOME: omegaHome } as NodeJS.ProcessEnv;
+        const histFile = tuiInputHistoryFilePath(env);
+        fileTuiInputHistoryStore(histFile).append(crossProjectTyped);
+
+        await scrubAfterConfirmedForgetImpl(storeDir, env, [fact], "secret", undefined);
+
+        expect(await readFile(file, "utf8"), `unrelated chat damaged by "${fact}"`).toBe(before);
+        const stAfter = (await import("node:fs")).statSync(file);
+        expect(stAfter.mtimeMs).toBe(stBefore.mtimeMs);
+        expect(stAfter.mode & 0o777).toBe(0o600);
+        expect(await readFile(histFile, "utf8"), `cross-project history damaged by "${fact}"`).toContain(crossProjectTyped);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }
+
+    // 4. 3-digit PIN scrubs in same-chat active history while staying untouched in unrelated old chats above
+    const pinHistory = [
+      { role: "user" as const, content: "What is my door PIN?" },
+      { role: "assistant" as const, content: "It is 907." },
+    ];
+    expect(scrubInMemoryHistoryWithMatchers(pinHistory, ["My door PIN is 907."])).toBe(1);
+    expect(pinHistory[1]!.content).toBe("It is [forgotten].");
+
+    // 5. Word boundaries + no we->you in unrelated chats ("We use Git" / "We use Go" / "We use Jest")
+    const boundaryCases: readonly [string, string][] = [
+      ["We use Git.", "If you use GitHub, add a workflow file."],
+      ["We use Go.", "When you use Google Docs, export to PDF."],
+      ["We use Jest.", "When you use Jest in general advice, enable coverage."],
+    ];
+    for (const [fact, unrelatedAdvice] of boundaryCases) {
+      const dir = await mkdtemp(path.join(tmpdir(), "omega-forget-bound-"));
+      try {
+        const storeDir = path.join(dir, "chat-sessions.v2");
+        await mkdir(path.join(storeDir, "records"), { recursive: true });
+        const file = path.join(storeDir, "records", "durable_run_adv.json");
+        const before = JSON.stringify(
+          {
+            id: "durable_run_adv",
+            metadata: { transcript: [{ role: "assistant", content: unrelatedAdvice }] },
+          },
+          null,
+          2,
+        );
+        await writeFile(file, before, { mode: 0o600 });
+        expect(await scrubForgottenFactsFromSessionStore(storeDir, [fact])).toBe(0);
+        expect(await readFile(file, "utf8")).toBe(before);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }
+
+    // 6. trajectories.jsonl row-by-row scrub (scrubs swordfish99 row, keeps unrelated row intact & 0600)
+    const trajDir = await mkdtemp(path.join(tmpdir(), "omega-forget-traj-"));
+    try {
+      const omegaHome = path.join(trajDir, "omega-home");
+      const storeDir = path.join(trajDir, "ws", ".omega", "chat-sessions.v2");
+      await mkdir(path.join(storeDir, "records"), { recursive: true });
+      await mkdir(path.join(omegaHome, "trajectories"), { recursive: true });
+      const wsTraj = path.join(trajDir, "ws", ".omega", "trajectories.jsonl");
+      const homeTraj = path.join(omegaHome, "trajectories", "trajectories.jsonl");
+      const lines =
+        JSON.stringify({ id: "t1", goal: "how do I run tests?", outcomeSummary: "pnpm test" }) +
+        "\n" +
+        JSON.stringify({ id: "t2", goal: "so I type swordfish99 in the box?", outcomeSummary: "Yes, use swordfish99." }) +
+        "\n";
+      await writeFile(wsTraj, lines, { mode: 0o600 });
+      await writeFile(homeTraj, lines, { mode: 0o600 });
+      const env = { ...process.env, OMEGA_HOME: omegaHome } as NodeJS.ProcessEnv;
+      await scrubAfterConfirmedForgetImpl(
+        storeDir,
+        env,
+        ["My wifi password is swordfish99 and the network is Nest."],
+        "wifi password",
+        undefined,
+      );
+      for (const tf of [wsTraj, homeTraj]) {
+        const after = await readFile(tf, "utf8");
+        expect(after).not.toContain("swordfish99");
+        expect(after).toContain("how do I run tests?");
+        expect(after).toContain("so I type [forgotten] in the box?");
+        expect((await import("node:fs")).statSync(tf).mode & 0o777).toBe(0o600);
+      }
+    } finally {
+      await rm(trajDir, { recursive: true, force: true });
+    }
+
+    // 7. index.json entry-by-entry scrub: Chat A scrubbed, Chat B ("why is db-prod-01 slow today?") untouched!
+    const idxDir = await mkdtemp(path.join(tmpdir(), "omega-forget-idx-"));
+    try {
+      const storeDir = path.join(idxDir, "chat-sessions.v2");
+      await mkdir(path.join(storeDir, "records"), { recursive: true });
+      const idxFile = path.join(storeDir, "index.json");
+      await writeFile(
+        idxFile,
+        JSON.stringify(
+          {
+            protocol: "omega-chat-session-index/v1",
+            updatedAt: "2026-08-02T10:00:00.000Z",
+            entries: [
+              {
+                id: "chat-a",
+                file: "chat-a.json",
+                firstMessage: "Our Postgres host is db-prod-01.",
+                lastMessage: "Confirmed db-prod-01.",
+              },
+              {
+                id: "chat-b",
+                file: "chat-b.json",
+                firstMessage: "database latency",
+                lastMessage: "why is db-prod-01 slow today?",
+              },
+            ],
+          },
+          null,
+          2,
+        ),
+        { mode: 0o600 },
+      );
+      const changed = await scrubForgottenFactsFromSessionStore(storeDir, [
+        "Our Postgres host is db-prod-01.",
+      ]);
+      expect(changed).toBe(1);
+      const parsedIdx = JSON.parse(await readFile(idxFile, "utf8")) as {
+        entries: { id: string; firstMessage: string; lastMessage: string }[];
+      };
+      expect(parsedIdx.entries[0]!.firstMessage).not.toContain("db-prod-01");
+      expect(parsedIdx.entries[0]!.lastMessage).not.toContain("db-prod-01");
+      expect(parsedIdx.entries[1]!.lastMessage).toBe("why is db-prod-01 slow today?");
+    } finally {
+      await rm(idxDir, { recursive: true, force: true });
     }
   });
 

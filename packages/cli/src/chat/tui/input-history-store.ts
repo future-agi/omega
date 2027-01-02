@@ -262,13 +262,14 @@ import { endOfFile, isNoPlainFile, plainFileText } from "../../connect/bounded-f
 import { lookForKeysAhead, withLookedAt, type WithoutKeys } from "../typed-keys.js";
 
 function normHist(t: string): string { return t.normalize("NFC").replace(/\s+/gu, " ").trim().toLowerCase(); }
-function buildValueBoundaryRe(v: string): RegExp { let out = ""; let ws = false; for (const ch of v.trim()) { if (ch <= " ") { if (!ws) { out += "\\s+"; ws = true; } } else { ws = false; out += ".*+?^${}()|[]\\".includes(ch) ? `\\${ch}` : ch; } } return new RegExp(`(?<![A-Za-z0-9_-])${out}(?![A-Za-z0-9_-])`, "iu"); }
+function buildBoundaryRe(v: string, includeDash: boolean): RegExp { let out = ""; let ws = false; const trimmed = v.trim(); for (const ch of trimmed) { if (ch <= " ") { if (!ws) { out += "\\s+"; ws = true; } } else { ws = false; out += ".*+?^${}()|[]\\".includes(ch) ? `\\${ch}` : ch; } } const cls = includeDash ? "[A-Za-z0-9_-]" : "[A-Za-z0-9_]"; const lead = trimmed.length > 0 && regExpTest(includeDash ? /^[A-Za-z0-9_-]/u : /^[A-Za-z0-9_]/u, trimmed) ? `(?<!${cls})` : ""; const trail = trimmed.length > 0 && regExpTest(includeDash ? /[A-Za-z0-9_-]$/u : /[A-Za-z0-9_]$/u, trimmed) ? `(?!${cls})` : ""; return new RegExp(`${lead}${out}${trail}`, "iu"); }
 export function scrubInputHistoryFile(filePath: string, facts: readonly string[], forgetQuery?: string, secretValues?: readonly string[]): { readonly scrubbed: number } {
   const needles = new Set<string>();
   for (const raw of facts) { const n = normHist(raw); if (n.length >= 4) needles.add(n); let e = n.length; while (e > 0 && ".!?。।".includes(n[e - 1]!)) e -= 1; const p = n.slice(0, e).trim(); if (p.length >= 4) needles.add(p); }
-  const secretRes = (secretValues ?? []).filter((v) => v.trim().length >= 4).map(buildValueBoundaryRe);
+  const needleRes = [...needles].map((nd) => buildBoundaryRe(nd, false));
+  const secretRes = (secretValues ?? []).filter((v) => v.trim().length >= 4).map((v) => buildBoundaryRe(v, true));
   const qNorm = forgetQuery !== undefined ? normHist(forgetQuery) : "";
-  if (needles.size === 0 && secretRes.length === 0 && qNorm.length < 2) return { scrubbed: 0 };
+  if (needleRes.length === 0 && secretRes.length === 0 && qNorm.length < 2) return { scrubbed: 0 };
   try {
     if (!existsSync(filePath) || isNoPlainFile(filePath)) return { scrubbed: 0 };
     let scrubbed = 0;
@@ -279,7 +280,7 @@ export function scrubInputHistoryFile(filePath: string, facts: readonly string[]
       try { const o: unknown = JSON.parse(t); if (o !== null && typeof o === "object" && typeof (o as { text?: unknown }).text === "string") text = (o as { text: string }).text; } catch {}
       const n = normHist(text);
       if (n.length === 0) return undefined;
-      for (const nd of needles) if (n.includes(nd)) { scrubbed += 1; return ""; }
+      for (const re of needleRes) if (regExpTest(re, n)) { scrubbed += 1; return ""; }
       for (const re of secretRes) if (regExpTest(re, text)) { scrubbed += 1; return ""; }
       if (qNorm.length >= 2 && regExpTest(/^\/forget\b/iu, n) && n.includes(qNorm)) { scrubbed += 1; return ""; }
       return undefined;
