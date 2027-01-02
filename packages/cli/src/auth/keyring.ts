@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { cleanupFutureAgiMcpTokenFiles } from "../chat/mcp-token-store.js";
 import { mayClose } from "../chat/omega-dir.js";
 import {
   DEFAULT_GATEWAY_URL,
@@ -423,6 +424,7 @@ export function removeProviderCredential(
 ): { readonly ok: boolean; readonly removed: boolean; readonly activeProvider: AuthProviderId } {
   const keyring = loadAuthKeyring(env);
   if (!keyring.providers[provider]) {
+    if (provider === "future-agi") cleanupFutureAgiMcpTokenFiles(env);
     return { ok: true, removed: false, activeProvider: keyring.activeProvider };
   }
   const nextProviders: Partial<Record<AuthProviderId, StoredProviderCredential>> = { ...keyring.providers };
@@ -439,6 +441,7 @@ export function removeProviderCredential(
     ...(provider === "future-agi" ? {} : keyring.legacyGateway ? { legacyGateway: keyring.legacyGateway } : {})
   };
   writeKeyringAtomic(nextKeyring, env);
+  if (provider === "future-agi") cleanupFutureAgiMcpTokenFiles(env);
   return { ok: true, removed: true, activeProvider: nextActive };
 }
 
@@ -451,16 +454,20 @@ export function removeProviderCredential(
 export function removeGatewayCredentialOnly(env: NodeJS.ProcessEnv = process.env): boolean {
   const keyring = loadAuthKeyring(env);
   if (!keyring.providers["future-agi"]) {
+    cleanupFutureAgiMcpTokenFiles(env);
     return false;
   }
   const otherProviders = Object.keys(keyring.providers).filter((id) => id !== "future-agi");
   if (otherProviders.length > 0) {
-    return removeProviderCredential("future-agi", env).removed;
+    const removed = removeProviderCredential("future-agi", env).removed;
+    cleanupFutureAgiMcpTokenFiles(env);
+    return removed;
   }
   const filePath = resolveGatewayAuthPath(env);
   if (existsSync(filePath)) {
     unlinkSync(filePath);
   }
+  cleanupFutureAgiMcpTokenFiles(env);
   return true;
 }
 

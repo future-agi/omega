@@ -293,3 +293,5 @@ export function withdrawnConnectorNote(connector: WithdrawnConnector): string {
       : `${connector.label} has no recipe: the reference server it used is archived upstream and gets no fixes`;
   return `${why}. To use a server you have reviewed, add it as your own entry: \`omega mcp add ${connector.id} <command> [args…]\` or \`omega mcp add ${connector.id} --url <https://…>\``;
 }
+
+export { buildFutureAgiConsoleConnectUrl, searchFutureAgiGatewayConnectors, type GatewayBrowserConnectOutcome, type GatewayConnectorSearchHit } from "./futureagi-gateway-connectors.js";

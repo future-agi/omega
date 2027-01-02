@@ -146,7 +146,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     writes: [],
     other: ["settings.json", "opencode.json", "mcp.json", "langgraph.json", "mem0.json", "config.json", "composio.json"]
   },
-  [cli("chat/mcp-token-store.ts")]: { writes: ["mcp-tokens.json", "mcp-oauth-receipts.json"] },
+  [cli("chat/mcp-token-store.ts")]: { writes: ["mcp-tokens.json", "mcp-oauth-receipts.json", "mcp-futureagi-owner.json"] },
   [cli("chat/mcp-secrets.ts")]: { writes: ["mcp-secrets.json"] },
   [cli("chat/mcp-earlier-servers.ts")]: { writes: ["mcp-servers.json"] },
   [cli("chat/tui/map-servers-notice.ts")]: { writes: ["mcp-map-servers.json"] },

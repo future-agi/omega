@@ -116,6 +116,11 @@ function structuredContentState(name: string, content: unknown): SettledToolStat
     return typeof content === "string" && textProvesNonzeroExit(name, content) ? "failed" : undefined;
   }
   if (content.ok === false) return isRefusedLookup(name, content) || areAllDone(content) ? "ok" : "failed";
+  const structured = ownField(content, "structuredContent");
+  if (isRecord(structured)) {
+    const structuredStatus = ownField(structured, "status");
+    if (structuredStatus === "auth_required" || structuredStatus === "approval_required") return "failed";
+  }
 
   if (isShellTool(name)) {
     for (const key of ["exitCode", "exit_code", "code", "status"] as const) {

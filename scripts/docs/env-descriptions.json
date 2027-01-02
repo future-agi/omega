@@ -2290,6 +2290,10 @@
     "OMEGA_WEB_FETCH_USER_AGENT": {
       "group": "Chat and the terminal CLI",
       "description": "User agent `web_fetch` sends from chat and `omega web`: printable ASCII, at most 256 characters. Unset or invalid, it is `OmegaBot/1.0 (+https://docs.futureagi.com/)`."
+    },
+    "OMEGA_AUTO_ATTACH_MCP": {
+      "group": "Chat and the terminal CLI",
+      "description": "Set to `0`, `false`, `off` or `no` to disable automatic in-memory attachment of the signed-in Future AGI MCP gateway (`${gatewayUrl}/mcp`) and gateway connector discovery (`packages/cli/src/chat/futureagi-gateway-mcp.ts`)."
     }
   },
   "notEnv": []

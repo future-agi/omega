@@ -335,6 +335,7 @@ function isMcpContextTool(tool: McpSmartRoutingToolDescriptor): boolean {
 export interface McpSmartRoutingServerHint {
   readonly name: string;
   readonly deferLoading?: boolean | readonly string[];
+  readonly eagerTools?: readonly string[];
 }
 
 export interface McpSmartRoutingToolDescriptor {
@@ -448,6 +449,17 @@ export function computeMcpSmartRoutingPlan(input: {
       .filter((s) => Object.hasOwn(s, "deferLoading") && s.deferLoading === true)
       .map((s) => normalizedServerPrefix(s.name).toLowerCase())
   );
+  const explicitEagerToolNames = new Set<string>();
+  for (const server of servers) {
+    const rawNames = Object.hasOwn(server, "eagerTools") ? server.eagerTools : undefined;
+    if (!Array.isArray(rawNames) || rawNames.length === 0) continue;
+    const prefix = normalizedServerPrefix(server.name).toLowerCase();
+    for (const rawName of rawNames) {
+      if (typeof rawName === "string" && rawName.trim().length > 0) {
+        explicitEagerToolNames.add(`${prefix}${rawName.trim().toLowerCase()}`);
+      }
+    }
+  }
 
   const overThreshold = countedMcpTools > threshold;
   const deferContextTools = totalMcpTools > threshold && countedMcpTools < totalMcpTools;
@@ -460,7 +472,7 @@ export function computeMcpSmartRoutingPlan(input: {
   const deferredToolNames: string[] = [];
   for (const tool of input.mcpTools) {
     const lower = tool.name.toLowerCase();
-    const explicitlyEager = [...eagerPrefixes].some((prefix) => lower.startsWith(prefix));
+    const explicitlyEager = explicitEagerToolNames.has(lower) || [...eagerPrefixes].some((prefix) => lower.startsWith(prefix));
     if (explicitlyEager) {
       eagerToolNames.push(tool.name);
       continue;

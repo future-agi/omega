@@ -951,7 +951,7 @@ async function discoverBenchmarkPlatformTools(
     // The isolated run's environment, not the host's: search keys come only from what the run was given.
     env,
     ...(fetchImpl === undefined ? {} : { fetchImpl }),
-    enableBrowser: false
+    enableBrowser: false, benchmarkIsolated: true
   });
   if (config.browserOrigins.length === 0) return platform;
 
@@ -1401,7 +1401,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   });
   const discoverPlatformTools = options.discoverPlatformTools ?? (() => benchmarkIsolation === undefined
     ? discoverPlatformAgentTools({
-      env: runtimeEnv,
+      env: runtimeEnv, ...(options.config.gateway !== undefined ? { gatewayConfig: { gateway: options.config.gateway } } : {}), ...(options.isFutureAgiMcpDisabled !== undefined ? { isGatewayMcpDisabled: options.isFutureAgiMcpDisabled } : {}),
       // The same transport the default web_search and web_fetch use, so a keyed search port stays on it too.
       ...(options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }),
       browserHeadless: !browserVisible,
@@ -1432,6 +1432,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const pluginServers = benchmarkIsolation === undefined
     ? mergePluginMcpServers(options.config.mcpServers ?? [], { env: runtimeEnv, ...(options.pluginDirectories !== undefined ? { pluginDirectories: options.pluginDirectories } : {}) })
     : undefined;
+  const startupMcpServers = benchmarkIsolation === undefined
+    ? mergeAutoAttachedFutureAgiMcpServer(pluginServers?.servers ?? [], { config: options.config, env: runtimeEnv })
+    : [];
   // Every client the startup bridge opens, kept so `dispose()` can stop the stdio children.
   const openMcpClients = new Set<McpClient>();
   const lateMcpTools: ChatMcpLateTools[] = [];
@@ -1450,7 +1453,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     (options.io.stderr ?? process.stderr).write(`omega chat: ${maskForDisplay(withProjectProfile(line, options.io.profile))}\n`);
   };
   const mcp: ChatMcpBridgeResult = await loadMcpTools(
-    pluginServers?.servers ?? [],
+    startupMcpServers,
     options.io,
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
@@ -1887,6 +1890,8 @@ export interface CreateChatToolRuntimeOptions {
   readonly pageRules?: () => ReadingChat;
   /** Optional sandbox policy overrides (network policy, egress allowlist, shell confinement). */
   readonly sandboxPolicyOptions?: import("./sandbox-policy.js").ChatSandboxPolicyOptions;
+  /** Optional callback returning true when the managed Future AGI MCP server was disabled for this session. */
+  readonly isFutureAgiMcpDisabled?: () => boolean;
 }
 
 import { ownField } from "../own-fields.js";
@@ -1894,3 +1899,5 @@ import { withoutOwnFolders } from "./own-folder.js";
 import { withUsualLimit } from "./usual-command-limit.js";
 import type { RunShellJobs } from "@omega/core";
 import { typesOnlyInto } from "./typed-input.js";
+
+import { mergeAutoAttachedFutureAgiMcpServer } from "./futureagi-gateway-mcp.js";

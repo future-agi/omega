@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { lstatSync, mkdirSync, rmdirSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, rmdirSync, unlinkSync } from "node:fs";
 import { connectHomeDir } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import {
@@ -553,3 +553,30 @@ export function mcpStoreNotes(env: NodeJS.ProcessEnv = process.env, withSecrets 
 // Imports are hoisted; these sit last so the lines above keep the numbers the docs cite.
 import { ownCopy, ownField } from "../own-fields.js";
 import { assertMcpSecretsCanBeSaved } from "./mcp-secrets.js";
+
+export const FUTUREAGI_MCP_TOKEN_SERVER_NAME = "futureagi";
+export const FUTUREAGI_MCP_OAUTH_OWNER_FILENAME = "mcp-futureagi-owner.json";
+
+/** Path to the profile-scoped owner sidecar stored beside `mcp-tokens.json`. */
+export function resolveFutureAgiMcpOAuthOwnerPath(env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(connectHomeDir(env), FUTUREAGI_MCP_OAUTH_OWNER_FILENAME);
+}
+
+/**
+ * Remove stored OAuth credentials and account-ownership metadata for the managed
+ * `"futureagi"` MCP server. Invoked by every Future AGI logout path (`omega logout`,
+ * `omega auth logout`, and TUI `/logout`).
+ */
+export function cleanupFutureAgiMcpTokenFiles(env: NodeJS.ProcessEnv = process.env): void {
+  try {
+    const ownerPath = resolveFutureAgiMcpOAuthOwnerPath(env);
+    if (existsSync(ownerPath)) unlinkSync(ownerPath);
+  } catch {
+    // Ignore missing or unreadable owner sidecar during logout cleanup.
+  }
+  try {
+    removeMcpToken(FUTUREAGI_MCP_TOKEN_SERVER_NAME, env);
+  } catch {
+    // Ignore missing or unreadable token store during logout cleanup.
+  }
+}

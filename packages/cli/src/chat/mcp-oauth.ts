@@ -231,6 +231,7 @@ async function exchangeCode(opts: {
   readonly redirectUri: string;
   readonly fetch: typeof fetch;
   readonly now: () => number;
+  readonly signal?: AbortSignal;
 }): Promise<TokenResponse> {
   const body = new URLSearchParams({
     grant_type: "authorization_code",
@@ -240,7 +241,7 @@ async function exchangeCode(opts: {
     code_verifier: opts.verifier,
     ...(opts.provider.resource !== undefined ? { resource: opts.provider.resource } : {})
   });
-  const { response, secretValues } = await postToTokenEndpoint(opts.fetch, opts.provider.tokenUrl, body, opts.provider.clientSecret);
+  const { response, secretValues } = await postToTokenEndpoint(opts.fetch, opts.provider.tokenUrl, body, opts.provider.clientSecret, opts.signal);
   if (!response.ok) {
     throw new McpOAuthError(`token exchange failed: ${response.status} ${await safeText(response, [opts.code, opts.verifier, ...secretValues])}`, response.status);
   }
@@ -275,12 +276,12 @@ interface BrowserCallback {
  * Resolve when the browser brings a code back; reject on a refusal, a wrong or missing state or timeout. The page says
  * that nobody is signed in then; after a code it waits for {@link BrowserCallback.showPage}.
  */
-function waitForCallback(server: Server, timeoutMs: number, callbackPath: string, expectedState: string): Promise<BrowserCallback> {
+function waitForCallback(server: Server, timeoutMs: number, callbackPath: string, expectedState: string, signal?: AbortSignal): Promise<BrowserCallback> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      showPage(false);
-      reject(new McpOAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`));
-    }, timeoutMs);
+    if (signal?.aborted === true) {
+      reject(new McpOAuthError("OAuth login cancelled."));
+      return;
+    }
     // More than one when the browser asks for the page again; one that comes after the answer gets the same answer.
     const waiting: ServerResponse[] = [];
     let shown: boolean | undefined;
@@ -295,6 +296,26 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath: string
       shown = signedIn;
       answer(signedIn, waiting.splice(0));
     };
+    let settled = false;
+    const cleanup = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onAbort = (): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      showPage(false);
+      reject(new McpOAuthError("OAuth login cancelled."));
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      showPage(false);
+      reject(new McpOAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`));
+    }, timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
     server.on("request", (req, res) => {
       const url = URL.parse(req.url ?? "/", "http://127.0.0.1");
       if (url?.pathname !== callbackPath) {
@@ -311,7 +332,13 @@ function waitForCallback(server: Server, timeoutMs: number, callbackPath: string
       const failure = (state || code) && !safeStateEqual(state, expectedState)
         ? new McpOAuthError("state mismatch — possible CSRF; aborting.")
         : authorizationRefusal(url.searchParams) ?? (!code ? new McpOAuthError("callback had no authorization code.") : undefined);
-      clearTimeout(timer);
+      if (settled) {
+        if (failure !== undefined) answer(false, [res]);
+        else waiting.push(res);
+        return;
+      }
+      settled = true;
+      cleanup();
       if (failure !== undefined) {
         answer(false, [res]);
         // Not the person's own page when a good code is at work already.
@@ -343,6 +370,8 @@ export interface McpLoginOptions {
   readonly driveCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
   /** Runs once the server gave a token and before it is stored. When it throws, nothing is stored and nobody is signed in. */
   readonly beforeSave?: () => void;
+  /** Cancels the loopback callback wait and token exchange immediately (e.g. on sign-out). */
+  readonly signal?: AbortSignal;
 }
 
 export interface McpLoginResult {
@@ -386,6 +415,9 @@ export async function loginMcpServer(options: McpLoginOptions): Promise<McpLogin
       updatedAt: new Date(now()).toISOString(),
       source: "login"
     };
+    if (options.signal?.aborted === true) {
+      throw new McpOAuthError("OAuth login cancelled.");
+    }
     options.beforeSave?.();
     const saved = setMcpToken(record, env);
     const receipt = appendMcpOAuthReceipt({
@@ -414,6 +446,9 @@ interface RunLoginInternal extends McpLoginOptions {
 }
 
 async function runLoopbackLogin(o: RunLoginInternal): Promise<McpLoginResult> {
+  if (o.signal?.aborted === true) {
+    throw new McpOAuthError("OAuth login cancelled.");
+  }
   const fixed = o.provider.redirectUri !== undefined ? new URL(o.provider.redirectUri) : undefined;
   const bindPort = fixed !== undefined ? Number(fixed.port) : 0;
   const callbackPath = fixed?.pathname ?? "/callback";
@@ -427,7 +462,7 @@ async function runLoopbackLogin(o: RunLoginInternal): Promise<McpLoginResult> {
     await o.openBrowser?.(authorizeUrl);
     callback = o.driveCallback
       ? o.driveCallback(authorizeUrl, redirectUri)
-      : await waitForCallback(server, o.timeoutMs ?? 300_000, callbackPath, o.pkce.state);
+      : await waitForCallback(server, o.timeoutMs ?? 300_000, callbackPath, o.pkce.state, o.signal);
     const { code, state } = callback;
     if (!code) {
       throw new McpOAuthError("authorization was not completed (no code).");
@@ -435,14 +470,18 @@ async function runLoopbackLogin(o: RunLoginInternal): Promise<McpLoginResult> {
     if (!state || !safeStateEqual(state, o.pkce.state)) {
       throw new McpOAuthError("state mismatch — possible CSRF; aborting.");
     }
-    const result = o.keep(await exchangeCode({ provider: o.provider, code, verifier: o.pkce.verifier, redirectUri, fetch: o.fetch, now: o.now }));
+    const result = o.keep(await exchangeCode({ provider: o.provider, code, verifier: o.pkce.verifier, redirectUri, fetch: o.fetch, now: o.now, ...(o.signal !== undefined ? { signal: o.signal } : {}) }));
     signedIn = true;
     return result;
   } finally {
     callback?.showPage?.(signedIn);
     server.close();
-    // A browser may keep a connection open that asks for nothing: give a late request its answer, then let go of it.
-    setTimeout(() => server.closeAllConnections(), 1_000).unref();
+    if (Boolean(o.signal?.aborted)) {
+      server.closeAllConnections();
+    } else {
+      // A browser may keep a connection open that asks for nothing: give a late request its answer, then let go of it.
+      setTimeout(() => server.closeAllConnections(), 1_000).unref();
+    }
   }
 }
 

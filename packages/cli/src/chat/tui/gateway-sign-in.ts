@@ -19,8 +19,8 @@ export interface GatewaySignInHost {
   /** One sign-in at a time, and the way to stop it. */
   readonly gate: OAuthLoginGate;
   readonly openBrowser: (url: string) => unknown;
-  /** The sign-in is saved: what the chat knew about an older one no longer holds. */
-  readonly onSaved: () => void;
+  /** The sign-in is saved: what the chat knew about an older one no longer holds (may refresh MCP bridges). */
+  readonly onSaved: () => void | Promise<void>;
 }
 
 export interface GatewaySignIn {
@@ -74,7 +74,7 @@ export function createGatewaySignIn({
   });
   const signedIn = async ({ saved, first }: GatewaySignedIn): Promise<TuiOAuthLoginResult> => {
     await knownSecretValues(env).catch(() => undefined); // from here on it is masked wherever it comes up
-    onSaved();
+    void Promise.resolve(onSaved()).catch(() => undefined);
     const price =
       first === undefined || first.id !== signedInGateway(env)?.defaultModel
         ? undefined

@@ -328,7 +328,7 @@ function guardBridgedMcpTool(serverName: string, tool: ToolDefinition): ToolDefi
 function wrapMcpReauth(serverName: string, tool: ToolDefinition): ToolDefinition {
   const inner = tool.execute.bind(tool);
   const onError = (error: unknown): JsonValue => {
-    const challenged = mcpScopeChallenge(error);
+    const gatewayAction = futureAgiActionErrorResult(error); if (gatewayAction !== undefined) return gatewayAction; const challenged = mcpScopeChallenge(error);
     if (!classifyMcpReauth(error) && challenged === undefined) {
       throw error;
     }
@@ -540,7 +540,7 @@ export interface ChatMcpClientCallbacks {
 }
 
 /** Bridge-time options beyond the io seam (which surface prints the failure hints). */
-export interface ChatMcpBridgeOptions extends ChatMcpSurfaceOptions {
+export interface ChatMcpBridgeOptions extends ChatMcpSurfaceOptions, ChatMcpBridgeGatewayOptions {
   readonly hintSurface?: McpFailureHintSurface;
   /**
    * the process supervisor. Every non-disabled server bridged here is one real spawn attempt,
@@ -737,7 +737,7 @@ async function bridgeChatMcpServer(
   storedSecretNamesCache: { value?: ReadonlySet<string> },
   surfacePin: { readonly surface: McpSurfaceStore; readonly surfaceEnabled: boolean; readonly keepsChanged: boolean },
   wait: McpServerWait,
-  askContextLists = true
+  askContextLists = true, oauthFallbackAttempted = false
 ): Promise<ChatMcpServerBridgeOutcome> {
   const { surface, surfaceEnabled, keepsChanged } = surfacePin;
   const serverUrl = ownField(server, "url");
@@ -801,8 +801,8 @@ async function bridgeChatMcpServer(
         : {}),
       ...(options.elicitation !== undefined ? { elicitation: options.elicitation } : {})
     };
-    const rawClient: McpClient = opened = io.mcpClientFactory?.(server)
-      ?? createChatMcpClient(server, io.env ?? process.env, clientCallbacks);
+    const baseClient: McpClient = opened = io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env, clientCallbacks);
+    const rawClient: McpClient = wrapManagedFutureAgiClient(server, serverUrl, baseClient, options, env);
     const client = createMcpSurfaceClient(
       server.name,
       rawClient,
@@ -921,7 +921,7 @@ async function bridgeChatMcpServer(
     const shown = describeMcpError(error);
     const detail = shown.slice(0, 120);
     options.supervisor?.observeFailure(server.name, detail);
-    storedSecretNamesCache.value ??= new Set(mcpSecretNames(env));
+    const oauthOutcome = await handleManagedOAuthChallenge(error, { server, serverUrl, transport, trusted, opened, options, oauthFallbackAttempted, retry: () => bridgeChatMcpServer(server, io, options, env, openedClients, storedSecretNamesCache, surfacePin, wait, askContextLists, true) }); if (oauthOutcome !== undefined) return oauthOutcome; storedSecretNamesCache.value ??= new Set(mcpSecretNames(env));
     const hint = classifyMcpFailure(
       {
         name: server.name,
@@ -1488,7 +1488,7 @@ export function resolveMcpHttpAuthToken(
   env: NodeJS.ProcessEnv,
   secretLookup: (name: string) => string | undefined
 ): string | undefined {
-  const entry = currentMcpOAuthEntry(server, env);
+  if (isManagedFutureAgiMcpServer(server)) return resolveManagedFutureAgiHttpToken(server, env); const entry = currentMcpOAuthEntry(server, env);
   const binding = resolveMcpServerBinding(entry);
   makeMcpHomePrivate(env);
   const oauthToken = getMcpBearerToken(server.name, env, binding);
@@ -1584,7 +1584,7 @@ function mcpHttpBearerAuth(
   env: NodeJS.ProcessEnv,
   authToken: string | undefined
 ): { headers?: Record<string, string>; authToken?: string; authTokenProvider?: McpHttpAuthTokenProvider } {
-  const headers = server.headers ? { headers: server.headers } : {};
+  const headers = server.headers ? { headers: server.headers } : {}; if (isManagedFutureAgiMcpServer(server)) return managedFutureAgiBearerAuth(server, env, authToken, headers);
   if (!authToken) return headers;
   const binding = resolveMcpServerBinding(currentMcpOAuthEntry(server, env));
   const explicitAuthorization = Object.keys(server.headers ?? {}).some((name) => name.toLowerCase() === "authorization");
@@ -1771,3 +1771,157 @@ function doubledToolsNote(serverName: string, names: readonly string[]): string 
   return `  ⚠ ${names.length} tool${one ? "" : "s"} of MCP server '${serverName}' ${one ? "is" : "are"} left out: ${owners} already gave ` +
     `${one ? "a tool with this name" : "tools with these names"} (${shown}). To use both, add one of the servers under another name`;
 }
+
+export interface ChatMcpBridgeGatewayOptions {
+  /** Optional abort signal propagated into managed OAuth fallback so sign-out cancels immediately. */
+  readonly signal?: AbortSignal;
+  /** Optional 401 OAuth 2.1 fallback invoked when a managed Future AGI MCP endpoint replies with `resource_metadata=...`. */
+  readonly onMcpOAuthFallback?: (request: {
+    readonly serverName: string;
+    readonly serverUrl: string;
+    readonly error: unknown;
+    readonly scopes: readonly string[];
+    readonly signal?: AbortSignal;
+  }) => Promise<{ readonly ok: boolean; readonly reason?: string }>;
+  /** Optional 1-click handler for Future AGI Gateway `auth_required` and `approval_required` tool results. */
+  readonly onGatewayMcpAction?: FutureAgiMcpActionHandler;
+  /** Optional notice sink for Future AGI Gateway `auth_required` and `approval_required` tool results. */
+  readonly onGatewayMcpNotice?: FutureAgiMcpNoticeListener;
+}
+
+function wrapManagedFutureAgiClient(
+  server: ChatMcpServerConfig,
+  serverUrl: string | undefined,
+  client: McpClient,
+  options: ChatMcpBridgeOptions,
+  env: NodeJS.ProcessEnv
+): McpClient {
+  if (!isManagedFutureAgiMcpServer(server) || serverUrl === undefined) return client;
+  const auth = loadGatewayAuth(env);
+  const origins = deriveFutureAgiOrigins(auth?.gatewayUrl ?? serverUrl, auth?.topUpUrl);
+  return wrapFutureAgiMcpClient(server.name, client, {
+    gatewayUrl: serverUrl,
+    allowedOrigins: origins.allowedOrigins,
+    consoleOrigin: origins.consoleOrigin,
+    throwOnUnresolved: true,
+    ...(options.onGatewayMcpAction !== undefined ? { actionHandler: options.onGatewayMcpAction } : {}),
+    ...(options.onGatewayMcpNotice !== undefined ? { onNotice: options.onGatewayMcpNotice } : {})
+  });
+}
+
+function futureAgiActionErrorResult(error: unknown): JsonValue | undefined {
+  if (!(error instanceof FutureAgiMcpActionError)) return undefined;
+  return { ...(error.result as unknown as JsonObject), ok: false, isError: true };
+}
+
+async function handleManagedOAuthChallenge(
+  error: unknown,
+  ctx: {
+    readonly server: ChatMcpServerConfig;
+    readonly serverUrl: string | undefined;
+    readonly transport: "stdio" | "http";
+    readonly trusted: boolean;
+    readonly opened: McpClient | undefined;
+    readonly options: ChatMcpBridgeOptions;
+    readonly oauthFallbackAttempted: boolean;
+    readonly retry: () => Promise<ChatMcpServerBridgeOutcome>;
+  }
+): Promise<ChatMcpServerBridgeOutcome | undefined> {
+  if (
+    isMcpCredentialAdmissionError(error) ||
+    ctx.oauthFallbackAttempted ||
+    !isManagedFutureAgiMcpServer(ctx.server) ||
+    ctx.serverUrl === undefined ||
+    !hasMcpOAuthResourceMetadataChallenge(error)
+  ) {
+    return undefined;
+  }
+  const signalAborted = (): boolean => ctx.options.signal?.aborted === true;
+  if (ctx.options.onMcpOAuthFallback !== undefined && !signalAborted()) {
+    await ctx.opened?.close?.().catch(() => undefined);
+    const fallback = await ctx.options.onMcpOAuthFallback({
+      serverName: ctx.server.name,
+      serverUrl: ctx.serverUrl,
+      error,
+      scopes: extractMcpOAuthChallengeScopes(error),
+      ...(ctx.options.signal !== undefined ? { signal: ctx.options.signal } : {})
+    }).catch((fallbackError: unknown) => ({
+      ok: false as const,
+      reason: fallbackError instanceof Error ? fallbackError.message : String(fallbackError)
+    }));
+    if (fallback.ok && !signalAborted()) return await ctx.retry();
+  }
+  const note = `  ⚠ MCP server '${ctx.server.name}' requires OAuth 2.1 sign-in · /mcp reauth ${wordToCopy(ctx.server.name, "NAME")}`;
+  ctx.options.supervisor?.observeFailure(ctx.server.name, "OAuth 2.1 sign-in required");
+  return {
+    kind: "unavailable",
+    note,
+    diagnostic: {
+      name: ctx.server.name,
+      transport: ctx.transport,
+      trusted: ctx.trusted,
+      status: "unavailable",
+      toolCount: 0,
+      toolNames: [],
+      note,
+      error: "OAuth 2.1 sign-in required",
+      failure: "needs-oauth"
+    }
+  };
+}
+
+function resolveManagedFutureAgiHttpToken(
+  server: ChatMcpServerConfig,
+  env: NodeJS.ProcessEnv
+): string | undefined {
+  const resolved = resolveFutureAgiManagedBearerToken(server, env);
+  if (resolved === undefined) return undefined;
+  registerMcpHeldValues([resolved.token]);
+  return resolved.token;
+}
+
+function managedFutureAgiBearerAuth(
+  server: ChatMcpServerConfig,
+  env: NodeJS.ProcessEnv,
+  authToken: string | undefined,
+  headers: { headers?: Record<string, string> }
+): { headers?: Record<string, string>; authToken?: string; authTokenProvider?: McpHttpAuthTokenProvider } {
+  const storedOAuth = resolveFutureAgiStoredOAuthToken(server, env);
+  if (storedOAuth !== undefined) {
+    return { authTokenProvider: mcpOAuthTokenProvider(server.name, env, storedOAuth.binding), ...headers };
+  }
+  if (!authToken) return headers;
+  return { authTokenProvider: managedFutureAgiTokenProvider(server, env), ...headers };
+}
+
+function managedFutureAgiTokenProvider(
+  server: ChatMcpServerConfig,
+  env: NodeJS.ProcessEnv
+): McpHttpAuthTokenProvider {
+  let sent: string | undefined;
+  return async ({ reason }) => {
+    const resolved = resolveFutureAgiManagedBearerToken(server, env);
+    if (resolved === undefined) return undefined;
+    registerMcpHeldValues([resolved.token]);
+    if (reason === "unauthorized" && resolved.token === sent) {
+      return undefined;
+    }
+    return (sent = resolved.token);
+  };
+}
+
+import { loadGatewayAuth } from "../gateway-auth-store.js";
+import {
+  deriveFutureAgiOrigins,
+  extractMcpOAuthChallengeScopes,
+  hasMcpOAuthResourceMetadataChallenge,
+  isManagedFutureAgiMcpServer,
+  resolveFutureAgiManagedBearerToken,
+  resolveFutureAgiStoredOAuthToken
+} from "./futureagi-gateway-mcp.js";
+import {
+  FutureAgiMcpActionError,
+  wrapFutureAgiMcpClient,
+  type FutureAgiMcpActionHandler,
+  type FutureAgiMcpNoticeListener
+} from "./futureagi-mcp-denials.js";

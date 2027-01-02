@@ -743,15 +743,28 @@ function catalogModels(rows: unknown): GatewayCatalogModel[] {
 /** The tools that can be listed: one without a name is left out. */
 function catalogTools(rows: unknown): GatewayCatalogTool[] {
   return (Array.isArray(rows) ? rows : []).flatMap((row: unknown): GatewayCatalogTool[] => {
-    const name = isRecord(row) ? asString(ownProp(row, "name")) : undefined;
-    if (!isRecord(row) || name === undefined) return [];
-    return [{
-      id: asString(ownProp(row, "id")) ?? name,
-      name,
-      connector: asString(ownProp(row, "connector")) ?? "gateway",
-      category: asString(ownProp(row, "category")) ?? "",
-      description: asString(ownProp(row, "description")) ?? ""
-    }];
+    if (!isRecord(row)) return [];
+    const nestedTool = ownProp(row, "tool");
+    const nestedRecord = isRecord(nestedTool) ? nestedTool : undefined;
+    const fullName = asString(ownProp(row, "full_name"));
+    const directName = asString(ownProp(row, "name"));
+    const nestedName = nestedRecord !== undefined ? asString(ownProp(nestedRecord, "name")) : undefined;
+    const name = directName ?? nestedName ?? fullName;
+    if (name === undefined) return [];
+    const id = asString(ownProp(row, "id")) ?? fullName ?? name;
+    const connector =
+      asString(ownProp(row, "connector")) ??
+      (nestedRecord !== undefined ? asString(ownProp(nestedRecord, "connector")) : undefined) ??
+      "gateway";
+    const category =
+      asString(ownProp(row, "category")) ??
+      (nestedRecord !== undefined ? asString(ownProp(nestedRecord, "category")) : undefined) ??
+      "";
+    const description =
+      asString(ownProp(row, "description")) ??
+      (nestedRecord !== undefined ? asString(ownProp(nestedRecord, "description")) : undefined) ??
+      "";
+    return [{ id, name, connector, category, description }];
   });
 }
 
@@ -784,7 +797,7 @@ export async function searchGatewayTools(
     ? await fetchFn(`${base}/v1/tools/search`, {
         method: "POST",
         headers: { "content-type": "application/json", ...auth },
-        body: JSON.stringify({ query, limit })
+        body: JSON.stringify({ query, top_k: limit })
       })
     : await fetchFn(`${base}/v1/tools?limit=${limit}`, {
         method: "GET",
@@ -795,10 +808,10 @@ export async function searchGatewayTools(
   }
   const answer: unknown = await res.json();
   const body = isRecord(answer) ? answer : {};
-  const tools = catalogTools(ownProp(body, "tools"));
+  const tools = catalogTools(ownProp(body, "tools") ?? ownProp(body, "results") ?? ownProp(body, "data"));
   return {
-    total: asNumber(ownProp(body, "total")) ?? tools.length,
-    matched: asNumber(ownProp(body, "matched")) ?? tools.length,
+    total: asNumber(ownProp(body, "total")) ?? asNumber(ownProp(body, "tool_count")) ?? tools.length,
+    matched: asNumber(ownProp(body, "matched")) ?? asNumber(ownProp(body, "total_matched")) ?? tools.length,
     tools
   };
 }

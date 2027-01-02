@@ -374,12 +374,12 @@ function pickInstructionCaps(raw: unknown): ChatConfig["instructions"] {
 function pickChatGatewayConfig(raw: unknown): ChatGatewayConfig | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const record = raw as Record<string, unknown>;
-  if (!Object.hasOwn(record, "contextWindow")) return undefined;
-  const contextWindow = record.contextWindow;
-  if (typeof contextWindow === "number" && Number.isSafeInteger(contextWindow) && contextWindow > 0) {
-    return { contextWindow };
-  }
-  return undefined;
+  const contextWindow = Object.hasOwn(record, "contextWindow") && typeof record.contextWindow === "number" && Number.isSafeInteger(record.contextWindow) && record.contextWindow > 0 ? record.contextWindow : undefined;
+  const autoAttachMcp = Object.hasOwn(record, "autoAttachMcp") && typeof record.autoAttachMcp === "boolean" ? record.autoAttachMcp : undefined;
+  if (contextWindow === undefined && autoAttachMcp === undefined) return undefined;
+  return {
+    ...(contextWindow !== undefined ? { contextWindow } : {}), ...(autoAttachMcp !== undefined ? { autoAttachMcp } : {})
+  };
 }
 
 function pickChatWorktreeConfig(raw: unknown): ChatWorktreeConfig | undefined {
@@ -1482,7 +1482,7 @@ function mergeNestedConfig(user: ChatConfig, project: ChatConfig): Pick<ChatConf
   }
   const gateway = mergeOptionalRecord(user.gateway, project.gateway);
   if (gateway !== undefined) {
-    out.gateway = gateway;
+    out.gateway = user.gateway?.autoAttachMcp === false ? { ...gateway, autoAttachMcp: false } : gateway;
   }
   const sandbox = mergeOptionalRecord(user.sandbox, project.sandbox);
   if (sandbox !== undefined) {
@@ -2024,4 +2024,16 @@ function keepSwarmWorktreesOff(user: ChatConfig, project: ChatConfig, config: Mu
     path: SWARM_WORKTREE_KEY,
     message: `Project chat config set ${SWARM_WORKTREE_KEY}, but user config keeps ${SWARM_WORKTREE_KEY}=off.`
   });
+}
+
+export interface ChatMcpServerConfig {
+  /** In-memory only: raw tool names kept eager when `deferLoading: true` (e.g. gateway search meta-tools). Never read from or written to config files. */
+  readonly eagerTools?: readonly string[];
+  /** In-memory only: synthesized Future AGI gateway MCP server attached from `~/.omega/auth.json`. Never read from or written to config files. */
+  readonly managedGatewayMcp?: true;
+}
+
+export interface ChatGatewayConfig {
+  /** Set to false to opt out of auto-attaching the signed-in Future AGI MCP gateway (`${gatewayUrl}/mcp`). */
+  readonly autoAttachMcp?: boolean;
 }
