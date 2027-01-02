@@ -130,12 +130,12 @@ function tooFaint(screen: Screen): readonly string[] {
 }
 
 /** Where surfaces begin and where words begin, as in the drawings. */
-const EDGES = { 200: [36, 39], 100: [1, 4], 60: [0, 3], 40: [0, 2] } as const;
+const EDGES = { 200: [20, 23], 100: [1, 4], 60: [0, 3], 40: [0, 2] } as const;
 /** Where frames stand for surfaces the page is narrower, and in a narrow window the words stand one column further in, with as much room. */
 const FRAMED = { ...EDGES, 200: [40, 43], 100: [1, 4], 40: [0, 3] } as const;
 const WIDTHS = [200, 100, 60, 40] as const;
 /** The column behind a surface, and the one behind the words on it. */
-const ENDS = { 200: [164, 161], 100: [99, 96], 60: [60, 57], 40: [40, 38] } as const;
+const ENDS = { 200: [148, 145], 100: [99, 96], 60: [60, 57], 40: [40, 38] } as const;
 const endOf = (columns: (typeof WIDTHS)[number], from: number): number =>
   ENDS[columns][from === EDGES[columns][0] ? 0 : 1];
 /** Only half of the row is filled: the upper or the lower edge of a surface. */
@@ -166,7 +166,7 @@ describe("the page", () => {
     ).toEqual([
       [86, 128, 89, 122],
       [56, 128, 59, 122],
-      [36, 128, 39, 122],
+      [20, 128, 23, 122],
       [6, 128, 9, 122],
       [2, 128, 5, 122],
       [1, 128, 4, 122],

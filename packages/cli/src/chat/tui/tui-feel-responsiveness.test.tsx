@@ -442,7 +442,7 @@ describe("Lane 05 — Part 5: broad / ultra-wide terminal viewports (220x50, 240
       const width = surfaceWidth(cols);
       const { paddingLeft, paddingRight } = wordMargins(cols);
       expect(width).toBe(128);
-      expect(edge).toBe(Math.floor((cols - 128) / 2));
+      expect(edge).toBe(Math.min(Math.floor((cols - 128) / 2), cols - 52 - 128));
       expect(paddingLeft + insideMargins(cols) + paddingRight).toBe(cols);
       expect(barColumn(cols)).toBe(edge + width + 1);
     }

@@ -72,13 +72,8 @@ export function sideRoom(columns: number, rows: number): SideRoom | undefined {
   if (columns < FROM_COLUMNS.rightSide || rows < FROM_ROWS.airy) return undefined;
   const rawFrom = surfaceEdge(columns) + surfaceWidth(columns) + APART;
   const available = columns - 1 - rawFrom;
-  if (available >= MOST_COLUMNS) return { from: rawFrom, columns: MOST_COLUMNS };
-  // When chat is centered alone at 200..231 cols, place the side panel cleanly beside a centered duo.
-  const chatWidth = Math.min(surfaceWidth(columns), columns - 2 - (APART + MOST_COLUMNS + 1));
-  const duoLeft = Math.max(2, Math.floor((columns - (chatWidth + APART + MOST_COLUMNS)) / 2));
-  const from = Math.max(rawFrom, duoLeft + chatWidth + APART);
-  const clampedFrom = Math.min(from, columns - 1 - MOST_COLUMNS);
-  return { from: clampedFrom, columns: Math.min(columns - 1 - clampedFrom, MOST_COLUMNS) };
+  if (available <= 0) return undefined;
+  return { from: rawFrom, columns: Math.min(available, MOST_COLUMNS) };
 }
 
 /** Whether there is anything to list here. A command alone is named in the bottom row and opens nothing at the right. */
