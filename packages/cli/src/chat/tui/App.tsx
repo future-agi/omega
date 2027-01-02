@@ -45,6 +45,17 @@ const transcriptPagerScreen = laterScreen(() => import("./components/TranscriptP
 const undoQuestionScreen = laterScreen(() => import("./components/UndoQuestion.js").then((m) => m.UndoQuestion)), UndoQuestion = undoQuestionScreen.Screen;
 const resourceManagerScreen = laterScreen(() => import("./components/ResourceManager.js").then((m) => m.ResourceManager)), ResourceManager = resourceManagerScreen.Screen;
 const onboardingWizardScreen = laterScreen(() => import("./components/OnboardingWizard.js").then((m) => m.OnboardingWizard)), OnboardingWizard = onboardingWizardScreen.Screen;
+const processPanelScreen = laterScreen(() => import("./components/ProcessPanel.js").then((m) => m.ProcessPanel)), ProcessPanel = processPanelScreen.Screen;
+const memoryScreenLoader = laterScreen(() => import("./components/MemoryScreen.js").then((m) => m.MemoryScreen)), MemoryScreen = memoryScreenLoader.Screen;
+const thingsScreenLoader = laterScreen(() => import("./components/ThingsScreen.js").then((m) => m.ThingsScreen)), ThingsScreen = thingsScreenLoader.Screen;
+const rewindListScreen = laterScreen(() => import("./components/RewindList.js").then((m) => m.RewindList)), RewindList = rewindListScreen.Screen;
+const permissionPickerScreen = laterScreen(() => import("./components/PermissionPicker.js").then((m) => m.PermissionPicker)), PermissionPicker = permissionPickerScreen.Screen;
+const speedPickerScreen = laterScreen(() => import("./components/SpeedPicker.js").then((m) => m.SpeedPicker)), SpeedPicker = speedPickerScreen.Screen;
+const effortPickerScreen = laterScreen(() => import("./components/EffortPicker.js").then((m) => m.EffortPicker)), EffortPicker = effortPickerScreen.Screen;
+const oldRulesQuestionScreen = laterScreen(() => import("./components/OldRulesQuestion.js").then((m) => m.OldRulesQuestion)), OldRulesQuestion = oldRulesQuestionScreen.Screen;
+const editorQuestionScreen = laterScreen(() => import("./components/EditorQuestion.js").then((m) => m.EditorQuestion)), EditorQuestion = editorQuestionScreen.Screen;
+const accessEndedCardScreen = laterScreen(() => import("./components/AccessEndedCard.js").then((m) => m.AccessEndedCard)), AccessEndedCard = accessEndedCardScreen.Screen;
+const activeGoalBannerScreen = laterScreen(() => import("./components/ActiveGoalBanner.js").then((m) => m.ActiveGoalBanner)), ActiveGoalBanner = activeGoalBannerScreen.Screen;
 const GatewayCreditsCard = lazy(() => import("./components/GatewayCreditsCard.js").then((m) => ({ default: m.GatewayCreditsCard })));
 const ToolsExplorerOverlay = lazy(() => import("./components/ToolsExplorerOverlay.js").then((m) => ({ default: m.ToolsExplorerOverlay })));
 const McpToolsChecklistOverlay = lazy(() => import("./components/McpToolsChecklistOverlay.js").then((m) => ({ default: m.McpToolsChecklistOverlay })));
@@ -87,7 +98,6 @@ import {
   subscribeGatewayBillingUpdates
 } from "../gateway-billed-cost.js";
 import { ApprovalOverlay, approvalTimeoutFromEnv } from "./components/ApprovalOverlay.js";
-import { ActiveGoalBanner } from "./components/ActiveGoalBanner.js";
 import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker, hasAccount, markedModelOf } from "./components/ModelPicker.js"; import { KEY_NOT_SHOWN, mayBeKey, wordsToShow } from "./open-field.js"; import { keepPastedKeys } from "../typed-keys.js"; import { keyGoesTo } from "../../connect/own-address.js"; import { isConnectVendor } from "../../connect/store.js";
@@ -96,10 +106,10 @@ import { chosenNote, mouseComesHere, useClickOnFile } from "./click-on-file.js";
 import { TrustPrompt, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
-import { PermissionPicker } from "./components/PermissionPicker.js"; import { SpeedPicker } from "./components/SpeedPicker.js"; import { EffortPicker } from "./components/EffortPicker.js"; import { type InstructionFile, MemoryScreen } from "./components/MemoryScreen.js"; import { ThingsScreen } from "./components/ThingsScreen.js"; import { addedServerQuestion, connectorThings, hookThings, pluginThings, serverThings, skillThings, type Things, type ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { OldRulesQuestion } from "./components/OldRulesQuestion.js"; import { EditorQuestion } from "./components/EditorQuestion.js"; import { editorChosen, editorForClicks, isEditorChoice, READ_HERE, READ_HERE_CHOSEN } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import type { ResourceManagerItem, ResourceManagerTab, ResourceManagerTabId } from "./components/ResourceManager.js"; import { RewindList } from "./components/RewindList.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
+import type { InstructionFile } from "./components/MemoryScreen.js"; import { addedServerQuestion, connectorThings, hookThings, pluginThings, serverThings, skillThings, type Things, type ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { editorChosen, editorForClicks, isEditorChoice, READ_HERE, READ_HERE_CHOSEN } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import type { ResourceManagerItem, ResourceManagerTab, ResourceManagerTabId } from "./components/ResourceManager.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
 import { tuiSocietyControlOf } from "./society-control.js";
 
-import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPanel.js";
+import type { ProcessPanelKeyAction } from "./components/ProcessPanel.js";
 import { workflowReceiptSettledLine } from "./workflow-receipt-chip.js";
 import { useBottomRunning } from "./use-bottom-running.js";
 import { TodoPanel } from "./components/TodoPanel.js";
@@ -1494,7 +1504,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   } | undefined>(undefined);
   const [subscribeOverlay, setSubscribeOverlay] = useState<SubscribeViewData | undefined>(undefined);
   /** The code of these screens comes once the chat stands, one after the other. */
-  useEffect(() => { let active = true; const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 25)); void (async () => { for (const loader of [signInCardScreen, accountsScreen, gatewayModels, ownServiceScreen, sessionPickerScreen, transcriptPagerScreen, undoQuestionScreen, resourceManagerScreen, onboardingWizardScreen]) { await pause(); if (!active) return; await loader.load(); } })(); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 25)); void (async () => { for (const loader of [signInCardScreen, accountsScreen, gatewayModels, ownServiceScreen, sessionPickerScreen, transcriptPagerScreen, undoQuestionScreen, resourceManagerScreen, onboardingWizardScreen, processPanelScreen, memoryScreenLoader, thingsScreenLoader, rewindListScreen, permissionPickerScreen, speedPickerScreen, effortPickerScreen, oldRulesQuestionScreen, editorQuestionScreen, accessEndedCardScreen, activeGoalBannerScreen]) { await pause(); if (!active) return; await loader.load(); } })(); return () => { active = false; }; }, []);
   /** From the Enter that saves a key, or the yes of a sign-in, until its model answers. */
   const [isConnecting, setIsConnecting] = useState(false), connectingRun = useRef(0);
   /** A message waits without a question while `work` runs, and not longer, however that ends. What it begins at its end goes on with it. */
@@ -10132,7 +10142,6 @@ function chatSecretReceipt(name: string, shell: "given" | "waiting" | "refused")
 import { useRefusedMessage, type HeldLine } from "./refused-message.js";
 import { localModelWait } from "../../connect/local-model-wait.js"; import { oldestToolWait } from "../tool-wait.js";
 import { answerCheckWait, followAnswerChecks } from "../answer-check-wait.js"; import { modelSigns, unansweredRequest } from "../held-request.js"; import { ownWait } from "../own-wait.js";
-import { AccessEndedCard } from "./components/AccessEndedCard.js";
 import { UNDO_LEFT, UNDO_LEFT_FOR_MESSAGE, type UndoPlan } from "../undo-plan.js";
 import { EnterAgainEnds, NOT_SENT, useEnterAgain } from "./components/enter-again.js"; import { keyRuns } from "./held-key.js"; import { clearedJustNow, hasKeptWords, isTooEarly, keptInBox, takeUnsentWords, wasCleared, wordsAreIn, type KeptInBox, type UnsentWords } from "./unsent-words.js";
 import { vendorToOAuthMethod } from "./auth-menu-offers.js";
