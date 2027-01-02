@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 6233,
-    "variables": 714,
-    "documented": 555,
+    "filesScanned": 6236,
+    "variables": 715,
+    "documented": 556,
     "undocumented": 159,
     "namedOnly": 303,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 167,
-    "readSites": 881,
-    "namedSites": 943
+    "readSites": 882,
+    "namedSites": 944
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -3367,6 +3367,20 @@
       "named": [],
       "literals": []
     },
+    "OMEGA_AUTO_ATTACH_MCP": {
+      "group": "Chat and the terminal CLI",
+      "documented": true,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/futureagi-gateway-mcp.ts:284"
+      ],
+      "named": [
+        "packages/cli/src/chat/futureagi-gateway-mcp.ts:45"
+      ],
+      "literals": []
+    },
     "OMEGA_AUTO_UPDATE": {
       "group": "Undocumented",
       "documented": false,
@@ -5310,7 +5324,7 @@
         "packages/cli/src/connect/stored-secret-values.ts:72",
         "packages/cli/src/doctor/doctor-command.ts:643",
         "packages/cli/src/doctor/home-drive.ts:10",
-        "packages/cli/src/gateway-auth-store.ts:65",
+        "packages/cli/src/gateway-auth-store.ts:66",
         "packages/cli/src/omega-home-permission.ts:18",
         "packages/cli/src/telemetry/config.ts:123",
         "packages/cli/src/telemetry/told-home.test-helper.ts:6",

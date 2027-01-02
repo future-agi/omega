@@ -62,16 +62,57 @@ export interface ConnectSteps {
   readonly refused: Set<string>;
   /** The level of the chat: with "plan" no tool is used. */
   readonly level?: () => ChatPermissionMode | undefined;
+  /** Optional browser opener for Future AGI Console `/connect <app>`. */
+  readonly openBrowser?: (url: string) => unknown;
+  /** Chat gateway configuration forwarded to the unified Future AGI MCP permission guard. */
+  readonly config?: Pick<ChatConfig, "gateway">;
+  /** When true (benchmark isolation), skips Future AGI gateway browser connect. */
+  readonly benchmarkIsolated?: boolean;
+  /** When true (or returning true), `/mcp disable futureagi` opted out for this session. */
+  readonly sessionDisabled?: boolean | (() => boolean);
+  /** Test seam for building browser-safe Future AGI console connect URLs. */
+  readonly buildConsoleConnectUrl?: typeof buildFutureAgiConsoleConnectUrl;
 }
 type Saved = Pick<AddConnectorResult, "ok" | "note">;
 
 const isGap = (arg: string): boolean => /<[^<>]+>/u.test(arg);
 const hasGap = ({ args }: Pick<McpServerEntry, "args">): boolean => (args ?? []).some(isGap);
+const isLocalBundledRecipe = (recipe: ConnectorCatalogEntry): boolean =>
+  recipe.auth === "none" ||
+  recipe.auth === "local-setup" ||
+  ownField(recipe.server, "command") !== undefined;
 
 /** `/connect NAME`: asks for what the server needs, one thing at a time, and has its tools in this chat. */
 export async function connectByName(name: string, steps: ConnectSteps): Promise<void> {
   const { io, say } = steps;
   const recipe = connectorById(name);
+  const env = io.env ?? process.env;
+  const savedBefore = configuredServers("user", io).find((server) => server.name.toLowerCase() === name);
+  const isSessionDisabled =
+    typeof steps.sessionDisabled === "function" ? steps.sessionDisabled() : steps.sessionDisabled === true;
+  const mayUseGateway =
+    !isSessionDisabled &&
+    !KNOWN_LINES.has(name) &&
+    savedBefore === undefined &&
+    (recipe === undefined || !isLocalBundledRecipe(recipe));
+  if (mayUseGateway) {
+    const gatewayResult = (steps.buildConsoleConnectUrl ?? buildFutureAgiConsoleConnectUrl)({
+      appId: name,
+      env,
+      ...(steps.config !== undefined ? { config: steps.config } : {}),
+      ...(steps.benchmarkIsolated !== undefined ? { benchmarkIsolated: steps.benchmarkIsolated } : {}),
+      ...(steps.sessionDisabled !== undefined ? { sessionDisabled: steps.sessionDisabled } : {})
+    });
+    if (gatewayResult.ok) {
+      if (steps.openBrowser !== undefined) {
+        void Promise.resolve(steps.openBrowser(gatewayResult.connectUrl)).catch(() => undefined);
+      }
+      say(`${gatewayResult.message}
+  Connect in browser: ${gatewayResult.connectUrl}
+  After completing connection in your browser, run /mcp reconnect futureagi to load its tools.`);
+      return;
+    }
+  }
   if (recipe === undefined) return say(notInTheList(name));
   const saved = () =>
     configuredServers("user", io).find((server) => server.name.toLowerCase() === name);
@@ -215,3 +256,6 @@ function notInTheList(name: string): string {
   if (withdrawn !== undefined) return withdrawnConnectorNote(withdrawn);
   return `"${name}" is not in Omega's list. Write /mcp add and paste what the server's own page says: its mcp add line or its JSON block.`;
 }
+
+import type { ChatConfig } from "./config.js";
+import { buildFutureAgiConsoleConnectUrl } from "./futureagi-gateway-connectors.js";

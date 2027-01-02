@@ -31,13 +31,26 @@ function relevance(entry: SearchConnectorEntry, terms: readonly string[]): numbe
   return total;
 }
 
-/** Offline discovery only; a result never claims an account is connected or a tool is mounted. */
-export function createSearchConnectorsTool(loadRegistry: RegistryLoader = loadGeneratedRegistry): ToolDefinition {
+export interface SearchConnectorsToolOptions {
+  /** When supplied and permitted by the gateway guard, augments bundled recipes with live gateway connector & tool search. */
+  readonly env?: NodeJS.ProcessEnv;
+  readonly config?: Pick<ChatConfig, "gateway">;
+  readonly benchmarkIsolated?: boolean;
+  readonly sessionDisabled?: boolean | (() => boolean);
+  readonly fetchImpl?: typeof fetch;
+  /** Test seam for injecting live gateway connector search. */
+  readonly gatewaySearch?: typeof searchFutureAgiGatewayConnectors;
+}
+
+/** Discovery over bundled OSS recipes, augmented with live Future AGI Gateway search when signed in. */
+export function createSearchConnectorsTool(
+  loadRegistry: RegistryLoader = loadGeneratedRegistry,
+  options?: SearchConnectorsToolOptions
+): ToolDefinition {
   return {
     name: "search_connectors",
-    description: "Search the bundled OSS connector registry by app, capability or recorded tool name. " +
-      "Returns ranked setup hints, not connected accounts. No network or credentials are accessed. " +
-      "The /connect hint opens the existing guide; it does not connect an account.",
+    description: "Search the bundled OSS connector registry (and live Future AGI Gateway catalog when signed in) " +
+      "by app, capability or recorded tool name. Falls back cleanly to offline recipes when logged out.",
     inputSchema: {
       type: "object",
       properties: {
@@ -49,7 +62,7 @@ export function createSearchConnectorsTool(loadRegistry: RegistryLoader = loadGe
     },
     annotations: withBuiltInToolIdentity("search_connectors", {
       title: "Search connectors", readOnly: true, risk: "low",
-      approval: { mode: "never", reason: "Read-only search of bundled public connector metadata." }
+      approval: { mode: "never", reason: "Read-only search of bundled public connector metadata and signed-in gateway catalog." }
     }),
     async execute(input): Promise<JsonObject> {
       const query = Object.prototype.hasOwnProperty.call(input, "query") ? input.query : undefined;
@@ -60,20 +73,44 @@ export function createSearchConnectorsTool(loadRegistry: RegistryLoader = loadGe
       if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1) {
         return failure("invalid_limit", "Limit must be a positive integer.");
       }
+      const maxResults = Math.min(limit, 25);
+      const isSessionDisabled =
+        typeof options?.sessionDisabled === "function"
+          ? options.sessionDisabled()
+          : options?.sessionDisabled === true;
+      const shouldQueryGateway =
+        !isSessionDisabled && (options?.gatewaySearch !== undefined || options?.env !== undefined);
+      const gatewayHits: readonly GatewayConnectorSearchHit[] | undefined = shouldQueryGateway
+        ? await (options?.gatewaySearch ?? searchFutureAgiGatewayConnectors)({
+            query: query.trim(),
+            limit: maxResults,
+            ...(options?.config !== undefined ? { config: options.config } : {}),
+            ...(options?.benchmarkIsolated !== undefined ? { benchmarkIsolated: options.benchmarkIsolated } : {}),
+            ...(options?.sessionDisabled !== undefined ? { sessionDisabled: options.sessionDisabled } : {}),
+            ...(options?.env !== undefined ? { env: options.env } : {}),
+            ...(options?.fetchImpl !== undefined ? { fetchImpl: options.fetchImpl } : {})
+          }).catch(() => undefined)
+        : undefined;
       let registry: readonly SearchConnectorEntry[] | undefined;
       try {
         registry = await loadRegistry();
       } catch {
-        return failure("connector_registry_unavailable", "The bundled connector registry is unavailable.");
+        if (gatewayHits === undefined || gatewayHits.length === 0) {
+          return failure("connector_registry_unavailable", "The bundled connector registry is unavailable.");
+        }
+        registry = [];
       }
       if (!Array.isArray(registry)) {
-        return failure("connector_registry_unavailable", "The bundled connector registry is unavailable.");
+        if (gatewayHits === undefined || gatewayHits.length === 0) {
+          return failure("connector_registry_unavailable", "The bundled connector registry is unavailable.");
+        }
+        registry = [];
       }
       const terms = query.trim().toLowerCase().split(/\s+/u);
-      const results = registry.map((entry) => ({ entry, score: relevance(entry, terms) }))
+      const offlineResults: JsonObject[] = registry.map((entry) => ({ entry, score: relevance(entry, terms) }))
         .filter(({ score }) => score > 0)
         .sort((a, b) => b.score - a.score || (a.entry.id < b.entry.id ? -1 : a.entry.id > b.entry.id ? 1 : 0))
-        .slice(0, Math.min(limit, 25))
+        .slice(0, maxResults)
         .map(({ entry }): JsonObject => ({
           id: entry.id,
           name: entry.label,
@@ -82,7 +119,36 @@ export function createSearchConnectorsTool(loadRegistry: RegistryLoader = loadGe
           connectHint: "/connect --json",
           ...(entry.tools !== undefined ? { tools: [...entry.tools] } : {})
         }));
-      return { ok: true, results };
+      if (gatewayHits === undefined || gatewayHits.length === 0) {
+        return { ok: true, results: offlineResults };
+      }
+      const seen = new Set<string>();
+      const combined: JsonObject[] = [];
+      for (const hit of gatewayHits) {
+        const key = hit.id.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        combined.push({
+          id: hit.id,
+          name: hit.name,
+          description: hit.description,
+          auth: hit.auth,
+          connectHint: hit.connectHint,
+          source: hit.source,
+          ...(hit.connected !== undefined ? { connected: hit.connected } : {}),
+          ...(hit.tools !== undefined && hit.tools.length > 0 ? { tools: [...hit.tools] } : {})
+        });
+      }
+      for (const item of offlineResults) {
+        const id = typeof item.id === "string" ? item.id.toLowerCase() : "";
+        if (id && seen.has(id)) continue;
+        if (id) seen.add(id);
+        combined.push(item);
+      }
+      return { ok: true, results: combined.slice(0, maxResults) };
     }
   };
 }
+
+import type { ChatConfig } from "./config.js";
+import { searchFutureAgiGatewayConnectors, type GatewayConnectorSearchHit } from "./futureagi-gateway-connectors.js";

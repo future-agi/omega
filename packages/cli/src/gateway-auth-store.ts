@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { cleanupFutureAgiMcpTokenFiles } from "./chat/mcp-token-store.js";
 import { mayClose } from "./chat/omega-dir.js";
 
 export const DEFAULT_GATEWAY_URL = "https://gateway.futureagi.com";
@@ -287,6 +288,7 @@ export function updateStoredGatewayBalance(
 
 /** Delete `~/.omega/auth.json`. Returns true if a file was removed. */
 export function clearGatewayAuth(env: NodeJS.ProcessEnv = process.env): boolean {
+  cleanupFutureAgiMcpTokenFiles(env);
   const filePath = resolveGatewayAuthPath(env);
   if (!existsSync(filePath)) return false;
   try {

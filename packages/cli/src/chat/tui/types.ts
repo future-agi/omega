@@ -804,6 +804,8 @@ export interface ChatTuiController {
   probeAddMcpServer?(entry: McpServerEntry): Promise<McpAddProbeOutcome>;
   /** MCP.4 — hot-reconnect: load a configured server's tools into THIS session (no restart). Omit target = all not-yet-loaded. */
   reconnectMcp?(target?: string): Promise<{ readonly ok: boolean; readonly note: string }>;
+  /** Re-bridge a named MCP server (including the in-memory auto-attached Future AGI gateway) live without restart. */
+  rebridgeMcpServer?(serverName: string): Promise<{ readonly ok: boolean; readonly note: string }>;
   /** What the lists of `/mcp`, `/skills`, `/hooks` and `/plugins` show. Each is read when its list opens; `servers` is undefined while the session starts. */
   readonly thingsNow?: {
     servers(): readonly ServerNow[] | undefined;
@@ -1169,6 +1171,12 @@ export interface TuiEventHandlers {
   onSessionId?(sessionId: string): void;
   /** `/connect` needs a key: it is typed unseen. `answer` gets it, or undefined when the person goes back. */
   onKeyWanted?(key: { readonly name: string; readonly help?: string; readonly answer: (value: string | undefined) => void }): void;
+  /** Future AGI MCP Gateway returned `auth_required` or `approval_required`: open 1-click browser + retry card. */
+  onGatewayActionWanted?(request: {
+    readonly required: import("../futureagi-mcp-denials.js").FutureAgiMcpActionRequired;
+    readonly signal?: AbortSignal;
+    readonly resolve: (resolution: import("../futureagi-mcp-denials.js").FutureAgiMcpActionResolution) => void;
+  }): void;
   /** `/connect` has loaded a server: what names the ones that do not answer looks again. */
   onServersChanged?(): void;
   onExit(): void;

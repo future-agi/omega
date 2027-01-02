@@ -1463,7 +1463,7 @@ async function runChatCommand(
     getProjectId: () => activeToolProjectId,
     getTools: () => tools,
     getMcpToolNames: () => mcpToolNames,
-    getMcpServers: () => config.mcpServers ?? [],
+    getMcpServers: () => mergeAutoAttachedFutureAgiMcpServer(config.mcpServers ?? [], { config, env: io.env ?? process.env, benchmarkIsolated: toolRuntime.hardIsolationProven }),
     getMcpNotes: () => mcpNotes,
     getMcpDiagnostics: () => mcpDiagnostics,
     getSubagents: () => chatSubagentsFor(workspaceRoot, { env: io.env ?? process.env }),
@@ -1507,7 +1507,7 @@ async function runChatCommand(
       preferredOrganismTaskTreeRoute: preferredOrganismTaskTreeRoute(),
     }),
     getTools: () => tools,
-    getMcpServers: () => config.mcpServers ?? [],
+    getMcpServers: () => mergeAutoAttachedFutureAgiMcpServer(config.mcpServers ?? [], { config, env: io.env ?? process.env, benchmarkIsolated: toolRuntime.hardIsolationProven }),
     getTaskTreeReceiptCount: () => taskTreeReceipts.length,
     getLastWorkflowReceipt: workflowForModel,
   })];
@@ -1548,7 +1548,7 @@ async function runChatCommand(
     getModel: () => model,
     getProviderId: () => activeProviderId,
     getTools: () => tools,
-    getMcpServers: () => config.mcpServers ?? [],
+    getMcpServers: () => mergeAutoAttachedFutureAgiMcpServer(config.mcpServers ?? [], { config, env: io.env ?? process.env, benchmarkIsolated: toolRuntime.hardIsolationProven }),
     getRoute: () => ({
       mode: workflowRouteState.getMode(),
       override: workflowRouteState.getMode(),
@@ -2289,10 +2289,10 @@ async function runChatCommand(
     getMcpServers: () => {
       const configured = config.mcpServers ?? [];
       const pluginServers = toolRuntime.pluginMcpServers ?? [];
-      if (pluginServers.length === 0) return configured;
       const seen = new Set(configured.map((sv) => sv.name.toLowerCase()));
       const extra = pluginServers.filter((sv) => !seen.has(sv.name.toLowerCase()));
-      return extra.length > 0 ? [...configured, ...extra] : configured;
+      const merged = extra.length > 0 ? [...configured, ...extra] : configured;
+      return mergeAutoAttachedFutureAgiMcpServer(merged, { config, env: io.env ?? process.env, benchmarkIsolated: toolRuntime.hardIsolationProven });
     },
     ...(toolRuntime.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: toolRuntime.getShellReadinessFailure } : {}),
     getMcpSmartRouting: () => toolRuntime.mcpSmartRouting,
@@ -4635,3 +4635,5 @@ import { printableName } from "./consent-text.js";
 import { resolveClthFusionConfigFromEnv } from "@omega/core"; import { detectAllProviderOptions } from "./chat/custom-providers/options.js";
 import { describeCall } from "./chat/durable-turn.js";
 import { parkedLine, runParkedThroughOutage } from "./chat/tui/turn-retry.js";
+
+import { mergeAutoAttachedFutureAgiMcpServer } from "./chat/futureagi-gateway-mcp.js";

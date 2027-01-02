@@ -1644,7 +1644,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const trustCeremony = trustCommand?.ceremony ?? launchTrustCeremony; const folderBrings = useFolderBrings(trustCeremonyOpen ? trustCeremony : undefined, env, folderBegun?.read); const launchTrustOpensOn = trustCardOpensOn({ card: "launch", isKept: launchAnswerIsKept.kept, mayMarkYes: folderBrings.mayMarkYes }); const trustReach = useTrustReach(trustCeremonyOpen ? trustCeremony : undefined); const startWaitsForService = state.status.start === "ended" && controller.waitsForService?.() === true; useFirstRunLoginMenu((startWaitsForService || (autoOpenLoginMenu && state.onboarding)) && !(trustCeremonyOpen && trustCeremony !== undefined) && controller.signInRefusal === undefined && state.modelOptions.length > 0, () => { const keyLine = dotenvKeyLine(workspaceRoot, env ?? process.env); if (keyLine !== undefined) dispatch({ type: "system", text: keyLine }); if (state.onboarding) setGuideHidden(true); openLoginMenuUnasked(); }); // what the open card's folder brings; first run with nothing to talk to: the login menu opens by itself, after trust
   const foundLogins = useFoundLogins({ atLaunch: reusableLogins, read: readFoundLogins, places: detectReusableLoginsProp === undefined ? reusableLoginPaths().map(({ file }) => file) : undefined, watching: state.onboarding && !trustCeremonyOpen && controller.signInRefusal === undefined, menuOpen: authOverlayOpen, options: state.modelOptions, env, onStoreChanged: () => controller.refreshModelOptions?.(), say: (text) => dispatch({ type: "system", text }) });
   // Phase MCP 3b — when set, the masked secret overlay is open for this env var.
-  const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined); const keyWanted = useRef<Parameters<NonNullable<import("./types.js").TuiEventHandlers["onKeyWanted"]>>[0]>(undefined);
+  const [mcpSecretEnvVar, setMcpSecretEnvVar] = useState<string | undefined>(undefined); const keyWanted = useRef<Parameters<NonNullable<import("./types.js").TuiEventHandlers["onKeyWanted"]>>[0]>(undefined); const [gatewayActionWanted, setGatewayActionWanted] = useState<Parameters<NonNullable<import("./types.js").TuiEventHandlers["onGatewayActionWanted"]>>[0] | undefined>(undefined);
   const [chatSecretOverlay, setChatSecretOverlay] = useState(false); const [chatKeyHomes] = useState(() => keyHomes(env ?? process.env)); /* the profile of the start, as in the controller */ const withKeyHome = (what: "deletes" | "deleted", from: readonly string[], removed: readonly string[] = []): string => { const notes = [keyHomeNote(what, chatKeyHomes, from), keyLeftNote(removed, chatKeyHomes, from)].filter((note) => note !== undefined); return notes.map((note) => ` ${note}`).join(""); }; const sayKeyHome = (what: "start" | "stores" | "stored"): void => { const text = keyHomeNote(what, chatKeyHomes); if (text !== undefined) dispatch({ type: "system", text }); }; useEffect(() => { if (fullscreen) sayKeyHome("start"); }, []); // an ignored OMEGA_PROFILE name (key-homes.ts)
   // W4-02 — the open live-preview configurator (`/theme`, `/skin`, or the busy-spinner picker), or
   // undefined when none is open. Set by `openConfigurator` (snapshots the current appearance for the
@@ -2756,7 +2756,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const startController = (): void => { void controller.start(safeTuiHandlers({
       ...(isRawModeSupported && stdout?.isTTY === true && process.platform !== "win32" ? { terminal } : {}),
       onServersChanged: () => liveActivity.handle.serversChanged(),
-      onKeyWanted: (wanted) => { aroundAQuestion(); keyWanted.current?.answer(undefined); keyWanted.current = wanted; setChatSecretOverlay(false); setMcpSecretEnvVar(wanted.name); },
+      onKeyWanted: (wanted) => { aroundAQuestion(); keyWanted.current?.answer(undefined); keyWanted.current = wanted; setChatSecretOverlay(false); setMcpSecretEnvVar(wanted.name); }, onGatewayActionWanted: (wanted) => { aroundAQuestion(); setGatewayActionWanted((prev) => { prev?.resolve({ action: "cancel" }); return wanted; }); },
       onMessage: (message) => {
         if (message.id.startsWith("resumed-")) { if (again.push(message) === 1) queueMicrotask(drawAgain); return; }
         drawAgain();
@@ -3533,7 +3533,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Every overlay that owns the keyboard, other than an approval card. A card that takes over from any
   // of them opens behind the arrival barrier below, so this one list keeps the two in step.
-  const othersCover = editorAsked || keyQuestion.question !== undefined || asksToDelete || memoryShown !== undefined || things !== undefined || forgetAsked !== undefined || oldRulesShown || rewindPoints !== undefined || diffShown !== undefined || (guideShown && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || permissionsOpen || speedOpen || scrollSpeedOpen || effortOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || signInCard.view !== undefined || ownService !== undefined || pendingLogoutConfirm !== undefined || undoQuestion !== undefined || termsCard !== undefined || accessCardOpen || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || stepsRequested !== undefined || quickHelpOpen || team.open || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || accountsOpen || statusLinePickerOpen;
+  const othersCover = editorAsked || keyQuestion.question !== undefined || asksToDelete || memoryShown !== undefined || things !== undefined || forgetAsked !== undefined || oldRulesShown || rewindPoints !== undefined || diffShown !== undefined || (guideShown && slashQuestion === undefined) || state.showModelPicker || state.showCommandPalette || sessionPickerOpen || permissionsOpen || speedOpen || scrollSpeedOpen || effortOpen || resourceManagerOpen || processPanelOpen || authOverlayOpen || signInCard.view !== undefined || ownService !== undefined || pendingLogoutConfirm !== undefined || undoQuestion !== undefined || termsCard !== undefined || accessCardOpen || apiKeyOverlayOpen || providerKeyPrompt !== undefined || mcpSecretEnvVar !== undefined || gatewayActionWanted !== undefined || mcpToolsChecklist !== undefined || elicitation !== undefined || pagerOpen || stepsRequested !== undefined || quickHelpOpen || team.open || (trustCeremonyOpen && trustCeremony !== undefined) || configurator !== undefined || creditsOverlay !== undefined || gatewayModelPicker !== undefined || toolsExplorer !== undefined || insufficientCredits !== undefined || migrateOverlay !== undefined || subscribeOverlay !== undefined || accountsOpen || statusLinePickerOpen;
   /* The panel of `/btw` has the keys alone while it is open, unless something of the chat needs them first. Beside the chat it covers nothing. */ const sideIsAsked = side.isOpen && slashQuestion === undefined, sideIsBeside = sideIsAsked && sideColumns > 0, coversChat = othersCover || (sideIsAsked && !sideIsBeside), otherOverlayActive = coversChat || bottomPage !== undefined || sideIsBeside;
   const overlayActive = otherOverlayActive || activeApproval !== undefined, /** Something stands over the chat or in the place of its message box. The panel beside it does not. */ isCovered = coversChat || bottomPage !== undefined || activeApproval !== undefined, sideHasKeys = sideIsAsked && !othersCover && bottomPage === undefined && activeApproval === undefined;
   overlayActiveRef.current = overlayActive;
@@ -3837,7 +3837,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const waitsBelowCard = cardIsDrawn && queuedItems.length > 0 && rows >= TWO_ROWS_FROM;
   /** The question about the folder is what stands there now, and nothing before it. */
   const isFolderAsked = trustCeremonyOpen && trustCeremony !== undefined && !cardIsDrawn && termsCard === undefined && !state.showCommandPalette
-    && !authOverlayOpen && !apiKeyOverlayOpen && ownService === undefined && mcpSecretEnvVar === undefined;
+    && !authOverlayOpen && !apiKeyOverlayOpen && ownService === undefined && mcpSecretEnvVar === undefined && gatewayActionWanted === undefined;
   // While Omega asks, the chat above the card can still be read and marked. The mouse never reaches the card.
   /** The list of `/scroll-speed`. Whoever turned the wheel in it to try one stands where they stood before. */
   const openScrollSpeed = (): void => { scrollBeforeSpeedRef.current = fsTranscript.remember(); triedSpeedRef.current = undefined; setScrollSpeedOpen(true); };
@@ -5038,7 +5038,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             storeErrors.push(formatLogoutStoreError("update", "auth store backup", `${authPath}.bak`, error));
           }
           if (removedGateway) {
-            setGatewayAuth(undefined);
+            cleanupFutureAgiMcpOnSignOut(env, plan.currentGateway.gatewayUrl); clearPendingFutureAgiApprovals(); setGatewayAuth(undefined);
             setCreditsOverlay(undefined);
             setInsufficientCredits(undefined);
             repairDefaultUserChatBackendOnLogout(configHome, "gateway", undefined);
@@ -9426,7 +9426,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           }}
           onSubmit={(...given: Parameters<typeof saveApiKey>) => { accountsBehindRef.current = false; return saveApiKey(...given); }}
         />
-      ) : mcpSecretEnvVar !== undefined ? (
+      ) : gatewayActionWanted !== undefined ? renderGatewayActionCard(gatewayActionWanted, theme, cols, openPage, setGatewayActionWanted) : mcpSecretEnvVar !== undefined ? (
         <McpSecretOverlay
           theme={theme}
           columns={cols}
@@ -10061,3 +10061,29 @@ import { omegaDebugEnabled } from "../debug-receipt-lines.js"; import { whereRow
 import { neededAtStart } from "./plain-screen.js";
 import { SWARM_COMMAND, tuiSwarmLiveOf } from "../swarm-live-screen.js";
 import { ownCliInTerminal } from "../../connect/own-cli.js";
+
+import { cleanupFutureAgiMcpOnSignOut } from "../futureagi-gateway-mcp.js";
+import { clearPendingFutureAgiApprovals } from "../futureagi-mcp-denials.js";
+import { GatewayActionCard } from "./components/GatewayActionCard.js";
+
+function renderGatewayActionCard(
+  wanted: Parameters<NonNullable<import("./types.js").TuiEventHandlers["onGatewayActionWanted"]>>[0],
+  theme: import("./theme.js").TuiTheme,
+  columns: number,
+  openBrowser: (url: string) => void,
+  clear: (next: undefined) => void
+) {
+  return (
+    <GatewayActionCard
+      theme={theme}
+      columns={columns}
+      required={wanted.required}
+      openBrowser={openBrowser}
+      {...(wanted.signal !== undefined ? { signal: wanted.signal } : {})}
+      onResolve={(resolution) => {
+        clear(undefined);
+        wanted.resolve(resolution);
+      }}
+    />
+  );
+}

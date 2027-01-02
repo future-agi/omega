@@ -1328,7 +1328,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // MCP.4 hot-reconnect — assigned inside init() where the live `tools`/app/agent are in scope. Re-bridges a
   // configured-but-not-yet-loaded MCP server's tools INTO the running session (no restart) and re-registers the agent.
   let attachConnectingMcpServers: () => void = () => {};
-  let applyMcpReconnect: ((target: string | undefined) => Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }>) | undefined;
+  let applyMcpReconnect: ((target: string | undefined, opts?: { readonly allowInteractiveOAuth?: boolean; readonly startupTimeoutMs?: number }) => Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }>) | undefined; let teardownManagedFutureAgiMcp: ((env: NodeJS.ProcessEnv) => void) | undefined; let getLiveFutureAgiToolCount: (() => number | undefined) | undefined; const disabledManagedMcpServers = new Set<string>(); const mcpMutationQueue: McpMutationQueue = { tail: Promise.resolve() }; const futureAgiMcpControl: FutureAgiMcpControlState = { active: undefined, epoch: 0 };
   let instructionFilesNow: () => readonly InstructionFile[] = () => [];
   let readServersNow: (() => readonly ServerNow[]) | undefined;
   let applyMcpReauth: ((target: string) => Promise<{ readonly ok: boolean; readonly note: string }>) | undefined;
@@ -5282,17 +5282,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // an unreadable config falls back to the snapshot rather than showing nothing.
         let pluginMcpServersRef: readonly ChatMcpServerConfig[] = [];
         const liveMcpServerConfig = (): readonly ChatMcpServerConfig[] => {
-          const base = (() => {
+          const currentCfg = (() => {
             try {
-              return loadChatConfig(options.workspaceRoot, options.io.env ?? process.env).mcpServers ?? [];
+              return loadChatConfig(options.workspaceRoot, options.io.env ?? process.env);
             } catch {
-              return rt.config.mcpServers ?? [];
+              return rt.config;
             }
           })();
-          // Also include bridged plugin-installed MCP servers so `/mcp` displays them alongside user-configured servers.
+          const base = currentCfg.mcpServers ?? [];
           const seen = new Set(base.map((sv) => sv.name.toLowerCase()));
           const extra = pluginMcpServersRef.filter((sv) => !seen.has(sv.name.toLowerCase()));
-          return extra.length > 0 ? [...base, ...extra] : base;
+          return mergeAutoAttachedFutureAgiMcpServer(extra.length > 0 ? [...base, ...extra] : base, { config: currentCfg, env: options.io.env ?? process.env, benchmarkIsolated: strictTaskToolCap, sessionDisabled: disabledManagedMcpServers.has(FUTUREAGI_MCP_SERVER_NAME) });
         };
         model = rt.model; requestedModel = chatRequestedModel(rt.requestedModel, rt.model);
         activeProviderId = rt.activeProviderId;
@@ -5500,7 +5500,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getSessionSpend: () => sessionSpendFn(),
           elicitation: mcpElicitation,
           ...(options.headless === true ? {} : { askPluginUnconfined, plainStart: true, typesInto: sessionShellJobs }),
-          config: rt.config,
+          config: rt.config, isFutureAgiMcpDisabled: () => disabledManagedMcpServers.has(FUTUREAGI_MCP_SERVER_NAME),
           workspaceRoot: options.workspaceRoot,
           ...(pluginDirectoriesFromChatArgs(options.args, options.workspaceRoot).length > 0 ? { pluginDirectories: pluginDirectoriesFromChatArgs(options.args, options.workspaceRoot) } : {}),
           io: options.io,
@@ -5605,7 +5605,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         });
         setMcpSurfaceChangeListener((change) => {
           handlers?.onMessage({ id: `mcp-surface-${change.server}-${change.name}-${createIdentifierSuffix()}`, role: "system", text: withProjectProfile(formatMcpSurfaceChange(change), options.io.profile) });
-        });
+        }); installFutureAgiMcpListeners({ headless: options.headless === true, isStopped: () => stopped, getActiveTurnSignal: () => abort?.signal, handlers });
         // Phase N (memory-governance organ): wrap the chat memory store so EVERY write is provenance-stamped
         // (source/writerAgent/timestamp in metadata.provenance) — an audit trail of "who wrote this + when".
         // Additive Proxy: only `put` is intercepted; reads/recall are byte-identical.
@@ -6734,7 +6734,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         applyMcpReauth = async (target) => {
           const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
           const server = mcpServerNamed(configuredServers("user", cmdIo), target.trim());
-          if (server === undefined || ownField(server, "url") === undefined) return { ok: false, note: `no configured remote MCP server named "${target}"` };
+          if (server === undefined || ownField(server, "url") === undefined) return await reauthManagedFutureAgiServer({ target, servers: liveMcpServerConfig(), env: cmdIo.env, control: futureAgiMcpControl, openBrowser: defaultOpenBrowser, reconnect: (name) => applyMcpReconnect!(name), onLog: (line) => handlers?.onMessage({ id: `mcp-reauth-progress-${createIdentifierSuffix()}`, role: "system", text: line }) });
           // A server that was never signed in to says itself where, and gives Omega a client to do it with.
           let problem: string | undefined;
           const file = scopeFile("user", cmdIo);
@@ -6851,13 +6851,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return isLoaded(name) ? undefined : [...mcpDiagnosticsByName.keys()].find((one) => one !== name && one.toLowerCase() === name.toLowerCase() && isLoaded(one));
         };
         const besideTwin = (name: string, twin: string): string => `"${name}" and "${twin}" have the same name apart from capital letters, so "${name}" is not loaded beside it. "${twin}" stays loaded: rename one of them`;
-        applyMcpReconnect = async (target) => {
+        const applyMcpReconnectImpl = async (target: string | undefined, reconnectOpts?: { readonly allowInteractiveOAuth?: boolean; readonly startupTimeoutMs?: number }): Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }> => {
           const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
           const wantName = target?.trim().toLowerCase();
-          const disk = configuredServers("user", cmdIo);
+          const diskOnly = configuredServers("user", cmdIo); const disk = mergeAutoAttachedFutureAgiMcpServer(diskOnly, { config: (() => { try { return loadChatConfig(options.workspaceRoot, cmdIo.env); } catch { return rt.config; } })(), env: cmdIo.env, benchmarkIsolated: strictTaskToolCap, sessionDisabled: disabledManagedMcpServers.has(FUTUREAGI_MCP_SERVER_NAME) });
           // These effective user-scope values are already held. Admission must precede
           // every reconnect filter/early return; never resolve a disabled placeholder.
-          for (const server of disk) {
+          for (const server of diskOnly) {
             for (const [name, value] of Object.entries(server.env ?? {})) {
               if (isSensitiveSecretFieldName(name, [], { passphrase: false })) {
                 try { registerHeldSecretValues([value]); } catch (error) {
@@ -6885,7 +6885,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (wantName !== undefined && wantName.length > 0 && loadedMcpServers.has(wantName)) {
             const sv = named;
             if (sv !== undefined && sv.enabled !== false) {
-              unloadMcpServerTools(sv.name, tools, toolRuntime.mcpToolNames as Set<string>, disk.map((s) => s.name));
+              closeServerMcpClients(sv.name, clientsOfServers, pluginClientsReloaded); unloadMcpServerTools(sv.name, tools, toolRuntime.mcpToolNames as Set<string>, disk.map((s) => s.name));
               loadedMcpServers.delete(wantName);
             }
           }
@@ -6910,7 +6910,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           // W3-03 — a reconnect is a supervised (re)spawn: the bridge records ready/failure and REFUSES
           // any server whose breaker is still open, so the verdict the model reads is enforced here too.
-          const bridged = await loadChatMcpTools(wanted, options.io, { supervisor: mcpSupervisor, elicitation: mcpElicitation, onLateTools: toolRuntime.onLateMcpTools });
+          const bridged = await loadManagedAwareMcpTools({ wanted, io: options.io, supervisor: mcpSupervisor, elicitation: mcpElicitation, onLateTools: toolRuntime.onLateMcpTools, clientsOfServers, pluginClientsReloaded, control: futureAgiMcpControl, isStopped: () => stopped, env: cmdIo.env, getConfig: () => { try { return loadChatConfig(options.workspaceRoot, cmdIo.env); } catch { return rt.config; } }, benchmarkIsolated: strictTaskToolCap, disabledManagedMcpServers, skipInteractiveOAuth: options.headless === true || reconnectOpts?.allowInteractiveOAuth === false, ...(reconnectOpts?.startupTimeoutMs !== undefined ? { startupTimeoutMs: reconnectOpts.startupTimeoutMs } : {}), openBrowser: defaultOpenBrowser, onLog: (line) => handlers?.onMessage({ id: `mcp-reauth-progress-${createIdentifierSuffix()}`, role: "system", text: line }) });
           const fresh = await attachBridgedMcpTools(bridged);
           const unavailable = bridged.diagnostics.filter((d) => d.status === "unavailable");
           if (fresh.length === 0) {
@@ -6920,14 +6920,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           const names = wanted.filter((sv) => loadedMcpServers.has(sv.name.toLowerCase())).map((sv) => sv.name);
           return { ok: true, added: fresh.length, note: `${names.join(", ")} work${names.length === 1 ? "s" : ""} now: ${fresh.length} tool${fresh.length === 1 ? "" : "s"}, ready to use.` };
-        };
+        }; applyMcpReconnect = (target, reconnectOpts) => enqueueMcpMutation(mcpMutationQueue, () => applyMcpReconnectImpl(target, reconnectOpts));
 
         // W1-08 — `/mcp enable|disable <name>` made REAL. Both flip `enabled` through the SAME
         // user-scope config writer `omega mcp enable|disable` uses (config kept — nothing here ever
         // removes an entry). Disable then unloads the server's bridged tools from THIS session: out
         // of the live tool array, the MCP name set, and the tool_search index, with the agent
         // re-registered so its spec drops the names. Enable re-loads via the hot reconnect above.
-        applyMcpSetEnabled = async (rawName, enabled) => {
+        applyMcpSetEnabled = (rawName, enabled) => { if (!enabled && rawName.trim().toLowerCase() === FUTUREAGI_MCP_SERVER_NAME) abortFutureAgiMcpActivity(futureAgiMcpControl); return enqueueMcpMutation(mcpMutationQueue, async () => {
           const cmdIo = { env: options.io.env ?? process.env, cwd: options.workspaceRoot };
           const wantedName = rawName.trim();
           const disk = configuredServers("user", cmdIo);
@@ -6941,7 +6941,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 note: `"${pluginServer.name}" is managed by plugin ${pluginServer.pluginId} — run: omega plugins ${verb} ${pluginServer.pluginId}`
               };
             }
-            return { ok: false, note: `no configured MCP server named "${wantedName}" — /mcp list shows what's configured` };
+            return await setManagedFutureAgiMcpEnabled(wantedName, enabled, { env: cmdIo.env, workspaceRoot: options.workspaceRoot, configFallback: rt.config, benchmarkIsolated: strictTaskToolCap, control: futureAgiMcpControl, disabledManagedMcpServers, loadedMcpServers, mcpDiagnosticsByName, tools, mcpToolNames: toolRuntime.mcpToolNames as Set<string>, clientsOfServers, pluginClientsReloaded, abandonConnectingMcp, onToolsChanged: () => { rebuildToolSearchIndex(tools); replanMcpRouting(); agent = buildComposedLiveAgent(); omega.app.registerAgent(agent); handlers?.onServersChanged?.(); }, reconnect: (name) => applyMcpReconnectImpl(name) });
           }
           const currentlyEnabled = server.enabled !== false;
           if (enabled === currentlyEnabled) {
@@ -6973,9 +6973,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             omega.app.registerAgent(agent);
             return { ok: true, note: formatMcpDisabledNote(server.name, removed.length) };
           }
-          const reconnected = await applyMcpReconnect!(server.name);
+          const reconnected = await applyMcpReconnectImpl(server.name);
           return { ok: reconnected.ok, note: formatMcpEnabledNote(server.name, reconnected) };
-        };
+        }); }; getLiveFutureAgiToolCount = () => mcpDiagnosticsByName.get(FUTUREAGI_MCP_SERVER_NAME)?.toolCount; teardownManagedFutureAgiMcp = (teardownEnv) => unloadManagedFutureAgiMcpImmediate({ env: teardownEnv, workspaceRoot: options.workspaceRoot, control: futureAgiMcpControl, disabledManagedMcpServers, loadedMcpServers, mcpDiagnosticsByName, tools, mcpToolNames: toolRuntime.mcpToolNames as Set<string>, clientsOfServers, pluginClientsReloaded, abandonConnectingMcp, onToolsChanged: () => { rebuildToolSearchIndex(tools); replanMcpRouting(); agent = buildComposedLiveAgent(); omega.app.registerAgent(agent); handlers?.onServersChanged?.(); } });
 
         // `/plugins enable|disable|update|reload`: the servers of the plugins as they are installed and approved now.
         const reloadLivePlugins = async (): Promise<ChatReloadResult> => {
@@ -13812,7 +13812,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           askKey: (name, help) => new Promise((answer) => { if (h.onKeyWanted === undefined) answer(undefined); else h.onKeyWanted({ name, ...(help !== undefined ? { help } : {}), answer }); }),
           add: () => controller.addConnector!(connectorId),
           look: (server) => probeMcpServer(server, { env, ...(options.io.mcpClientFactory !== undefined ? { mcpClientFactory: options.io.mcpClientFactory } : {}) }),
-          load: () => controller.reconnectMcp!(connectorId).finally(() => { if (!stopped) h.onServersChanged?.(); }),
+          load: () => controller.reconnectMcp!(connectorId).finally(() => { if (!stopped) h.onServersChanged?.(); }), openBrowser: defaultOpenBrowser, config: (() => { try { return loadChatConfig(options.workspaceRoot, env); } catch { return {}; } })(), benchmarkIsolated: strictTaskToolCap, sessionDisabled: () => disabledManagedMcpServers.has(FUTUREAGI_MCP_SERVER_NAME),
           level: () => controller.permissionMode?.(),
           refused: refusedConnectorKeys
         }).catch((error: unknown) => say(safeTuiError("TUI-MCP-004", `Connecting ${connectorId}`, error)));
@@ -15129,7 +15129,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       env: options.io.env ?? process.env,
       gate: oauthLoginGate,
       openBrowser: defaultOpenBrowser,
-      onSaved: () => { isGatewaySignedInHere = true; loggedInHere(GATEWAY_VENDOR); handlers?.onModelOptions(modelOptions()); },
+      onSaved: () => { isGatewaySignedInHere = true; loggedInHere(GATEWAY_VENDOR); handlers?.onModelOptions(modelOptions()); void handleFutureAgiSignInSaved({ env: options.io.env ?? process.env, ...(options.io.fetch !== undefined ? { fetchImpl: options.io.fetch } : {}), isStopped: () => stopped, control: futureAgiMcpControl, onReenable: () => disabledManagedMcpServers.delete(FUTUREAGI_MCP_SERVER_NAME), getLiveToolCount: () => getLiveFutureAgiToolCount?.(), reconnect: applyMcpReconnect, handlers }); },
     }),
 
     cancelOAuthLogin() {
@@ -15300,9 +15300,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     async invalidateCredentials(removedVendors: readonly string[]) {
       for (const vendor of removedVendors.includes("all") ? [...keyChecks.keys()] : removedVendors) dropKeyCheck(vendor);
       for (const vendor of removedVendors) { signedOutVendors.add(keyHomeId(vendor)); loginsHere.delete(keyHomeId(vendor)); } if (removedVendors.includes("all")) loginsHere.clear(); signedOutProviders.signOut(removedVendors.includes("all") ? [...removedVendors, ...providersWithKeys()] : removedVendors); // the next /logout is for the key that is left
-      const controllerEnv = options.io.env ?? process.env;
-      const before = providerCredential(liveInnerProvider), answering = modelTurnActive;
+      const controllerEnv = options.io.env ?? process.env; const before = providerCredential(liveInnerProvider), answering = modelTurnActive;
       await signedOutGate.recheck(); // stops what still sends a removed key: the answer, helpers, background work, the memory
+      handleFutureAgiLogoutTeardownImmediate(removedVendors, controllerEnv, futureAgiMcpControl, teardownManagedFutureAgiMcp);
       const clearActive = async (): Promise<{ invalidatedActive: boolean; note?: string }> => {
       handlers?.onModelOptions(modelOptions());
       const normalizedRemoved = new Set(removedVendors.map((v) => v.trim().toLowerCase()).filter((v) => v.length > 0));
@@ -15734,7 +15734,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // MCP.4 — load a configured-but-not-yet-bridged server's tools into THIS running session (no restart). With no
     // target, connects every configured server not yet loaded. Returns an honest note (added N tools / already
     // connected / unavailable). The actual re-bridge runs in `applyMcpReconnect`, assigned once the session is ready.
-    async reconnectMcp(target?: string): Promise<{ readonly ok: boolean; readonly note: string }> {
+    rebridgeMcpServer(serverName: string) { return this.reconnectMcp!(serverName); }, async reconnectMcp(target?: string): Promise<{ readonly ok: boolean; readonly note: string }> {
       return applyMcpReconnect === undefined
         ? { ok: false, note: "the chat session is still starting — try again in a moment" }
         : applyMcpReconnect(target);
@@ -15836,7 +15836,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     stop() {
       if (stopped) { return; }
       besideChat.keep(true); // before anything ends: what runs now ends with this window
-      stopped = true; limitWaiting.close(); swarmResults.stop(); restoreMemoryWarnings();
+      stopped = true; abortFutureAgiMcpActivity(futureAgiMcpControl); setFutureAgiMcpActionHandler(undefined); setFutureAgiMcpNoticeListener(undefined); limitWaiting.close(); swarmResults.stop(); restoreMemoryWarnings();
       memorySettled();
       controlPrompts.close();
       rollbackActiveAutomaticFailover(false);
@@ -16345,5 +16345,477 @@ async function runPassWithContextOverflowFold<T>(options: {
       currentRunInput = { ...currentRunInput, history: shorter };
       options.onFold(currentRunInput);
     }
+  }
+}
+
+import {
+  FUTUREAGI_KEY_SUMMARY_TIMEOUT_MS,
+  FUTUREAGI_MCP_SERVER_NAME,
+  canUseFutureAgiGatewayMcp,
+  cleanupFutureAgiMcpOnSignOut,
+  clearCachedFutureAgiMcpSummary,
+  fallbackFutureAgiMcpOAuthLogin,
+  fetchFutureAgiGatewayMcpSummary,
+  formatFutureAgiConnectedAppsSummary,
+  isManagedFutureAgiMcpServer,
+  mergeAutoAttachedFutureAgiMcpServer
+} from "../futureagi-gateway-mcp.js";
+import {
+  clearPendingFutureAgiApprovals,
+  formatFutureAgiActionSummary,
+  setFutureAgiMcpActionHandler,
+  setFutureAgiMcpNoticeListener
+} from "../futureagi-mcp-denials.js";
+
+interface McpMutationQueue {
+  tail: Promise<unknown>;
+}
+
+interface FutureAgiMcpControlState {
+  active: AbortController | undefined;
+  epoch: number;
+}
+
+function enqueueMcpMutation<T>(queue: McpMutationQueue, work: () => Promise<T>): Promise<T> {
+  const next = queue.tail.catch(() => undefined).then(work);
+  queue.tail = next.catch(() => undefined);
+  return next;
+}
+
+function abortFutureAgiMcpActivity(control: FutureAgiMcpControlState): void {
+  control.epoch += 1;
+  const active = control.active;
+  control.active = undefined;
+  active?.abort();
+}
+
+function closeServerMcpClients(
+  serverName: string,
+  clientsOfServers: Map<string, McpClient[]>,
+  pluginClientsReloaded: Set<McpClient>
+): void {
+  const want = serverName.trim().toLowerCase();
+  const closing: McpClient[] = [];
+  for (const [key, list] of [...clientsOfServers.entries()]) {
+    if (key.trim().toLowerCase() !== want) continue;
+    clientsOfServers.delete(key);
+    for (const client of list) {
+      pluginClientsReloaded.delete(client);
+      closing.push(client);
+    }
+  }
+  if (closing.length > 0) void closeMcpClients(closing);
+}
+
+function shouldCleanupFutureAgiOnRemovedVendors(removedVendors: readonly string[]): boolean {
+  for (const vendor of removedVendors) {
+    const normalized = vendor.trim().toLowerCase();
+    if (normalized === "all" || normalized === "gateway" || normalized === "future-agi") return true;
+  }
+  return false;
+}
+
+function handleFutureAgiLogoutTeardownImmediate(
+  removedVendors: readonly string[],
+  env: NodeJS.ProcessEnv,
+  control: FutureAgiMcpControlState,
+  teardown: ((env: NodeJS.ProcessEnv) => void) | undefined
+): void {
+  if (!shouldCleanupFutureAgiOnRemovedVendors(removedVendors)) return;
+  abortFutureAgiMcpActivity(control);
+  if (teardown !== undefined) {
+    teardown(env);
+    return;
+  }
+  cleanupFutureAgiMcpOnSignOut(env);
+  clearPendingFutureAgiApprovals(FUTUREAGI_MCP_SERVER_NAME);
+}
+
+function unloadManagedFutureAgiMcpImmediate(ctx: {
+  readonly env: NodeJS.ProcessEnv;
+  readonly workspaceRoot: string;
+  readonly control: FutureAgiMcpControlState;
+  readonly disabledManagedMcpServers: Set<string>;
+  readonly loadedMcpServers: Set<string>;
+  readonly mcpDiagnosticsByName: Map<string, ChatMcpBridgeDiagnostic>;
+  readonly tools: ToolDefinition[];
+  readonly mcpToolNames: Set<string>;
+  readonly clientsOfServers: Map<string, McpClient[]>;
+  readonly pluginClientsReloaded: Set<McpClient>;
+  readonly abandonConnectingMcp: (serverName: string) => void;
+  readonly onToolsChanged: () => void;
+}): void {
+  abortFutureAgiMcpActivity(ctx.control);
+  cleanupFutureAgiMcpOnSignOut(ctx.env);
+  clearPendingFutureAgiApprovals(FUTUREAGI_MCP_SERVER_NAME);
+  ctx.disabledManagedMcpServers.delete(FUTUREAGI_MCP_SERVER_NAME);
+  const disk = configuredServers("user", { env: ctx.env, cwd: ctx.workspaceRoot });
+  const hasUserOverride = disk.some((sv) => sv.name.trim().toLowerCase() === FUTUREAGI_MCP_SERVER_NAME);
+  if (hasUserOverride) return;
+  ctx.abandonConnectingMcp(FUTUREAGI_MCP_SERVER_NAME);
+  closeServerMcpClients(FUTUREAGI_MCP_SERVER_NAME, ctx.clientsOfServers, ctx.pluginClientsReloaded);
+  const knownNames = [...disk.map((sv) => sv.name), FUTUREAGI_MCP_SERVER_NAME];
+  unloadMcpServerTools(FUTUREAGI_MCP_SERVER_NAME, ctx.tools, ctx.mcpToolNames, knownNames);
+  ctx.loadedMcpServers.delete(FUTUREAGI_MCP_SERVER_NAME);
+  for (const key of [...ctx.mcpDiagnosticsByName.keys()]) {
+    if (key.trim().toLowerCase() === FUTUREAGI_MCP_SERVER_NAME) ctx.mcpDiagnosticsByName.delete(key);
+  }
+  ctx.onToolsChanged();
+}
+
+async function loadManagedAwareMcpTools(ctx: {
+  readonly wanted: readonly ChatMcpServerConfig[];
+  readonly io: Parameters<typeof loadChatMcpTools>[1];
+  readonly supervisor: NonNullable<Parameters<typeof loadChatMcpTools>[2]>["supervisor"];
+  readonly elicitation: NonNullable<Parameters<typeof loadChatMcpTools>[2]>["elicitation"];
+  readonly onLateTools: NonNullable<Parameters<typeof loadChatMcpTools>[2]>["onLateTools"];
+  readonly clientsOfServers: Map<string, McpClient[]>;
+  readonly pluginClientsReloaded: Set<McpClient>;
+  readonly control: FutureAgiMcpControlState;
+  readonly isStopped: () => boolean;
+  readonly env: NodeJS.ProcessEnv;
+  readonly getConfig: () => import("../config.js").ChatConfig;
+  readonly benchmarkIsolated: boolean;
+  readonly disabledManagedMcpServers: ReadonlySet<string>;
+  readonly skipInteractiveOAuth: boolean;
+  readonly startupTimeoutMs?: number;
+  readonly openBrowser: (url: string) => unknown;
+  readonly onLog: (line: string) => void;
+}): Promise<ChatMcpBridgeResult> {
+  const includesManagedFutureAgi = ctx.wanted.some((sv) => isManagedFutureAgiMcpServer(sv));
+  const baseBridgeOpts = {
+    ...(ctx.supervisor !== undefined ? { supervisor: ctx.supervisor } : {}),
+    ...(ctx.elicitation !== undefined ? { elicitation: ctx.elicitation } : {}),
+    ...(ctx.onLateTools !== undefined ? { onLateTools: ctx.onLateTools } : {}),
+    ...(ctx.startupTimeoutMs !== undefined ? { startupTimeoutMs: ctx.startupTimeoutMs } : {})
+  };
+  if (!includesManagedFutureAgi) {
+    return await loadChatMcpTools(ctx.wanted, ctx.io, {
+      ...baseBridgeOpts,
+      onClient: (client, name) => {
+        ctx.clientsOfServers.set(name, [...(ctx.clientsOfServers.get(name) ?? []), client]);
+        ctx.pluginClientsReloaded.add(client);
+      }
+    });
+  }
+  const epochAtStart = ctx.control.epoch;
+  const ac = new AbortController();
+  ctx.control.active?.abort();
+  ctx.control.active = ac;
+  const openedManagedClients: McpClient[] = [];
+  let bridged: ChatMcpBridgeResult;
+  try {
+    bridged = await loadChatMcpTools(ctx.wanted, ctx.io, {
+      ...baseBridgeOpts,
+      signal: ac.signal,
+      onClient: (client, name) => {
+        if (name.trim().toLowerCase() === FUTUREAGI_MCP_SERVER_NAME) {
+          openedManagedClients.push(client);
+        }
+        ctx.clientsOfServers.set(name, [...(ctx.clientsOfServers.get(name) ?? []), client]);
+        ctx.pluginClientsReloaded.add(client);
+      },
+      ...managedOAuthFallbackOption(
+        ctx.skipInteractiveOAuth,
+        ctx.env,
+        ctx.openBrowser,
+        ctx.onLog,
+        ac.signal
+      )
+    });
+  } finally {
+    if (ctx.control.active === ac) ctx.control.active = undefined;
+  }
+  const sessionDisabled = ctx.disabledManagedMcpServers.has(FUTUREAGI_MCP_SERVER_NAME);
+  const stillPermitted =
+    !ctx.isStopped() &&
+    !ac.signal.aborted &&
+    ctx.control.epoch === epochAtStart &&
+    !sessionDisabled &&
+    canUseFutureAgiGatewayMcp({
+      config: ctx.getConfig(),
+      env: ctx.env,
+      benchmarkIsolated: ctx.benchmarkIsolated,
+      sessionDisabled
+    }).allowed;
+  if (stillPermitted) return bridged;
+  if (openedManagedClients.length > 0) {
+    const staleSet = new Set(openedManagedClients);
+    for (const [key, list] of [...ctx.clientsOfServers.entries()]) {
+      if (key.trim().toLowerCase() !== FUTUREAGI_MCP_SERVER_NAME) continue;
+      const kept = list.filter((client) => !staleSet.has(client));
+      if (kept.length === 0) ctx.clientsOfServers.delete(key);
+      else ctx.clientsOfServers.set(key, kept);
+    }
+    for (const client of openedManagedClients) ctx.pluginClientsReloaded.delete(client);
+    void closeMcpClients(openedManagedClients);
+  }
+  const dropToolNames = new Set(
+    bridged.diagnostics
+      .filter((d) => d.name.trim().toLowerCase() === FUTUREAGI_MCP_SERVER_NAME)
+      .flatMap((d) => d.toolNames)
+  );
+  return {
+    ...bridged,
+    tools: bridged.tools.filter((t) => !dropToolNames.has(t.name)),
+    diagnostics: bridged.diagnostics.filter((d) => d.name.trim().toLowerCase() !== FUTUREAGI_MCP_SERVER_NAME)
+  };
+}
+
+async function setManagedFutureAgiMcpEnabled(
+  wantedName: string,
+  enabled: boolean,
+  ctx: {
+    readonly env: NodeJS.ProcessEnv;
+    readonly workspaceRoot: string;
+    readonly configFallback: import("../config.js").ChatConfig;
+    readonly benchmarkIsolated: boolean;
+    readonly control: FutureAgiMcpControlState;
+    readonly disabledManagedMcpServers: Set<string>;
+    readonly loadedMcpServers: Set<string>;
+    readonly mcpDiagnosticsByName: Map<string, ChatMcpBridgeDiagnostic>;
+    readonly tools: ToolDefinition[];
+    readonly mcpToolNames: Set<string>;
+    readonly clientsOfServers: Map<string, McpClient[]>;
+    readonly pluginClientsReloaded: Set<McpClient>;
+    readonly abandonConnectingMcp: (serverName: string) => void;
+    readonly onToolsChanged: () => void;
+    readonly reconnect: (name: string) => Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }>;
+  }
+): Promise<{ readonly ok: boolean; readonly note: string }> {
+  const lower = wantedName.trim().toLowerCase();
+  if (lower !== FUTUREAGI_MCP_SERVER_NAME) {
+    return { ok: false, note: `no configured MCP server named "${wantedName}" — /mcp list shows what's configured` };
+  }
+  const currentConfig = (() => {
+    try { return loadChatConfig(ctx.workspaceRoot, ctx.env); } catch { return ctx.configFallback; }
+  })();
+  const guard = canUseFutureAgiGatewayMcp({
+    config: currentConfig,
+    env: ctx.env,
+    benchmarkIsolated: ctx.benchmarkIsolated
+  });
+  const isDisabled = ctx.disabledManagedMcpServers.has(FUTUREAGI_MCP_SERVER_NAME);
+  if (!guard.allowed && !isDisabled && !ctx.loadedMcpServers.has(FUTUREAGI_MCP_SERVER_NAME)) {
+    return { ok: false, note: `no configured MCP server named "${wantedName}" — /mcp list shows what's configured` };
+  }
+  if (!enabled) {
+    if (isDisabled) {
+      return {
+        ok: false,
+        note: `"${FUTUREAGI_MCP_SERVER_NAME}" is already disabled for this session — /mcp enable ${FUTUREAGI_MCP_SERVER_NAME} re-enables it (or set gateway.autoAttachMcp: false / OMEGA_AUTO_ATTACH_MCP=0 to opt out permanently)`
+      };
+    }
+    ctx.disabledManagedMcpServers.add(FUTUREAGI_MCP_SERVER_NAME);
+    abortFutureAgiMcpActivity(ctx.control);
+    ctx.abandonConnectingMcp(FUTUREAGI_MCP_SERVER_NAME);
+    closeServerMcpClients(FUTUREAGI_MCP_SERVER_NAME, ctx.clientsOfServers, ctx.pluginClientsReloaded);
+    const disk = configuredServers("user", { env: ctx.env, cwd: ctx.workspaceRoot });
+    const removed = unloadMcpServerTools(
+      FUTUREAGI_MCP_SERVER_NAME,
+      ctx.tools,
+      ctx.mcpToolNames,
+      [...disk.map((sv) => sv.name), FUTUREAGI_MCP_SERVER_NAME]
+    );
+    ctx.loadedMcpServers.delete(FUTUREAGI_MCP_SERVER_NAME);
+    for (const key of [...ctx.mcpDiagnosticsByName.keys()]) {
+      if (key.trim().toLowerCase() === FUTUREAGI_MCP_SERVER_NAME) ctx.mcpDiagnosticsByName.delete(key);
+    }
+    ctx.onToolsChanged();
+    const unloaded = removed.length > 0 ? ` (unloaded ${removed.length} tool${removed.length === 1 ? "" : "s"})` : "";
+    return {
+      ok: true,
+      note: `Disabled "${FUTUREAGI_MCP_SERVER_NAME}" for this session${unloaded}. Set gateway.autoAttachMcp: false or OMEGA_AUTO_ATTACH_MCP=0 to opt out permanently.`
+    };
+  }
+  if (!isDisabled && ctx.loadedMcpServers.has(FUTUREAGI_MCP_SERVER_NAME)) {
+    return { ok: false, note: `"${FUTUREAGI_MCP_SERVER_NAME}" is already enabled — /mcp reconnect ${FUTUREAGI_MCP_SERVER_NAME} re-bridges it` };
+  }
+  ctx.disabledManagedMcpServers.delete(FUTUREAGI_MCP_SERVER_NAME);
+  const reconnected = await ctx.reconnect(FUTUREAGI_MCP_SERVER_NAME);
+  ctx.onToolsChanged();
+  return { ok: reconnected.ok, note: formatMcpEnabledNote(FUTUREAGI_MCP_SERVER_NAME, reconnected) };
+}
+
+function installFutureAgiMcpListeners(ctx: {
+  readonly headless: boolean;
+  readonly isStopped: () => boolean;
+  readonly getActiveTurnSignal: () => AbortSignal | undefined;
+  readonly handlers: TuiEventHandlers | undefined;
+}): void {
+  setFutureAgiMcpActionHandler(
+    ctx.headless || ctx.handlers?.onGatewayActionWanted === undefined
+      ? undefined
+      : (required, actionContext) =>
+          new Promise((resolve) => {
+            const signal = actionContext?.signal ?? ctx.getActiveTurnSignal();
+            if (ctx.isStopped() || signal?.aborted === true || ctx.handlers?.onGatewayActionWanted === undefined) {
+              resolve({ action: "cancel" });
+              return;
+            }
+            let settled = false;
+            const finish = (resolution: import("../futureagi-mcp-denials.js").FutureAgiMcpActionResolution): void => {
+              if (settled) return;
+              settled = true;
+              signal?.removeEventListener("abort", onAbort);
+              resolve(resolution);
+            };
+            const onAbort = (): void => { finish({ action: "cancel" }); };
+            signal?.addEventListener("abort", onAbort, { once: true });
+            ctx.handlers.onGatewayActionWanted({
+              required,
+              ...(signal !== undefined ? { signal } : {}),
+              resolve: finish
+            });
+          })
+  );
+  setFutureAgiMcpNoticeListener((required) => {
+    if (ctx.isStopped()) return;
+    ctx.handlers?.onMessage({
+      id: `connect-${createIdentifierSuffix()}`,
+      role: "system",
+      text: formatFutureAgiActionSummary(required)
+    });
+  });
+}
+
+function managedOAuthFallbackOption(
+  skipInteractive: boolean,
+  env: NodeJS.ProcessEnv,
+  openBrowser: (url: string) => unknown,
+  onLog: (line: string) => void,
+  signal?: AbortSignal
+) {
+  if (skipInteractive) return {};
+  return {
+    onMcpOAuthFallback: async ({
+      serverName,
+      serverUrl,
+      scopes,
+      signal: challengeSignal
+    }: {
+      readonly serverName: string;
+      readonly serverUrl: string;
+      readonly scopes: readonly string[];
+      readonly signal?: AbortSignal;
+    }) => {
+      const effectiveSignal = challengeSignal ?? signal;
+      return await fallbackFutureAgiMcpOAuthLogin({
+        serverName,
+        serverUrl,
+        env,
+        openBrowser: async (url) => { await Promise.resolve(openBrowser(url)); },
+        scopes,
+        log: onLog,
+        ...(effectiveSignal !== undefined ? { signal: effectiveSignal } : {})
+      });
+    }
+  };
+}
+
+async function reauthManagedFutureAgiServer(ctx: {
+  readonly target: string;
+  readonly servers: readonly ChatMcpServerConfig[];
+  readonly env: NodeJS.ProcessEnv;
+  readonly control: FutureAgiMcpControlState;
+  readonly openBrowser: (url: string) => unknown;
+  readonly reconnect: (name: string) => Promise<{ readonly ok: boolean; readonly note: string }>;
+  readonly onLog: (line: string) => void;
+}): Promise<{ readonly ok: boolean; readonly note: string }> {
+  const managed = ctx.servers.find((sv) => sv.name.toLowerCase() === ctx.target.trim().toLowerCase());
+  const managedUrl = managed === undefined ? undefined : ownField(managed, "url");
+  if (managed === undefined || !isManagedFutureAgiMcpServer(managed) || managedUrl === undefined) {
+    return { ok: false, note: `no configured remote MCP server named "${ctx.target}"` };
+  }
+  const ac = new AbortController();
+  ctx.control.active?.abort();
+  ctx.control.active = ac;
+  let fallback: Awaited<ReturnType<typeof fallbackFutureAgiMcpOAuthLogin>>;
+  try {
+    fallback = await fallbackFutureAgiMcpOAuthLogin({
+      serverName: managed.name,
+      serverUrl: managedUrl,
+      env: ctx.env,
+      openBrowser: async (url) => { await Promise.resolve(ctx.openBrowser(url)); },
+      scopes: mcpSignInScopes(managed.name, ctx.env, []),
+      log: ctx.onLog,
+      signal: ac.signal
+    });
+  } finally {
+    if (ctx.control.active === ac) ctx.control.active = undefined;
+  }
+  if (!fallback.ok) return { ok: false, note: `MCP sign-in failed: ${fallback.reason}` };
+  clearMcpScopeChallenge(managed.name);
+  const reconnected = await ctx.reconnect(managed.name);
+  return reconnected.ok
+    ? { ok: true, note: `Signed in to ${managed.name}. Its tools work again.` }
+    : { ok: false, note: `Signed in to ${managed.name}, but its tools do not work yet: ${reconnected.note}` };
+}
+
+async function handleFutureAgiSignInSaved(ctx: {
+  readonly env: NodeJS.ProcessEnv;
+  readonly fetchImpl?: typeof fetch;
+  readonly isStopped: () => boolean;
+  readonly control: FutureAgiMcpControlState;
+  readonly onReenable?: () => void;
+  readonly getLiveToolCount?: () => number | undefined;
+  readonly reconnect:
+    | ((
+        target?: string,
+        opts?: { readonly allowInteractiveOAuth?: boolean; readonly startupTimeoutMs?: number }
+      ) => Promise<{ readonly ok: boolean; readonly added?: number; readonly note: string }>)
+    | undefined;
+  readonly handlers: TuiEventHandlers | undefined;
+}): Promise<void> {
+  abortFutureAgiMcpActivity(ctx.control);
+  const epochAtStart = ctx.control.epoch;
+  clearPendingFutureAgiApprovals(FUTUREAGI_MCP_SERVER_NAME);
+  clearCachedFutureAgiMcpSummary();
+  ctx.onReenable?.();
+  const summary = await fetchFutureAgiGatewayMcpSummary({
+    env: ctx.env,
+    timeoutMs: FUTUREAGI_KEY_SUMMARY_TIMEOUT_MS,
+    ...(ctx.fetchImpl !== undefined ? { fetchImpl: ctx.fetchImpl } : {})
+  }).catch(() => undefined);
+  if (ctx.isStopped() || ctx.control.epoch !== epochAtStart) {
+    clearCachedFutureAgiMcpSummary();
+    return;
+  }
+  if (ctx.reconnect === undefined) return;
+  const rebridged = await ctx
+    .reconnect(FUTUREAGI_MCP_SERVER_NAME, {
+      allowInteractiveOAuth: false,
+      startupTimeoutMs: FUTUREAGI_KEY_SUMMARY_TIMEOUT_MS
+    })
+    .catch((error: unknown) => ({
+      ok: false as const,
+      added: undefined,
+      note: error instanceof Error ? error.message : String(error)
+    }));
+  if (ctx.isStopped() || ctx.control.epoch !== epochAtStart) {
+    clearCachedFutureAgiMcpSummary();
+    return;
+  }
+  ctx.handlers?.onServersChanged?.();
+  const liveCount =
+    rebridged?.ok === true
+      ? (rebridged.added ?? ctx.getLiveToolCount?.())
+      : ctx.getLiveToolCount?.();
+  const summaryLine = formatFutureAgiConnectedAppsSummary(summary, liveCount);
+  if (ctx.isStopped() || ctx.control.epoch !== epochAtStart) return;
+  if (summaryLine !== undefined && (rebridged?.ok === true || (summary?.connectedApps.length ?? 0) > 0)) {
+    ctx.handlers?.onMessage({
+      id: `connect-${createIdentifierSuffix()}`,
+      role: "system",
+      text: `✓ ${summaryLine}`
+    });
+    return;
+  }
+  if (rebridged !== undefined && !rebridged.ok && rebridged.note.trim().length > 0) {
+    ctx.handlers?.onMessage({
+      id: `connect-${createIdentifierSuffix()}`,
+      role: "system",
+      text: `⚠ Future AGI MCP: ${rebridged.note}`
+    });
   }
 }

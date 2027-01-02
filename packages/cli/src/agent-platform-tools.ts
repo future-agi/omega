@@ -196,8 +196,8 @@ function discoverWebSearch(
  * in `notes` and simply omitted from `tools`, so the agent keeps its full core toolkit either way.
  */
 export async function discoverPlatformAgentTools(options: PlatformAgentToolsOptions = {}): Promise<PlatformAgentTools> {
-  const tools: ToolDefinition[] = [createSearchConnectorsTool()];
-  const notes: string[] = ["search_connectors: enabled (bundled registry, offline)"];
+  const searchConnectors = createPlatformSearchConnectors(options);
+  const tools: ToolDefinition[] = [searchConnectors.tool]; const notes: string[] = [searchConnectors.note];
   let uploadAttachments: ChatUploadAttachmentStore | undefined;
   let downloadAttachments: ChatUploadAttachmentStore | undefined;
   let browserProvider: PlatformBrowserProvider | undefined;
@@ -379,4 +379,56 @@ function browserDownloadsOn(options: PlatformAgentToolsOptions): boolean {
   const env = options.env ?? process.env;
   const value = env[BROWSER_DOWNLOADS_ENV]?.trim().toLowerCase();
   return value === undefined || !["0", "false", "no", "off"].includes(value);
+}
+
+import type { ChatConfig } from "./chat/config.js";
+import { canUseFutureAgiGatewayMcp } from "./chat/futureagi-gateway-mcp.js";
+
+export interface PlatformAgentToolsOptions {
+  /** Chat gateway configuration forwarded to the unified Future AGI MCP permission guard. */
+  readonly gatewayConfig?: Pick<ChatConfig, "gateway">;
+  /** When true (benchmark isolation), disables Future AGI gateway connector search. */
+  readonly benchmarkIsolated?: boolean;
+  /** Optional callback returning true when `/mcp disable futureagi` opted out for this session. */
+  readonly isGatewayMcpDisabled?: () => boolean;
+}
+
+function createPlatformSearchConnectors(options: PlatformAgentToolsOptions): {
+  readonly tool: ToolDefinition;
+  readonly note: string;
+} {
+  const platformEnv = options.env ?? process.env;
+  const gatewayAllowed = canUseFutureAgiGatewayMcp({
+    ...(options.gatewayConfig !== undefined ? { config: options.gatewayConfig } : {}),
+    env: platformEnv,
+    ...(options.benchmarkIsolated !== undefined ? { benchmarkIsolated: options.benchmarkIsolated } : {}),
+    ...(options.isGatewayMcpDisabled !== undefined ? { sessionDisabled: options.isGatewayMcpDisabled() } : {})
+  }).allowed;
+  const adaptedFetch: typeof fetch | undefined = options.fetchImpl === undefined
+    ? undefined
+    : ((input: string | URL | Request, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const headersObj: Record<string, string> = {};
+        if (init?.headers !== undefined) {
+          new Headers(init.headers).forEach((value, key) => { headersObj[key] = value; });
+        }
+        return options.fetchImpl!(url, {
+          ...(init?.method !== undefined ? { method: init.method } : {}),
+          ...(Object.keys(headersObj).length > 0 ? { headers: headersObj } : {}),
+          ...(typeof init?.body === "string" ? { body: init.body } : {}),
+          ...(init?.signal != null ? { signal: init.signal } : {})
+        });
+      }) as typeof fetch;
+  return {
+    tool: createSearchConnectorsTool(undefined, {
+      env: platformEnv,
+      ...(options.gatewayConfig !== undefined ? { config: options.gatewayConfig } : {}),
+      ...(options.benchmarkIsolated !== undefined ? { benchmarkIsolated: options.benchmarkIsolated } : {}),
+      ...(options.isGatewayMcpDisabled !== undefined ? { sessionDisabled: options.isGatewayMcpDisabled } : {}),
+      ...(adaptedFetch !== undefined ? { fetchImpl: adaptedFetch } : {})
+    }),
+    note: gatewayAllowed
+      ? "search_connectors: enabled (Future AGI Gateway + bundled registry)"
+      : "search_connectors: enabled (bundled registry, offline)"
+  };
 }
