@@ -180,7 +180,7 @@ OMEGA_LIVE_MATRIX=1 DIGITALOCEAN_ACCESS_TOKEN=<value> node --import tsx --test e
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:6992-7009`, `packages/core/src/models.ts:7208-7210`, `packages/core/src/models.ts:7249-7261`.
+`packages/core/src/models.ts:7010-7027`, `packages/core/src/models.ts:7226-7228`, `packages/core/src/models.ts:7267-7279`.
 
 </details>
 
@@ -198,7 +198,7 @@ Reasoning effort, extra headers and fields Omega has no option for need `chatCom
 
 <details><summary>Source</summary>
 
-`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6934-6955`, `packages/core/src/models.ts:7146-7194`, `packages/core/src/models.ts:10102-10106`, `packages/core/src/models.ts:10217-10239`. Responses-only option refusal: `packages/core/src/models.ts:7045-7065`, `packages/core/src/models.ts:7083-7085`, `packages/core/src/models.ts:7139-7141`.
+`providerDefaults` and catalog route construction: `packages/core/src/models.ts:6952-6973`, `packages/core/src/models.ts:7164-7212`, `packages/core/src/models.ts:10150-10154`, `packages/core/src/models.ts:10270-10292`. Responses-only option refusal: `packages/core/src/models.ts:7063-7083`, `packages/core/src/models.ts:7101-7103`, `packages/core/src/models.ts:7157-7159`.
 
 </details>
 

@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 6279,
+    "filesScanned": 6281,
     "variables": 730,
     "documented": 554,
     "undocumented": 176,
@@ -7417,7 +7417,7 @@
         "packages/cli/src/chat/key-stores.ts:47",
         "packages/cli/src/chat/key-stores.ts:108",
         "packages/cli/src/connect/backend.ts:1346",
-        "packages/cli/src/connect/known-secret-values.ts:488",
+        "packages/cli/src/connect/known-secret-values.ts:502",
         "packages/cli/src/connect/providers.ts:580",
         "packages/cli/src/doctor/doctor-command.ts:106",
         "packages/cli/src/providers/keys-before-accounts.ts:49",
@@ -10290,7 +10290,7 @@
         "packages/core/src/web-research.ts:80"
       ],
       "named": [
-        "packages/cli/src/chat/fetched-page-read.ts:53",
+        "packages/cli/src/chat/fetched-page-read.ts:54",
         "packages/core/src/web-research.ts:76"
       ],
       "literals": []

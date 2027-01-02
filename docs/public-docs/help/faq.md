@@ -130,7 +130,7 @@ Apache-2.0, in the repository's `LICENSE` file and in every package's manifest.
 
 <details><summary>Source</summary>
 
-`LICENSE:1-3`; for example `packages/core/package.json:391`.
+`LICENSE:1-3`; for example `packages/core/package.json:395`.
 
 </details>
 

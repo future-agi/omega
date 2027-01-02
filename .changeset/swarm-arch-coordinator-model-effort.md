@@ -3,4 +3,4 @@
 "@omega/cli": minor
 ---
 
-Add coordinator-owned swarm architecture helpers with per-worker model and effort controls.
+Added: Add coordinator-owned swarm architecture helpers with per-worker model and effort controls.
