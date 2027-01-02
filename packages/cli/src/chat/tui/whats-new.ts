@@ -10,9 +10,9 @@ import { isNewerRelease } from "../../cli-version.js";
  */
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
   "1.18.0": [
-    "Export ATIF v1.7 runs with --trajectory-out",
-    "Smarter finish gate, cache & effort defaults",
-    "Shared core policy subpaths & MCP hardening",
+    "Silky TUI input, scroll, copy & bounded RAM",
+    "Live goal indicator, swarm tree & memory fixes",
+    "ATIF v1.7 export & shared core policy subpaths",
   ],
   "1.17.6": [
     "Click the work above an answer to see steps",

@@ -22,7 +22,7 @@
       "from": "examples/cookbook/run-all.mjs TIMEOUT_MS"
     },
     "core-subpaths": {
-      "value": "85",
+      "value": "86",
       "noun": "subpaths",
       "from": "packages/core/package.json exports"
     },

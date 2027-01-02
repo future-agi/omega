@@ -19,7 +19,7 @@
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:489-491": [{ "text": "const labelOf = (option: TuiApprovalDecision, size: \"whole\" | \"brief\" | \"short\" | \"small\" = \"whole\"): string => browserLoginTakeover && option === \"once\"", "sha": "3f724fd9cb07" }],
       "packages/cli/src/chat/tui/components/approval-card-layout.ts:310-313": [{ "text": "const detailHidden = (count: number): string | undefined => {", "sha": "fbd89e8a3ffb" }],
       "packages/cli/src/chat/tui/components/approval-card-layout.ts:343-372": [{ "text": "const detailCap = tier === \"full\" ? 4 : 2;", "sha": "c40ce8a3e678" }],
-      "packages/cli/src/chat/tui/live-controller.ts:6079-6082": [{ "text": "if ((canAlways || request.askedForLackOfTrust === true) && request.hasHiddenControlCharacters !== true && !hasHiddenApprovalText(request.command)) {", "sha": "daa14eee9fe9" }],
+      "packages/cli/src/chat/tui/live-controller.ts:6243-6246": [{ "text": "if ((canAlways || request.askedForLackOfTrust === true) && request.hasHiddenControlCharacters !== true && !hasHiddenApprovalText(request.command)) {", "sha": "daa14eee9fe9" }],
       "packages/cli/src/chat/tui/managed-controller.ts:863-874": [{ "text": "const publishApproval = (approval: ManagedApproval): void => {", "sha": "886dbd54b114" }],
       "packages/cli/src/chat/tui/workspace-events.ts:145-159": [{ "text": "case \"approval_request\":", "sha": "bb5a67e2977f" }],
       "packages/cli/src/permissions-command.ts:95-132": [{ "text": "return valueAfter(args, \"--permission-store\") ?? \".omega/tool-permissions.json\";", "sha": "c216e1082f8a" }],

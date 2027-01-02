@@ -67,7 +67,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 ## `@omega/core` subpath exports
 
-`packages/core/package.json` exports 86 entry points: the package root (`@omega/core`) and 85 subpaths (`@omega/core/<subpath>`). **Values** is the number of runtime exports the built module has. A summary is the module's opening comment. A module that only re-exports another is summarised by that module's opening comment, or by what it re-exports. A module with no comment is summarised by a few of its value names.
+`packages/core/package.json` exports 87 entry points: the package root (`@omega/core`) and 86 subpaths (`@omega/core/<subpath>`). **Values** is the number of runtime exports the built module has. A summary is the module's opening comment. A module that only re-exports another is summarised by that module's opening comment, or by what it re-exports. A module with no comment is summarised by a few of its value names.
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
@@ -156,6 +156,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/leaf-utilities` | Helpers that `@omega/sdk`, `@omega/studio-protocol` and the deploy client import without the `@omega/core` root barrel, as one entry point that loads all of them (about 270 modules) when any one is imported: secret masking and redaction, trace events, the proxy-aware fetch, canonical JSON, ids, the run-control model, the workflow-run claim key, breakpoint pauses and approval requests. | `packages/core/src/leaf-utilities.ts` | 39 |
 | `@omega/core/effort-policy` | No module comment. Values include `CHAT_EFFORT_ARGUMENT_SPEC`, `CHAT_NATIVE_REASONING_EFFORTS`, `EFFORT_COST_WEIGHT`, `NO_LEVELS`, `canonicalChatEffortMode` and 38 more. | `packages/core/src/effort-policy/index.ts` | 43 |
 | `@omega/core/prompt-discipline` | No module comment. Values include `ANTI_STALE_SUMMARY_FRAMING`, `AUTO_COMPACT_CONSENT_PCT`, `AUTO_COMPACT_FORECAST_PCT`, `CHANGED_LINES_HEADING`, `COMPACT_SUMMARY_FENCE_HEADER` and 34 more. | `packages/core/src/prompt-discipline/index.ts` | 39 |
-| `@omega/core/society-coordination` | Headless multi-agent society coordination, confined execution verification, and read-only MCP admission policies. | `packages/core/src/society-coordination/index.ts` | 21 |
+| `@omega/core/society-coordination` | Headless multi-agent society coordination, confined execution verification, and read-only MCP admission policies. | `packages/core/src/society-coordination/index.ts` | 42 |
+| `@omega/core/goal-loop-policy` | Shared long-running Goal contract & durability/anti-stall/checkpoint/verification policy. | `packages/core/src/goal-loop-policy.ts` | 31 |
 
 Each subpath's value export names are listed in `scripts/docs/sdk-reference.exports.json`.

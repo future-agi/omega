@@ -22,6 +22,17 @@ interface BinaryPart extends ContentPartBase {
 }
 
 // @public
+export function buildSwarmCoordinatorDirective(options: {
+    readonly policy: SwarmCoordinatorPolicy;
+    readonly baseModel?: string;
+    readonly availableProviders?: readonly SwarmProviderCandidate[];
+    readonly overrides?: Readonly<Record<string, SwarmMemberRouteOverride>>;
+}): string;
+
+// @public
+export function buildSwarmTree(nodes: readonly SwarmTreeNodeInput[], nowMs?: number): readonly SwarmTreeNode[];
+
+// @public
 export function classifyVerdict(verdict: {
     readonly ok: boolean;
     readonly reason?: string;
@@ -39,6 +50,19 @@ interface ContentPartBase {
 }
 
 // @public
+export const COORDINATOR_LIGHTWEIGHT_INSPECT_TOOLS: readonly string[];
+
+// @public
+export const COORDINATOR_ORCHESTRATION_TOOLS: readonly string[];
+
+// @public
+export function coordinatorAllowedTools<T extends {
+    readonly name: string;
+}>(tools: readonly T[], policy: SwarmCoordinatorPolicy, options?: {
+    readonly includeLightweightInspect?: boolean;
+}): T[];
+
+// @public
 export function createExecutionVerifier(sandbox: VerifierSandbox, options?: ExecutionVerifierOptions): (input: {
     readonly goal: string;
     readonly artifact: string;
@@ -51,6 +75,15 @@ export function createHeadlessConfinedNodeSandbox(root: string): VerifierNodeSan
 
 // @public
 export function createSocietyBoard(input: SocietyBoardInput): SocietyBoard;
+
+// @public
+export function createSwarmCoordinatorPolicy(options?: Partial<SwarmCoordinatorPolicy>): SwarmCoordinatorPolicy;
+
+// @public
+export function createSwarmTreeTracker(runId: string, options?: {
+    readonly maxBoardPosts?: number;
+    readonly now?: () => number;
+}): SwarmTreeTracker;
 
 // @public
 interface EventPart extends ContentPartBase {
@@ -95,7 +128,16 @@ export interface ExecutionVerifierOptions {
 export function extractRunnableBlock(artifact: string): RunnableBlock | undefined;
 
 // @public
+export function flattenSwarmTree(roots: readonly SwarmTreeNode[]): readonly SwarmTreeNode[];
+
+// @public
 type ImageDetail = "auto" | "low" | "high" | "original";
+
+// @public
+export function inferProviderFamily(modelOrProviderId: string): string;
+
+// @public
+export function isFastTierModelId(modelOrProviderId: string): boolean;
 
 // @public
 export function isMutatingMcpName(name: string): boolean;
@@ -144,10 +186,30 @@ type Modality = "text" | "image" | "audio" | "video" | "file" | "event" | "searc
 export const MUTATING_MCP_VERBS: ReadonlySet<string>;
 
 // @public
+export function normalizeSwarmEffort(raw: string | undefined): SwarmEffortLevel | undefined;
+
+// @public
+export function normalizeSwarmRole(raw: string | undefined): SwarmCanonicalRole;
+
+// @public
 export const NOTHING_RUNNABLE_REASON = "no executable artifact \u2014 unverified (not penalised)";
 
 // @public
 export const OMEGA_SOCIETY_VERIFY_UNCONFINED_ENV: "OMEGA_SOCIETY_VERIFY_UNCONFINED";
+
+// @public
+export function parseSwarmRouteCommand(line: string): SwarmRouteCommand | undefined;
+
+// @public
+export function planSwarmRosterRoutes(roles: readonly string[], options: {
+    readonly baseModel: string;
+    readonly baseEffort?: string;
+    readonly overrides?: Readonly<Record<string, SwarmMemberRouteOverride>>;
+    readonly availableProviders?: readonly SwarmProviderCandidate[];
+    readonly crossFamilyVerifier?: boolean;
+}): readonly (ResolvedSwarmMemberRoute & {
+    readonly roleName: string;
+})[];
 
 // @public
 export const POST_FINDING_TOOL = "post_finding";
@@ -177,10 +239,35 @@ export interface ReadOnlyMcpToolCandidate {
 }
 
 // @public
+export interface ResolvedSwarmMemberRoute {
+    // (undocumented)
+    readonly crossFamilySelected: boolean;
+    // (undocumented)
+    readonly effort: SwarmEffortLevel;
+    // (undocumented)
+    readonly effortSource: SwarmEffortSource;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly modelSource: SwarmModelSource;
+    // (undocumented)
+    readonly rawRole: string;
+    // (undocumented)
+    readonly role: SwarmCanonicalRole;
+    // (undocumented)
+    readonly tier: SwarmEffortTier;
+    // (undocumented)
+    readonly warning?: SwarmRouteWarning;
+}
+
+// @public
 function resolveSandboxShellConfinement(input: SandboxShellConfinementInput): SandboxShellConfinement;
 
 // @public
 export function resolveSocietyVerifyUnconfined(env?: VerifierEnv): boolean;
+
+// @public
+export function resolveSwarmMemberRoute(spec: SwarmMemberRouteSpec): ResolvedSwarmMemberRoute;
 
 // @public
 export interface RunnableBlock {
@@ -309,6 +396,16 @@ interface SearchResultPart extends ContentPartBase {
 export const SEND_MESSAGE_TOOL = "send_message";
 
 // @public
+export function shouldDelegateOnMainThread(input: {
+    readonly prompt: string;
+    readonly policy: SwarmCoordinatorPolicy;
+    readonly baseModel?: string;
+    readonly baseEffort?: string;
+    readonly availableProviders?: readonly SwarmProviderCandidate[];
+    readonly overrides?: Readonly<Record<string, SwarmMemberRouteOverride>>;
+}): SwarmDelegationAssessment;
+
+// @public
 export const SOCIETY_BOARD_DIGEST_MAX_CHARS = 1200;
 
 // @public
@@ -428,6 +525,250 @@ export class SocietyVerifyUnconfinedValueError extends RangeError {
     // (undocumented)
     readonly name = "SocietyVerifyUnconfinedValueError";
     readonly value: string;
+}
+
+// @public
+export const SWARM_EFFORT_LEVELS: readonly SwarmEffortLevel[];
+
+// @public
+export const SWARM_MAX_EFFORT_WARNING: SwarmRouteWarning;
+
+// @public
+export const SWARM_ROUTE_COMMAND_HELP: string;
+
+// @public
+export interface SwarmBoardPostRecord {
+    // (undocumented)
+    readonly at: number;
+    // (undocumented)
+    readonly findingId?: string;
+    // (undocumented)
+    readonly from: string;
+    // (undocumented)
+    readonly kind: "message" | "finding" | "control";
+    // (undocumented)
+    readonly seq: number;
+    // (undocumented)
+    readonly text: string;
+    // (undocumented)
+    readonly to: string;
+    // (undocumented)
+    readonly topic?: string;
+}
+
+// @public
+export type SwarmCanonicalRole = "coordinator" | "architect" | "implementer" | "reviewer" | "verifier" | "researcher" | "explorer" | "reader" | "docs" | "general";
+
+// @public
+export interface SwarmCoordinatorPolicy {
+    readonly allowedMainThreadTools: readonly string[];
+    readonly crossFamilyVerification: boolean;
+    readonly defaultConcurrency: number;
+    readonly enabled: boolean;
+    readonly maxNestingDepth: number;
+    readonly mode: SwarmExecutionMode;
+    readonly workerOnlyTools: readonly string[];
+}
+
+// @public
+export interface SwarmDelegationAssessment {
+    // (undocumented)
+    readonly inlineAllowed: boolean;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly shouldDelegate: boolean;
+    // (undocumented)
+    readonly suggestedRoles: readonly SwarmCanonicalRole[];
+    // (undocumented)
+    readonly suggestedRoutes: readonly ResolvedSwarmMemberRoute[];
+}
+
+// @public
+export type SwarmEffortLevel = "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "off";
+
+// @public
+export type SwarmEffortSource = "explicit" | "worker-override" | "role-override" | "role-default" | "base";
+
+// @public
+export type SwarmEffortTier = "deep" | "balanced" | "fast";
+
+// @public
+export function swarmEffortToWireValue(effort: SwarmEffortLevel): string;
+
+// @public
+export type SwarmExecutionMode = "off" | "auto" | "coordinator";
+
+// @public
+export interface SwarmMemberRouteOverride {
+    // (undocumented)
+    readonly effort?: SwarmEffortLevel;
+    // (undocumented)
+    readonly model?: string;
+}
+
+// @public
+export interface SwarmMemberRouteSpec {
+    readonly availableProviders?: readonly SwarmProviderCandidate[];
+    readonly baseEffort?: string;
+    readonly baseModel: string;
+    readonly crossFamilyVerifier?: boolean;
+    readonly effort?: string;
+    readonly implementerModel?: string;
+    // (undocumented)
+    readonly memberId?: string;
+    readonly model?: string;
+    readonly overrides?: Readonly<Record<string, SwarmMemberRouteOverride>>;
+    // (undocumented)
+    readonly role?: string;
+}
+
+// @public
+export type SwarmModelSource = "explicit" | "worker-override" | "role-override" | "cross-family-verifier" | "fast-tier-pool" | "base";
+
+// @public
+export type SwarmNodeStatus = "pending" | "queued" | "running" | "waiting" | "done" | "failed" | "stopped" | "timed_out";
+
+// @public
+export interface SwarmProviderCandidate {
+    // (undocumented)
+    readonly available?: boolean;
+    // (undocumented)
+    readonly family?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly model?: string;
+    // (undocumented)
+    readonly tier?: "flagship" | "balanced" | "fast";
+}
+
+// @public
+export type SwarmRouteCommand = {
+    readonly kind: "set-model";
+    readonly target: string;
+    readonly model: string;
+    readonly effort?: SwarmEffortLevel;
+} | {
+    readonly kind: "set-effort";
+    readonly target: string;
+    readonly effort: SwarmEffortLevel;
+} | {
+    readonly kind: "show-routes";
+} | {
+    readonly kind: "clear-route";
+    readonly target: string;
+};
+
+// @public
+export interface SwarmRouteWarning {
+    // (undocumented)
+    readonly code: SwarmRouteWarningCode;
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly recommendedEffort: "high";
+    // (undocumented)
+    readonly severity: "warning";
+}
+
+// @public
+export type SwarmRouteWarningCode = "max-effort-cost-and-timeout-risk";
+
+// @public
+export interface SwarmTreeEventInput {
+    // (undocumented)
+    readonly kind: string;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly nodeId?: string;
+    // (undocumented)
+    readonly timestamp?: string;
+}
+
+// @public
+export interface SwarmTreeNode {
+    // (undocumented)
+    readonly children: readonly SwarmTreeNode[];
+    // (undocumented)
+    readonly currentAction?: string;
+    // (undocumented)
+    readonly depth: number;
+    // (undocumented)
+    readonly effort?: SwarmEffortLevel;
+    // (undocumented)
+    readonly elapsedMs?: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly model?: string;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly parentId: string | null;
+    // (undocumented)
+    readonly role: string;
+    // (undocumented)
+    readonly startedAt?: number;
+    // (undocumented)
+    readonly status: SwarmNodeStatus;
+}
+
+// @public
+export interface SwarmTreeNodeInput {
+    // (undocumented)
+    readonly currentAction?: string;
+    // (undocumented)
+    readonly depth?: number;
+    // (undocumented)
+    readonly effort?: SwarmEffortLevel;
+    // (undocumented)
+    readonly elapsedMs?: number;
+    // (undocumented)
+    readonly endedAt?: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly model?: string;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly parentId?: string | null;
+    // (undocumented)
+    readonly role?: string;
+    // (undocumented)
+    readonly startedAt?: number;
+    // (undocumented)
+    readonly status: SwarmNodeStatus;
+}
+
+// @public
+export interface SwarmTreeSnapshot {
+    // (undocumented)
+    readonly boardPosts: readonly SwarmBoardPostRecord[];
+    // (undocumented)
+    readonly maxDepth: number;
+    // (undocumented)
+    readonly roots: readonly SwarmTreeNode[];
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly totalNodes: number;
+    // (undocumented)
+    readonly updatedAt: number;
+}
+
+// @public
+export interface SwarmTreeTracker {
+    // (undocumented)
+    applyStreamEvent(event: SwarmTreeEventInput): void;
+    // (undocumented)
+    recordBoardPost(post: Omit<SwarmBoardPostRecord, "seq">): SwarmBoardPostRecord;
+    // (undocumented)
+    snapshot(nowMs?: number): SwarmTreeSnapshot;
+    // (undocumented)
+    upsertNode(node: SwarmTreeNodeInput): void;
 }
 
 // @public
@@ -646,6 +987,9 @@ export interface VerifierSandbox {
         timedOut?: boolean;
     }>;
 }
+
+// @public
+export const WORKER_HEAVY_EXECUTION_TOOLS: readonly string[];
 
 // (No @packageDocumentation comment for this package)
 
