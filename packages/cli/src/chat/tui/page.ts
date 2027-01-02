@@ -63,9 +63,15 @@ function marginsOf(columns: number): readonly [number, number] {
   }
   const least = columns >= 80 ? EDGE : 0;
   const maxWidth = hasFrames ? PAGE_COLUMNS : WIDE_PAGE_COLUMNS;
-  const rest = columns - Math.min(maxWidth, columns - 2 * least);
-  const left = Math.floor(rest / 2);
-  return [left, rest - left];
+  const width = Math.min(maxWidth, columns - 2 * least);
+  const rest = columns - width;
+  const centeredLeft = Math.floor(rest / 2);
+  // From 200 cols on, reserve room for the 48-col right-side panel so it never overlaps the chat
+  // or shifts the chat when jobs appear; for >= 232 cols (240, 260, ...) centeredLeft already fits.
+  const left = !hasFrames && columns >= FROM_COLUMNS.rightSide
+    ? Math.max(least, Math.min(centeredLeft, columns - RIGHT_SIDE_BAND - width))
+    : centeredLeft;
+  return [left, columns - left - width];
 }
 
 /** Where every surface begins: the message box, a card, code, what the person said. */
@@ -131,7 +137,7 @@ export const FROM_COLUMNS = {
  * never moves. Else it is the last column.
  */
 export const barColumn = (columns: number): number =>
-  surfaceEdge(columns) >= 3 ? surfaceEdge(columns) + surfaceWidth(columns) + 1 : columns - 1;
+  columns >= FROM_COLUMNS.rightSide ? surfaceEdge(columns) + surfaceWidth(columns) + 1 : columns - 1;
 /** And from these rows on. */
 export const FROM_ROWS = { full: 40, airy: 30, medium: 24, twoRows: 16 } as const;
 
