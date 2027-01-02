@@ -14,7 +14,7 @@ import { ASKS_WHAT_TO_DO, Branding, cardFitsBeside, CardGap, chatsAtStart, FIRST
 import { FOCUS_DISABLE, FOCUS_ENABLE, noteTerminalFocus } from "./terminal-focus.js"; import { isClaudeCodeRoute } from "../claude-code-chat-only.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
-import { FindBar } from "./components/FindBar.js";
+// FindBar loaded via laterScreen below.
 import { FullscreenTranscript, JumpToBottom, type JumpPill } from "./components/FullscreenTranscript.js";
 import { useFullscreenTranscript } from "./use-fullscreen-transcript.js"; import type { WaysDown } from "./scroll-rows.js"; import { stepsInWords, usualRows } from "./wheel-step.js"; import type { ScrollSpeedChoice } from "./components/ScrollSpeedList.js"; const scrollSpeedListScreen = laterScreen(() => import("./components/ScrollSpeedList.js").then((m) => m.ScrollSpeedList)), ScrollSpeedList = scrollSpeedListScreen.Screen; import { onlyWheelsHere } from "./pointing-devices.js";
 import { createWorkFrames } from "./work-frames.js";
@@ -98,7 +98,7 @@ import {
   subscribeGatewayBillingUpdates
 } from "../gateway-billed-cost.js";
 import { ApprovalOverlay, approvalTimeoutFromEnv } from "./components/ApprovalOverlay.js";
-import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
+const approvalWaitingBannerScreen = laterScreen(() => import("./components/ApprovalWaitingBanner.js").then((m) => m.ApprovalWaitingBanner)), ApprovalWaitingBanner = approvalWaitingBannerScreen.Screen; const findBarScreen = laterScreen(() => import("./components/FindBar.js").then((m) => m.FindBar)), FindBar = findBarScreen.Screen;
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker, hasAccount, markedModelOf } from "./components/ModelPicker.js"; import { KEY_NOT_SHOWN, mayBeKey, wordsToShow } from "./open-field.js"; import { keepPastedKeys } from "../typed-keys.js"; import { keyGoesTo } from "../../connect/own-address.js"; import { isConnectVendor } from "../../connect/store.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
@@ -106,7 +106,7 @@ import { chosenNote, mouseComesHere, useClickOnFile } from "./click-on-file.js";
 import { TrustPrompt, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 const commandPaletteScreen = laterScreen(() => import("./components/CommandPalette.js").then((m) => m.CommandPalette)), CommandPalette = commandPaletteScreen.Screen;
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
-import type { InstructionFile } from "./components/MemoryScreen.js"; import { addedServerQuestion, connectorThings, hookThings, pluginThings, serverThings, skillThings, type Things, type ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { editorChosen, editorForClicks, isEditorChoice, READ_HERE, READ_HERE_CHOSEN } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import type { ResourceManagerItem, ResourceManagerTab, ResourceManagerTabId } from "./components/ResourceManager.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
+import type { InstructionFile } from "./components/MemoryScreen.js"; import type { Things, ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { editorChosen, editorForClicks, isEditorChoice, READ_HERE, READ_HERE_CHOSEN } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import type { ResourceManagerItem, ResourceManagerTab, ResourceManagerTabId } from "./components/ResourceManager.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
 import { tuiSocietyControlOf } from "./society-control.js";
 
 import type { ProcessPanelKeyAction } from "./components/ProcessPanel.js";
@@ -5576,14 +5576,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       asText: () => { thingsAsTextRef.current = true; submitWizardCommand(name); },
       signIn: controller.reauthMcp === undefined ? undefined : openSignInAgain,
     };
-    const listed = (): Things | undefined => {
-      if (name === "/skills") return skillThings(now.skills(), host);
-      if (name === "/hooks") return hookThings(now.hooks(), host);
-      if (name === "/plugins" || name === "/plugin") return pluginThings(now.plugins(), host);
-      if (name === "/mcp") {
-        const servers = now.servers();
-        if (servers === undefined) return undefined;
+    const servers = name === "/mcp" ? now.servers() : undefined;
+    if (name === "/mcp" && servers === undefined) return false;
+    const isKnown = name === "/skills" || name === "/hooks" || name === "/plugins" || name === "/plugin" || name === "/mcp";
+    const catalog = isKnown ? [] : (controller.listConnectors?.() ?? []);
+    if (!isKnown && catalog.length === 0) return false;
+    void import("./things.js").then(({ skillThings, hookThings, pluginThings, serverThings, connectorThings }) => {
+      if (name === "/skills") { setThings(skillThings(now.skills(), host)); return; }
+      if (name === "/hooks") { setThings(hookThings(now.hooks(), host)); return; }
+      if (name === "/plugins" || name === "/plugin") { setThings(pluginThings(now.plugins(), host)); return; }
+      if (name === "/mcp" && servers !== undefined) {
         const initial = serverThings(servers, host);
+        setThings(initial);
         void import("../mcp-external-bridge.js")
           .then(({ discoverExternalMcpServers, formatExternalMcpHints }) => {
             const discovery = discoverExternalMcpServers({
@@ -5599,14 +5603,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             setThings((cur) => (cur === initial ? serverThings(servers, host, { hints, sources }) : cur));
           })
           .catch(() => {});
-        return initial;
+        return;
       }
-      const catalog = controller.listConnectors?.() ?? [];
-      return catalog.length === 0 ? undefined : connectorThings(catalog, host);
-    };
-    const found = listed();
-    if (found === undefined) return false;
-    setThings(found);
+      setThings(connectorThings(catalog, host));
+    }).catch(() => {});
     return true;
   };
 
@@ -7413,7 +7413,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           void liveActivity.handle.track(`connecting MCP ${safeTuiText(parsed.entry.name)}`, probeAdd(parsed.entry))
             .then((res) => {
               if (res.ok && res.connected && res.name !== undefined && controller.thingsNow !== undefined && !overlayActiveRef.current && !composerDraft.hasNonWhitespace()) {
-                setThings(addedServerQuestion(res.name, res.toolNames ?? [], { run: submitWizardCommand, later: (text) => dispatch({ type: "system", text }) }));
+                const addedName = res.name, addedTools = res.toolNames ?? []; void import("./things.js").then(({ addedServerQuestion }) => setThings(addedServerQuestion(addedName, addedTools, { run: submitWizardCommand, later: (text) => dispatch({ type: "system", text }) }))).catch(() => {});
                 return;
               }
               dispatch({ type: "system", text: safeTuiText(res.note) });
