@@ -323,7 +323,7 @@ A model string turns on defaults that change the bill. Each has an opt-out in `p
 | Default | Toward | Cost | Opt out |
 | --- | --- | --- | --- |
 | `web_search` and `web_fetch` server tools | `api.anthropic.com` | Each search is billed per search on top of tokens, and fetched pages add input tokens | `providerDefaults: { serverTools: false }`, or `OMEGA_ANTHROPIC_SERVER_TOOLS=off` |
-| One-hour prompt-cache TTL | `api.anthropic.com` | One-hour cache writes cost twice the input rate | `providerDefaults: { promptCacheTtl: false }` |
+| Five-minute prompt-cache TTL | `api.anthropic.com` | Cache writes cost 1.25 times the input rate | `providerDefaults: { promptCacheTtl: false }` |
 | Context management | `api.anthropic.com` | Old thinking and tool results are cleared, which changes the cached prefix, and past 150,000 input tokens a billed compaction pass reads the prompt again and writes a summary | `providerDefaults: { contextManagement: false }` |
 | Reasoning summary | `api.openai.com`, a reasoning model with an effort set on the provider, the agent or the run | A little more output text | `providerDefaults: { reasoningSummary: false }` |
 

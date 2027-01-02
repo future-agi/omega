@@ -99,11 +99,17 @@
       "@future-agi/omega-core/contexts": [
         "../../packages/core/dist/contexts.d.ts"
       ],
+      "@future-agi/omega-core/effort-policy": [
+        "../../packages/core/dist/effort-policy/index.d.ts"
+      ],
       "@future-agi/omega-core/evolution": [
         "../../packages/core/dist/evolution.d.ts"
       ],
       "@future-agi/omega-core/framework": [
         "../../packages/core/dist/framework.d.ts"
+      ],
+      "@future-agi/omega-core/goal-loop-policy": [
+        "../../packages/core/dist/goal-loop-policy.d.ts"
       ],
       "@future-agi/omega-core/harness-os-agent-browser": [
         "../../packages/core/dist/harness-os-agent-browser.d.ts"
@@ -194,7 +200,10 @@
       ],
       "@future-agi/omega-core/harness-os-society-scheduler": [
         "../../packages/core/dist/harness-os-society-scheduler.d.ts"
-      ], "@future-agi/omega-core/leaf-utilities": ["../../packages/core/dist/leaf-utilities.d.ts"],
+      ],
+      "@future-agi/omega-core/leaf-utilities": [
+        "../../packages/core/dist/leaf-utilities.d.ts"
+      ],
       "@future-agi/omega-core/learning": [
         "../../packages/core/dist/learning.d.ts"
       ],
@@ -224,6 +233,9 @@
       ],
       "@future-agi/omega-core/portable-trace-replay": [
         "../../packages/core/dist/portable-trace-replay.d.ts"
+      ],
+      "@future-agi/omega-core/prompt-discipline": [
+        "../../packages/core/dist/prompt-discipline/index.d.ts"
       ],
       "@future-agi/omega-core/prompts": [
         "../../packages/core/dist/prompts.d.ts"
@@ -269,6 +281,9 @@
       ],
       "@future-agi/omega-core/sdk-codegen": [
         "../../packages/core/dist/sdk-codegen.d.ts"
+      ],
+      "@future-agi/omega-core/society-coordination": [
+        "../../packages/core/dist/society-coordination/index.d.ts"
       ],
       "@future-agi/omega-core/subagents": [
         "../../packages/core/dist/subagents.d.ts"

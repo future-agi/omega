@@ -43,7 +43,7 @@ SDK run -> collector:
   spans: invoke_agent order-desk, agent.contract.evaluated, run.checkpointed, chat scripted-orders, execute_tool lookup_order, chat scripted-orders
   question, email or order id on the wire: no
   usage reported by the model: 276 tokens; gen_ai.usage.* on the wire: yes
-  egress stats: exported 6, attributes withheld 58, failed posts 0
+  egress stats: exported 6, attributes withheld 59, failed posts 0
 
 omega run (exit 0): Echo: Where is order A-1001?
   POST /v1/traces  authorization: Bearer demo-token  service.name: order-desk-cli

@@ -66,7 +66,7 @@ describe.each(Object.entries(SECRETS))(
     const fill = (length: number, isLine: boolean) =>
       (isLine ? "ab, " : "a line of a log\n").repeat(length).slice(0, length - 1) +
       (isLine ? " " : "\n");
-    const places = [2_000, 6_000, LENGTH - 4_000];
+    const places = [2_000, 3_333, LENGTH - 6_667];
     const steps = Array.from({ length: 6 }, (_, step) =>
       Math.floor((text.length * (step + 0.5)) / 6),
     );
@@ -97,7 +97,9 @@ describe.each(Object.entries(SECRETS))(
     );
 
     it("is left out whole, and what is left out can still be read", async () => {
-      const start = 6_000 - Math.floor(text.length / 2);
+      const HEAD = 3_333;
+      const TAIL = 6_667;
+      const start = HEAD - Math.floor(text.length / 2);
       const doc = `${fill(start, true)}${text}${fill(LENGTH - start - text.length, true)}`;
       writeFileSync(path.join(root, "doc.txt"), doc);
       const { stdout, evidence } = await call("shell", { command: "cat doc.txt" });
@@ -106,8 +108,8 @@ describe.each(Object.entries(SECRETS))(
         String(stdout).indexOf("\n[… "),
       );
       expect(doc.startsWith(head)).toBe(true);
-      expect(head.length).toBeLessThanOrEqual(6_000);
-      expect(String(stdout)).toContain(`${String(LENGTH - head.length - 4_000)} chars omitted`);
+      expect(head.length).toBeLessThanOrEqual(HEAD);
+      expect(String(stdout)).toContain(`${String(LENGTH - head.length - TAIL)} chars omitted`);
       const saved = readFileSync(
         path.join(root, String((evidence as JsonObject).stdoutFile)),
         "utf8",
@@ -120,11 +122,11 @@ describe.each(Object.entries(SECRETS))(
 
 it("does not move the cut when the secrets are to be shown", async () => {
   const [text] = SECRETS["a value behind its name"]!;
-  const doc = `${"ab, ".repeat(1_495)}${text}${", ab".repeat(6_000)}`;
+  const doc = `${"ab, ".repeat(830)}${text}${", ab".repeat(6_670)}`;
   writeFileSync(path.join(root, "doc.txt"), doc);
   const { stdout } = await call("shell", { command: "cat doc.txt" }, false);
   expect(String(stdout)).toContain(
-    `${doc.slice(0, 6_000)}\n[… ${String(doc.length - 10_000)} chars omitted`,
+    `${doc.slice(0, 3_333)}\n[… ${String(doc.length - 10_000)} chars omitted`,
   );
 });
 

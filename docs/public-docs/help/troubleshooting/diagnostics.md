@@ -229,7 +229,7 @@ Google (Gemini) (google) — 2 models
   gemini-3.5-flash
   gemini-3.5-flash-lite
 
-Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--json`
+Filter: `omega models --provider <id>` · `omega models --tier <tier>` · `omega models --grep <text>` · `--json`
 ```
 
 `--grep` keeps the names that contain its text; without it, Google lists every Gemini and Gemma model in the CLI's bundled catalogue. `omega model list` and `omega model catalog` print the same list. It grows once the CLI has cached the models.dev catalogue, which it does not fetch while `OMEGA_OFFLINE=1`. A name missing here can still work: the vendor decides ([404](model-provider-errors.md#model-provider-openaigpt-6-luna-failed-404)).
