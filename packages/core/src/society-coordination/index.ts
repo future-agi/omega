@@ -48,3 +48,4 @@ export {
   type IsVerifiedReadOnlyMcpToolOptions,
   type ReadOnlyMcpToolCandidate,
 } from "./read-only-mcp-admission.js";
+export * from "./swarm-coordinator.js";

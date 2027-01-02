@@ -30,6 +30,12 @@ import type { SocietyLaneTreeHooks } from "./society-lane-tree.js";
 import type { JoinSwarm } from "./swarm-controls.js";
 import type { SocietyBoard, SocietyBoardStreamNotification } from "../society/society-board.js";
 import type { LiveSwarm, SwarmAgent, SwarmLiveBus, SwarmNote } from "./swarm-live-bus.js";
+import {
+  createSwarmTreeTracker,
+  type SwarmEffortLevel,
+  type SwarmTreeSnapshot,
+  type SwarmTreeTracker,
+} from "@omega/core/society-coordination";
 
 /** Agents that write and join a team that only reads are a team of their own: their files come into the folder in one go. */
 export interface WritersInHand {
@@ -65,6 +71,16 @@ export interface SwarmInHandOptions {
   readonly board?: SocietyBoard | undefined;
   /** How long one agent may work, waiting for the person or the model not counted. */
   readonly agentLimitMs: number | undefined;
+  /** Optional parent node/agent id & nesting depth when this swarm runs inside a parent worker. */
+  readonly parentId?: string | undefined;
+  readonly depth?: number | undefined;
+  /** Optional per-part resolved model & effort lookup so emitted events carry live route pills. */
+  readonly routeForPart?:
+    | ((
+        partId: string,
+        role?: string,
+      ) => { readonly model?: string; readonly effort?: SwarmEffortLevel; readonly role?: string } | undefined)
+    | undefined;
 }
 
 const SAID_BEFORE: Readonly<Record<SwarmNote["from"], string>> = {
@@ -140,11 +156,36 @@ export class SwarmInHand {
   /** Ends everything that this swarm has begun or still waits to begin, whatever ended the swarm. */
   private readonly end = new AbortController();
   private readonly unbindBoard: (() => void) | undefined;
+  private readonly partRoutes = new Map<
+    string,
+    { readonly model?: string; readonly effort?: SwarmEffortLevel; readonly role?: string; readonly parentId?: string; readonly depth?: number }
+  >();
+  private readonly treeTracker: SwarmTreeTracker;
 
   constructor(private readonly of: SwarmInHandOptions) {
     this.swarm = of.swarm;
     this.isTold = (of.told.names?.length ?? 0) > 1;
+    this.treeTracker = createSwarmTreeTracker(of.swarm.id);
     this.unbindBoard = of.board?.subscribe?.((event) => this.emitBoardEvent(event));
+  }
+
+  /** Record the resolved model, effort, parentId, and depth for a worker part so live stream & tree snapshots carry them. */
+  recordPartRoute(
+    partId: string,
+    route: {
+      readonly model?: string;
+      readonly effort?: SwarmEffortLevel;
+      readonly role?: string;
+      readonly parentId?: string;
+      readonly depth?: number;
+    },
+  ): void {
+    this.partRoutes.set(partId, route);
+  }
+
+  /** Snapshot the shared 1:1 SwarmTreeNode hierarchy and bounded SocietyBoard posts for TUI & @ohm Console. */
+  treeSnapshot(nowMs?: number): SwarmTreeSnapshot {
+    return this.treeTracker.snapshot(nowMs);
   }
 
   private get stopped(): boolean {
@@ -240,7 +281,9 @@ export class SwarmInHand {
       this.swarm.ends(part, ownField(event.metadata ?? {}, "ok") === true ? "done" : "failed");
     this.lastSequence = Math.max(this.lastSequence, event.sequence + this.ahead);
     this.knows(event.runId, event.nodeId);
-    return this.ahead === 0 ? event : { ...event, sequence: event.sequence + this.ahead };
+    const enriched = this.enrichEvent(event, part, text("role"));
+    this.treeTracker.applyStreamEvent(enriched);
+    return this.ahead === 0 ? enriched : { ...enriched, sequence: enriched.sequence + this.ahead };
   }
 
   private knows(runId: string, nodeId: string): void {
@@ -446,20 +489,54 @@ export class SwarmInHand {
     });
   }
 
+  private routeMetadata(partId: string | undefined, role: string | undefined): JsonObject {
+    const recorded = partId !== undefined ? this.partRoutes.get(partId) : undefined;
+    const resolved = recorded ?? (partId !== undefined ? this.of.routeForPart?.(partId, role) : undefined);
+    const parentId = recorded?.parentId ?? this.of.parentId;
+    const depth = recorded?.depth ?? this.of.depth;
+    return {
+      ...(resolved?.model !== undefined ? { model: resolved.model } : {}),
+      ...(resolved?.effort !== undefined ? { effort: resolved.effort } : {}),
+      ...(resolved?.role !== undefined ? { role: resolved.role } : role !== undefined ? { role } : {}),
+      ...(parentId !== undefined ? { parentId } : {}),
+      ...(depth !== undefined ? { depth } : {}),
+    };
+  }
+
+  private enrichEvent(
+    event: SocietyTreeStreamEvent,
+    partId: string | undefined,
+    role: string | undefined,
+  ): SocietyTreeStreamEvent {
+    const existing = event.metadata ?? {};
+    const extra = this.routeMetadata(partId, role);
+    const patch: Record<string, JsonValue> = {};
+    for (const key of ["model", "effort", "role", "parentId", "depth"] as const) {
+      if (ownField(existing, key) === undefined && ownField(extra, key) !== undefined) {
+        patch[key] = ownField(extra, key)!;
+      }
+    }
+    if (Object.keys(patch).length === 0) return event;
+    return { ...event, metadata: { ...existing, ...patch } };
+  }
+
   private emit(kind: SocietyTreeStreamEvent["kind"], metadata: JsonObject): void {
     const { runId, nodeId } = this.swarm;
+    const timestamp = new Date().toISOString();
+    const synthetic: SocietyTreeStreamEvent = {
+      protocol: this.protocol ?? ("omega-society-tree/v1" as SocietyTreeStreamEvent["protocol"]),
+      runId: runId ?? this.swarm.id,
+      sequence: this.lastSequence + 1,
+      timestamp,
+      kind,
+      nodeId: nodeId ?? this.swarm.id,
+      metadata,
+    };
+    this.treeTracker.applyStreamEvent(synthetic);
     if (runId === undefined || nodeId === undefined || this.protocol === undefined) return;
     this.ahead += 1;
     this.lastSequence += 1;
-    this.of.tell({
-      protocol: this.protocol,
-      runId,
-      sequence: this.lastSequence,
-      timestamp: new Date().toISOString(),
-      kind,
-      nodeId,
-      metadata,
-    });
+    this.of.tell({ ...synthetic, protocol: this.protocol, runId, nodeId, sequence: this.lastSequence });
   }
 
   /** One agent that joined, from its place in the line to its result. */
@@ -477,6 +554,7 @@ export class SwarmInHand {
     const hasPlace = await this.of.bus.places.take(this.swarm, part, signal);
     const memberId = `joined-${part}`;
     const { runId = "", nodeId = "" } = this.swarm;
+    const effectiveDepth = this.of.depth ?? 0;
     const task = {
       runId,
       nodeId,
@@ -484,7 +562,7 @@ export class SwarmInHand {
       subtaskId: part,
       objective: goal,
       assignee: memberId,
-      depth: 0,
+      depth: effectiveDepth,
     };
     if (!hasPlace || signal.aborted || this.isOver) {
       this.joined.delete(part);
@@ -501,7 +579,10 @@ export class SwarmInHand {
       subtaskId: part,
       taskId: task.taskId,
       objective: goal,
+      depth: effectiveDepth,
+      ...(this.of.parentId !== undefined ? { parentId: this.of.parentId } : {}),
       ...(role === undefined ? {} : { role }),
+      ...this.routeMetadata(part, role),
     });
     const clock = teamClock();
     const { agentLimitMs } = this.of;
@@ -556,6 +637,9 @@ export class SwarmInHand {
       memberId,
       subtaskId: part,
       taskId: task.taskId,
+      depth: effectiveDepth,
+      ...(this.of.parentId !== undefined ? { parentId: this.of.parentId } : {}),
+      ...this.routeMetadata(part, role),
       ok: isDone,
       summary: isDone
         ? result.answer!.slice(0, 200)
