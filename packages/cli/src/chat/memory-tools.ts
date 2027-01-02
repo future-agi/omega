@@ -265,7 +265,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           );
         }
         const envelope = eventTime === "on" && !hasEnvelope && fact.length <= MAX_EVENT_TIME_FACT_CHARS ? proposeEventTimeEnvelope(fact, recordedAt) : undefined;
-        const userId = chatUserId(deps); const held = replaced.length === 0 ? await heldChatFact(deps, userId, fact) : undefined; if (held !== undefined) return held; // a live identical fact of this binding is not stored twice
+        const userId = chatUserId(deps); const held = replaced.length === 0 ? await heldChatFact(deps, userId, fact) : undefined; if (held !== undefined) return held; const effectiveReplaced = replaced.length > 0 ? replaced : await autoSupersededToolFactIds(deps, userId, fact); const writeMetadata: JsonObject = effectiveReplaced.length > 0 && replaced.length === 0 ? { ...metadata, [MEMORY_SUPERSEDES_METADATA_KEY]: effectiveReplaced } : metadata; // a live identical fact of this binding is not stored twice
         let stored: MemoryRecord;
         try {
           stored = await deps.memory.put({
@@ -276,7 +276,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
             content: fact,
             tags: ["user-fact", "conversation"],
             importance: 0.9,
-            metadata: envelope === undefined ? metadata : withBitemporalEnvelope(metadata, envelope)
+            metadata: envelope === undefined ? writeMetadata : withBitemporalEnvelope(writeMetadata, envelope)
           });
         } catch (error) {
           if (!isPoisonMemoryWriteBlocked(error)) throw error;
@@ -293,7 +293,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         // that a lock steal had truncated to 0 bytes: `durable=true` while a fresh reader threw
         // `Unexpected end of JSON input`. `checkMemoryDurability` reads the FILE, and names the weaker
         // check when a store cannot offer one.
-        const durability = await checkMemoryDurability(deps.memory, stored.id);
+        if (effectiveReplaced.length > 0) await keepSupersededToolTurnsOut(deps, userId, effectiveReplaced); const durability = await checkMemoryDurability(deps.memory, stored.id);
         if (!durability.durable) {
           return {
             ok: false,
@@ -658,4 +658,42 @@ async function factsThatGo(deps: ChatMemoryToolsDeps, args: JsonObject): Promise
   const now = new Map(liveFacts(listed.filter((record) => isOwnFact(deps, record))).map(({ id, content }) => [id, content]));
   const ids = new Set(names.map((name) => (typeof name === "string" ? (deps.factNamed?.(name) ?? name) : "")));
   return [...ids].map((id) => now.get(id));
+}
+
+import { findAutoSupersededFactIds, suppressSupersededFactArtifacts } from "./memory-operator.js";
+
+async function autoSupersededToolFactIds(
+  deps: Pick<ChatMemoryToolsDeps, "memory" | "workspaceId" | "agentId">,
+  userId: string | undefined,
+  fact: string,
+): Promise<string[]> {
+  try {
+    const scope = userId !== undefined ? "user" : "workspace";
+    const listed = await deps.memory.list(scope);
+    return findAutoSupersededFactIds(listed, fact, {
+      scope,
+      workspaceId: deps.workspaceId,
+      ...(userId !== undefined ? { ownerId: userId } : {}),
+      agentId: deps.agentId,
+    });
+  } catch {
+    return [];
+  }
+}
+
+async function keepSupersededToolTurnsOut(
+  deps: Pick<ChatMemoryToolsDeps, "memory">,
+  userId: string | undefined,
+  supersededIds: readonly string[],
+): Promise<void> {
+  if (supersededIds.length === 0) return;
+  try {
+    const scope = userId !== undefined ? "user" : "workspace";
+    const listed = await deps.memory.list(scope);
+    const idSet = new Set(supersededIds);
+    const olderTexts = listed.filter((r) => idSet.has(r.id)).map((r) => r.content);
+    if (olderTexts.length > 0) await suppressSupersededFactArtifacts(deps.memory, olderTexts);
+  } catch {
+    // Best-effort trajectory suppression.
+  }
 }

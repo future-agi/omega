@@ -5782,7 +5782,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             : withChatMemoryWritePolicy(options.io.memory),
           options.io.env ?? process.env
         );
-        const memory: MemoryStore = withRankedRecall(withPutFacts(withoutDeletedChats(withOwnWordsOnly(withChatUserMemory(createProvenanceStampingMemoryStore(rawMemory, { source: "conversation", writerAgentId: CHAT_AGENT_ID }), resolveChatUserId(options.args), wordsOfChats, () => projectHadUsers(options.workspaceRoot, resolveSessionStorePath(options.args, options.workspaceRoot, options.io.env ?? process.env))))), options.io.memory === undefined ? putFactsPlace(options.args, { workspaceRoot: options.workspaceRoot, project: resolveProjectId(options.args, options.workspaceRoot), env: options.io.env ?? process.env }, options.headless !== true) : undefined), options.headless !== true);
+        const memory: MemoryStore = withCrossProjectUserMemory(withRankedRecall(withPutFacts(withoutDeletedChats(withOwnWordsOnly(withChatUserMemory(createProvenanceStampingMemoryStore(rawMemory, { source: "conversation", writerAgentId: CHAT_AGENT_ID }), resolveChatUserId(options.args), wordsOfChats, () => projectHadUsers(options.workspaceRoot, resolveSessionStorePath(options.args, options.workspaceRoot, options.io.env ?? process.env))))), options.io.memory === undefined ? putFactsPlace(options.args, { workspaceRoot: options.workspaceRoot, project: resolveProjectId(options.args, options.workspaceRoot), env: options.io.env ?? process.env }, options.headless !== true) : undefined), options.headless !== true), { userId: resolveChatUserId(options.args), env: options.io.env ?? process.env, hasExplicitMemoryStore: hasFlag(options.args, "--memory-store") });
         memoryStore = memory; brain = brain === undefined ? undefined : brainWithoutDeletedChats(brain, memory, options.workspaceRoot, () => lookForDeletion()); forgetsTurnsOfDeletedChats(memory, () => runActivityLedger.forgetRequests()); goesWithDeletedChats(memory, () => { if (isOfDeletedChat(memory, currentSessionId())) chatWasDeleted(); });
         // The workspace id used for BOTH the turn's memory recall AND the `remember` tool's writes — they MUST
         // match or remembered facts won't be recalled. Same resolver the session runtime uses → consistent.
@@ -5933,7 +5933,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         statuslineFn = () => operatorState.statusline;
         // Memory tools (`remember`/`recall`): the agent can now durably store a user fact at workspace scope, which
         // the runtime auto-recalls in future sessions — fixes "remember my name" landing in a stray file.
-        const facts = savedFacts = fewFacts(memory, () => ({ projectId: workspaceId, sessionId: "", agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { userId } : {}) }));
+        const facts = savedFacts = fewFacts(memory, () => ({ projectId: workspaceId, sessionId: "", agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { userId } : {}) }), { maxTokens: 250, standingOnly: true });
         const memoryTools = createChatMemoryTools({
           onForgotten: (records, runId) => { forgottenRecords.keep(records, runId); lastRecallSig = ""; },
           memory, factNamed: facts.idOf, cards: Object.assign(operatorState.approvedToolCalls.sources, { teamsMayGrow: () => societyDepth !== undefined && societyDepth > DEFAULT_MAX_DEPTH }),
@@ -6457,7 +6457,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ...(autonomyTools.orchestrationRuns !== undefined && runtimeTools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME)
               ? [ORCHESTRATION_SCRIPT_TOOL_NAME] : []),
           ],
-          memory, memoryOfRuns: withoutFactsInBlock(memory, facts),
+          memory, memoryOfRuns: withoutFactsInBlock(memory, facts, { suppressAllUserFacts: true, filterHits: filterRelevantFactHits }),
           cardFacts: () => operatorState.approvedToolCalls.facts.seenBy(toolRuntime.browserProvider), outsideFiles: () => operatorState.approvedToolCalls.outside,
           projectChecks: projectChecks.middleware, editHistory: { undoStack: structuredEditUndoStack, redoStack: structuredEditRedoStack, reply: () => editReply, filesRead, isPerson: options.headless !== true },
           approveTool: approveToolGoverned, onPageLook: (page, seen) => { if (seen === undefined) pageLook = createIdentifierSuffix(); handlers?.onTool({ id: `tool-${pageLook}`, name: "open_page", detail: `the page ${page}`, ...(seen === undefined ? { state: "running" } : { state: seen.opened ? "ok" : "failed", output: factsOf(seen) }) }); }, onPageUnseen: (line) => void unseenPages.add(line),
@@ -8506,7 +8506,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const baseDispatchAgent = dispatchMemoryForTurn(unguardedDispatchAgent, {
             trivialTurn: isTrivialChatPrompt(turnInquiryText, { hasPriorAssistantTurn: turn > 0 }) || foldedRunInputs.has(input),
             defaultProfileOff: effectiveMemoryProfile === "off" || foldedRunInputs.has(input),
-            disableAutoWrites: suppressAutomaticConversationWrites,
+            disableAutoWrites: suppressAutomaticConversationWrites || (options.io.memory === undefined && effectiveMemoryProfile === "off"),
           });
           const dispatchToolNames = dispatchToolNamesForPass({
             baseToolNames: baseDispatchAgent.tools,
@@ -13039,7 +13039,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             out = withHostMemoryWrites(out, acceptedMemories);
           }
           // "Remember that ..." is an order to Omega: what the model did not save in this turn is saved here, so it holds with every model.
-          const told = operatorTurn && options.headless !== true && memoryStore !== undefined && liveSelfAwarenessLearningFn() && !signal.aborted && ownsTurn() && isAllTyped(wordsOfChats.typedNow()) && !decidedByModel(out?.toolResults ?? []) ? toldToRemember(routeText) : undefined;
+          const canImplicitExtract = operatorTurn && options.headless !== true && memoryStore !== undefined && liveSelfAwarenessLearningFn() && !signal.aborted && ownsTurn() && isAllTyped(wordsOfChats.typedNow()) && !decidedByModel(out?.toolResults ?? []); const told = canImplicitExtract ? toldToRemember(routeText) : undefined;
           if (told !== undefined) {
             const inPlanMode = permissionModeFn() === "plan";
             const held = inPlanMode ? undefined : await heldChatFact({ memory: memoryStore!, workspaceId }, userId, told);
@@ -13048,7 +13048,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               : savedLine(await controller.rememberUserFact!(told), { isFirst: !saidWhereFactsStand });
             if (!inPlanMode) saidWhereFactsStand = true;
             h.onMessage({ id: `told-${turn}-${createIdentifierSuffix()}`, role: "system", text: line });
-          }
+          } else if (canImplicitExtract && permissionModeFn() !== "plan") { for (const extractedFact of extractImplicitTurnFacts(routeText)) { if (await heldChatFact({ memory: memoryStore!, workspaceId }, userId, extractedFact) === undefined) await controller.rememberUserFact!(extractedFact).catch(() => undefined); } }
           // What of this turn was not saved, in plain words and never a value: the automatic writes, the accepted ones above,
           // and the facts the chat's `remember` tool stored, which its results report.
           if (out !== undefined) out = withMaskedMemoryWrites(out, []);
@@ -15809,7 +15809,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           forgottenRecords.keep(report.snapshots, forgetRun(query));
         }
         if (report.erased.length > 0) {
-          lastRecallSig = ""; dropTurnWork(history); void queueTranscriptSave(); // the steps of a stopped turn can hold the fact, too
+          lastRecallSig = ""; dropTurnWork(history); await scrubForgottenFactsFromSessionStore(resolveSessionStorePath(options.args, options.workspaceRoot, options.io.env ?? process.env), report.erased.map((e) => e.content), query).catch(() => undefined); void queueTranscriptSave(); // the steps of a stopped turn can hold the fact, too
         }
         await tellNamedUserMatches(query);
         if (report.erased.length === 0 && report.failed.length === 0 && report.closest === undefined) await tellChatsWithWords(query);
@@ -16458,7 +16458,7 @@ import { permittedInUse, signInAllowedCandidates } from "../../sign-in-policy.js
 import { resolveLaunchReasoningEffort } from "../atif-trajectory.js";
 import { leftSavedProviderLine, leftSignInLine, signInElsewhereLine } from "../saved-payer.js";
 import { leaveTroubledVendor, VendorTrouble } from "./leave-troubled-vendor.js"; import { automaticPin, isChosenStart, typedBackend } from "../kept-backend.js";
-import { namedUserRecordsLine, withChatUserBrain, withChatUserMemory } from "../chat-user-memory.js"; import { withRankedRecall } from "../ranked-recall.js"; import { FilesReadInWindow } from "../files-read.js"; import { withOwnWordsOnly } from "../own-words-memory.js"; import { putFactsPlace, withPutFacts } from "../put-facts.js"; import { brainWithoutDeletedChats, forgetsTurnsOfDeletedChats, goesWithDeletedChats, isOfDeletedChat, memoryWorkBegins, pastTurnsWithoutDeletedChats, withoutDeletedChats } from "../deleted-chat-memory.js"; import { PLAYBOOKS_HEADING, lastingWishesBlock, recalledFactsBlock, textToSearchWith, withoutFront } from "../recalled-facts.js"; import { FACTS_BEFORE_A_MESSAGE, searchFactsOfTurn, turnRecallQuery } from "../turn-recall-query.js"; import { asksAboutThePerson, FACTS_ABOUT_THE_PERSON } from "../about-the-person.js"; import { projectHadUsers } from "../plan-user.js";
+import { namedUserRecordsLine, withChatUserBrain, withChatUserMemory, withCrossProjectUserMemory } from "../chat-user-memory.js"; import { withRankedRecall } from "../ranked-recall.js"; import { FilesReadInWindow } from "../files-read.js"; import { withOwnWordsOnly } from "../own-words-memory.js"; import { putFactsPlace, withPutFacts } from "../put-facts.js"; import { brainWithoutDeletedChats, forgetsTurnsOfDeletedChats, goesWithDeletedChats, isOfDeletedChat, memoryWorkBegins, pastTurnsWithoutDeletedChats, withoutDeletedChats } from "../deleted-chat-memory.js"; import { PLAYBOOKS_HEADING, lastingWishesBlock, recalledFactsBlock, textToSearchWith, withoutFront } from "../recalled-facts.js"; import { FACTS_BEFORE_A_MESSAGE, filterRelevantFactHits, searchFactsOfTurn, turnRecallQuery } from "../turn-recall-query.js"; import { asksAboutThePerson, FACTS_ABOUT_THE_PERSON } from "../about-the-person.js"; import { projectHadUsers } from "../plan-user.js";
 import { countForgetMatchesOfNamedUsers } from "../memory-operator.js"; import { forgottenSummariesLines } from "../../dream-summaries.js";
 import { keyNotCheckedNote } from "../../providers/live-key-check.js";
 import { servedContextWindowQuestion } from "../../connect/served-context-window.js"; import { inputTurn } from "./load-app.js";
@@ -16469,7 +16469,7 @@ import { type AccessChoice, accessChoices, backWords, endedAccess, endedBefore, 
 import type { EndedMark } from "../../connect/store.js";
 import { createCommittedToolTrace } from "./committed-tool-trace.js"; import type { ForgetShown } from "../named-facts.js";
 import { heldChatFact } from "../memory-tools.js"; import { createFirstPieces } from "../first-piece.js"; import { createRefusedPictures } from "../refused-pictures.js";
-import { decidedByModel, PLAN_MODE_KEEPS_NOTHING, rememberedLine, toldToRemember } from "../told-to-remember.js"; import { turnsNotIn } from "../said-in.js";
+import { decidedByModel, extractImplicitTurnFacts, PLAN_MODE_KEEPS_NOTHING, rememberedLine, toldToRemember } from "../told-to-remember.js"; import { turnsNotIn } from "../said-in.js"; import { scrubForgottenFactsFromSessionStore } from "../memory-operator.js";
 import { createDefaultModelWayOut, endedModelQuestion, type RefusedDefault } from "../refused-default.js";
 import { noAnswerFrom, ownServerName } from "../own-server.js";
 import { deprecatedModelNote } from "../deprecated-model.js";

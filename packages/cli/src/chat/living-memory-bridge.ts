@@ -124,7 +124,7 @@ export interface LivingMemoryCoordinator {
 }
 
 /** Tools that only read memory: a turn that used nothing else did no task work worth an episode. */
-const MEMORY_LOOKUP_ONLY_TOOLS: ReadonlySet<string> = new Set(["recall", "memory_search", "memory_recall", "memory_list"]);
+const MEMORY_LOOKUP_ONLY_TOOLS: ReadonlySet<string> = new Set(["recall", "memory_search", "memory_recall", "memory_list", "forget"]);
 /** Tools that only read (memory or files). A question answered with these alone was a lookup, not a task. */
 const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([...MEMORY_LOOKUP_ONLY_TOOLS, "grep", "find_files", "file_list", "file_read", "glob"]);
 

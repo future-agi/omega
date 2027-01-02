@@ -16,6 +16,7 @@ import {
   listProjectMemoryRecords,
   type MemoryProjectScope,
 } from "./memory-operator.js";
+import { putFactsBeside } from "./chat-user-memory.js";
 import { ASSISTANT_REMEMBER_ORIGIN, liveFacts } from "./memory-tools.js";
 
 /** So many tokens of facts go along with every message. About forty short ones. */
@@ -66,14 +67,18 @@ const tokensOf = (lines: readonly string[]): number =>
  * Words of a wish, a limit or an allergy in some languages. They only say who comes first where there is too little room: a fact without them goes by
  * its age, and what finds no room still comes by its words.
  */
+/** Standing personal wishes, preferences, allergies, or reply rules that belong in every system prompt even on unrelated turns. */
+const STANDING_PREFERENCE_FACT =
+  /(?<![\p{L}\p{M}])(?:prefers?|likes?|dislikes?|allerg\p{L}*|vegetarian|vegan|my name is|call (?:me|them|him|her)|answer(?:s)? in|reply in|speak in|bullet points|concise|(?:is|are)\s+always|(?:always|never)\s+(?:use|answer|reply|respond|write|run|format|keep|check|include|avoid|speak|prefer)|(?:do not|don['’]t)\s+(?:use|answer|reply|respond|include|mention|write))(?![\p{L}\p{M}])|हमेशा|कभी|नहीं|总是|不要|从不|過敏|过敏|必ず|いつも|しないで|항상|절대/iu;
+
 const COMES_FIRST =
   /(?<![\p{L}\p{M}])(?:always|never|don['’]?t|do not|must(?: not)?|prefers?|wants?|avoid|leave|allerg\p{L}*|vegetarian|vegan|answers?|reply|language|call (?:me|them|him|her)|name|immer|nie(?:mals)?|nicht|kein\p{L}*|möchte|sprache|toujours|jamais|veut|préfère|siempre|nunca|quiere|prefiere|sempre|vuole|altijd|nooit|geen|hamesha|kabhi)(?![\p{L}\p{M}])|हमेशा|कभी|नहीं|总是|不要|从不|必须|過敏|过敏|必ず|いつも|しないで|항상|절대/iu;
 
 /** All of them when they fit, else wishes and limits before plain facts, and the newest first; in the order they were saved. One that is too long for the rest of the room does not keep the others out. */
-function thoseThatFit(facts: readonly Fact[]): readonly Fact[] {
-  if (tokensOf(facts.map(lineOf)) <= FEW_FACTS_TOKENS) return facts;
+function thoseThatFit(facts: readonly Fact[], maxTokens = FEW_FACTS_TOKENS): readonly Fact[] {
+  if (tokensOf(facts.map(lineOf)) <= maxTokens) return facts;
   const chosen = new Set<Fact>();
-  let room = FEW_FACTS_TOKENS;
+  let room = maxTokens;
   const newest = [...facts.entries()].reverse();
   const isFirst = ([, { words }]: (typeof newest)[number]): boolean => COMES_FIRST.test(words);
   for (const [nth, fact] of [...newest.filter(isFirst), ...newest.filter((one) => !isFirst(one))]) {
@@ -101,7 +106,23 @@ export function openingOf([first]: readonly Message[]): string | undefined {
 const isSavedByModel = ({ metadata }: MemoryRecord): boolean =>
   metadata !== undefined && ownField(metadata, "origin") === ASSISTANT_REMEMBER_ORIGIN;
 
-export function fewFacts(memory: MemoryStore, scope: () => MemoryProjectScope): FewFacts {
+/** Internal read of all live fact IDs known when the chat's block was built, so mid-chat model-saved facts remain reachable while pre-existing facts are not duplicated. */
+const knownIdsByBlock = new WeakMap<FewFacts, () => { readonly loaded: boolean; readonly ids: ReadonlySet<string> }>();
+
+export interface FewFactsOptions {
+  /** Maximum tokens for the unconditional system-prompt block (defaults to FEW_FACTS_TOKENS). */
+  readonly maxTokens?: number;
+  /** When true, only standing user preferences/wishes/rules are unconditionally injected into every turn; topic facts are recalled on demand. */
+  readonly standingOnly?: boolean;
+}
+
+export function fewFacts(
+  memory: MemoryStore,
+  scope: () => MemoryProjectScope,
+  options?: FewFactsOptions,
+): FewFacts {
+  const maxTokens = options?.maxTokens ?? FEW_FACTS_TOKENS;
+  const standingOnly = options?.standingOnly === true;
   /** The facts of the block, by their names, in its order. */
   let inBlock: ReadonlyMap<string, Fact> = new Map();
   let words: ReadonlySet<string> = new Set();
@@ -110,25 +131,27 @@ export function fewFacts(memory: MemoryStore, scope: () => MemoryProjectScope): 
   let last: { readonly opening: string | undefined } | undefined;
   /** All that was saved when the block was made. */
   let known: ReadonlySet<string> = new Set();
+  let loadedOnce = false;
 
-  const build = (facts: ReadonlyMap<string, Fact>): void => {
-    const chosen = thoseThatFit([...facts.values()]);
+  const build = (facts: ReadonlyMap<string, Fact>, allIds: readonly string[]): void => {
+    const chosen = thoseThatFit([...facts.values()], maxTokens);
     inBlock = new Map(chosen.map((fact, nth) => [nameOf(nth), fact] as const));
     const lines = chosen.map(lineOf);
     words = new Set([...inBlock.values()].map((fact) => fact.words));
-    known = new Set(facts.keys());
-    isWhole = inBlock.size === facts.size;
+    known = new Set(allIds);
+    loadedOnce = true;
+    isWhole = inBlock.size === allIds.length && (!standingOnly || allIds.length <= 5);
     if (facts.size === 0) text = "";
     else if (lines.length === 0) text = MANY_FACTS;
     else text = [FACTS_HEADER, ...lines, isWhole ? ALL_ARE_HERE : MORE_ARE_SAVED].join("\n");
   };
 
-  return {
+  const api: FewFacts = {
     section: async (opening) => {
       const saved = await listProjectMemoryRecords(memory, scope()).catch(() => undefined);
       if (saved === undefined) return text; // not readable now: what was read before still holds
       const said = new Set([""]);
-      const live = [...liveFacts(saved.filter(isUserFactRecord))]
+      const allLive = [...liveFacts(saved.filter(isUserFactRecord))]
         .sort(bySaving)
         .filter(({ content }) => {
           const words = plain(content).toLowerCase();
@@ -136,6 +159,39 @@ export function fewFacts(memory: MemoryStore, scope: () => MemoryProjectScope): 
           said.add(words);
           return isNew;
         });
+      let putFactTexts: ReadonlySet<string> | undefined;
+      if (standingOnly) {
+        const beside = putFactsBeside(memory);
+        if (beside !== undefined) {
+          const texts = new Set<string>();
+          for (const rec of await beside.all().catch(() => [] as MemoryRecord[])) {
+            texts.add(plain(rec.content).toLowerCase());
+          }
+          if (beside.others() > 0) {
+            for (const rec of await beside.file().list("workspace").catch(() => [] as MemoryRecord[])) {
+              texts.add(plain(rec.content).toLowerCase());
+            }
+          }
+          if (texts.size > 0) putFactTexts = texts;
+        }
+      }
+      let live: MemoryRecord[];
+      if (!standingOnly || allLive.length <= 5) {
+        live = allLive;
+      } else {
+        const isStanding = ({ content }: MemoryRecord): boolean =>
+          STANDING_PREFERENCE_FACT.test(content) ||
+          (putFactTexts !== undefined && putFactTexts.has(plain(content).toLowerCase()));
+        const standing = allLive.filter(isStanding);
+        if (standing.length === 0) {
+          live = [];
+        } else {
+          const newestExtra = [...allLive]
+            .reverse()
+            .find((r) => !isStanding(r) && plain(r.content).length <= 120);
+          live = newestExtra !== undefined ? allLive.filter((r) => isStanding(r) || r.id === newestExtra.id) : standing;
+        }
+      }
       const facts = new Map(
         live.map(({ id, content, createdAt }) => [
           id,
@@ -149,20 +205,30 @@ export function fewFacts(memory: MemoryStore, scope: () => MemoryProjectScope): 
       // The second message of a chat is the first one that has an opening: nothing began anew by that.
       const isAnew = last === undefined || (last.opening !== undefined && last.opening !== opening);
       last = { opening };
-      if (isAnew || isGone || isUnheard) build(facts);
+      if (isAnew || isGone || isUnheard) build(facts, allLive.map((r) => r.id));
       return text;
     },
-    all: () => (isWhole ? [...words] : []),
+    all: () => (isWhole || standingOnly ? [...words] : []),
     has: (fact) => words.has(plain(fact)),
     idOf: (name) => inBlock.get(name.trim().replace(/^\[(.*)\]$/u, "$1"))?.id,
   };
+  knownIdsByBlock.set(api, () => ({ loaded: loadedOnce, ids: known }));
+  return api;
 }
 
 /** The store for a run that searches it by itself, without the facts that the block holds already. */
 export function withoutFactsInBlock<Store extends MemoryStore>(
   store: Store,
   facts: FewFacts,
+  options?: {
+    /** Suppress all user-fact hits in core runtime recall (the TUI pre-turn pipeline already injects them cleanly once). */
+    readonly suppressAllUserFacts?: boolean;
+    /** Optional relevance filter applied to non-user-fact core runtime hits (prevents unrelated noise injection). */
+    readonly filterHits?: (queryText: string, hits: readonly MemorySearchResult[]) => MemorySearchResult[];
+  },
 ): Store {
+  const suppressAll = options?.suppressAllUserFacts === true;
+  const filterHits = options?.filterHits;
   return new Proxy(store, {
     get(target, property) {
       const value: unknown = Reflect.get(target, property, target);
@@ -173,10 +239,31 @@ export function withoutFactsInBlock<Store extends MemoryStore>(
       )
         return value;
       if (property !== "search") return value.bind(target) as unknown;
-      return async (...query: unknown[]): Promise<MemorySearchResult[]> =>
-        ((await value.apply(target, query)) as MemorySearchResult[]).filter(
-          ({ record }) => !(isUserFactRecord(record) && facts.has(record.content)),
+      const readKnown = knownIdsByBlock.get(facts);
+      return async (...query: unknown[]): Promise<MemorySearchResult[]> => {
+        const state = readKnown?.();
+        const raw = ((await value.apply(target, query)) as MemorySearchResult[]).filter(
+          ({ record }) => {
+            if (!isUserFactRecord(record)) return true;
+            if (facts.has(record.content)) return false;
+            if (!suppressAll) return true;
+            // Allow brand-new facts saved mid-chat by the model (not yet in the frozen system block), while suppressing pre-existing facts handled by pre-turn recall.
+            return state?.loaded === true && isSavedByModel(record) && !state.ids.has(record.id);
+          },
         );
+        if (filterHits === undefined) return raw;
+        const first = query[0];
+        const text =
+          first !== null && typeof first === "object" && Object.hasOwn(first, "text")
+            ? (first as { readonly text?: unknown }).text
+            : undefined;
+        if (typeof text !== "string" || text.trim().length === 0) return raw;
+        const isMidChat = ({ record }: MemorySearchResult): boolean =>
+          isUserFactRecord(record) && state?.loaded === true && isSavedByModel(record) && !state.ids.has(record.id);
+        const midChat = raw.filter(isMidChat);
+        const rest = raw.filter((h) => !isMidChat(h));
+        return [...midChat, ...filterHits(text, rest)];
+      };
     },
   });
 }

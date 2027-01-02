@@ -1,9 +1,13 @@
 import { InMemoryMemoryStore } from "@omega/core";
 import { describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
   FORGET_MAX_MATCHES,
   MEMORY_USER_FACT_TAG,
   TUI_MEMORY_JSON_UNSUPPORTED,
+  findAutoSupersededFactIds,
   findForgetTargets,
   forgetUserFactsReport,
   forgetVerifiedUserFacts,
@@ -11,6 +15,7 @@ import {
   formatTuiMemorySearch,
   listProjectMemoryRecords,
   rememberVerifiedUserFact,
+  scrubForgottenFactsFromSessionStore,
   searchProjectMemoryRecords,
   userFactContents
 } from "./memory-operator.js";
@@ -242,5 +247,88 @@ describe("/forget erases only what holds every word of the request", () => {
     const { erased } = await forgetUserFactsReport(store, "मेरी गाय का नाम", SCOPE);
     expect(erased).toHaveLength(1);
     expect(await store.get(lesson.id)).toBeDefined();
+  });
+});
+
+describe("automatic superseding and session-transcript erasure scrubbing", () => {
+  it("rememberVerifiedUserFact auto-supersedes stale v1 fact without explicit replaces", async () => {
+    const store = new InMemoryMemoryStore();
+    const v1 = await rememberVerifiedUserFact(store, "Primary database is Postgres.", SCOPE, "slash");
+    expect(v1.ok).toBe(true);
+    const v2 = await rememberVerifiedUserFact(
+      store,
+      "We migrated primary database from Postgres to ClickHouse.",
+      SCOPE,
+      "slash",
+    );
+    expect(v2.ok).toBe(true);
+    const v2Rec = await store.get(v2.id!);
+    expect((v2Rec?.metadata as Record<string, unknown>)?.supersedes).toContain(v1.id);
+    const hits = await searchProjectMemoryRecords(store, "What is our primary database?", SCOPE);
+    expect(hits.map((h) => h.content)).toEqual([
+      "We migrated primary database from Postgres to ClickHouse.",
+    ]);
+  });
+
+  it("findAutoSupersededFactIds detects subject updates and ignores unrelated facts", async () => {
+    const store = new InMemoryMemoryStore();
+    const r1 = await store.put({
+      scope: "workspace",
+      workspaceId: SCOPE.projectId,
+      agentId: SCOPE.agentId,
+      content: "Primary cloud region is us-west-2.",
+      tags: [MEMORY_USER_FACT_TAG],
+      importance: 0.9,
+    });
+    const r2 = await store.put({
+      scope: "workspace",
+      workspaceId: SCOPE.projectId,
+      agentId: SCOPE.agentId,
+      content: "Frontend uses Zustand.",
+      tags: [MEMORY_USER_FACT_TAG],
+      importance: 0.9,
+    });
+    const ids = findAutoSupersededFactIds([r1, r2], "Primary cloud region moved to eu-central-1.", {
+      scope: "workspace",
+      workspaceId: SCOPE.projectId,
+      agentId: SCOPE.agentId,
+    });
+    expect(ids).toEqual([r1.id]);
+  });
+
+  it("scrubForgottenFactsFromSessionStore redacts plaintext canaries in chat-sessions.v2", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-scrub-"));
+    try {
+      const storeDir = path.join(dir, "chat-sessions.v2");
+      await mkdir(path.join(storeDir, "records"), { recursive: true });
+      const canary = "CANARY_TUI_FORGET_991827";
+      await writeFile(
+        path.join(storeDir, "index.json"),
+        JSON.stringify({ sessions: [{ id: "s1", preview: `/remember secret ${canary}` }] }),
+        "utf8",
+      );
+      await writeFile(
+        path.join(storeDir, "records", "s1.json"),
+        JSON.stringify({
+          id: "s1",
+          messages: [{ role: "user", content: `My token is ${canary}.` }],
+        }),
+        "utf8",
+      );
+      const scrubbed = await scrubForgottenFactsFromSessionStore(
+        storeDir,
+        [`My token is ${canary}.`],
+        canary,
+      );
+      expect(scrubbed).toBe(2);
+      const idxRaw = await readFile(path.join(storeDir, "index.json"), "utf8");
+      const recRaw = await readFile(path.join(storeDir, "records", "s1.json"), "utf8");
+      expect(idxRaw).not.toContain(canary);
+      expect(recRaw).not.toContain(canary);
+      expect(() => JSON.parse(idxRaw)).not.toThrow();
+      expect(() => JSON.parse(recRaw)).not.toThrow();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
