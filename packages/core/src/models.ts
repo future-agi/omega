@@ -56,7 +56,7 @@ import type { AgentReleaseEvidence } from "./releases.js";
 import { collectModelStream } from "./streaming.js";
 import { OutputByteCounter } from "./output-byte-cap.js";
 import { adaptTextEditorCall, textEditorReplayInput, textEditorResultText } from "./anthropic-text-editor.js";
-import { markModelRefusalFailure } from "./model-refusal.js";
+import { detectProviderSafetyRefusalReason, markModelRefusalFailure } from "./model-refusal.js";
 import { markCoreRefusal } from "./refusal-provenance.js";
 import { estimateSerializedInputTokensUpperBound } from "./spend-budget.js";
 import {
@@ -1313,7 +1313,13 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     const gatewayEvidence = oneKeyGatewayEvidenceOf(response);
 
     if (!response.ok) {
-      throw withKeyErrorMessage(this, this.openRouterFailure(await promptCacheHttpError(this.id, response, maskDiagnostic)), maskDiagnostic);
+      const httpError = withKeyErrorMessage(this, this.openRouterFailure(await promptCacheHttpError(this.id, response, maskDiagnostic)), maskDiagnostic);
+      const refusalReason = detectProviderSafetyRefusalReason(httpError);
+      if (refusalReason !== undefined && httpError instanceof Error) {
+        markModelRefusalFailure(httpError, refusalReason);
+        Object.defineProperty(httpError, "replaySafe", { value: false, enumerable: false });
+      }
+      throw httpError;
     }
 
     if (gatewayEvidence !== undefined && response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() === "text/event-stream") {
@@ -1443,7 +1449,13 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     }
 
     if (!response.ok) {
-      throw withKeyErrorMessage(this, this.openRouterFailure(await promptCacheHttpError(this.id, response, maskDiagnostic)), maskDiagnostic);
+      const httpError = withKeyErrorMessage(this, this.openRouterFailure(await promptCacheHttpError(this.id, response, maskDiagnostic)), maskDiagnostic);
+      const refusalReason = detectProviderSafetyRefusalReason(httpError);
+      if (refusalReason !== undefined && httpError instanceof Error) {
+        markModelRefusalFailure(httpError, refusalReason);
+        Object.defineProperty(httpError, "replaySafe", { value: false, enumerable: false });
+      }
+      throw httpError;
     }
     if (!response.body) {
       throw new Error(`Model provider ${this.id} did not return a stream body.`);
@@ -3270,12 +3282,15 @@ export class StructuredResponsesProvider implements ModelProvider {
       nativeVideo,
       this.options.supportsOriginalImageDetail === true,
       replay,
-      this.options.keepsTurnHints === true || cacheSystemInInput
-        ? {
-            preservePrefixOrder: true,
-            cacheSystemInInput
-          }
-        : undefined
+      {
+        ...(this.options.keepsTurnHints === true || cacheSystemInInput
+          ? {
+              preservePrefixOrder: true,
+              cacheSystemInInput
+            }
+          : {}),
+        allowUnmatchedToolOutputs: this.conversation !== undefined
+      }
     );
     const split = splitAll(request.messages);
     // A chained call leaves out what the stored response has. The rest is cut from the whole: how a message is sent depends on those before it.
@@ -8445,11 +8460,17 @@ function splitInstructionsAndInput(
   nativeVideo = false,
   supportsOriginalImageDetail = false,
   replay?: ResponsesReplayTools,
-  prefixOptions?: { readonly preservePrefixOrder?: boolean; readonly cacheSystemInInput?: boolean }
+  prefixOptions?: {
+    readonly preservePrefixOrder?: boolean;
+    readonly cacheSystemInInput?: boolean;
+    readonly allowUnmatchedToolOutputs?: boolean;
+  }
 ): { instructions: string; input: JsonValue[] } {
   const instructions: ReturnType<typeof providerMessageText>[] = [];
   const input: JsonValue[] = [];
   const customCallIds = new Set<string>();
+  const emittedCallIds = new Set<string>();
+  const allowUnmatchedToolOutputs = prefixOptions?.allowUnmatchedToolOutputs === true;
   const preservePrefixOrder = prefixOptions?.preservePrefixOrder === true;
   const cacheSystemInInput = prefixOptions?.cacheSystemInInput === true;
   let sawSystemInInput = false;
@@ -8470,6 +8491,10 @@ function splitInstructionsAndInput(
     if (message.role === "tool") {
       const callId = message.toolCallId ?? message.name ?? "tool";
       const custom = customCallIds.has(callId) || (message.toolCallId === undefined && replay?.custom.has(message.name ?? "") === true);
+      if (!allowUnmatchedToolOutputs && !emittedCallIds.has(callId)) {
+        // Never serialize an orphaned tool output on a stateless /v1/responses request.
+        continue;
+      }
       input.push({
         type: custom ? "custom_tool_call_output" : "function_call_output",
         call_id: callId,
@@ -8486,6 +8511,12 @@ function splitInstructionsAndInput(
       // A turn that ended in text after the hosted tool search ran goes back as the API returned it.
       const kept = responsesKeptTurn(message, replay);
       if (kept !== undefined) {
+        for (const item of kept) {
+          if (isObject(item) && (item.type === "function_call" || item.type === "custom_tool_call") && typeof item.call_id === "string") {
+            emittedCallIds.add(item.call_id);
+            if (item.type === "custom_tool_call") customCallIds.add(item.call_id);
+          }
+        }
         input.push(...kept);
         continue;
       }
@@ -8494,6 +8525,12 @@ function splitInstructionsAndInput(
       // A turn in which the hosted tool search ran goes back as the API returned it, items in order.
       const kept = responsesKeptTurn(message, replay);
       if (kept !== undefined) {
+        for (const item of kept) {
+          if (isObject(item) && (item.type === "function_call" || item.type === "custom_tool_call") && typeof item.call_id === "string") {
+            emittedCallIds.add(item.call_id);
+            if (item.type === "custom_tool_call") customCallIds.add(item.call_id);
+          }
+        }
         input.push(...kept);
         continue;
       }
@@ -8511,6 +8548,7 @@ function splitInstructionsAndInput(
       }
       input.push(...responsesReasoningItemsFromToolCalls(message.toolCalls));
       for (const call of message.toolCalls) {
+        emittedCallIds.add(call.id);
         if (replay?.custom.has(call.name) === true) {
           customCallIds.add(call.id);
           const raw = call.arguments?.input;

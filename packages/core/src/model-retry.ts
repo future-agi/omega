@@ -24,6 +24,7 @@ import { modelRequestDispatchState } from "./model-provider-http-error.js";
 import { createModelNoSendAttempt, isModelResendVetoed } from "./model-no-send.js";
 import { ownField } from "./own-fields.js"; import { CLIENT_ERROR_MESSAGE_PATTERN, TRANSIENT_MESSAGE_PATTERN } from "./model-error-words.js";
 import { createOneKeyGatewayReplayScope, isOneKeyReplayForbidden } from "./one-key-gateway-evidence.js";
+import { isModelRefusalError } from "./model-refusal.js";
 
 export const OMEGA_MODEL_RETRY_PROTOCOL = "omega-model-retry/v1" as const;
 
@@ -337,6 +338,8 @@ export function isTransientModelError(err: unknown): boolean {
   // A deterministic certificate-verification failure will not heal during backoff. Keep this
   // terminal even when a wrapper also supplies a retryable-looking status or generic fetch message.
   if (chain.some((error) => DETERMINISTIC_TLS_VERIFICATION_CODES.has(codeFrom(error) ?? ""))) return false;
+  // Provider safety/policy refusals are strictly terminal, even when a gateway wraps them in HTTP 500.
+  if (isModelRefusalError(err)) return false;
 
   for (const error of chain) {
     if (isAbortError(error)) return false;
@@ -427,7 +430,14 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     if (dispatched === true || dispatched === "unknown" || isOneKeyReplayForbidden(error)) return false;
     const chain = errorChain(error);
     if (chain.some((entry) => property(entry, "replaySafe") === false)) return false;
-    if (reasoningOnly) return isInterruptedTransport(chain);
+    if (reasoningOnly) {
+      if (!isInterruptedTransport(chain)) return false;
+      // An SSE status still needs the gateway grant and its request and budget checks.
+      if (chain.some(entry => statusFrom(entry) !== undefined)) {
+        return gatewayGrant !== undefined && gatewayErrorGrantApplies(error, attempt, gatewayGrant) ? "gateway" : false;
+      }
+      return true;
+    }
     if (isReplaySafeError(error, proof) || attempt?.closedBeforeResponse(error) === true) return true;
     // Check gateway-status grants before fallback refusal rules (`withRefusedRetry`) so 502/503/504 keep budgets
     // and retract events; additional replay rules and stream-cut resends follow (`additionalReplaySafety`).
@@ -506,6 +516,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           const taken = allowance.taken(); attempt += taken; sent += taken + 1;
           // Decide inside the catch: the replay-gate census inspects this clause's order.
           proof = noSend?.finish(); const error = gatewayReplay.failure(caught);
+          if (isModelRefusalError(error)) throw markModelTransportFinal(error);
           lastErr = error; if (isHeldOpen(error)) throw markModelTransportFinal(error, sent > 1); // it would stand at the end of the queue once more
           const stalled = isProviderMaskRefusal(error) || request.signal?.aborted === true || isOneKeyReplayForbidden(error) ||
             errorChain(error).some((entry) => property(entry, "replaySafe") === false) || isModelTransportFinal(error) ? undefined : modelStreamStalledErrorOf(error);
@@ -550,6 +561,9 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
         // What the stream-cut resend counts as model output: any output state above, a usage delta, and any raw frame
         // other than a Chat Completions frame that carries nothing (a role-only frame). It leaves the replay state as it is.
         let cutOutput = false;
+        // Responses emits a diagnostic and then throws the typed transport error. Only
+        // deliver the failure if this attempt is terminal, never before a successful retry.
+        let pendingFailure: ModelStreamEvent | undefined;
         let suppressPrefix = replacingReasoning;
         let yieldingToConsumer = false;
         let noSend: ReturnType<typeof createModelNoSendAttempt> | undefined;
@@ -563,13 +577,25 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           for await (const event of truncationScope.iterate(() => attemptNoSend.iterate(gatewayReplay.iterate(
             attemptNoSend.run(() => gatewayReplay.run(() => allowance.iterate(() => openAnswerLine().read(() => innerStream.call(inner, physicalRequest))))))))) {
             const kind = ownField(event, "kind");
+            if (pendingFailure !== undefined) {
+              yieldingToConsumer = true;
+              yield pendingFailure;
+              yieldingToConsumer = false;
+              pendingFailure = undefined;
+              output = "committed";
+            }
+            if (gatewayGrant !== undefined && kind === "model.stream.failed" &&
+                field(ownField(event, "metadata"), "source") === "error" && output !== "committed") {
+              pendingFailure = event;
+              continue;
+            }
             if (kind === "model.stream.reasoning") {
               if (suppressPrefix) continue;
               if (output === "none") output = "reasoning";
             } else if (kind === "model.stream.raw") {
               // A single frame can contain both a thought and a tool. It vetoes resend, but raw
               // diagnostics do not end the normalized reasoning prefix seen by the consumer.
-              if (!cutOutput && !isEmptyChatFrame(ownField(event, "raw"), field(ownField(event, "metadata"), "api"))) cutOutput = true;
+              if (!cutOutput && !isEmptyStreamOpeningFrame(ownField(event, "raw"), field(ownField(event, "metadata"), "api"))) cutOutput = true;
               if (output !== "committed") {
                 const raw = ownField(event, "raw");
                 if (rawContainsToolCall(raw)) output = "committed";
@@ -585,11 +611,19 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
             yield event;
             yieldingToConsumer = false;
           }
+          if (pendingFailure !== undefined) {
+            yieldingToConsumer = true;
+            yield pendingFailure;
+          }
           return;
         } catch (caught) {
           const taken = allowance.taken(); attempt += taken; sent += taken + 1;
           // Decide inside the catch: the replay-gate census inspects this clause's order.
           proof = noSend?.finish(); const error = gatewayReplay.failure(caught);
+          if (isModelRefusalError(error)) {
+            if (pendingFailure !== undefined && !yieldingToConsumer) yield pendingFailure;
+            throw markModelTransportFinal(error);
+          }
           lastErr = error; if (output !== "none") begun += Math.max(1, begunAnswersOf(error)); noteBegunAnswers(error, begun); const begunSpent = output !== "none" && begun > begunLeft; if (isHeldOpen(error)) throw markModelTransportFinal(error, sent > 1);
           // A stall is resent once, and not past a replay veto (one-key evidence, `replaySafe: false`) or a ruling
           // already made by an inner layer (its own retry spent, `attempts` at 2).
@@ -642,7 +676,11 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
               (output === "committed" && !postOutputCutGrant) ||
               !(granted = postOutputCutGrant ? true : replaySafe(error, proof, output === "reasoning", noSend, cutGrant)) ||
               (pauses === undefined && attempt >= maxRetries) || begunSpent || !transient(error) || tooLong(error) ||
-              (!postOutputCutGrant && granted === "gateway" && (output !== "none" || cutOutput)) || (pause = pauseCall.next(error, callerRequest, askedMs(error), attempt < maxRetries)) === "over" || (pause === undefined && attempt >= maxRetries)) throw markModelTransportFinal(error, attempt + pauseCall.resends > 0); if (pause !== undefined) granted = true;
+              (!postOutputCutGrant && granted === "gateway" && output !== "reasoning" && (output !== "none" || cutOutput)) || (pause = pauseCall.next(error, callerRequest, askedMs(error), attempt < maxRetries)) === "over" || (pause === undefined && attempt >= maxRetries)) {
+            if (pendingFailure !== undefined && !yieldingToConsumer) yield pendingFailure;
+            throw markModelTransportFinal(error, attempt + pauseCall.resends > 0);
+          }
+          if (pause !== undefined) granted = true;
           const connection = postOutputCutGrant ? undefined : connectionResendOf(connectionBackoff, connectionCall, granted, granted === true && connectRefusedOnly(error, proof), granted === true && connectionResetOnly(error, proof, noSend), error);
           const gatewayTicket = postOutputCutGrant ? undefined : yield* takeResend(granted, gatewayCall, gatewayGrant, connectCaps, connectionTicketKind(granted === true && connectRefusedOnly(error, proof), connection), error, inner.id, true);
           if (granted === "cut" && cutRun !== undefined && cutRun.resends >= resendStreamCutRunBudget) {
@@ -725,7 +763,21 @@ const immutableTransportRetriesExhausted = new WeakSet<object>();
 
 /** A transient status or an application error accepted by a caller's classifier is not a broken stream. */
 function isInterruptedTransport(chain: readonly unknown[]): boolean {
-  if (chain.some(isAbortError) || chain.some(entry => statusFrom(entry) !== undefined)) return false;
+  if (chain.some(isAbortError) || chain.some(isModelRefusalError)) return false;
+  if (chain.some(entry => statusFrom(entry) !== undefined)) {
+    // A mid-stream SSE error frame during reasoning-only generation (e.g. `500 request_timeout`
+    // or `500 internal_server_error` socket read timeout) is a broken stream, not committed output.
+    return chain.some(entry => {
+      const status = statusFrom(entry);
+      if (status !== 500 && status !== 502 && status !== 503 && status !== 504) return false;
+      const providerCode = typeof property(entry, "providerCode") === "string"
+        ? (property(entry, "providerCode") as string).toLowerCase()
+        : "";
+      const msg = messageFrom(entry) ?? "";
+      return providerCode === "request_timeout"
+        || /request_timeout|stream disconnected before completion|stream closed before response\.completed|operation timed out|internal_server_error/iu.test(msg);
+    });
+  }
   return chain.some(entry => {
     if (isModelStreamInterruptedError(entry)) {
       if (property(entry, "transportCut") === true) {
@@ -774,9 +826,27 @@ function rawCarriesUsage(raw: unknown): boolean {
     field(raw, "usageMetadata") != null || field(raw, "metadata") != null && field(field(raw, "metadata"), "usage") != null;
 }
 
-/** A Chat Completions frame with no model output: no content, reasoning, tool call, finish reason or usage (a role-only frame). */
-function isEmptyChatFrame(raw: unknown, api: unknown): boolean {
-  return api === "chat.completions" && !rawCarriesUsage(raw) && !rawContainsToolCall(raw) && chatFrameProgress(raw) === undefined;
+const RESPONSES_OPENING_EVENTS: ReadonlySet<unknown> = new Set([
+  "response.created",
+  "response.queued",
+  "response.in_progress"
+]);
+
+/**
+ * A stream opening frame carrying zero model output: a role-only Chat Completions frame, or a
+ * Responses lifecycle envelope (`response.created`, `response.queued`, `response.in_progress`)
+ * without usage or tool calls.
+ */
+function isEmptyStreamOpeningFrame(raw: unknown, api: unknown): boolean {
+  if (rawCarriesUsage(raw) || rawContainsToolCall(raw)) return false;
+  if (api === "chat.completions") return chatFrameProgress(raw) === undefined;
+  if (api === "responses") {
+    const type = field(raw, "type");
+    const items = field(field(raw, "response"), "output");
+    if (Array.isArray(items) && items.length > 0) return false;
+    return type === "error" || RESPONSES_OPENING_EVENTS.has(type);
+  }
+  return false;
 }
 
 /** Some adapters accumulate a tool start until arguments or completion. The raw frame is already a barrier. */
@@ -1095,6 +1165,7 @@ function gatewayErrorGrantOf(options: ModelRetryOptions, maxRetries: number, run
  * transport failure (a socket reset, a body cut while it was read, an abort) is not one.
  */
 function gatewayResendStatus(error: unknown, includeInternalServerError = false): ModelGatewayErrorStatus | 500 | undefined {
+  if (isModelRefusalError(error)) return undefined;
   const status = modelErrorHttpStatus(error);
   if (status !== 502 && status !== 503 && status !== 504 && !(includeInternalServerError && status === 500)) return undefined;
   for (const entry of errorChain(error)) {
@@ -1364,7 +1435,9 @@ function additionalReplaySafety(
 ): boolean | "cut" | "gateway" {
   if (gatewayEligible) return "gateway";
   if (isAdditionalReplaySafe?.(error) === true) return true;
-  return cutGrant && attempt?.closedAfterResponse(error) === true ? "cut" : false;
+  return cutGrant && (attempt?.closedAfterResponse(error) === true || isModelStreamInterruptedError(error))
+    ? "cut"
+    : false;
 }
 // Imported last so existing source line citations stay unchanged.
 import { carryModelProviderDefaults } from "./provider-defaults-report.js";

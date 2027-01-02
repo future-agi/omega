@@ -114,6 +114,16 @@ function degraded(): Array<Record<string, unknown>> {
 }
 
 describe("a provider that refuses media inside a tool_result", () => {
+  it("never resends a policy refusal as a request without media", async () => {
+    const provider = new RefusingProvider(
+      (accepted) => accepted === 0 ? readPixel() : finished(),
+      (request) => carriesToolImage(request) ? { status: 400, message: "claude refusal (policy)" } : undefined
+    );
+    await expect(runtimeFor(provider).run(agent, { input: "Read pixel.png." })).rejects.toThrow(/refus/i);
+    expect(provider.requests).toHaveLength(2);
+    expect(degraded()).toEqual([]);
+  });
+
   it.each([400, 402, 413, 415, 422])("(a) a typed %i: the turn is sent once more without the image and the run completes", async (status) => {
     const provider = new RefusingProvider(
       (accepted) => accepted === 0 ? readPixel() : finished(),

@@ -14,6 +14,8 @@ import { contextWindowForModel } from "./tui/context-ledger.js";
 const SHORT_ANSWER_TOKENS = 1_024;
 /** With less than this a call is not sent again: such an answer would be cut after a few lines, and paid. */
 const LEAST_ANSWER_TOKENS = 256;
+/** Maximum extra safety padding (in tokens) subtracted after provider usage calibration. */
+const MAX_CALIBRATED_SAFETY_MARGIN_TOKENS = 2_048;
 
 /**
  * Most servers count question and answer together and refuse a call whose output limit is more than the window leaves
@@ -77,14 +79,19 @@ export function keepRoomForQuestion(leaf: ModelProvider, takesNoLimit?: () => vo
     if (isManaged) {
       const room = window ?? contextWindowForModel(leaf.requestModel ?? leaf.id, leaf);
       const bytes = Buffer.byteLength(JSON.stringify([request.messages, request.tools]));
-      return withLimit(request, Math.min(limit, Math.max(room - bytes, SHORT_ANSWER_TOKENS)));
+      const estimatedTokens = Math.max(question, Math.ceil(bytes / 3));
+      return withLimit(request, Math.min(limit, Math.max(room - estimatedTokens - 64, SHORT_ANSWER_TOKENS)));
     }
     if (window === undefined) return request;
     const real = question * (isCounted ? (counted?.ratio ?? 1) : 1);
     if (real + limit <= window) return request;
-    // The estimate can be a tenth too low, and the server adds a few tokens for each message. It can be far too high as
-    // well, so the limit is never left out for it.
-    const left = Math.floor(window - real * 1.1) - 64;
+    // Once calibrated against the provider's own reported input token count (`isCounted`),
+    // bound the safety buffer so a near-full 200k window does not throw away 15k+ tokens of
+    // real output headroom and starve reasoning/tool-call turns into repeated length stops.
+    const margin = isCounted
+      ? Math.min(Math.ceil(real * 0.02), MAX_CALIBRATED_SAFETY_MARGIN_TOKENS) + 64
+      : Math.ceil(real * 0.1) + 64;
+    const left = Math.floor(window - real - margin);
     // An answer cut for a wrong estimate is paid, and a refusal is not. So the first call of a conversation asks.
     if (left < SHORT_ANSWER_TOKENS && !isCounted) return request;
     return withLimit(request, Math.min(limit, Math.max(left, SHORT_ANSWER_TOKENS)));

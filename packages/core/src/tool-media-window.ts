@@ -46,7 +46,10 @@ export interface RunToolMediaWindow {
    * changed message is a new object), and returns how many messages changed. A no-op until a part is
    * evicted.
    */
-  prune(messages: Message[]): number;
+  prune(
+    messages: Message[],
+    onReplace?: (before: Message, after: Message) => void
+  ): number;
   /** How many parts have been evicted so far in this run. */
   evictedParts(): number;
 }
@@ -208,7 +211,7 @@ export function createRunToolMediaWindow(
         },
       };
     },
-    prune(messages) {
+    prune(messages, onReplace) {
       if (!unpruned) return 0;
       unpruned = false;
       let changed = 0;
@@ -216,7 +219,7 @@ export function createRunToolMediaWindow(
         const message = messages[index]!;
         if (message.role !== "tool" || typeof message.content === "string") continue;
         if (!message.content.some((part) => evicted.has(part))) continue;
-        messages[index] = {
+        const replacement: Message = {
           ...message,
           content: message.content.map(
             (part): ContentPart =>
@@ -228,6 +231,8 @@ export function createRunToolMediaWindow(
                 : part,
           ),
         };
+        messages[index] = replacement;
+        onReplace?.(message, replacement);
         changed += 1;
       }
       return changed;

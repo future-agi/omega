@@ -1,3 +1,4 @@
+import { isModelRefusalError } from "@omega/core";
 import { notThePerson } from "./who-speaks-in-lines.js";
 import type { ClthFusionTelemetry, JsonObject, MemoryRecord, RunOutput } from "@omega/core";
 import type { ChatCompletionFileCheck } from "./completion-contract-surface.js"; import type { mergeNotCompleteRecord } from "./background-merge-receipt.js";
@@ -232,11 +233,12 @@ export function buildTurnFailureRecovery(input: {
 const TURN_REPLY_FORMAT = "Claude's reply did not match the required format, so nothing in it was used.";
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
+  const settlement = { status: isModelRefusalError(input.error) ? "refused" : "failed" };
   const screened = contentScreeningAdvice(input.message, input.asked ?? (input.oneShot !== undefined ? { model: input.oneShot.model, provider: input.oneShot.backend, env: {} } : undefined));
   const refusedModel = input.answerCut !== true ? rulesRefusedErrorIn(input.error)?.advice ?? refusedModelAdvice(input.message, input.asked) ?? screened ?? (input.oneShot !== undefined ? knownTurnCause : knownChatTurnCause)({ message: input.message, asked: input.asked ?? (input.oneShot !== undefined ? { model: input.oneShot.model, provider: input.oneShot.backend, env: {} } : undefined), untrustedCertificate: input.untrustedCertificate === true }) : undefined;
   if (input.oneShot !== undefined) {
     const failed: OneShotTurnFailureInput = { ...input.oneShot, ...reopenedOnNext(ownField(input.oneShot, "sessionId"), refusedModel), message: input.message, error: input.error, endpoint: ownField(input, "endpoint"), ...(input.askedWaitMs ? { askedWaitMs: input.askedWaitMs } : {}), ...(input.answerCut === true ? { answerCut: true } : {}) };
-    if (input.json) writeOut(input.io, `${JSON.stringify({ settlement: { status: "failed" }, serviceLeases: [], turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: copilotRefusalIn190(input.message), stopReason: "failed", ...failedTurnProgressRecord(input.progress), recovery: oneShotFailureRecord(failed, refusedModel) })}\n`), writeBesideRecord(input.io, failed, refusedModel);
+    if (input.json) writeOut(input.io, `${JSON.stringify({ settlement, serviceLeases: [], turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: copilotRefusalIn190(input.message), stopReason: "failed", ...failedTurnProgressRecord(input.progress), recovery: oneShotFailureRecord(failed, refusedModel) })}\n`), writeBesideRecord(input.io, failed, refusedModel);
     else if (isInteractiveChatIo(input.io)) writeOut(input.io, formatOneShotTurnFailure(withRefusedModel(buildEndpointTurnFailure(failed), refusedModel)));
     else writeOneShotFailureForScript(input.io, failed, input.notRunning, refusedModel);
     if (input.json && screened !== undefined) (input.io.stderr ?? process.stderr).write(`  Cause: ${screened.what}\n  Fix: ${screened.again}\n`); // the record keeps its words
@@ -246,7 +248,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   if (input.json) {
     writeOut(input.io, `${JSON.stringify({
       turn: input.turn,
-      input: input.line, sessionId: ownField(input, "sessionId"), settlement: { status: "failed" }, serviceLeases: [],
+      input: input.line, sessionId: ownField(input, "sessionId"), settlement, serviceLeases: [],
       ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       error: copilotRefusalIn190(input.message), stopReason: "failed", ...failedTurnProgressRecord(input.progress),
       recovery

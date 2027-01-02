@@ -128,6 +128,9 @@ const NAMES_IMAGES =
 /** A no, or what it supports. The bare word also stands in "please retry, or contact support", and that fault passes. */
 const SAYS_NO =
   /(?:\bnot|n't|\bcannot|\bcan not)\s+(?:be\s+)?(?:support|accept|allow)|\bunsupported\b|\bsupports?\s+(?:image|multi-?modal)|\bmmproj\b|\bnot an? multi-?modal|\bmissing data required\b/iu;
+/** Structural tool-call pairing errors are protocol defects, never tool-result media rejections. */
+const STRUCTURAL_TOOL_PAIRING_ERROR =
+  /no tool call found for function call output|unexpected `tool_use_id`|tool_use ids were found without `tool_result`|tool_call_id.*not found|call_id.*not found/iu;
 
 /**
  * Whether a request that carried media in its tool results was refused for that media. 401, 403 and 429 are about the
@@ -139,10 +142,11 @@ const SAYS_NO =
  */
 export function refusesToolResultMedia(status: number | undefined, error: unknown): boolean {
   if (status === undefined) return false;
-  if (REFUSES_CONTENT.includes(status)) return true;
-  if (!MAY_MEAN_CONTENT.includes(status)) return false;
   try {
     const words = error instanceof Error ? error.message : "";
+    if (STRUCTURAL_TOOL_PAIRING_ERROR.test(words)) return false;
+    if (REFUSES_CONTENT.includes(status)) return true;
+    if (!MAY_MEAN_CONTENT.includes(status)) return false;
     return !IS_A_PAGE.test(words) && NAMES_IMAGES.test(words) && SAYS_NO.test(words);
   } catch {
     return false;

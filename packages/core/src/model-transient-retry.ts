@@ -16,6 +16,7 @@ import { isModelTransportFinal, isModelTransportRetriesExhausted, modelRetryDela
 import { isOneKeyReplayForbidden } from "./one-key-gateway-evidence.js";
 import { errorForbidsModelResend } from "./openai-responses-mcp.js";
 import { ownField } from "./own-fields.js";
+import { isModelRefusalError } from "./model-refusal.js";
 import { isProviderMaskRefusal } from "./provider-secret-mask.js";
 import { createResendAllowance } from "./model-resend-allowance.js";
 
@@ -199,6 +200,7 @@ function isTimeoutEntry(entry: unknown): boolean {
 export function transientModelErrorClass(error: unknown): TransientModelErrorClass | undefined {
   if (error === undefined || error === null) return undefined;
   if (isProviderMaskRefusal(error)) return undefined;
+  if (isModelRefusalError(error)) return undefined;
   const chain = errorChain(error);
   for (const entry of chain) {
     if (isAbortEntry(entry)) return undefined;

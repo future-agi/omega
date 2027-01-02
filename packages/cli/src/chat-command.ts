@@ -3316,7 +3316,24 @@ async function runChatCommand(
             ? { completionContract: { checkClaimedFiles: true, maxContinuations: 0 } }
             : {}),
           ...gate,
-          ...(workspaceTransactions !== undefined ? { workspaceTransactions } : {}), ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...headlessContractVerifier } : ownOutputLimit === undefined ? {} : { modelSettings: { maxOutputTokens: ownOutputLimit } }), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
+          ...(workspaceTransactions !== undefined ? { workspaceTransactions } : {}),
+          ...(oneShot
+            ? {
+                ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}),
+                completionAudit: true,
+                epistemicLedger: new EpistemicLedger(),
+                ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}),
+                ...(launchEffort?.wire !== undefined ? { modelSettings: { reasoningEffort: launchEffort.wire } } : {}),
+                ...headlessContractVerifier
+              }
+            : (ownOutputLimit !== undefined || launchEffort?.wire !== undefined
+                ? {
+                    modelSettings: {
+                      ...(ownOutputLimit !== undefined ? { maxOutputTokens: ownOutputLimit } : {}),
+                      ...(launchEffort?.wire !== undefined ? { reasoningEffort: launchEffort.wire } : {})
+                    }
+                  }
+                : {})), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           signal: rejected && outputSchemaFlag.schema === undefined ? AbortSignal.any([hooks.signal, AbortSignal.timeout(60_000)]) : hooks.signal, ...(!rejected && !goesOn && slashTurnInput === undefined && io.messageOnly !== true && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
           runContext: json || io.oneShot === true || !isInteractiveChatIo(io) ? {} : { explorationBudget: createChatExplorationBudget(turnInquiryText) }, // a script reads as often as it asks to, as in 1.9.0
           // A multi-call run's total usage is spend, not the size of one context window.
@@ -3638,9 +3655,12 @@ async function runChatCommand(
       const message = runError instanceof Error ? runError.message : String(runError);
       atifRecorder?.endTurn({ status: "failed", error: message });
       const reducedStop = reducedDirectoryRunStop(runError);
+      const refusedDelivery = isModelRefusalError(runError)
+        ? { receipts: [], settlement: { status: "refused" as const }, serviceLeases: [] }
+        : undefined;
       if (eventStream !== undefined) {
         takeReducedRunRefusals(reducedRunStop);
-        eventStream.finish("failed", undefined, reducedStop?.message ?? message);
+        eventStream.finish("failed", undefined, reducedStop?.message ?? message, undefined, undefined, refusedDelivery);
         eventStream = undefined;
       } else {
         reportReducedRunRefusals({ io: legacyRecordIo, json, turn, line, latch: reducedRunStop });
@@ -4415,7 +4435,7 @@ import { withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import
 import { openEditHistory } from "./chat/saved-edit-history.js"; import { VERIFICATION_WITHHELD, answerWithFirstSummary, chatHeadlessVerifyGateOption, chatVerificationInFolder, chatVerifyGateLaunchError } from "./chat/headless-verify-gate.js"; // appended so no line above moves
 
 // Appended so no line above moves.
-import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";
+import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, isModelRefusalError, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";
 import { failedPipedTurnsLine, pipedTurnsFailTheCommand } from "./chat-command/piped-turn-status.js"; import { chatPromptCacheOptions, FOLDED_CHAT_NOTICE, foldedHistory, mayFoldAndAskAgain } from "./chat/prompt-cache-options.js";
 import { countsAsReadOnlyTool } from "./chat/approval-tool-source.js";
 import { CHAT_CONTRACT_VERIFIER_ENV, chatHeadlessContractVerifierOption, isChatContractVerifierExplicitlyOff, parseContractVerifierLaunchArgs, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";

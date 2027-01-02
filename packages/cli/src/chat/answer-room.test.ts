@@ -123,7 +123,7 @@ describe("a limit for the answer beside the question", () => {
     await generate(60_000, 9_000);
     await generate(70_000, 2_000);
     await generate(50_000, 9_000);
-    expect(asked).toEqual([9_000, undefined, 2_000, Math.floor(16_384 - 12_500 * 1.1) - 64]);
+    expect(asked).toEqual([9_000, undefined, 2_000, 16_384 - 12_500 - 1_250 - 64]);
   });
 
   it("is not refused at every message where the estimate is right", async () => {
@@ -142,18 +142,22 @@ describe("a limit for the answer beside the question", () => {
     await generate(60_000, 9_000);
     await stream(60_000, 9_000);
     await generate(60_000, 9_000, { opening: "another one" });
-    const left = Math.floor(16_384 - 10_000 * 1.1) - 64;
+    const left = 16_384 - 10_000 - 200 - 64;
     expect(asked).toEqual([9_000, undefined, left, 9_000, undefined]);
   });
 
-  it("leaves room for certain at the gateway, where no call is sent again", async () => {
+  it("reserves tokens for the managed request without resending it", async () => {
     const { asked, generate } = server(16_384, { known: 16_384, managed: true });
     await generate(8_000, 16_384);
-    expect(asked[0]).toBeLessThan(16_384 - 8_000);
-    expect(asked[0]).toBeGreaterThan(8_000);
+    // The server counts four characters per token. Keep a buffer without reserving a token per byte.
+    expect(asked[0]).toBeLessThan(16_384 - 2_000);
+    expect(asked[0]).toBeGreaterThan(13_000);
     await generate(20_000, 16_384);
     await expect(generate(63_000, 9_000)).rejects.toThrow("maximum context length");
-    expect(asked.slice(1)).toEqual([1_024, 1_024]);
+    expect(asked).toHaveLength(3);
+    expect(asked[1]).toBeGreaterThan(9_000);
+    expect(asked[1]).toBeLessThan(16_384 - 5_000);
+    expect(asked[2]).toBe(1_024);
     const unknown = server(1_000_000, { managed: true });
     await unknown.generate(4_000, 9_000);
     await unknown.generate(4_000, 900_000);

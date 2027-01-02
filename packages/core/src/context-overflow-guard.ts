@@ -128,7 +128,7 @@ export class ContextOverflowGuard {
 
   private cut(request: ContextOverflowRequest): ContextOverflowFit {
     const whole = request.messages;
-    const window = this.window(request.providerId, request.limits);
+    const window = this.window(request.providerId, request.limits, request.minOutputHeadroomTokens);
     const limitBytes = this.byteLimit(request.providerId, request.limitBytes);
     const undeclaredByteLimit = window === undefined && limitBytes === undefined ? this.defaultUndeclaredWindowBytes : undefined;
     const baseByteLimit = limitBytes !== undefined && this.maxRequestBytes !== undefined
@@ -499,13 +499,25 @@ export class ContextOverflowGuard {
     return this.window(providerId, limits)?.tokens;
   }
 
-  private window(providerId: string, limits: ModelLimits | undefined): ContextWindow | undefined {
-    const reserve = (tokens: number): number =>
-      Math.min(limits?.outputTokens?.value ?? MAX_OUTPUT_RESERVE_TOKENS, MAX_OUTPUT_RESERVE_TOKENS, Math.floor(tokens / 4));
+  private window(
+    providerId: string,
+    limits: ModelLimits | undefined,
+    minOutputHeadroomTokens?: number
+  ): ContextWindow | undefined {
+    const reserve = (tokens: number): number => {
+      const base = Math.min(limits?.outputTokens?.value ?? MAX_OUTPUT_RESERVE_TOKENS, MAX_OUTPUT_RESERVE_TOKENS, Math.floor(tokens / 4));
+      if (minOutputHeadroomTokens === undefined || !Number.isFinite(minOutputHeadroomTokens) || minOutputHeadroomTokens <= base) return base;
+      return Math.min(Math.floor(minOutputHeadroomTokens), Math.floor(tokens * 0.35));
+    };
     const windows: ContextWindow[] = [];
     const input = declaredWindow(limits?.inputTokens);
     const context = declaredWindow(limits?.contextTokens);
-    if (usableWindow(input)) windows.push({ tokens: input, budget: input, source: "inputTokens" });
+    if (usableWindow(input)) {
+      const inputBudget = minOutputHeadroomTokens !== undefined
+        ? Math.max(MIN_WINDOW_TOKENS, input - Math.floor(minOutputHeadroomTokens / 2))
+        : input;
+      windows.push({ tokens: input, budget: inputBudget, source: "inputTokens" });
+    }
     else if (usableWindow(context)) windows.push({ tokens: context, budget: context - reserve(context), source: "contextTokens" });
     const learned = this.learned.get(providerId);
     if (learned !== undefined && usableWindow(learned)) {
@@ -555,6 +567,13 @@ export class ContextOverflowGuard {
     if (this.dropThrough === undefined) return span.start;
     let end = span.start;
     while (end < span.end && !((this.ordinals.get(messages[end]!) ?? -1) > this.dropThrough)) end += 1;
+    // Never stop mid-turn on a tool result whose owning assistant turn was already dropped:
+    // a rewritten tool message that lost its ordinal must not be emitted without its tool call.
+    if (end > span.start) {
+      while (end < span.end && messages[end]!.role === "tool") {
+        end += 1;
+      }
+    }
     if (end > span.start) return end;
     // The request no longer holds what was dropped (the transcript was rewritten, or a context manager left it out):
     // nothing is dropped until the guard cuts again.
@@ -727,6 +746,8 @@ export interface ContextOverflowRequest {
   readonly tools: readonly unknown[];
   readonly run: ContextOverflowRun;
   readonly limitBytes?: number;
+  /** Optional elevated output-token reserve requested after an output-limit truncation to reclaim headroom. */
+  readonly minOutputHeadroomTokens?: number;
 }
 
 export interface ContextOverflowFit {

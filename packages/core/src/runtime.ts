@@ -5063,7 +5063,7 @@ export class OmegaRuntime {
         // system message ONLY for this turn's ModelRequest — it is NEVER pushed to the persistent
         // `messages` transcript (no cross-turn bloat). When the organ is absent, `turnMessages`
         // is the same reference as `messages` — byte-identical, zero overhead.
-        toolMediaWindow.prune(messages); // no request carries tool media evicted from the run's view
+        toolMediaWindow.prune(messages, (before, after) => contextOverflowGuard.carry(before, after)); // preserve overflow-guard ordinals across media eviction
         let turnMessages: Message[] = messages, cutOff: Message | undefined;
 
         // ── Context-manager: assemble bounded context (DEFAULT-OFF) ─────────
@@ -5428,10 +5428,17 @@ export class OmegaRuntime {
         const builtTurnMessages = turnMessages;
         const contextOverflowRun = { transcript: messages, start: contextOverflowRunStart }; const requestBodyLimit = routeRequestBodyLimitBytes(provider, ownField(options, "requestBodyLimitBytes") as number | false | undefined);
         if (resumedToolTurn === undefined) {
-          const fitted = contextOverflowGuard.fit({ providerId: provider.id, limits: provider.limits, messages: turnMessages, tools: toolsSentBy(provider, { agent, messages: turnMessages, tools }), run: contextOverflowRun, ...(requestBodyLimit !== undefined ? { limitBytes: requestBodyLimit } : {}) });
+          // After an output-limit truncation, proactively reclaim output headroom before retrying so
+          // context pressure does not repeatedly clamp max_tokens into a 3x truncation abort.
+          const recoveryOutputHeadroom = outputTruncationRecoveryThisTurn || cutToolTurns > 0
+            ? Math.max(32_000, Math.min(64_000, modelSettings?.maxOutputTokens ?? pidDecision?.maxOutputTokens ?? 48_000))
+            : undefined;
+          const fitted = contextOverflowGuard.fit({ providerId: provider.id, limits: provider.limits, messages: turnMessages, tools: toolsSentBy(provider, { agent, messages: turnMessages, tools }), run: contextOverflowRun, ...(requestBodyLimit !== undefined ? { limitBytes: requestBodyLimit } : {}), ...(recoveryOutputHeadroom !== undefined ? { minOutputHeadroomTokens: recoveryOutputHeadroom } : {}) });
           if (fitted.messages !== turnMessages) {
-            cmTurnBaseLen += fitted.messages.length - turnMessages.length;
-            turnMessages = [...fitted.messages]; if (fitted.stableMessage !== undefined) markStableMessage(turnMessages, fitted.stableMessage);
+            const paired = pairToolMessages([...fitted.messages], ownField(provider, "holdsConversation") === true);
+            cmTurnBaseLen += paired.length - turnMessages.length;
+            turnMessages = paired;
+            if (fitted.stableMessage !== undefined) markStableMessage(turnMessages, fitted.stableMessage);
           }
           if (fitted.trim !== undefined) {
             if (fitted.trim.dropped > 0 && defaultUndeclaredWindowBytes !== undefined) { // opt-in long-run bounding only: RunOutput.messages keeps every turn by default
@@ -6098,7 +6105,7 @@ export class OmegaRuntime {
             ? applyWrapModelMiddleware(this.callControls.middleware, providerModelRequest, middlewareContext(turn), sendWrapped)
             : generateRefittable(providerModelRequest))
             .catch(async (error: unknown) => {
-              if (error instanceof OmegaModelRefusalError) throw error;
+              if (modelRefusalFailureReason(error) !== undefined) throw error;
               // A provider that refuses the request for its length and states its window: the guard keeps that window,
               // cuts this turn's request to fit it, and the cut request is sent once more (through the beforeModel
               // middleware again, recorded as its own model.requested, and counted as a model call).
@@ -9450,7 +9457,7 @@ export class OmegaRuntime {
         const idsNotRun = new Set(stepResults.filter(toolCallDidNotRun).map((result) => result.id));
         const nothingRan = stepResults.length > 0 && stepResults.every((result) => idsNotRun.has(result.id));
         // Media this turn's calls evicted, from earlier turns or from a sibling call, leaves the transcript now.
-        toolMediaWindow.prune(messages); const timeWarning = ownField(options, "budgetWarning") === false ? undefined : toolTime.takeWarning(); if (timeWarning !== undefined) await this.trace.record(traceEvent(traceId, runId, "runtime.budget_warning", { turn, ...timeWarning })); // the run's time is nearly up: one warning in the trace; the commands' results tell the model (run-tool-time.ts)
+        toolMediaWindow.prune(messages, (before, after) => contextOverflowGuard.carry(before, after)); const timeWarning = ownField(options, "budgetWarning") === false ? undefined : toolTime.takeWarning(); if (timeWarning !== undefined) await this.trace.record(traceEvent(traceId, runId, "runtime.budget_warning", { turn, ...timeWarning })); // the run's time is nearly up: one warning in the trace; the commands' results tell the model (run-tool-time.ts)
 
         // ── Turn-committed hook (DEFAULT-OFF) ────────────────────────────────
         // The turn's assistant message + its tool results are now applied to `messages` in input

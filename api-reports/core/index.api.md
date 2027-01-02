@@ -29885,6 +29885,9 @@ export interface DetectKnowledgeGapsOptions {
 export function detectLoginWall(input: LoginWallInput): LoginWallResult;
 
 // @public
+export function detectProviderSafetyRefusalReason(error: unknown): string | undefined;
+
+// @public
 export function detectShellNetworkIsolation(result: {
     readonly exitCode: number;
     readonly stdout?: string;
@@ -43141,6 +43144,9 @@ export function isMentorshipSkillCandidate(value: unknown): value is MentorshipS
 
 // @public
 export function isModelPlannerError(value: unknown, code?: ModelPlannerErrorCode): value is ModelPlannerError;
+
+// @public
+export function isModelRefusalError(error: unknown): boolean;
 
 // @public (undocumented)
 export function isModelRoutePolicyDriftWorkerRunRecord(value: unknown): value is ModelRoutePolicyDriftWorkerRunRecord;

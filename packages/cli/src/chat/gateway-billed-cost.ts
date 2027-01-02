@@ -700,7 +700,10 @@ export function createGatewayChatProvider(
       model: modelId,
       apiMode,
       defaultHeaders: routingHeaders,
-      keepsTurnHints: true, ...modelRetryOption(options?.maxRetries, env, tellChatOfWaits), // this layer's count holds: the one added below never resends a failure this one ruled final
+      keepsTurnHints: true,
+      // Disable the inner SDK retry wrapper so the outer gateway retry wrapper below owns
+      // all retry grants (`resendStreamCutBeforeOutput`, `resendGatewayErrorStatus`, `resendInternalServerErrorStatus`).
+      retry: false,
       fetch: recordingFetch,
       ...(options?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
       ...(options?.streamIdleTimeoutMs !== undefined ? { streamIdleTimeoutMs: options.streamIdleTimeoutMs } : {}),
@@ -781,7 +784,7 @@ export function gatewayCredential(stored: StoredGatewayAuth | undefined, env: No
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
-import { exceptUsedUpPlan, modelRetryOption, RATE_LIMIT_BACKOFF } from "./retry-policy.js"; import { tellChatOfWaits, waitBetweenTries } from "./inner-waits.js";
+import { exceptUsedUpPlan, RATE_LIMIT_BACKOFF } from "./retry-policy.js"; import { tellChatOfWaits, waitBetweenTries } from "./inner-waits.js";
 import type { ProviderCredential } from "../connect/provider-credential.js";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { loadGatewayAuthStrict, type StoredGatewayAuth } from "../gateway-auth-store.js";

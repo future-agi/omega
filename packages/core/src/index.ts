@@ -1574,3 +1574,4 @@ export {
 export * from "./provider-rate-limit-snapshot.js";
 
 export { rankCandidates, type CandidateEvidence } from "./society-coordination/technical-escalation.js";
+export { detectProviderSafetyRefusalReason, isModelRefusalError } from "./model-refusal.js";

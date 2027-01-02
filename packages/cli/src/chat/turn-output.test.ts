@@ -478,6 +478,16 @@ describe("failed turn output", () => {
     expect(text).not.toContain("secret-ish tail");
   });
 
+  it("preserves a provider policy refusal in the legacy JSON record", () => {
+    const out = capture();
+    const error = new Error("gateway failed: 500 claude refusal (policy)");
+    renderFailedTurnOutput({
+      io: { stdout: out.stdout }, json: true, turn: 1, line: "hello",
+      message: error.message, error, attempt: 1, maxAttempts: 3
+    });
+    expect(JSON.parse(out.text())).toMatchObject({ settlement: { status: "refused" }, serviceLeases: [] });
+  });
+
   it("adds recovery metadata to JSON failures without removing legacy fields", () => {
     const out = capture();
 

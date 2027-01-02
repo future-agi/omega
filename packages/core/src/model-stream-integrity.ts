@@ -17,6 +17,7 @@
  * This file imports nothing from `models.ts`, which imports it.
  */
 import { ModelProviderHttpError } from "./model-provider-http-error.js";
+import { detectProviderSafetyRefusalReason, markModelRefusalFailure } from "./model-refusal.js";
 import { maskKnownCredentialValues } from "./provider-secret-mask.js";
 
 /** The `code` of {@link ModelStreamInterruptedError}. */
@@ -201,6 +202,10 @@ const RESPONSES_ERROR_STATUS: Readonly<Record<string, number>> = Object.freeze({
   invalid_prompt: 400,
   invalid_value: 400,
   context_length_exceeded: 400,
+  cyber_policy: 400,
+  content_policy_violation: 400,
+  safety_policy: 400,
+  policy_violation: 400,
   invalid_api_key: 401,
   authentication_error: 401,
   insufficient_quota: 429,
@@ -238,6 +243,11 @@ export function responsesStreamError(
   const message = `Responses stream error: ${status}${code !== undefined ? ` ${code}` : ""}${text !== "" ? ` ${text}` : ""}`;
   const error = new ModelProviderHttpError(message, status);
   if (code !== undefined) Object.defineProperty(error, "providerCode", { value: code, enumerable: false });
+  const refusalReason = detectProviderSafetyRefusalReason(error);
+  if (refusalReason !== undefined) {
+    markModelRefusalFailure(error, refusalReason);
+    Object.defineProperty(error, "replaySafe", { value: false, enumerable: false });
+  }
   return error as ModelProviderHttpError & { readonly providerCode?: string };
 }
 
@@ -263,7 +273,13 @@ export function streamErrorChunk(
 ): ModelProviderHttpError {
   const error = chunk.error !== null && typeof chunk.error === "object" ? (chunk.error as Record<string, unknown>) : {};
   const status = streamErrorStatus(error);
-  return new ModelProviderHttpError(streamErrorMessage(providerId, status, chunk, maskDiagnostic), status);
+  const err = new ModelProviderHttpError(streamErrorMessage(providerId, status, chunk, maskDiagnostic), status);
+  const refusalReason = detectProviderSafetyRefusalReason(err);
+  if (refusalReason !== undefined) {
+    markModelRefusalFailure(err, refusalReason);
+    Object.defineProperty(err, "replaySafe", { value: false, enumerable: false });
+  }
+  return err;
 }
 
 /** The masked message of a failure a stream reported in its body. */
