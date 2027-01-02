@@ -461,6 +461,7 @@ async function handleRemember(fact: string, input: string, ctx: TransparencyCont
     ok: result.ok,
     content: result.content,
     ...(result.masked !== undefined ? { masked: result.masked } : {}),
+    ...(result.replaced !== undefined ? { replaced: result.replaced } : {}),
     ...(result.ok && result.id !== undefined
       ? { id: result.id, ...(result.checkedAgainst !== undefined ? { checkedAgainst: result.checkedAgainst } : {}) }
       : { reason: result.reason ?? rememberFailureReason(result.failure) })
@@ -1554,6 +1555,7 @@ function formatRememberReceipt(input: {
   readonly id?: string;
   readonly checkedAgainst?: string;
   readonly masked?: NonNullable<Awaited<ReturnType<typeof rememberVerifiedUserFact>>["masked"]>;
+  readonly replaced?: readonly string[];
   readonly reason?: string;
 }): string {
   const workflow = memoryWorkflowCockpit(input.ctx);
@@ -1564,6 +1566,7 @@ function formatRememberReceipt(input: {
       ...(input.id !== undefined ? { id: input.id } : {}),
       ...(input.checkedAgainst !== undefined ? { checkedAgainst: input.checkedAgainst } : {}),
       ...(input.masked !== undefined ? { masked: input.masked } : {}),
+      ...(input.replaced !== undefined && input.replaced.length > 0 ? { replaced: input.replaced } : {}),
       ...(input.reason !== undefined ? { reason: input.reason } : {}),
       ...(workflow !== undefined ? { workflow } : {}),
       next: input.ok
@@ -1584,6 +1587,9 @@ function formatRememberReceipt(input: {
   return [
     "",
     `  remembered: “${truncateText(input.content, 180)}”`,
+    ...(input.replaced !== undefined && input.replaced.length > 0
+      ? input.replaced.map((prev) => `  replaced: “${truncateText(prev, 180)}”`)
+      : []),
     ...(input.masked !== undefined
       ? [`  memory: masked ${input.masked.kinds.join(", ")} in saved fact. ${input.masked.optIn}`]
       : []),

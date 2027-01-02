@@ -20,10 +20,10 @@ export function isFutureAgiGateway(env: GatewayEnv, given: string | undefined): 
   if (!address || isFutureAgiAddress(address)) return true;
   const host = (url: string | undefined): string | undefined =>
     url !== undefined && URL.canParse(url) ? new URL(url).host : undefined;
-  const login = loadGatewayAuth(env as NodeJS.ProcessEnv)?.gatewayUrl;
+  const stored = loadGatewayAuth(env as NodeJS.ProcessEnv);
   return (
     host(address) !== undefined &&
-    [env["AGENTCC_BASE_URL"], env["OMEGA_GATEWAY_URL"], login].some(
+    [env["AGENTCC_BASE_URL"], env["OMEGA_GATEWAY_URL"], env["OMEGA_AUTH_URL"], stored?.gatewayUrl, stored?.authUrl].some(
       (known) => host(known) === host(address),
     )
   );

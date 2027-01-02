@@ -291,7 +291,7 @@ export class PidBudgetController {
     this.spikeThreshold = Math.max(REASONING_SPIKE_THRESHOLD, Math.round(this.baseCap * 0.85));
     this.unproductiveIntegralCap = Math.max(UNPRODUCTIVE_REASONING_INTEGRAL_CAP, Math.round(this.baseCap * 2.2));
     this.startedAtMs = options.startedAtMs ?? Date.now();
-    this.deadlineAtMs = options.deadlineAtMs;
+    this.deadlineAtMs = options.deadlineAtMs; if (options.deadlineAtMs !== undefined) registerRunDeadlineSpan(this, options.deadlineAtMs, options.deadlineAtMs - this.startedAtMs); // so that the run's tool calls end in time for it too
     this.autonomousConvergenceMs = Math.max(30_000, Math.floor(options.autonomousConvergenceMs ?? DEFAULT_AUTONOMOUS_CONVERGENCE_MS));
     this.autonomousWrapupMs = Math.max(this.autonomousConvergenceMs + 30_000, Math.floor(options.autonomousWrapupMs ?? DEFAULT_AUTONOMOUS_WRAPUP_MS));
     this.autonomousConvergenceTurns = Math.max(8, Math.floor(options.autonomousConvergenceTurns ?? DEFAULT_AUTONOMOUS_CONVERGENCE_TURNS));
@@ -671,3 +671,5 @@ export class PidBudgetController {
     };
   }
 }
+
+import { registerRunDeadlineSpan } from "./tool-run-deadline.js";

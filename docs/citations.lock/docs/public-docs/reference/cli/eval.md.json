@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/cli/eval.md": {
-      "packages/cli/src/cli-main.ts:9608-9681": [{ "text": "", "sha": "6a00bdf9e0b3" }],
-      "packages/cli/src/eval-flags.ts:3-14": [{ "text": "/** Normalize eval flags, or refuse with exit 2 before reading inputs or running any cases. */", "sha": "7990325cbe44" }],
+      "packages/cli/src/cli-main.ts:9630-9703": [{ "text": "", "sha": "6a00bdf9e0b3" }],
+      "packages/cli/src/eval-flags.ts:3-14": [{ "text": "/** Normalize eval flags, or refuse with exit 2 before reading inputs or running any cases. */", "sha": "c0c363be533c" }],
       "packages/cli/src/eval-history-command.ts:157-210": [{ "text": "return await withEvalRegistry(store, async (registry) => {", "sha": "4b8c4d037d64" }]
     }
   }

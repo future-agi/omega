@@ -543,6 +543,95 @@ export class SwarmOfChat {
     // Nobody worked because the person said no: then no agents did what the answer tells of them.
     return this.saidNo && tellsOfAgents(answer) ? swarmSentence(NOBODY) : undefined;
   }
+
+  private _coordinatorPolicy: SwarmCoordinatorPolicy = createSwarmCoordinatorPolicy({ enabled: false });
+
+  /** Active Coordinator-First execution policy for this chat (shared 1:1 with `@ohm` Console). */
+  get coordinatorPolicy(): SwarmCoordinatorPolicy {
+    return this._coordinatorPolicy;
+  }
+
+  /** Enable or disable Swarm Coordinator-First off-main-thread execution mode. */
+  setCoordinatorMode(enabled: boolean, options?: Partial<SwarmCoordinatorPolicy>): void {
+    this._coordinatorPolicy = createSwarmCoordinatorPolicy({ ...options, enabled });
+  }
+
+  /** Set Swarm execution mode (`on` = coordinator-first, `off` = inline, `auto` = advisory). */
+  setExecutionMode(mode: "on" | "off" | "auto"): SwarmCoordinatorPolicy {
+    this._coordinatorPolicy = createSwarmCoordinatorPolicy({
+      enabled: mode === "on",
+      mode: mode === "on" ? "coordinator" : mode,
+    });
+    return this._coordinatorPolicy;
+  }
+
+  /** Filter tools for the main thread using the active coordinator policy (alias of `coordinatorAllowedTools`). */
+  filterMainThreadTools<T extends { readonly name: string }>(
+    tools: readonly T[],
+    options?: { readonly includeLightweightInspect?: boolean; readonly forceEnabled?: boolean },
+  ): T[] {
+    const policy =
+      options?.forceEnabled === true && !this._coordinatorPolicy.enabled
+        ? createSwarmCoordinatorPolicy({ enabled: true })
+        : this._coordinatorPolicy;
+    return coordinatorAllowedTools(tools, policy, options);
+  }
+
+  /** Build the Coordinator-First system directive injected on the main thread when Swarm Mode is ON. */
+  coordinatorDirective(options?: {
+    readonly baseModel?: string;
+    readonly availableProviders?: readonly SwarmProviderCandidate[];
+    readonly overrides?: Readonly<Record<string, SwarmMemberRouteOverride>>;
+    readonly forceEnabled?: boolean;
+  }): string {
+    const policy =
+      options?.forceEnabled === true && !this._coordinatorPolicy.enabled
+        ? createSwarmCoordinatorPolicy({ enabled: true })
+        : this._coordinatorPolicy;
+    return buildSwarmCoordinatorDirective({
+      policy,
+      ...(options?.baseModel !== undefined ? { baseModel: options.baseModel } : {}),
+      ...(options?.availableProviders !== undefined
+        ? { availableProviders: options.availableProviders }
+        : {}),
+      ...(options?.overrides !== undefined ? { overrides: options.overrides } : {}),
+    });
+  }
+
+  /** Assess whether a prompt MUST be delegated off-main-thread while Swarm Coordinator Mode is ON. */
+  assessMainThreadWork(
+    prompt: string,
+    options?: {
+      readonly baseModel?: string;
+      readonly baseEffort?: string;
+      readonly availableProviders?: readonly SwarmProviderCandidate[];
+      readonly overrides?: Readonly<Record<string, SwarmMemberRouteOverride>>;
+    },
+  ): SwarmDelegationAssessment {
+    return shouldDelegateOnMainThread({
+      prompt,
+      policy: this._coordinatorPolicy,
+      ...(options?.baseModel !== undefined ? { baseModel: options.baseModel } : {}),
+      ...(options?.baseEffort !== undefined ? { baseEffort: options.baseEffort } : {}),
+      ...(options?.availableProviders !== undefined
+        ? { availableProviders: options.availableProviders }
+        : {}),
+      ...(options?.overrides !== undefined ? { overrides: options.overrides } : {}),
+    });
+  }
+
+  /**
+   * Tools offered to the main thread: when Swarm Coordinator Mode is ON, gates heavy coding/shell/research
+   * tools off the main thread so the main thread acts strictly as a responsive Coordinator, while wrapping
+   * orchestration tools with `tellsIn`. When OFF, behaves identically to `tellsIn(tools)`.
+   */
+  mainThreadTools(
+    tools: readonly ToolDefinition[],
+    options?: { readonly includeLightweightInspect?: boolean },
+  ): ToolDefinition[] {
+    const gated = coordinatorAllowedTools(tools, this._coordinatorPolicy, options);
+    return this.tellsIn(gated);
+  }
 }
 
 /** The most of them that worked at the same time. */
@@ -624,3 +713,14 @@ export function tellsOfAgents(answer: string): boolean {
     .split(/(?<=[.!?])\s|\n/u)
     .some((sentence) => agentsNamedIn(sentence).length > 0 && !ONLY_ASKED.test(sentence));
 }
+
+import {
+  buildSwarmCoordinatorDirective,
+  coordinatorAllowedTools,
+  createSwarmCoordinatorPolicy,
+  shouldDelegateOnMainThread,
+  type SwarmCoordinatorPolicy,
+  type SwarmDelegationAssessment,
+  type SwarmMemberRouteOverride,
+  type SwarmProviderCandidate,
+} from "@omega/core/society-coordination";

@@ -193,7 +193,7 @@ export interface ResolveChatToolSurfaceInput {
    */
   readonly oneShot?: boolean; /** A person types this chat; `OMEGA_CHAT_ORGANISM_AUTO=1` opts back into words. */ readonly personAtTerminal?: boolean; readonly asksInWords?: boolean;
   /**
-   * Set when the assembly must keep its exact inventory: Terminal-Bench release and benchmark hard
+   * Set when the assembly must keep its exact inventory: the exact release mode and benchmark hard
    * isolation publish that inventory in receipts and parity attestations.
    */
   readonly exactInventoryReason?: string;

@@ -5,9 +5,9 @@
     "README.md": {
       "packages/core/src/azure-openai-endpoint.ts:138-144": [{ "text": "export async function azureOpenAIAuthHeaders(auth: AzureOpenAIAuth): Promise<Record<string, string>> {", "sha": "07b94c7a9bb3" }],
       "packages/core/src/framework.ts:2992-3020": [{ "text": "export async function runAgent(", "sha": "d1ce5e21a5a4" }],
-      "packages/core/src/models.ts:7025-7035": [{ "text": "requiredModalities: [...report.requiredModalities],", "sha": "8e4712782701" }],
-      "packages/core/src/models.ts:7250-7340": [{ "text": "}", "sha": "6911254f3a19" }],
-      "packages/core/src/runtime.ts:11894-11924": [{ "text": "}", "sha": "e9a95f73c172" }],
+      "packages/core/src/models.ts:7043-7053": [{ "text": "requiredModalities: [...report.requiredModalities],", "sha": "8e4712782701" }],
+      "packages/core/src/models.ts:7268-7359": [{ "text": "}", "sha": "1e5e0937e965" }],
+      "packages/core/src/runtime.ts:11896-11926": [{ "text": "}", "sha": "e9a95f73c172" }],
       "packages/core/src/runtime.ts:2452": [{ "text": "this.executedVerifierSandboxFactory = runtimeGateOption(options, \"executedVerifierSandboxFactory\");", "sha": "9bf994d1c6af" }]
     }
   }

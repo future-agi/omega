@@ -485,7 +485,7 @@ The notice is built from counts only, not from tool text, and the result's `meta
 
 <details><summary>Source</summary>
 
-`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:617-676`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:296-300`); the runtime prepends the notice (`packages/core/src/runtime.ts:9922-9925`, `packages/core/src/society-answer-qualification.ts:703-714`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
+`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:617-676`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:296-300`); the runtime prepends the notice (`packages/core/src/runtime.ts:9924-9927`, `packages/core/src/society-answer-qualification.ts:703-714`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
 
 </details>
 

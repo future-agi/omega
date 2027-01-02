@@ -69,14 +69,14 @@ describe("providerDefaults on the agent", () => {
     return seen.sent[0]!;
   }
 
-  it("agent({ providerDefaults: false }) sends no default: no server tools, no one-hour cache, no context management, no beta", async () => {
+  it("agent({ providerDefaults: false }) sends no default: no server tools, no cache lifetime, no context management, no beta", async () => {
     const on = await sentFor({});
     expect(serverToolNames(on.body)).toEqual(["web_search", "web_fetch"]);
     expect(on.body.context_management).toBeDefined();
     const off = await sentFor({ providerDefaults: false });
     expect(serverToolNames(off.body)).toEqual([]);
     expect(off.body.context_management).toBeUndefined();
-    expect(JSON.stringify(off.body)).not.toContain("\"ttl\":\"1h\"");
+    expect(JSON.stringify(off.body)).not.toContain("\"ttl\"");
     expect(off.headers["anthropic-beta"] ?? "").not.toMatch(/context-management|compact/);
   });
 

@@ -8,9 +8,9 @@
  *
  * The public-alpha workspace is deliberately NOT that container. `docker-workspace.ts` starts a
  * pinned prebuilt image with no volumes and no mounts, and asserts that shape after create — the
- * comment on `start()` says why: "task.taskDir is private grader input and may contain solutions or
- * hidden tests. The public-alpha agent workspace comes only from the pinned image." A real graded
- * run therefore never shares the grader's directory with the agent, and grading has its own pristine
+ * comment on `start()` says why: "task.taskDir is private verification input and may contain solutions or
+ * withheld verification inputs. The public-alpha agent workspace comes only from the pinned image." A real graded
+ * run therefore never shares the verifier's directory with the agent, and verification has its own pristine
  * host path (`validateTerminalBenchTask` with `pristineGrade`).
  *
  * So the smoke has to put its own synthetic fixture INSIDE the container over the workspace's own
@@ -53,7 +53,7 @@ export interface DockerSmokeContainerProof {
 const GRADER_SHELL = "bash";
 
 /**
- * Refuse before starting work when the pinned image cannot run the grader, naming the prerequisite
+ * Refuse before starting work when the pinned image cannot run the verifier, naming the prerequisite
  * and the images that satisfy it. This is the acceptance's "explain the exact missing prerequisite"
  * half, and it never builds or pulls anything to fix the problem itself.
  */

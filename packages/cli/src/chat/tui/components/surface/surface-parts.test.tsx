@@ -44,6 +44,8 @@ const {
   surfaceEdge,
   surfaceWidth,
   pageHasFrames,
+  pageHasRightSide,
+  pageHasWideOverlay,
   windowAround,
   wordMargins,
 } = await import("../../page.js");
@@ -128,7 +130,7 @@ function tooFaint(screen: Screen): readonly string[] {
 }
 
 /** Where surfaces begin and where words begin, as in the drawings. */
-const EDGES = { 200: [2, 5], 100: [1, 4], 60: [0, 3], 40: [0, 2] } as const;
+const EDGES = { 200: [20, 23], 100: [1, 4], 60: [0, 3], 40: [0, 2] } as const;
 /** Where frames stand for surfaces the page is narrower, and in a narrow window the words stand one column further in, with as much room. */
 const FRAMED = { ...EDGES, 200: [40, 43], 100: [1, 4], 40: [0, 3] } as const;
 const WIDTHS = [200, 100, 60, 40] as const;
@@ -153,17 +155,18 @@ const PASTE =
   "now I get this, what does it mean?\n\nError: 429\n    at getPrice (src/cart.js:5:42)\nstopped after item 6";
 
 describe("the page", () => {
-  it("has one measure and from 200 columns on a wider one beside the list at the right, stands in the middle of a wide window, and has one free column at each side from 80 columns on", () => {
+  it("centers a balanced 128-column chat canvas on wide and ultra-wide windows, expands centered overlays to 180, and centers the duo when the right panel is open", () => {
     expect(
-      [300, 200, 141, 132, 131, 100, 99, 80, 79, 60, 59, 40, 39].map((columns) => [
+      [300, 240, 200, 141, 132, 131, 100, 99, 80, 79, 60, 59, 40, 39].map((columns) => [
         surfaceEdge(columns),
         surfaceWidth(columns),
         marginOf(columns),
         insideMargins(columns),
       ]),
     ).toEqual([
-      [34, 180, 37, 174],
-      [2, 146, 5, 140],
+      [86, 128, 89, 122],
+      [56, 128, 59, 122],
+      [20, 128, 23, 122],
       [1, 139, 4, 133],
       [1, 130, 4, 124],
       [1, 129, 4, 123],
@@ -176,6 +179,22 @@ describe("the page", () => {
       [0, 40, 2, 36],
       [0, 39, 0, 39],
     ]);
+    // Split /diff overlay centers up to 180 columns symmetrically on wide viewports.
+    pageHasWideOverlay(true);
+    try {
+      expect([surfaceEdge(240), surfaceWidth(240)]).toEqual([30, 180]);
+      expect([surfaceEdge(200), surfaceWidth(200)]).toEqual([10, 180]);
+    } finally {
+      pageHasWideOverlay(false);
+    }
+    // Right-side jobs panel centers the (chat + right-side) duo only when visible.
+    pageHasRightSide(true);
+    try {
+      expect([surfaceEdge(240), surfaceWidth(240)]).toEqual([30, 128]);
+      expect([surfaceEdge(200), surfaceWidth(200)]).toEqual([10, 128]);
+    } finally {
+      pageHasRightSide(false);
+    }
     expect(PAGE_COLUMNS).toBe(120);
     expect([surfaceWidth(Infinity), insideMargins(Infinity)]).toEqual([120, 114]);
     for (const words of [30, 36, 48, 60, 73, 91, 92, 104, 114])

@@ -247,7 +247,7 @@ export function createContextLedger(): ContextLedger {
       ...(recalledMemory === undefined ? {} : { recalledMemory }),
       ...(loadedSkills === undefined ? {} : { loadedSkills }),
       estimated: !confirmed,
-      ...(confirmed || windowKnown ? {} : { request: requestNow() }),
+      ...(confirmed || (windowKnown && turnPromptTokensFloor <= 0) ? {} : { request: requestNow() }),
       ...(windowKnown ? {} : { windowKnown }),
     };
     const estimatedUsed = composition.system + composition.pins + composition.history + composition.toolSchemas

@@ -34,14 +34,14 @@ import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } 
 import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js"; import { shellLineArgs } from "./terminal-exec-command.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
-import { inspectWslSearch, searchWithoutWslMounts, takeWslWorkspaceNotice, wslMountSkipHint } from "./wsl-mounts.js";
+import { inspectWslSearch, searchWithoutWslMounts, takeWslWorkspaceNotice, wslMountSkipHint } from "./wsl-mounts.js"; import { COMMAND_NOT_STARTED, commandTimeLimit, CUT_BY_DEADLINE } from "./tool-run-deadline.js";
 import type { PermissionController, ToolPermissionEnforcementOptions } from "./permissions.js";
 import type { JsonObject, JsonValue, SandboxCommandResult, SandboxRunCommand, SandboxSearchProtection, ToolApprovalPolicy, ToolDefinition, ToolExecutionContext } from "./types.js";
 
 export interface BaselineBashToolOptions {
   /**
    * Cap on returned characters: grep matches and fetch_url bodies (default 20000), and each shell stream (default
-   * 10000, shown as a 6,000-character head and a 4,000-character tail). A shell stream over its cap comes back as its
+   * 10000, shown as a 3,333-character head and a 6,667-character tail). A shell stream over its cap comes back as its
    * head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/`
    * at the root) for the model to read.
    */
@@ -221,6 +221,8 @@ function readEditBatch(input: JsonObject): FileEditRequest[] {
 export function createBaselineBashTools(options: BaselineBashToolOptions = {}): ToolDefinition[] {
   options = ownOptions(options, "createBaselineBashTools options"); const maxOut = options.maxOutputChars ?? DEFAULT_OUTPUT_CHARS; // P-POLL: own options only, failing closed
   const timeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+  // Keep edit miss counters scoped to this toolkit instance; separate runs must not inherit retries.
+  const editMisses = new LocalEditMisses();
   const findFilesTimeoutMs = options.findFilesTimeoutMs ?? timeoutMs;
   const baseCwd = options.cwd ?? ".";
   const configuredShell = options.shell; const shellName = describedShellName(configuredShell?.executable ?? process.env.OMEGA_SHELL);
@@ -274,14 +276,14 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const shellExecutable = shellExecutableForSandbox(selectedShell, target);
         if (options.backgroundJobs === true && optBool(input, "background") === true) return startBackgroundShell(context, { command, cwd: optString(input, "cwd") ?? baseCwd, shellCommand: shellExecutable, bashCommandFlag, ...(optString(input, "stdin") !== undefined ? { stdin: optString(input, "stdin") as string } : {}), tty: declaredField(input, "tty"), mayTakeInput: options.backgroundInput === true, wallClockMs: declaredField(input, "wallClockMs"), ...(options.maxBackgroundJobs !== undefined ? { maxRunning: options.maxBackgroundJobs } : {}) });
         const stdin = optString(input, "stdin"), isWindows = process.platform === "win32" && target === "local"; if (isWindows && asksForCredential(command)) return { exitCode: 1, timedOut: false, stdout: "", stderr: CREDENTIAL_NOT_ASKED };
-        let effectiveTimeoutMs = optNumber(input, "timeoutMs") ?? timeoutMs;
-        if (context.deadlineAtMs !== undefined) {
-          const reserve = context.commandTimeoutReserveMs === undefined ? 120_000 : context.commandTimeoutReserveMs;
-          if (!Number.isFinite(context.deadlineAtMs) || !Number.isFinite(reserve) || reserve < 0) throw new RangeError("Invalid command deadline or reserve.");
-          const remaining = Math.floor(context.deadlineAtMs - Date.now() - reserve);
-          if (remaining <= 0 && !context.signal?.aborted) return { exitCode: 1, timedOut: true, stdout: "", stderr: "Command not started: deadline reserve exhausted." };
-          effectiveTimeoutMs = Math.min(effectiveTimeoutMs > 0 ? effectiveTimeoutMs : Infinity, Math.max(1, remaining));
+        // In a run with a deadline a command ends before the time that is kept for the final answer, whatever limit it asked
+        // for. Once that time has begun, a short one still gets the run's floor (`minToolTimeoutMs`), to save a result; in a
+        // context without a floor nothing starts then.
+        const limit = commandTimeLimit(context, optNumber(input, "timeoutMs") ?? timeoutMs);
+        if (!limit.mayStart) {
+          return { ...COMMAND_NOT_STARTED };
         }
+        const effectiveTimeoutMs = limit.timeoutMs;
         const startedAtMs = Date.now(); const ran = await runForegroundShell(context, command, {
           command: shellExecutable,
           args: [...shellLineArgs(shellExecutable, command, options.loginShell !== false)],
@@ -315,7 +317,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           timedOut: r.timedOut,
           ...(r.signal !== undefined ? { signal: r.signal } : {}),
           ...(r.cancelled === true ? { cancelled: true } : {}),
-          ...(r.timedOut ? { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms.${options.backgroundJobs === true ? " A server or a watcher never ends by itself: start it with background: true." : ""}${unanswered !== undefined ? ` ${unanswered}` : effectiveTimeoutMs < 300_000 ? " For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000)." : ""}` } : {}),
+          ...(r.timedOut ? limit.clamped ? CUT_BY_DEADLINE : { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms.${options.backgroundJobs === true ? " A server or a watcher never ends by itself: start it with background: true." : ""}${unanswered !== undefined ? ` ${unanswered}` : effectiveTimeoutMs < 300_000 ? " For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000)." : ""}` } : {}),
           stdout: stdout.text,
           stderr: unanswered === undefined || r.timedOut ? stderr.text : `${stderr.text}${stderr.text === "" || stderr.text.endsWith("\n") ? "" : "\n"}${unanswered}\n`,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
@@ -667,7 +669,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             return { ok: false, error: `could not read ${path}: ${err instanceof Error ? err.message : String(err)}` };
           }
           const outcome = applyFileEdits(content, edits);
-          if (!outcome.ok) return { ok: false, path, error: `${outcome.error} (${path})` };
+          const { syntaxWarningField } = await import("./edit-syntax-check.js");
+          if (!outcome.ok) return { ok: false, path, error: `${outcome.error} (${path})`, ...(outcome.missingEdits === undefined ? {} : await editMissFields(editMisses, context, path, content, outcome.missingEdits, spill.readToolName)) };
           if (options.editFormatter !== undefined) {
             context.signal?.throwIfAborted();
           }
@@ -753,7 +756,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
             verification,
             replacements,
             edits: outcome.applied.length,
-            ...(editDiagnostics ? { editDiagnostics } : {}),
+            ...(editDiagnostics ? { editDiagnostics } : syntaxWarningField(path, content, finalContent)), // the host's own checker, else a quick look for damage this edit did
             ...(loose.length > 0 ? { matchedLoosely: loose.map((edit) => `edit ${edit.index + 1} matched ignoring ${edit.strictness}`) as JsonValue } : {}),
             // A no-op edit beside real ones is dropped instead of failing the batch; tell the model which.
             ...(outcome.skipped !== undefined ? { skippedEdits: outcome.skipped.map((index) => `edit ${index + 1} skipped: oldString and newString are identical`) } : {}),
@@ -799,6 +802,7 @@ import { ownOptions } from "./own-options.js";
 // The read that never takes a field from Object.prototype (PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).
 import { declaredField } from "./declared-field.js";
 async function applyMultiFilePatch(input: JsonObject, context: ToolExecutionContext): Promise<JsonValue> {
+  const { syntaxWarningsField } = await import("./edit-syntax-check.js");
   const raw = declaredField(input, "operations");
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > 32 || Object.keys(input).some((key) => key !== "operations")) return { ok: false, error: "Use only 1..32 operations" };
   const keyed = await Promise.all(raw.map(async (value) => { if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected operation object"); const op = value as JsonObject, path = reqString(op, "path"); return { op, path, key: await fileMutationKey(context.sandbox, path) }; }));
@@ -833,7 +837,7 @@ async function applyMultiFilePatch(input: JsonObject, context: ToolExecutionCont
       }
       phase = "apply";
       for (const [key, { path, content }] of overlay) { failedPath = path; context.signal?.throwIfAborted(); await context.sandbox.writeFile(path, content); await rememberFileContent(context.sandbox, path, content, snapshots.get(key)?.content); committed.push(key); }
-      return { ok: true, committed: committed.map((key) => overlay.get(key)!.path), atomic: true };
+      return { ok: true, committed: committed.map((key) => overlay.get(key)!.path), atomic: true, ...syntaxWarningsField([...overlay].map(([key, { path, content }]) => ({ path, before: snapshots.get(key)?.content ?? "", after: content }))) };
     } catch (error) {
       if (phase !== "apply" || committed.length === 0) {
         return { ok: false, phase, committed: committed.map((key) => overlay.get(key)!.path), failedPath, failedWriteMayHaveChanged: phase === "apply", error: error instanceof Error ? error.message : String(error) };
@@ -1052,3 +1056,25 @@ function unansweredQuestion(line: string, result: Pick<SandboxCommandResult, "st
 const SHELL_TERMINAL_PROPERTY = {
   tty: { type: "boolean", description: "With background: run it in a terminal, for a program that needs one. shell_input types into it." }
 } as const;
+
+const LOCAL_EDIT_MISSES_BEFORE_REWRITE = 2;
+class LocalEditMisses {
+  readonly #misses = new Map<string, { readonly content: string; readonly count: number }>();
+  miss(key: string, content: string): number {
+    const last = this.#misses.get(key);
+    const count = last?.content === content ? last.count + 1 : 1;
+    this.#misses.delete(key); this.#misses.set(key, { content, count });
+    if (this.#misses.size > 256) this.#misses.delete(this.#misses.keys().next().value!);
+    return count;
+  }
+}
+function reportEditMiss(consecutiveMisses: number, missingEdits: readonly number[], tools: { readonly read: string; readonly write: string }): { readonly failedEdits: readonly number[]; readonly consecutiveMisses: number; readonly hint?: string } {
+  return { failedEdits: missingEdits.map((index) => index + 1), consecutiveMisses, ...(consecutiveMisses >= LOCAL_EDIT_MISSES_BEFORE_REWRITE ? { hint: consecutiveMisses + " edits in a row did not match this file. Do not guess again: read it with " + tools.read + ", then copy the exact lines into a new edit, or write the whole corrected file with " + tools.write + "." } : {}) };
+}
+
+/** Which edits of a refused batch missed, and after two misses in a row on the unchanged file, what to do instead. */
+async function editMissFields(editMisses: LocalEditMisses, context: ToolExecutionContext, path: string, content: string, missingEdits: readonly number[], read: string): Promise<JsonObject> {
+  const key = `${context.runId}\0${await fileMutationKey(context.sandbox, path)}`;
+  const misses = editMisses.miss(key, createHash("sha256").update(content, "utf8").digest("hex"));
+  return { ...reportEditMiss(misses, missingEdits, { read, write: "file_write" }) } as unknown as JsonObject;
+}

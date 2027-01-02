@@ -23,6 +23,8 @@ import { memoryCommand } from "../memory-command.js";
 
 import type { SocietyBrain } from "../society/brain.js";
 import { CHAT_AGENT_ID } from "./agent-runtime.js";
+import { forgetUserFactsReport, rememberVerifiedUserFact } from "./memory-operator.js";
+import { withCrossProjectUserMemory } from "./chat-user-memory.js";
 import {
   chatUserMayUse,
   countNamedUserRecords,
@@ -1158,4 +1160,229 @@ describe("omega chat with several users in one project", () => {
     );
     expect(await recordsIn(at)).toHaveLength(1);
   }, 60_000);
+});
+
+describe("withCrossProjectUserMemory (--user scope across projects)", () => {
+  it("persists user-scoped facts from Project A to Project B while isolating other users and workspace facts", async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), "omega-cross-user-"));
+    try {
+      const env = { OMEGA_HOME: path.join(rootDir, "omega-home") };
+      const storeA = withCrossProjectUserMemory(new InMemoryMemoryStore(), {
+        userId: "alice",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      await storeA.put({
+        scope: "user",
+        ownerId: "alice",
+        workspaceId: "proj-a",
+        agentId: CHAT_AGENT_ID,
+        content: "Alice prefers dark mode with JetBrains Mono.",
+        tags: ["user-fact"],
+        importance: 0.9,
+      });
+      await storeA.put({
+        scope: "workspace",
+        workspaceId: "proj-a",
+        agentId: CHAT_AGENT_ID,
+        content: "Project A secret codename is ORION_991.",
+        tags: ["user-fact"],
+        importance: 0.9,
+      });
+
+      const storeBAlice = withCrossProjectUserMemory(new InMemoryMemoryStore(), {
+        userId: "alice",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const aliceHits = await storeBAlice.search({
+        text: "JetBrains Mono dark mode",
+        scopes: ["user", "workspace"],
+        ownerId: "alice",
+        workspaceId: "proj-b",
+        agentId: CHAT_AGENT_ID,
+        limit: 5,
+      });
+      expect(aliceHits.map((h) => h.record.content)).toContain(
+        "Alice prefers dark mode with JetBrains Mono.",
+      );
+      expect(aliceHits.map((h) => h.record.content)).not.toContain(
+        "Project A secret codename is ORION_991.",
+      );
+
+      // Different user must NOT see Alice cross-project facts.
+      const storeBBob = withCrossProjectUserMemory(new InMemoryMemoryStore(), {
+        userId: "bob",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const bobHits = await storeBBob.search({
+        text: "JetBrains Mono dark mode",
+        scopes: ["user"],
+        ownerId: "bob",
+        workspaceId: "proj-b",
+        agentId: CHAT_AGENT_ID,
+        limit: 5,
+      });
+      expect(bobHits).toEqual([]);
+
+      // Deleting from Project B erases the mirrored personal fact too.
+      const aliceListed = await storeBAlice.list("user");
+      expect(aliceListed.length).toBeGreaterThan(0);
+      await storeBAlice.delete(aliceListed[0]!.id);
+      const afterDelete = await storeBAlice.list("user");
+      expect(afterDelete).toEqual([]);
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("cross-project --user erasure, deletion tombstones, and temporal superseding", () => {
+  it("forgetUserFactsReport erases from both project store and ~/.omega/user-memory.json via UNFILTERED", async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), "omega-user-forget-"));
+    try {
+      const env = { ...process.env, OMEGA_HOME: path.join(rootDir, "omega-home") };
+      const projectA = new InMemoryMemoryStore();
+      const storeA = withCrossProjectUserMemory(projectA, {
+        userId: "dave",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const scopeA = { projectId: "proj-alpha", sessionId: "sess-a", agentId: CHAT_AGENT_ID, userId: "dave" };
+      await rememberVerifiedUserFact(storeA, "My backup harbor is mariner-8812.", scopeA, "slash");
+
+      // Verify project B sees the mirrored fact before forgetting.
+      const storeB = withCrossProjectUserMemory(new InMemoryMemoryStore(), {
+        userId: "dave",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const scopeB = { projectId: "proj-beta", sessionId: "sess-b", agentId: CHAT_AGENT_ID, userId: "dave" };
+      expect((await storeB.list("user")).some((r) => r.content.includes("mariner-8812"))).toBe(true);
+
+      // Forget in project A (uses UNFILTERED under the hood).
+      const report = await forgetUserFactsReport(storeA, "mariner-8812", scopeA);
+      expect(report.erased).toHaveLength(1);
+      expect(report.erased[0]!.verified).toBe(true);
+      expect(report.failed).toEqual([]);
+
+      // Verify ZERO traces remain in project A, project B, or ~/.omega/user-memory.json!
+      expect((await storeA.list("user")).filter((r) => r.content.includes("mariner-8812"))).toEqual([]);
+      expect((await storeB.list("user")).filter((r) => r.content.includes("mariner-8812"))).toEqual([]);
+      const hitsB = await storeB.search({
+        text: "mariner-8812",
+        scopes: ["user"],
+        ownerId: "dave",
+        workspaceId: scopeB.projectId,
+        agentId: CHAT_AGENT_ID,
+        limit: 5,
+      });
+      expect(hitsB).toEqual([]);
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("updating a --user fact supersedes the stale value across both project and ~/.omega/user-memory.json", async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), "omega-user-update-"));
+    try {
+      const env = { ...process.env, OMEGA_HOME: path.join(rootDir, "omega-home") };
+      const storeA = withCrossProjectUserMemory(new InMemoryMemoryStore(), {
+        userId: "dave",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const scopeA = { projectId: "proj-alpha", sessionId: "sess-a", agentId: CHAT_AGENT_ID, userId: "dave" };
+      await rememberVerifiedUserFact(storeA, "Production region is us-east-1.", scopeA, "slash");
+      await rememberVerifiedUserFact(storeA, "Production region is eu-west-3.", scopeA, "slash");
+
+      // Second project recalls ONLY eu-west-3 (stale us-east-1 is superseded in user-memory.json too).
+      const storeB = withCrossProjectUserMemory(new InMemoryMemoryStore(), {
+        userId: "dave",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const hitsB = await storeB.search({
+        text: "What is our production region?",
+        scopes: ["user"],
+        ownerId: "dave",
+        workspaceId: "proj-beta",
+        agentId: CHAT_AGENT_ID,
+        limit: 5,
+      });
+      const contents = hitsB.map((h) => h.record.content);
+      expect(contents).toContain("Production region is eu-west-3.");
+      expect(contents).not.toContain("Production region is us-east-1.");
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("forgetting a --user fact from a second project leaves a zero-plaintext tombstone honored by the first project and cleared on undo or re-remember", async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), "omega-user-tombstone-"));
+    try {
+      const env = { ...process.env, OMEGA_HOME: path.join(rootDir, "omega-home") };
+      const projectPInner = new InMemoryMemoryStore();
+      const projectQInner = new InMemoryMemoryStore();
+      const storeP1 = withCrossProjectUserMemory(projectPInner, {
+        userId: "dave",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      const scopeP = { projectId: "proj-p", sessionId: "sess-p1", agentId: CHAT_AGENT_ID, userId: "dave" };
+      const scopeQ = { projectId: "proj-q", sessionId: "sess-q1", agentId: CHAT_AGENT_ID, userId: "dave" };
+
+      const secretFact = "My passport number is stored in locker Q7731X.";
+      await rememberVerifiedUserFact(storeP1, secretFact, scopeP, "slash");
+
+      // Second project sees the fact and forgets it.
+      const storeQ = withCrossProjectUserMemory(projectQInner, {
+        userId: "dave",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      expect((await storeQ.list("user")).some((r) => r.content.includes("Q7731X"))).toBe(true);
+      const report = await forgetUserFactsReport(storeQ, "passport", scopeQ);
+      expect(report.erased).toHaveLength(1);
+      expect(report.erased[0]!.verified).toBe(true);
+
+      // The shared user-memory.json tombstone must hold ZERO forgotten plaintext bytes.
+      const { readFileSync } = await import("node:fs");
+      const mirrorRaw = readFileSync(path.join(env.OMEGA_HOME, "user-memory.json"), "utf8");
+      expect(mirrorRaw).not.toContain("Q7731X");
+      expect(mirrorRaw).not.toContain("passport");
+
+      // First project (new session over the SAME local project store!) honors the tombstone on both search & list.
+      const storeP2 = withCrossProjectUserMemory(projectPInner, {
+        userId: "dave",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      expect((await storeP2.list("user")).filter((r) => r.content.includes("Q7731X"))).toEqual([]);
+      expect(
+        await storeP2.search({
+          text: "where is my passport number stored?",
+          scopes: ["user"],
+          ownerId: "dave",
+          workspaceId: scopeP.projectId,
+          agentId: CHAT_AGENT_ID,
+          limit: 5,
+        }),
+      ).toEqual([]);
+      // Tombstone records themselves never leak into list().
+      expect((await storeP2.list("user")).some((r) => r.tags.includes("__omega_user_tombstone__"))).toBe(false);
+
+      // Re-remembering (or /forget undo) clears the tombstone so both projects see the restored fact again.
+      await rememberVerifiedUserFact(storeP2, secretFact, scopeP, "slash");
+      const storeQ2 = withCrossProjectUserMemory(projectQInner, {
+        userId: "dave",
+        env,
+        hasExplicitMemoryStore: false,
+      });
+      expect((await storeQ2.list("user")).some((r) => r.content.includes("Q7731X"))).toBe(true);
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true });
+    }
+  });
 });

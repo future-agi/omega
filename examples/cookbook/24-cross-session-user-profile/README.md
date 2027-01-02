@@ -123,7 +123,7 @@ export async function ask({ store, model, userId, sessionId, question, tools }) 
 
 <details><summary>Source</summary>
 
-The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:12488-12500`. The `personal` preset: `packages/core/src/framework.ts:7681-7683`.
+The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:12490-12502`. The `personal` preset: `packages/core/src/framework.ts:7698-7700`.
 
 </details>
 
@@ -155,7 +155,7 @@ The runtime appends the recalled records to the system message, one line each, s
 
 <details><summary>Source</summary>
 
-The system message and the rendered line: `packages/core/src/runtime.ts:10950-10956`, `packages/memory/src/stores/memory.ts:3983-3992`.
+The system message and the rendered line: `packages/core/src/runtime.ts:10952-10958`, `packages/memory/src/stores/memory.ts:3983-3992`.
 
 </details>
 
@@ -192,7 +192,7 @@ Every tool body gets a context with the run's `userId`, `sessionId`, `orgId` and
 
 <details><summary>Source</summary>
 
-The tool context: `packages/core/src/types.ts:1754-1823`. `remember`: `packages/core/src/runtime.ts:8302-8359`. The write gate is on by default: `packages/core/src/runtime.ts:2321`, `packages/core/src/runtime-memory-write-screen.ts:24-35`.
+The tool context: `packages/core/src/types.ts:1754-1823`. `remember`: `packages/core/src/runtime.ts:8304-8361`. The write gate is on by default: `packages/core/src/runtime.ts:2321`, `packages/core/src/runtime-memory-write-screen.ts:24-35`.
 
 </details>
 

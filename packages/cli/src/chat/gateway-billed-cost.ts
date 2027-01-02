@@ -549,24 +549,92 @@ export function createGatewayChatProvider(
     readonly firstByteTimeoutMs?: number | undefined;
     readonly streamIdleTimeoutMs?: number | undefined;
     readonly contextWindow?: number | undefined;
+    readonly surface?: OmegaGatewaySurface | undefined;
+    readonly sessionId?: string | undefined;
+    readonly evalFlex?: boolean | undefined;
+    /** Stored gateway device login enabling automatic pre-expiry token rotation. */
+    readonly storedAuth?: StoredGatewayAuth | undefined;
+    readonly now?: (() => number) | undefined;
   }
 ): ModelProvider {
   const modelId = resolveGatewayModelId(env, requestedModel);
+  const envRouting = resolveOmegaGatewayRoutingFromEnv(env);
+  const explicitSurface = options !== undefined ? ownField(options, "surface") : undefined;
+  const envSurface = envRouting !== undefined ? ownField(envRouting, "surface") : undefined;
+  const resolvedSurface: OmegaGatewaySurface = explicitSurface ?? envSurface ?? "omega_tui";
+  const explicitSessionId = options !== undefined ? ownField(options, "sessionId") : undefined;
+  const envSessionId = envRouting !== undefined ? ownField(envRouting, "sessionId") : undefined;
+  const resolvedSessionId = explicitSessionId ?? envSessionId;
+  // Inherit OMEGA_EVAL_FLEX from env only for omega_eval requests so a stray env var never
+  // breaks interactive omega chat; still refuse explicit options.evalFlex === true on omega_tui.
+  const resolvedEvalFlex =
+    options?.evalFlex !== undefined
+      ? options.evalFlex
+      : resolvedSurface === "omega_eval"
+        ? envRouting?.evalFlex
+        : undefined;
+  const routing: OmegaGatewayRoutingOptions = {
+    surface: resolvedSurface,
+    ...(resolvedSessionId !== undefined ? { sessionId: resolvedSessionId } : {}),
+    ...(resolvedEvalFlex !== undefined ? { evalFlex: resolvedEvalFlex } : {})
+  };
+  const routingHeaders = buildOmegaGatewayRoutingHeaders(routing);
   const replayReasoningRecentTurns = resolveGatewayReplayReasoningRecentTurns(env);
   // A limit the person set (`--max-output-tokens`, OMEGA_MAX_OUTPUT_TOKENS) is sent as it is.
   const modelOutputLimit =
     modelId === "openai/gpt-4o-mini" && !env.OMEGA_MAX_OUTPUT_TOKENS?.trim() ? GATEWAY_PREVIOUS_FALLBACK_MAX_OUTPUT_TOKENS : undefined;
   // With OMEGA_OPENAI_API_MODE=chat: OpenAI takes tools for GPT-6 Luna on Chat Completions only with reasoning off.
   const toolsWithoutReasoning = /(?:^|\/)gpt-6-luna\b/iu.test(modelId) && resolveOpenAIApiMode(env) === "chat";
-  const withinModelOutput = (request: ModelRequest): ModelRequest =>
-    modelOutputLimit !== undefined && (request.maxOutputTokens ?? 0) > modelOutputLimit
-      ? { ...request, maxOutputTokens: modelOutputLimit }
-      : toolsWithoutReasoning && (request.tools?.length ?? 0) > 0 && !request.reasoningEffort
-        ? { ...request, reasoningEffort: "none" }
-        : request;
+  const pinnedToolOrderByKey = new Map<string, Map<string, number>>(); const withinModelOutput = (request: ModelRequest): ModelRequest => {
+    const adjusted =
+      modelOutputLimit !== undefined && (request.maxOutputTokens ?? 0) > modelOutputLimit
+        ? { ...request, maxOutputTokens: modelOutputLimit }
+        : toolsWithoutReasoning && (request.tools?.length ?? 0) > 0 && !request.reasoningEffort
+          ? { ...request, reasoningEffort: "none" }
+          : request;
+    return pinGatewayRequestWithStableTools(
+      pinnedToolOrderByKey, adjusted, resolvedSessionId
+    );
+  };
   const defaultMaxOutputTokens = modelOutputLimit ?? resolveGatewayDefaultMaxOutputTokens(env);
   const anthropicNative = resolveGatewayAnthropicNative(env);
-  const recordingFetch = reportSends(gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch()));
+  const rawFetch = options?.fetch ?? globalModelFetch();
+  const storedAuth = options?.storedAuth;
+  const authAwareFetch =
+    storedAuth !== undefined &&
+    storedAuth.authMode === "device" &&
+    storedAuth.refreshToken !== undefined &&
+    storedAuth.deviceId !== undefined
+      ? ((() => {
+          let refreshFetchPromise: Promise<typeof fetch> | undefined;
+          const getRefreshingFetch = (): Promise<typeof fetch> => {
+            refreshFetchPromise ??= import("../gateway-client.js").then(
+              ({ createGatewayAuthRefreshingFetch }) =>
+                createGatewayAuthRefreshingFetch({
+                  env,
+                  initialAuth: storedAuth,
+                  fetchImpl: rawFetch,
+                  ...(options?.now !== undefined ? { now: options.now } : {}),
+                  onRefreshed: (updated) => {
+                    try {
+                      registerHeldSecretValues(
+                        updated.refreshToken !== undefined
+                          ? [updated.accessToken, updated.refreshToken]
+                          : [updated.accessToken]
+                      );
+                    } catch {
+                      // Best-effort secret masking registration.
+                    }
+                  }
+                })
+            );
+            return refreshFetchPromise;
+          };
+          return async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
+            (await getRefreshingFetch())(input, init);
+        })() as typeof fetch)
+      : rawFetch;
+  const recordingFetch = reportSends(gatewayCostRecordingFetch(authAwareFetch));
   let inner: ModelProvider;
   let endpointId: string;
   if (anthropicNative) {
@@ -578,6 +646,21 @@ export function createGatewayChatProvider(
       parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS) ??
       (options?.firstByteTimeoutMs === undefined ? parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS) : undefined);
     const totalTimeoutMs = parseOptionalPositiveTimeoutMs(env.OMEGA_MODEL_TOTAL_TIMEOUT_MS);
+    const anthropicRoutingFetch: typeof fetch = async (input, init) => {
+      const headers = new Headers(input instanceof Request ? input.headers : undefined);
+      new Headers(init?.headers).forEach((value, name) => headers.set(name, value));
+      const dynamicSession = headers.get("session_id")?.trim();
+      for (const [name, rawVal] of Object.entries(routingHeaders)) {
+        if (rawVal === "{session_id}") {
+          if (dynamicSession !== undefined && dynamicSession.length > 0 && !headers.has(name)) {
+            headers.set(name, dynamicSession);
+          }
+        } else if (!headers.has(name)) {
+          headers.set(name, rawVal);
+        }
+      }
+      return await recordingFetch(input, { ...init, headers });
+    };
     inner = new AnthropicMessagesProvider({
       id: providerId,
       model: modelId,
@@ -586,7 +669,7 @@ export function createGatewayChatProvider(
       token: () => env.OMEGA_MODEL_API_KEY ?? "",
       maxTokens: defaultMaxOutputTokens ?? GATEWAY_DEFAULT_MAX_OUTPUT_TOKENS,
       promptCaching: true,
-      fetch: recordingFetch,
+      fetch: anthropicRoutingFetch,
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
       ...(totalTimeoutMs !== undefined ? { totalTimeoutMs } : {}),
       ...(options?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
@@ -616,6 +699,7 @@ export function createGatewayChatProvider(
       env: gatewayEnv,
       model: modelId,
       apiMode,
+      defaultHeaders: routingHeaders,
       keepsTurnHints: true, ...modelRetryOption(options?.maxRetries, env, tellChatOfWaits), // this layer's count holds: the one added below never resends a failure this one ruled final
       fetch: recordingFetch,
       ...(options?.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
@@ -668,14 +752,74 @@ export function createGatewayChatProvider(
   );
 }
 
+function sameStoredGatewayLogin(
+  initial: StoredGatewayAuth,
+  current: StoredGatewayAuth | undefined
+): boolean {
+  if (current === undefined) return false;
+  if (current.accessToken === initial.accessToken) return true;
+  if (
+    initial.authMode === "device" &&
+    current.authMode === "device" &&
+    initial.refreshToken !== undefined &&
+    initial.deviceId !== undefined &&
+    current.deviceId === initial.deviceId &&
+    current.user.id === initial.user.id &&
+    current.gatewayUrl === initial.gatewayUrl &&
+    (initial.familyId === undefined || current.familyId === undefined || current.familyId === initial.familyId)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /** Where the key of a gateway provider was read: the saved gateway sign-in `stored`, or the environment. */
 export function gatewayCredential(stored: StoredGatewayAuth | undefined, env: NodeJS.ProcessEnv): ProviderCredential {
   return stored === undefined
     ? { vendor: "gateway", source: "env", place: "env", held: async () => true }
-    : { vendor: "gateway", source: "store", place: "gateway", held: async () => loadGatewayAuthStrict(env)?.accessToken === stored.accessToken };
+    : { vendor: "gateway", source: "store", place: "gateway", held: async () => sameStoredGatewayLogin(stored, loadGatewayAuthStrict(env)) };
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { exceptUsedUpPlan, modelRetryOption, RATE_LIMIT_BACKOFF } from "./retry-policy.js"; import { tellChatOfWaits, waitBetweenTries } from "./inner-waits.js";
 import type { ProviderCredential } from "../connect/provider-credential.js";
+import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { loadGatewayAuthStrict, type StoredGatewayAuth } from "../gateway-auth-store.js";
+import {
+  buildOmegaGatewayRoutingHeaders,
+  pinModelRequestPrefixForCache,
+  resolveOmegaGatewayRoutingFromEnv
+} from "./gateway-routing-lite.js";
+import type {
+  OmegaGatewayRoutingOptions,
+  OmegaGatewaySurface
+} from "@omega/model-provider-adapter";
+import { ownField } from "../own-fields.js";
+
+/** Pin tool ordering by first-seen position per cache key so append order is preserved while subsequent turns stay byte-identical for KV caching. */
+function pinGatewayRequestWithStableTools(
+  pinnedToolOrderByKey: Map<string, Map<string, number>>,
+  adjusted: ModelRequest,
+  resolvedSessionId: string | undefined
+): ModelRequest {
+  const pinned = pinModelRequestPrefixForCache(adjusted, {
+    sortTools: false,
+    ...(resolvedSessionId !== undefined ? { sessionId: resolvedSessionId } : {})
+  });
+  if (pinned.tools === undefined || pinned.tools.length <= 1) return pinned;
+  const cacheKey = pinned.promptCache?.key ?? resolvedSessionId ?? "";
+  let order = pinnedToolOrderByKey.get(cacheKey);
+  if (order === undefined) {
+    if (pinnedToolOrderByKey.size >= 64) {
+      const oldest = pinnedToolOrderByKey.keys().next().value;
+      if (oldest !== undefined) pinnedToolOrderByKey.delete(oldest);
+    }
+    order = new Map<string, number>();
+    pinnedToolOrderByKey.set(cacheKey, order);
+  }
+  for (const tool of pinned.tools) {
+    if (!order.has(tool.name)) order.set(tool.name, order.size);
+  }
+  const stableTools = [...pinned.tools].sort((left, right) => (order.get(left.name) ?? 0) - (order.get(right.name) ?? 0));
+  return { ...pinned, tools: stableTools };
+}

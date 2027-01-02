@@ -110,10 +110,15 @@ type Entry = (key: string, value: unknown) => JsonValue | undefined;
 
 /** Lists of the record itself whose entries are parts of their own. In the metadata those of every list are. */
 const LISTS: ReadonlySet<string> = new Set(["checkpoints"]);
+/** Largest scratch buffer retained between saves; bigger writes release their buffer to GC on done(). */
+const MAX_RETAINED_ROOM_BYTES = 512 * 1024;
+/** Total cached serialized part bytes (`spaced` + `plain` Buffers) retained in memory across saves. */
+const MAX_CACHED_PART_BYTES = 2 * 1024 * 1024;
 
 export class RecordParts {
-  /** By the objects that were made here from the masked text. */
-  private known = new WeakMap<object, Part>();
+  /** By the objects that were made here from the masked text (bounded FIFO by serialized Buffer bytes). */
+  private known = new Map<object, Part>();
+  private knownBytes = 0;
   private values: readonly string[] = [];
   /** The record that was put together last. */
   private last: DurableRunRecord | undefined;
@@ -168,14 +173,32 @@ export class RecordParts {
       sum: createHash("sha256").update(bytes).digest("hex"),
       revision,
       done: () => {
-        this.room = room;
+        if (room.length <= MAX_RETAINED_ROOM_BYTES) this.room = room;
       },
     };
   }
 
   private forget(): void {
-    this.known = new WeakMap();
+    this.known.clear();
+    this.knownBytes = 0;
     this.last = undefined;
+  }
+
+  private rememberPart(key: object, part: Part): void {
+    const partBytes = part.spaced.byteLength + part.plain.byteLength;
+    if (partBytes > MAX_CACHED_PART_BYTES) return;
+    const prev = this.known.get(key);
+    if (prev !== undefined) {
+      this.knownBytes -= prev.spaced.byteLength + prev.plain.byteLength;
+      this.known.delete(key);
+    }
+    this.known.set(key, part);
+    this.knownBytes += partBytes;
+    for (const [oldestKey, oldest] of this.known) {
+      if (this.knownBytes <= MAX_CACHED_PART_BYTES || oldestKey === key) break;
+      this.known.delete(oldestKey);
+      this.knownBytes -= oldest.spaced.byteLength + oldest.plain.byteLength;
+    }
   }
 
   private object(
@@ -256,7 +279,7 @@ export class RecordParts {
     // A line break inside of a text is spelled out in JSON: each one here is between two parts.
     const spaced = Buffer.from(text.replaceAll("\n", lineAt(depth)));
     const bare = Buffer.from(JSON.stringify(made));
-    if (isObject(made)) this.known.set(made, { depth, spaced, plain: bare });
+    if (isObject(made)) this.rememberPart(made, { depth, spaced, plain: bare });
     file.add(spaced);
     plain?.add(bare);
     return made;

@@ -134,7 +134,7 @@ Commit the new spec, so the change goes through review and your [release gate](g
 
 <details><summary>Source</summary>
 
-The plan loader, with paths resolved against the plan's directory: `packages/cli/src/cli-main.ts:7827-7886`, `packages/cli/src/cli-main.ts:8290-8299`, `packages/cli/src/cli-main.ts:11993-11995`. A candidate's score and violations: `packages/core/src/optimization.ts:201-202`, `packages/core/src/optimization.ts:350-372`. The defaults and the selection: `packages/core/src/optimization.ts:328-348`. `--selected-out` and the exit code: `packages/cli/src/cli-main.ts:7809-7824`.
+The plan loader, with paths resolved against the plan's directory: `packages/cli/src/cli-main.ts:7836-7908`, `packages/cli/src/cli-main.ts:8312-8321`, `packages/cli/src/cli-main.ts:12015-12017`. A candidate's score and violations: `packages/core/src/optimization.ts:201-202`, `packages/core/src/optimization.ts:350-372`. The defaults and the selection: `packages/core/src/optimization.ts:328-348`. `--selected-out` and the exit code: `packages/cli/src/cli-main.ts:7818-7833`.
 
 </details>
 

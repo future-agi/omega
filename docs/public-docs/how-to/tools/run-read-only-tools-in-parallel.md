@@ -116,7 +116,7 @@ export async function main(toolConcurrency = 4) {
 
 <details><summary>Source</summary>
 
-A call runs alone unless its tool is `readOnly` (or the tool's `isConcurrencySafe` answers `true` for the call's arguments, which lifts a tool that is not `readOnly` only when results are not screened), needs no approval, has no `repeatPolicy` and is not marked serial (`packages/core/src/runtime.ts:9249-9266`, `packages/core/src/run-injection-taint.ts:309-326`). Serial calls are barriers, and runs of the others fan out up to the limit, with results kept in input order (`packages/core/src/tool-dispatch.ts:34-57`). The default is 1 (`packages/core/src/runtime.ts:2469`).
+A call runs alone unless its tool is `readOnly` (or the tool's `isConcurrencySafe` answers `true` for the call's arguments, which lifts a tool that is not `readOnly` only when results are not screened), needs no approval, has no `repeatPolicy` and is not marked serial (`packages/core/src/runtime.ts:9251-9268`, `packages/core/src/run-injection-taint.ts:309-326`). Serial calls are barriers, and runs of the others fan out up to the limit, with results kept in input order (`packages/core/src/tool-dispatch.ts:34-57`). The default is 1 (`packages/core/src/runtime.ts:2469`).
 
 </details>
 
@@ -155,7 +155,7 @@ All three fetches start before the first one ends. The save starts after the las
 
 <details><summary>Source</summary>
 
-An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9268-9274`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:2112-2114`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:600`). The batch fields and their rules (`packages/core/src/tool-batch-trace.ts:1-18`); a call of a batch runs in its lane (`packages/core/src/tool-batch-trace.ts:64-82`), and the fields are added to its events there (`packages/core/src/tool-batch-trace.ts:88-97`).
+An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9270-9276`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:2121-2123`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:600`). The batch fields and their rules (`packages/core/src/tool-batch-trace.ts:1-18`); a call of a batch runs in its lane (`packages/core/src/tool-batch-trace.ts:64-82`), and the fields are added to its events there (`packages/core/src/tool-batch-trace.ts:88-97`).
 
 </details>
 
@@ -169,7 +169,7 @@ An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core
 
 <details><summary>Source</summary>
 
-The scheduler reads `approvalRequired` last, only for a call that could otherwise run beside others, and keeps the answer (`packages/core/src/runtime.ts:9264`, `packages/core/src/runtime.ts:14456-14472`). The approval check of that call takes a reason from that answer instead of reading the callback again, unless the call's arguments changed since; after no reason it reads the callback again (`packages/core/src/runtime.ts:11059`, `packages/core/src/runtime.ts:14479-14490`).
+The scheduler reads `approvalRequired` last, only for a call that could otherwise run beside others, and keeps the answer (`packages/core/src/runtime.ts:9266`, `packages/core/src/runtime.ts:14458-14474`). The approval check of that call takes a reason from that answer instead of reading the callback again, unless the call's arguments changed since; after no reason it reads the callback again (`packages/core/src/runtime.ts:11061`, `packages/core/src/runtime.ts:14481-14492`).
 
 </details>
 
@@ -180,7 +180,7 @@ The scheduler reads `approvalRequired` last, only for a call that could otherwis
 
 <details><summary>Source</summary>
 
-The runtime dispatches the tool calls of one model response together (`packages/core/src/runtime.ts:9293-9330`).
+The runtime dispatches the tool calls of one model response together (`packages/core/src/runtime.ts:9295-9332`).
 
 </details>
 

@@ -450,7 +450,11 @@ export class SwarmPlaces {
   }
 
   leave(swarm: LiveSwarm, part: string): void {
-    if (this.taken.get(swarm)?.delete(part) === true) this.look();
+    const parts = this.taken.get(swarm);
+    if (parts?.delete(part) === true) {
+      if (parts.size === 0) this.taken.delete(swarm);
+      this.look();
+    }
   }
 
   /** The swarm is over: its places are free, and whoever still waits for one of them is sent away. */
@@ -499,7 +503,13 @@ export class SwarmLiveBus {
 
   begin(facts: SwarmFacts): LiveSwarm {
     const number = (this.numbers.get(facts.chat) ?? 0) + 1;
+    this.numbers.delete(facts.chat);
     this.numbers.set(facts.chat, number);
+    while (this.numbers.size > 256) {
+      const oldest = this.numbers.keys().next().value;
+      if (oldest === undefined) break;
+      this.numbers.delete(oldest);
+    }
     const swarm = new LiveSwarm(
       `swarm-${number}`,
       facts,

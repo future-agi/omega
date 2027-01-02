@@ -456,3 +456,86 @@ export function withChatUserBrain(brain: SocietyBrain, userId: string | undefine
     }),
   };
 }
+
+/**
+ * Cross-project `--user` memory wrapper:
+ * - Mirrors `scope: "user"` facts into `<OMEGA_HOME>/user-memory.json` (default store)
+ * - Wraps `UNFILTERED` so `/forget` erases from BOTH project store and `~/.omega/user-memory.json`
+ * - Lazily loads `chat-user-memory-mirror.ts` on first `--user` operation so default chat startup loads 0 extra bytes.
+ */
+export function withCrossProjectUserMemory<S extends MemoryStore>(
+  inner: S,
+  options: {
+    readonly userId: string | undefined;
+    readonly env: NodeJS.ProcessEnv;
+    readonly hasExplicitMemoryStore: boolean;
+  },
+): S {
+  const { userId, env, hasExplicitMemoryStore } = options;
+  if (userId === undefined || userId.length === 0) return inner;
+
+  let mirrorPromise: Promise<typeof import("./chat-user-memory-mirror.js")> | undefined;
+  let userStoreAccessor: (() => import("@omega/core").FileMemoryStore) | undefined;
+  const loadMirror = async () => {
+    mirrorPromise ??= import("./chat-user-memory-mirror.js");
+    const mod = await mirrorPromise;
+    userStoreAccessor ??= mod.createCrossUserStoreAccessor(env);
+    return {
+      mod,
+      ctx: { userId, env, hasExplicitMemoryStore, userStore: userStoreAccessor },
+    };
+  };
+
+  let cachedUnfilteredProxy: MemoryStore | undefined;
+  const wrapStore = <T extends MemoryStore>(base: T, isUnfilteredView: boolean): T =>
+    new Proxy(base, {
+      get(target, property) {
+        if (property === UNFILTERED) {
+          if (isUnfilteredView) return target;
+          const rawUnfiltered = (Reflect.get(target, UNFILTERED, target) as MemoryStore | undefined) ?? target;
+          cachedUnfilteredProxy ??= wrapStore(rawUnfiltered, true);
+          return cachedUnfilteredProxy;
+        }
+        const value: unknown = Reflect.get(target, property, target);
+        if (typeof value !== "function" || property === "constructor" || isFixedMember(target, property)) {
+          return value;
+        }
+        if (property === "put") {
+          return async (record: Parameters<T["put"]>[0], ...rest: unknown[]) => {
+            const { mod, ctx } = await loadMirror();
+            return mod.crossUserPut(ctx, target, value as (...a: unknown[]) => Promise<unknown>, record, rest);
+          };
+        }
+        if (property === "get") {
+          return async (id: string, ...rest: unknown[]) => {
+            const { mod, ctx } = await loadMirror();
+            return mod.crossUserGet(ctx, target, value as (...a: unknown[]) => Promise<unknown>, id, rest);
+          };
+        }
+        if (property === "isDurable") {
+          return () => Boolean(value.call(target));
+        }
+        if (property === "search") {
+          return async (query: Parameters<T["search"]>[0], ...rest: unknown[]) => {
+            const { mod, ctx } = await loadMirror();
+            return mod.crossUserSearch(ctx, target, value as (...a: unknown[]) => Promise<unknown>, query, rest);
+          };
+        }
+        if (property === "list") {
+          return async (scope?: Parameters<T["list"]>[0], ...rest: unknown[]) => {
+            const { mod, ctx } = await loadMirror();
+            return mod.crossUserList(ctx, target, value as (...a: unknown[]) => Promise<unknown>, scope, rest);
+          };
+        }
+        if (property === "delete") {
+          return async (id: string, ...rest: unknown[]) => {
+            const { mod, ctx } = await loadMirror();
+            return mod.crossUserDelete(ctx, target, value as (...a: unknown[]) => Promise<unknown>, id, rest);
+          };
+        }
+        return value.bind(target) as unknown;
+      },
+    });
+
+  return wrapStore(inner, false);
+}

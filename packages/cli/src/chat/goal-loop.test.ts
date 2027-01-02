@@ -894,3 +894,145 @@ describe("current correlated goal acceptance", () => {
     expect(loop.nextIterationPrompt()).toContain("iteration 4 of at most 10");
   });
 });
+
+describe("v1.18.0 long-running goal overhaul — pause, compaction anchor, watchdog recovery, verification gate", () => {
+  it("parses exact /goal pause and --criteria flags while preserving passive /goal phrases", () => {
+    expect(parseGoalLoopCommand("/goal pause")).toEqual({ kind: "pause" });
+    expect(parseGoalLoopCommand("/goal pause the webhook worker")).toBeUndefined();
+    expect(
+      parseGoalLoopCommand("/goal run \"migrate checkout\" --max-iterations 12 --criteria \"all 40 routes pass\" --criteria \"pnpm test green\""),
+    ).toEqual({
+      kind: "start",
+      objective: "migrate checkout",
+      budget: { maxIterations: 12 },
+      acceptanceCriteria: ["all 40 routes pass", "pnpm test green"],
+    });
+  });
+
+  it("pins GoalCompactionAnchor across iterations and freezes elapsedMs across pause/resume", () => {
+    let clock = Date.parse("2027-01-01T10:00:00.000Z");
+    const loop = createGoalLoop({ resilience: "long-running", now: () => clock });
+    loop.start({
+      objective: "Migrate checkout routes",
+      budget: { maxIterations: 10 },
+      tokensAtStart: 0,
+      acceptanceCriteria: ["All tests pass"],
+    });
+
+    const p1 = loop.nextIterationPrompt()!;
+    expect(p1).toContain("[ACTIVE GOAL ANCHOR");
+    expect(p1).toContain("All tests pass");
+
+    clock += 60_000;
+    const r1 = loop.recordSettledIteration({
+      assistantText: "Finished phase 1.\n- [x] Migrated routes 1-10\n- [ ] Migrate routes 11-20",
+      toolCalls: 2,
+      finishedCalls: [{ name: "file_edit", arguments: { path: "src/r1.ts" } }],
+      filesChanged: ["src/r1.ts"],
+      tokensNow: 1200,
+    });
+    expect(r1?.action).toBe("continue");
+    expect(r1?.nextPrompt).toContain("Completed (do not repeat):");
+    expect(r1?.nextPrompt).toContain("- [x] Migrated routes 1-10");
+    expect(r1?.nextPrompt).toContain("Files changed: src/r1.ts");
+
+    const paused = loop.pause();
+    expect(paused?.stopReason).toBe("paused");
+    expect(loop.isPaused()).toBe(true);
+    expect(loop.activeSnapshot(clock)?.status).toBe("paused");
+    expect(loop.activeSnapshot(clock + 600_000)?.elapsedMs).toBe(60_000);
+
+    // Resume after 10 min pause, advance 30s -> active elapsed = 90s!
+    clock += 600_000;
+    expect(loop.resume(1200)).toBe(true);
+    clock += 30_000;
+    expect(loop.activeSnapshot(clock)?.elapsedMs).toBe(90_000);
+
+    // Stopping a paused loop transitions cleanly to stopped (hiding indicator) and is idempotent.
+    loop.pause();
+    expect(loop.stop("stopped")?.stopReason).toBe("stopped");
+    expect(loop.activeSnapshot(clock)?.status).toBe("stopped");
+    expect(loop.stop("stopped")).toBeUndefined();
+  });
+
+  it("recovers once on repeated identical failing tool calls before pausing cleanly", () => {
+    const loop = createGoalLoop({ resilience: "long-running" });
+    loop.start({ objective: "fix build", budget: { maxIterations: 8 }, tokensAtStart: 0 });
+    const failing = [{ name: "shell_exec", arguments: { cmd: "pnpm test" }, error: "FAIL auth.test.ts at 2027-01-01T10:00:00Z" }];
+
+    const r1 = loop.recordSettledIteration({ assistantText: "test failed", toolCalls: 1, failedCalls: failing, tokensNow: 200 });
+    expect(r1?.action).toBe("continue");
+
+    const r2 = loop.recordSettledIteration({ assistantText: "test failed again", toolCalls: 1, failedCalls: failing, tokensNow: 400 });
+    expect(r2?.action).toBe("continue");
+    expect(r2?.recoveryTactic).toBe("summarize_blockers_and_inspect");
+    expect(loop.activeSnapshot()?.status).toBe("recovering");
+    expect(r2?.nextPrompt).toContain("Do NOT retry the exact same command unchanged");
+
+    const r3 = loop.recordSettledIteration({ assistantText: "test failed a third time", toolCalls: 1, failedCalls: failing, tokensNow: 600 });
+    expect(r3?.action).toBe("stop");
+    expect(r3?.stop?.stopReason).toBe("repeated-failure");
+    expect(loop.activeSnapshot()?.status).toBe("paused");
+  });
+
+  it("recovers on transient turn errors and gates completion on verification", () => {
+    const loop = createGoalLoop({ resilience: "long-running" });
+    loop.start({ objective: "ship feature", budget: { maxIterations: 10 }, tokensAtStart: 0 });
+
+    const err1 = loop.recordSettledIteration({
+      assistantText: "",
+      tokensNow: 100,
+      turnFailed: true,
+      errorMessage: "503 Service Temporarily Unavailable",
+    });
+    expect(err1?.action).toBe("continue");
+    expect(err1?.recoveryTactic).toBe("recover_from_transient_error");
+    expect(loop.activeSnapshot()?.status).toBe("recovering");
+
+    // Premature [[goal-met]] without verification -> verifying!
+    const unverified = loop.recordSettledIteration({
+      assistantText: `All finished.\n${GOAL_LOOP_DONE_SENTINEL}`,
+      toolCalls: 1,
+      finishedCalls: [{ name: "file_edit", arguments: { path: "a.ts" } }],
+      tokensNow: 400,
+    });
+    expect(unverified?.action).toBe("continue");
+    expect(loop.activeSnapshot()?.status).toBe("verifying");
+    expect(unverified?.nextPrompt).toContain("verification");
+
+    // Failed verification continues with exact failure
+    const failedVerify = loop.recordSettledIteration({
+      assistantText: `Done.\n${GOAL_LOOP_DONE_SENTINEL}`,
+      toolCalls: 1,
+      tokensNow: 700,
+      currentRunId: "run-3",
+      verification: {
+        status: "failed",
+        checkedAt: "2027-01-01T10:05:00.000Z",
+        summary: "lint error in a.ts",
+        runId: "run-3",
+        failedChecks: ["biome lint a.ts"],
+      },
+    });
+    expect(failedVerify?.action).toBe("continue");
+    expect(failedVerify?.nextPrompt).toContain("biome lint a.ts");
+
+    // Passed verification completes!
+    const passedVerify = loop.recordSettledIteration({
+      assistantText: `Verified.\n${GOAL_LOOP_DONE_SENTINEL}`,
+      toolCalls: 1,
+      tokensNow: 900,
+      currentRunId: "run-4",
+      verification: {
+        status: "passed",
+        checkedAt: "2027-01-01T10:06:00.000Z",
+        summary: "All checks passed",
+        mode: "executed_spec",
+        runId: "run-4",
+      },
+    });
+    expect(passedVerify?.action).toBe("stop");
+    expect(passedVerify?.stop?.stopReason).toBe("objective-met");
+    expect(loop.activeSnapshot()?.status).toBe("completed");
+  });
+});

@@ -5,6 +5,7 @@
 ```ts
 
 import { JsonObject } from '@omega/core';
+import type { JsonValue } from '@omega/core';
 import { Modality } from '@omega/core';
 import { ModelProvider } from '@omega/core';
 import { ModelProviderConformanceKitOptions } from '@omega/core';
@@ -12,7 +13,20 @@ import { ModelProviderConformanceKitResult } from '@omega/core';
 import { ModelRequest } from '@omega/core';
 import { ModelResponse } from '@omega/core';
 import { ModelStreamEvent } from '@omega/core';
+import type { ModelToolSchema } from '@omega/core';
 import { OMEGA_MODEL_PROVIDER_CONFORMANCE_KIT_PROTOCOL } from '@omega/core';
+
+// @public
+export function buildOmegaGatewayRoutingHeaders(options?: OmegaGatewayRoutingOptions): Record<string, string>;
+
+// @public
+export function canonicalizeJsonForPromptCache<T extends JsonValue>(value: T): T;
+
+// @public
+export function canonicalizeToolDefinitionForCache<T extends ModelToolSchema>(tool: T): T;
+
+// @public
+export function computePromptPrefixFingerprint(request: ModelRequest): string;
 
 // @public
 export function createOmegaModelProviderAdapter(config: OmegaModelProviderAdapterConfig): OmegaModelProviderAdapter;
@@ -23,9 +37,40 @@ export function createOmegaModelProviderConformanceKitOptions(options: OmegaMode
 // @public
 export function isOmegaModelProviderAdapter(value: ModelProvider): value is OmegaModelProviderAdapter;
 
+// @public
+export function measurePrefixCacheOverlapRatio(previous: ModelRequest, next: ModelRequest): number;
+
+// @public
+export function mergeGatewayRoutingHeaders(routing: OmegaGatewayRoutingOptions | undefined, defaultHeaders: Readonly<Record<string, string>> | undefined): Record<string, string> | undefined;
+
 export { ModelProviderConformanceKitResult }
 
+// @public
+export const OMEGA_DYNAMIC_SESSION_PLACEHOLDER: "{session_id}";
+
+// @public
+export const OMEGA_EVAL_FLEX_HEADER: "X-Omega-Eval-Flex";
+
+// @public
+export const OMEGA_GATEWAY_SURFACES: readonly ["omega_tui", "omega_eval"];
+
 export { OMEGA_MODEL_PROVIDER_CONFORMANCE_KIT_PROTOCOL }
+
+// @public
+export const OMEGA_SESSION_ID_HEADER: "X-Omega-Session-Id";
+
+// @public
+export const OMEGA_SURFACE_HEADER: "X-Omega-Surface";
+
+// @public
+export interface OmegaGatewayRoutingOptions {
+    readonly evalFlex?: boolean;
+    readonly sessionId?: string;
+    readonly surface?: OmegaGatewaySurface;
+}
+
+// @public
+export type OmegaGatewaySurface = (typeof OMEGA_GATEWAY_SURFACES)[number];
 
 // @public (undocumented)
 export interface OmegaModelProviderAdapter extends ModelProvider {
@@ -120,6 +165,18 @@ export interface OmegaModelProviderStreamContext {
     // (undocumented)
     readonly request: ModelRequest;
 }
+
+// @public
+export function pinModelRequestPrefixForCache(request: ModelRequest, options?: PinModelRequestPrefixOptions): ModelRequest;
+
+// @public
+export interface PinModelRequestPrefixOptions {
+    readonly sessionId?: string;
+    readonly sortTools?: boolean;
+}
+
+// @public
+export function resolveOmegaGatewayRoutingFromEnv(env: Readonly<Record<string, string | undefined>>, overrides?: OmegaGatewayRoutingOptions): OmegaGatewayRoutingOptions | undefined;
 
 // @public
 export function runOmegaModelProviderConformanceKit(options: OmegaModelProviderConformanceKitOptions): Promise<ModelProviderConformanceKitResult>;

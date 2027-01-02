@@ -786,7 +786,7 @@ export function createInitialRepairLoopState(): RepairLoopState {
 
 /**
  * Deterministic multi-turn offline compile-and-self-test repair state machine
- * governed strictly by the data-only MetaWopsHarnessConfig (zero hidden tests).
+ * governed strictly by the data-only MetaWopsHarnessConfig (zero private verification cases).
  */
 export function advanceRepairLoopState(
   config: MetaWopsHarnessConfig,
@@ -1503,7 +1503,7 @@ export function wilson95Interval(passes: number, total: number): readonly [numbe
 
 /**
  * Exact two-sided McNemar binomial p-value for discordant pairs (b = end_only, c = start_only).
- * Uses log-gamma summation for numerical stability up to large n (e.g., Polyglot-225).
+ * Uses log-gamma summation for numerical stability up to large n (hundreds of tasks).
  */
 export function exactMcNemarPValue(endOnlyWins: number, startOnlyWins: number): number {
   const b = Math.max(0, Math.floor(endOnlyWins));

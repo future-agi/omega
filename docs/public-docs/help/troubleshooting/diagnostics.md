@@ -143,7 +143,7 @@ $ cat .omega/chat.config.json
 
 <details><summary>Source</summary>
 
-`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:613-621`). The check and the repair: `packages/cli/src/doctor/checks.ts:218-242`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:229-250`.
+`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:614-622`). The check and the repair: `packages/cli/src/doctor/checks.ts:218-242`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:229-250`.
 
 </details>
 
@@ -191,7 +191,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/startup-fast-path.ts:573-620`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1337-1544`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7246-7247`).
+The listing is `packages/cli/src/startup-fast-path.ts:573-620`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1337-1544`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7264-7265`).
 
 </details>
 
@@ -213,7 +213,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:686-780`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:709-718`.
+`packages/cli/src/providers/providers-command.ts:686-780`, `packages/cli/src/providers/resolve-selection.ts:68`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:712-721`.
 
 </details>
 
@@ -229,7 +229,7 @@ Google (Gemini) (google) — 2 models
   gemini-3.5-flash
   gemini-3.5-flash-lite
 
-Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--json`
+Filter: `omega models --provider <id>` · `omega models --tier <tier>` · `omega models --grep <text>` · `--json`
 ```
 
 `--grep` keeps the names that contain its text; without it, Google lists every Gemini and Gemma model in the CLI's bundled catalogue. `omega model list` and `omega model catalog` print the same list. It grows once the CLI has cached the models.dev catalogue, which it does not fetch while `OMEGA_OFFLINE=1`. A name missing here can still work: the vendor decides ([404](model-provider-errors.md#model-provider-openaigpt-6-luna-failed-404)).
@@ -342,7 +342,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1859-1862`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2380-2382`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1868-1871`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:280-294`, `packages/core/src/default-trace-sink.ts:407-422`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2380-2382`).
 
 </details>
 
@@ -465,7 +465,7 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 [Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:172-207`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1880-1937`; request origin checks: `packages/cli/src/web-command.ts:366-405`.
 
-Connect's vendor list: `packages/cli/src/connect/store.ts:53-91`; login vendor validation: `packages/cli/src/auth-command.ts:966-985`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:58-72`, `packages/cli/src/run-spec-file.ts:141-162`.
+Connect's vendor list: `packages/cli/src/connect/store.ts:53-91`; login vendor validation: `packages/cli/src/auth-command.ts:967-986`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:60-84`, `packages/cli/src/run-spec-file.ts:141-162`.
 
 </details>
 

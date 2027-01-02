@@ -389,6 +389,8 @@ export interface TuiStatus {
     readonly topUpUrl?: string;
     readonly gatewayUrl?: string;
   };
+  /** Live persistent goal snapshot rendered by ActiveGoalBanner and StatusBar GOAL badge. */
+  readonly activeGoal?: import("@omega/core/goal-loop-policy").ActiveGoalSnapshot | undefined;
   /** Live Memory Dreaming posture shown in the TUI status HUD. */
   readonly dreaming?: {
     readonly enabled: boolean;

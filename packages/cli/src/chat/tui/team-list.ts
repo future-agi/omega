@@ -4,6 +4,7 @@
  */
 import { frameSigns } from "../cell-width.js";
 import { cells, fit, fitPath, padEnd, padStart, type Row, type Tone } from "./team-cells.js";
+import { formatModelEffortPill } from "./team-feed.js";
 import { foldersIn, roleName } from "./team-names.js";
 import {
   countedTokens,
@@ -37,9 +38,16 @@ export const TEAM_FILTERS = [undefined, "need you", "working", "failed", "done"]
 export type TeamFilter = (typeof TEAM_FILTERS)[number];
 
 /** What decides which rows there are, besides the team itself. */
+/** Stable key for the collapsible `▸ Previous agents · N` group at the bottom of the TeamBoard tree. */
+export const TEAM_PREVIOUS_AGENTS_KEY = "__previous_agents__";
+
 export interface TeamListChoice {
   /** Groups and teams the person opened. */
   readonly open: ReadonlySet<string>;
+  /** Parent helpers or teams explicitly collapsed (`▸`) by the user. */
+  readonly collapsed?: ReadonlySet<string>;
+  /** Force grouping terminal top-level subtrees under `▸ Previous agents · N` (automatic for nested swarms). */
+  readonly groupPrevious?: boolean;
   readonly sort: TeamSort;
   readonly filter: TeamFilter;
   readonly search: string;
@@ -67,6 +75,12 @@ export interface TeamItem {
   readonly two: boolean;
   /** Said in the second row in front of what it does. */
   readonly lead?: string;
+  /** True when this node owns sub-agents or sub-teams and can expand/collapse. */
+  readonly hasChildren?: boolean;
+  /** True when its children are currently collapsed behind a `▸` chevron. */
+  readonly isCollapsed?: boolean;
+  /** Total recursive descendant agents beneath this node. */
+  readonly descendantCount?: number;
 }
 
 /** Folded so far: 0 nothing, 1 done ones in one row each, 2 done ones together, 3 the others in one row each, 4 teams closed, 5 to 7 grouped by what they work on with ever fewer of them by name, or by state. */
@@ -257,6 +271,27 @@ export function teamItems(
   return items;
 }
 
+function countHelperDescendants(
+  helper: TeamHelper,
+  parentChildren: ReadonlyMap<string, readonly TeamHelper[]>,
+  seen: Set<string>,
+): number {
+  let total = 0;
+  for (const child of parentChildren.get(helper.id) ?? []) {
+    if (seen.has(child.id)) continue;
+    seen.add(child.id);
+    total += 1 + countHelperDescendants(child, parentChildren, seen);
+  }
+  for (const sub of helper.teams) {
+    for (const h of helpersOf(sub)) {
+      if (seen.has(h.id)) continue;
+      seen.add(h.id);
+      total += 1 + countHelperDescendants(h, parentChildren, seen);
+    }
+  }
+  return total;
+}
+
 function addBranch(
   items: TeamItem[],
   helpers: readonly TeamHelper[],
@@ -268,43 +303,143 @@ function addBranch(
   /** The key of the row that stands for the done ones here. */
   doneKey: string,
 ): void {
-  const together = level >= 2 ? helpers.filter(isDone) : [];
+  // Resolve explicit `parentId` nesting among sibling helpers in this branch (arbitrary depth!).
+  const refMap = new Map<string, TeamHelper>();
+  for (const h of helpers) {
+    refMap.set(h.id, h);
+    if (typeof h.memberId === "string" && h.memberId !== "") {
+      refMap.set(h.memberId, h);
+      refMap.set(h.memberId.toLowerCase(), h);
+    }
+  }
+  const childHelpersOf = new Map<string, TeamHelper[]>();
+  const nestedIds = new Set<string>();
+  for (const h of helpers) {
+    if (h.parentId === undefined) continue;
+    const parent = refMap.get(h.parentId) ?? refMap.get(h.parentId.toLowerCase());
+    if (parent !== undefined && parent.id !== h.id) {
+      nestedIds.add(h.id);
+      const bucket = childHelpersOf.get(parent.id);
+      if (bucket === undefined) childHelpersOf.set(parent.id, [h]);
+      else bucket.push(h);
+    }
+  }
+  const topHelpers = nestedIds.size === 0 ? helpers : helpers.filter((h) => !nestedIds.has(h.id));
+  const together = level >= 2 ? topHelpers.filter(isDone) : [];
   const single =
-    together.length > 1 ? inOrder(helpers).filter((helper) => !isDone(helper)) : inOrder(helpers);
+    together.length > 1
+      ? inOrder(topHelpers).filter((helper) => !isDone(helper))
+      : inOrder(topHelpers);
   type Entry = Omit<TeamItem, "rails" | "branch"> & { readonly below?: (rails: string) => void };
-  const entries: Entry[] = single.map((helper) => ({
-    key: helper.id,
-    kind: "helper",
-    helper,
-    name: helper.name,
-    state: stateOf(helper),
-    two: isDone(helper) ? level < 1 : level < 3,
-    ...(helper.teams.length > 0 && level < 4
-      ? {
-          below: (below: string) =>
-            addBranch(
-              items,
-              helper.teams.flatMap((team) => team.helpers),
-              [],
-              undefined,
-              choice,
-              level,
-              below,
-              `done ${helper.id}`,
-            ),
-        }
-      : {}),
-  }));
+  const makeHelperEntry = (helper: TeamHelper): Entry => {
+    const directParentKids = childHelpersOf.get(helper.id) ?? [];
+    const teamChildHelpers = helper.teams.flatMap((team) => team.helpers);
+    const teamChildTeams = helper.teams.flatMap((team) => team.teams);
+    const hasKids =
+      directParentKids.length > 0 || teamChildHelpers.length > 0 || teamChildTeams.length > 0;
+    const descendantCount = hasKids
+      ? countHelperDescendants(helper, childHelpersOf, new Set([helper.id]))
+      : 0;
+    const isCollapsed = hasKids && choice.collapsed?.has(helper.id) === true;
+    return {
+      key: helper.id,
+      kind: "helper",
+      helper,
+      name: helper.name,
+      state: stateOf(helper),
+      two: isDone(helper) ? level < 1 : level < 3,
+      ...(hasKids ? { hasChildren: true, isCollapsed, descendantCount } : {}),
+      ...(hasKids && !isCollapsed && level < 4
+        ? {
+            below: (below: string) => {
+              if (
+                directParentKids.length > 0 &&
+                teamChildHelpers.length === 0 &&
+                teamChildTeams.length === 0
+              ) {
+                addEntries(
+                  items,
+                  inOrder(directParentKids).map((child) => makeHelperEntry(child)),
+                  below,
+                );
+              } else {
+                addBranch(
+                  items,
+                  [...directParentKids, ...teamChildHelpers],
+                  teamChildTeams,
+                  undefined,
+                  choice,
+                  level,
+                  below,
+                  `done ${helper.id}`,
+                );
+              }
+            },
+          }
+        : {}),
+    };
+  };
+  const isHelperSubtreeTerminal = (h: TeamHelper, seen = new Set<string>()): boolean => {
+    if (seen.has(h.id)) return true;
+    seen.add(h.id);
+    const st = stateOf(h);
+    if (st === "working" || st === "waiting" || st === "needs you" || st === "not begun") {
+      return false;
+    }
+    for (const c of childHelpersOf.get(h.id) ?? []) {
+      if (!isHelperSubtreeTerminal(c, seen)) return false;
+    }
+    for (const sub of h.teams) {
+      for (const ch of helpersOf(sub)) {
+        if (!isHelperSubtreeTerminal(ch, seen)) return false;
+      }
+    }
+    return true;
+  };
+  const helperSubtreeEndedAt = (h: TeamHelper, seen = new Set<string>()): number => {
+    if (seen.has(h.id)) return 0;
+    seen.add(h.id);
+    let latest = h.endedAt ?? h.heardAt ?? h.handedAt;
+    for (const c of childHelpersOf.get(h.id) ?? []) {
+      latest = Math.max(latest, helperSubtreeEndedAt(c, seen));
+    }
+    for (const sub of h.teams) {
+      for (const ch of helpersOf(sub)) {
+        latest = Math.max(latest, helperSubtreeEndedAt(ch, seen));
+      }
+    }
+    return latest;
+  };
+  const isTopLevelBranch = rails === "";
+  const isNestedSwarm =
+    nestedIds.size > 0 || helpers.some((h) => h.teams.length > 0) || choice.groupPrevious === true;
+  const splitPrevious = isTopLevelBranch && isNestedSwarm && level < 4;
+  const activeTop = splitPrevious ? single.filter((h) => !isHelperSubtreeTerminal(h)) : single;
+  const previousTop = splitPrevious
+    ? single
+        .filter((h) => isHelperSubtreeTerminal(h))
+        .sort((a, b) => helperSubtreeEndedAt(b) - helperSubtreeEndedAt(a))
+    : [];
+  const entries: Entry[] = activeTop.map(makeHelperEntry);
   for (const team of teams) {
-    const closed = level >= 4 && !choice.open.has(team.id);
+    const explicitlyCollapsed = choice.collapsed?.has(team.id) === true;
+    const closed = explicitlyCollapsed || (level >= 4 && !choice.open.has(team.id));
+    const allMembers = [...helpersOf(team)];
     entries.push({
       key: team.id,
       kind: "team",
       team,
-      of: [...helpersOf(team)],
+      of: allMembers,
       name: team.name,
       state: teamState(team),
       two: closed || team.about !== "",
+      ...(allMembers.length > 0
+        ? {
+            hasChildren: true,
+            isCollapsed: explicitlyCollapsed,
+            descendantCount: allMembers.length,
+          }
+        : {}),
       ...(closed
         ? {}
         : {
@@ -332,6 +467,50 @@ function addBranch(
         items,
       ),
     );
+  if (previousTop.length > 0) {
+    const prevOpen = choice.open.has(TEAM_PREVIOUS_AGENTS_KEY);
+    const allPrevMembers: TeamHelper[] = [];
+    const seenPrev = new Set<string>();
+    const collectPrev = (h: TeamHelper): void => {
+      if (seenPrev.has(h.id)) return;
+      seenPrev.add(h.id);
+      allPrevMembers.push(h);
+      for (const c of childHelpersOf.get(h.id) ?? []) collectPrev(c);
+      for (const sub of h.teams) for (const ch of helpersOf(sub)) collectPrev(ch);
+    };
+    for (const h of previousTop) collectPrev(h);
+    const failedRoots = previousTop.filter((h) => {
+      const members: TeamHelper[] = [];
+      const seenOne = new Set<string>();
+      const gather = (x: TeamHelper): void => {
+        if (seenOne.has(x.id)) return;
+        seenOne.add(x.id);
+        members.push(x);
+        for (const c of childHelpersOf.get(x.id) ?? []) gather(c);
+        for (const sub of x.teams) for (const ch of helpersOf(sub)) gather(ch);
+      };
+      gather(h);
+      return members.some((m) => stateOf(m) === "failed");
+    }).length;
+    const prevTitle = `${prevOpen ? "▾" : "▸"} Previous agents · ${plainNumber(previousTop.length)}${
+      failedRoots > 0 ? ` · ${plainNumber(failedRoots)} failed` : ""
+    }`;
+    entries.push({
+      key: TEAM_PREVIOUS_AGENTS_KEY,
+      kind: "group",
+      of: allPrevMembers,
+      name: prevTitle,
+      two: false,
+      hasChildren: true,
+      isCollapsed: !prevOpen,
+      descendantCount: allPrevMembers.length,
+      ...(prevOpen
+        ? {
+            below: (below: string) => addEntries(items, previousTop.map(makeHelperEntry), below),
+          }
+        : {}),
+    });
+  }
   for (let earlier = before; earlier !== undefined; earlier = earlier.before) {
     const of = [...helpersOf(earlier)];
     entries.push(groupEntry(`before ${earlier.id}`, tryName(earlier.attempt), of, choice, items));
@@ -701,11 +880,21 @@ export function itemRows(
   const { width, inline, tokens, files } = columns;
   const stateAt =
     item.kind === "omega" ? Math.max(columns.stateAt, item.name.length + 3) : columns.stateAt;
+  const showChevron =
+    (item.kind === "helper" && item.hasChildren === true) ||
+    (item.kind === "team" && item.isCollapsed === true);
+  const displayName = showChevron
+    ? `${item.isCollapsed === true ? "▸" : "▾"} ${item.name}${
+        item.isCollapsed === true && (item.descendantCount ?? 0) > 0
+          ? ` +${plainNumber(item.descendantCount!)}`
+          : ""
+      }`
+    : item.name;
   const head: Row = [
     { text: mark ? (keys ? MARKED : CHOSEN) : UNMARKED, tone: "title", bold: true },
     { text: frameSigns(item.rails + item.branch), tone: "line" },
     {
-      text: padEnd(item.name, stateAt - 3 - item.rails.length - item.branch.length),
+      text: padEnd(displayName, stateAt - 3 - item.rails.length - item.branch.length),
       bold: mark || item.kind === "omega",
     },
     { text: " " },
@@ -786,7 +975,7 @@ export function itemRows(
         {
           text: padEnd(words, width - stateAt - TIME_CELLS - tokens),
           tone:
-            item.key === "failed"
+            item.key === "failed" || (item.key === TEAM_PREVIOUS_AGENTS_KEY && counts.failed > 0)
               ? "bad"
               : item.key === "could not"
                 ? "held"
@@ -801,10 +990,13 @@ export function itemRows(
   const [sign, word, tone] = SIGNS[item.state ?? "working"];
   const doing =
     item.helper !== undefined ? doingOf(board, item.helper, now) : teamDoing(board, item);
-  const own =
-    item.helper?.model !== undefined && differentModels(board)
-      ? ` · ${fit(item.helper.model, 20)}`
-      : "";
+  const modelPill =
+    item.helper?.effort !== undefined
+      ? formatModelEffortPill(item.helper.model, item.helper.effort)
+      : item.helper?.model !== undefined && differentModels(board)
+        ? fit(item.helper.model, 20)
+        : undefined;
+  const own = modelPill !== undefined ? ` · ${modelPill}` : "";
   const words = `${item.lead === undefined ? "" : `${item.lead} · `}${doing}`;
   // While it runs a step the step names the file, and over the whole width that has a place of its own.
   const free =

@@ -19,6 +19,8 @@ export type BackendProviderResolution =
 /** How a command words its refusal of a `--backend` name: `no backend` (run, mcp serve) or its own lead (web). */
 export interface BackendProviderOptions {
   readonly unknownLead?: string;
+  /** Optional public gateway routing hints (`omega_tui` | `omega_eval`, sticky `sessionId`, `evalFlex`). */
+  readonly gatewayRouting?: OmegaGatewayRoutingOptions;
 }
 
 /**
@@ -56,18 +58,28 @@ export async function resolveBackendProvider(
 }
 
 async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {
-  const resolved = await resolveChatBackend({ env }, args);
+  const routingSurface = options.gatewayRouting !== undefined ? ownField(options.gatewayRouting, "surface") : undefined;
+  const routingSessionId = options.gatewayRouting !== undefined ? ownField(options.gatewayRouting, "sessionId") : undefined;
+  const effectiveEnv: NodeJS.ProcessEnv = options.gatewayRouting === undefined
+    ? env
+    : {
+        ...env,
+        ...(routingSurface !== undefined ? { OMEGA_GATEWAY_SURFACE: routingSurface } : {}),
+        ...(routingSessionId !== undefined ? { OMEGA_SESSION_ID: routingSessionId } : {}),
+        ...(options.gatewayRouting.evalFlex === true ? { OMEGA_EVAL_FLEX: "1" } : {})
+      };
+  const resolved = await resolveChatBackend({ env: effectiveEnv }, args);
   if (resolved.ok) return { ok: true, provider: resolved.provider, ...(resolved.model !== undefined ? { model: resolved.model } : {}) };
   const backend = valueAfter(args, "--backend");
-  if ((/^unknown custom provider:/i.test(resolved.message) || builtInVendorStandsIn(backend, resolved.message, env)) && chatProviderVendor(backend) === undefined) {
+  if ((/^unknown custom provider:/i.test(resolved.message) || builtInVendorStandsIn(backend, resolved.message, effectiveEnv)) && chatProviderVendor(backend) === undefined) {
     // A name neither the chat nor @omega/core knows is refused here, before any key is read or request sent.
-    if (backend !== undefined && !isChatBackendName(backend, env) && !isCoreModelVendor(backend)) {
+    if (backend !== undefined && !isChatBackendName(backend, effectiveEnv) && !isCoreModelVendor(backend)) {
       const hint = valueAfter(args, "--model") === undefined ? NATIVE_VENDOR_MODEL_HINT : undefined;
-      const message = unknownBackendMessage({ lead: options.unknownLead ?? "no backend", typed: backend, env, ...(hint !== undefined ? { hint } : {}) });
+      const message = unknownBackendMessage({ lead: options.unknownLead ?? "no backend", typed: backend, env: effectiveEnv, ...(hint !== undefined ? { hint } : {}) });
       return { ok: false, message, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
     }
-    const core = coreRouteProvider(backend, valueAfter(args, "--model"), env, { maxRetries: resolveExplicitMaxRetries(args, env), onRetry: tellChatOfWaits.onRetry });
-    return "provider" in core ? { ok: true, provider: withCoreVendorKey(core.provider, backend, env) } : { ok: false, message: goneProviderMessage(backend ?? "", env, undefined, "run this command again with --model <model>") ?? core.reason };
+    const core = coreRouteProvider(backend, valueAfter(args, "--model"), effectiveEnv, { maxRetries: resolveExplicitMaxRetries(args, effectiveEnv), onRetry: tellChatOfWaits.onRetry });
+    return "provider" in core ? { ok: true, provider: withCoreVendorKey(core.provider, backend, effectiveEnv) } : { ok: false, message: goneProviderMessage(backend ?? "", effectiveEnv, undefined, "run this command again with --model <model>") ?? core.reason };
   }
   return { ok: false, message: resolved.message };
 }
@@ -120,6 +132,8 @@ import { isOmegaCliUsageError } from "./cli-strict-flags.js";
 import { namedBackendRefusal } from "./model-policy.js";
 import { goneProviderMessage } from "./gone-provider.js";
 import { namedLoginMethods, oneKeyAnswersFor } from "./sign-in-policy.js";
+import type { OmegaGatewayRoutingOptions } from "@omega/model-provider-adapter";
+import { ownField } from "./own-fields.js";
 
 /**
  * Says how a vendor that only @omega/core routes is signed in: with the key in its variable, or with the gateway's one key

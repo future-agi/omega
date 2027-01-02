@@ -43,7 +43,7 @@ SDK run -> collector:
   spans: invoke_agent order-desk, agent.contract.evaluated, run.checkpointed, chat scripted-orders, execute_tool lookup_order, chat scripted-orders
   question, email or order id on the wire: no
   usage reported by the model: 276 tokens; gen_ai.usage.* on the wire: yes
-  egress stats: exported 6, attributes withheld 58, failed posts 0
+  egress stats: exported 6, attributes withheld 59, failed posts 0
 
 omega run (exit 0): Echo: Where is order A-1001?
   POST /v1/traces  authorization: Bearer demo-token  service.name: order-desk-cli
@@ -173,7 +173,7 @@ Omega's own ids (`trace_…`, `span_…`) are rewritten into the 32- and 16-hex-
 
 <details><summary>Source</summary>
 
-A terminal event can trigger delivery when no calls remain open (`packages/core/src/otel-egress.ts:553-559`); delivery and span batching are at `packages/core/src/otel-egress.ts:849-895`, with retries at `packages/core/src/otel-egress.ts:897-915`. The span mapping is at `packages/core/src/otel-genai-spans.ts:45-62` and `packages/core/src/otel-export.ts:134-136`. A root span with a `run.failed` event has `ERROR` status and uses that event's error message (`packages/core/src/otel-genai-spans.ts:153-164`). The runtime uses different public messages for execution, sandbox-construction and cleanup failures (`packages/core/src/runtime.ts:838-844`, `packages/core/src/runtime.ts:10115-10129`). The OTLP ids are normalized at `packages/core/src/otlp-wire-id.ts:26-31`; `flush` is at `packages/core/src/otel-egress.ts:687-704`, `close` at `packages/core/src/otel-egress.ts:767-788`, and the `beforeExit` hook at `packages/core/src/otel-egress.ts:482-491`.
+A terminal event can trigger delivery when no calls remain open (`packages/core/src/otel-egress.ts:553-559`); delivery and span batching are at `packages/core/src/otel-egress.ts:849-895`, with retries at `packages/core/src/otel-egress.ts:897-915`. The span mapping is at `packages/core/src/otel-genai-spans.ts:45-62` and `packages/core/src/otel-export.ts:134-136`. A root span with a `run.failed` event has `ERROR` status and uses that event's error message (`packages/core/src/otel-genai-spans.ts:153-164`). The runtime uses different public messages for execution, sandbox-construction and cleanup failures (`packages/core/src/runtime.ts:838-844`, `packages/core/src/runtime.ts:10117-10131`). The OTLP ids are normalized at `packages/core/src/otlp-wire-id.ts:26-31`; `flush` is at `packages/core/src/otel-egress.ts:687-704`, `close` at `packages/core/src/otel-egress.ts:767-788`, and the `beforeExit` hook at `packages/core/src/otel-egress.ts:482-491`.
 
 </details>
 
@@ -236,7 +236,7 @@ export async function runCliWithOtel({ endpoint, input = QUESTION }) {
 
 <details><summary>Source</summary>
 
-`teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-422`) and its use by `omega run` (`packages/cli/src/cli-main.ts:1861`).
+`teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:407-422`) and its use by `omega run` (`packages/cli/src/cli-main.ts:1870`).
 
 </details>
 

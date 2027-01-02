@@ -6,7 +6,7 @@
       "install.sh:1-12": [{ "text": "#!/usr/bin/env bash", "sha": "3180f9d2c960" }],
       "install.sh:44-49": [{ "text": "--sha256 <hex>           Required 64-hex SHA-256 checksum for --tarball (or set OMEGA_RELEASE_SHA256)", "sha": "a555fc9af5e3" }],
       "packages/cli/src/chat/backend-resolution.ts:243-252": [{ "text": "*/", "sha": "ed7c4b5dc590" }],
-      "packages/cli/src/chat/backend-resolution.ts:738-767": [{ "text": "const houseFallback =", "sha": "e7f746d4dd3e" }],
+      "packages/cli/src/chat/backend-resolution.ts:741-770": [{ "text": "const houseFallback =", "sha": "e7f746d4dd3e" }],
       "packages/cli/src/chat/directory-trust.ts:116-127": [{ "text": "/** Absolute path of the trust decision store (honors OMEGA_HOME/OMEGA_PROFILE). */", "sha": "0d41eff49643" }],
       "packages/cli/src/chat/privacy-surface.ts:132-141": [{ "text": "const tracing = futureAgiTracing(input);", "sha": "b49bdcb71a46" }],
       "packages/cli/src/chat/vertex-backend.ts:107": [{ "text": "const project = env.GOOGLE_CLOUD_PROJECT?.trim() || parsed.projectId;", "sha": "2e8f00ec1749" }],

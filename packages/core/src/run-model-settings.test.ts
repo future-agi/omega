@@ -63,6 +63,17 @@ async function runDirect(run: RunOptions, extra: Partial<AgentSpec> = {}): Promi
 }
 
 describe("run model settings", () => {
+  it("forwards reasoning grace and one-shot policy without exposing the host callback", async () => {
+    const seen = await runDirect({ modelSettings: {
+      thinkingGraceMs: 300_000, promptCacheMode: "system-only", onPromptCacheKeepAlive: () => {}
+    } });
+    expect(seen).toHaveLength(2);
+    for (const request of seen) {
+      expect(request).toMatchObject({ thinkingGraceMs: 300_000, promptCacheMode: "system-only" });
+      expect(request).not.toHaveProperty("onPromptCacheKeepAlive");
+    }
+  });
+
   it("sends every setting on every model request of the run", async () => {
     // Fails before the feature: the run option is ignored, so no request carries topP or maxOutputTokens.
     const seen = await runDirect({ modelSettings: settings });
@@ -101,6 +112,10 @@ describe("run model settings", () => {
   });
 
   const invalid: readonly [string, string, unknown][] = [
+    ["modelSettings.thinkingGraceMs", "negative time", { thinkingGraceMs: -5 }],
+    ["modelSettings.promptCacheMode", "unknown mode", { promptCacheMode: "all" }],
+    ["modelSettings.promptCacheTtl", "invalid lifetime", { promptCacheTtl: "1d" }],
+    ["modelSettings.onPromptCacheKeepAlive", "not callable", { onPromptCacheKeepAlive: true }],
     ["modelSettings", "a string", "fast"],
     ["modelSettings", "an array", [0.2]],
     ["modelSettings.temperature", "below 0", { temperature: -0.1 }],

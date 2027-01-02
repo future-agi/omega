@@ -10,10 +10,12 @@ import {
   normalizeGatewayUrl,
   redactGatewayAuth,
   resolveGatewayAuthPath,
+  resolveGatewayAuthUrl,
   updateStoredGatewayBalance,
   type StoredGatewayAuth
 } from "./gateway-auth-store.js";
 import {
+  ensureFreshGatewayAuth,
   fetchGatewayCredits,
   fetchGatewayWhoami,
   gatewayMonthlyQuota,
@@ -28,6 +30,7 @@ export interface GatewayCliIo {
   readonly env?: NodeJS.ProcessEnv;
   readonly isTty?: boolean;
   readonly fetchImpl?: typeof fetch;
+  readonly now?: () => number;
   readonly openBrowser?: (url: string) => void | Promise<void>;
   readonly sleep?: (ms: number) => Promise<void>;
   /** The processes above this one; read when absent. */
@@ -70,7 +73,7 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
 }
 
 function resolveGatewayUrlFromArgs(args: readonly string[], env: NodeJS.ProcessEnv): string {
-  const fromFlag = valueAfter(args, "--gateway-url");
+  const fromFlag = valueAfter(args, "--auth-url") ?? valueAfter(args, "--gateway-url");
   if (fromFlag) return normalizeGatewayUrl(fromFlag);
   return gatewayAddress(env);
 }
@@ -94,7 +97,7 @@ function resolveGatewayEnvToken(env: NodeJS.ProcessEnv): string | undefined {
 export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.ProcessEnv = process.env): boolean {
   // `omega login bedrock --device`: the device code is the one of AWS.
   if (ownCliOfArgs(args) !== undefined) return false;
-  if (hasFlag(args, "--gateway-url")) {
+  if (hasFlag(args, "--gateway-url") || hasFlag(args, "--auth-url")) {
     return true;
   }
   // `omega login openai --device`, `--api-key <key> --vendor openai`: a provider login, not the gateway's.
@@ -193,8 +196,10 @@ export async function gatewayLoginCommand(args: readonly string[], io: GatewayCl
     const longest = valueAfter(args, "--timeout-ms");
     const done = await gatewayDeviceLogin({
       gatewayUrl,
+      authUrl: gatewayUrl,
       env,
       fetchImpl: io.fetchImpl,
+      ...(io.now !== undefined ? { now: io.now } : {}),
       sleep: io.sleep,
       ...(pollEvery !== undefined ? { pollIntervalMs: Number(pollEvery) } : {}),
       ...(longest !== undefined ? { timeoutMs: Number(longest) } : {}),
@@ -394,7 +399,11 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
 
   const revokedRemote = await logoutGatewaySession({
     gatewayUrl: existing.gatewayUrl,
+    authUrl: resolveGatewayAuthUrl(existing),
     accessToken: existing.accessToken,
+    ...(existing.refreshToken !== undefined ? { refreshToken: existing.refreshToken } : {}),
+    ...(existing.deviceId !== undefined ? { deviceId: existing.deviceId } : {}),
+    ...(existing.expiresAt !== undefined ? { expiresAt: existing.expiresAt } : {}),
     ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
   });
   let removedLocal = false;
@@ -585,13 +594,61 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
     return 2;
   }
   try {
-    const live = await fetchGatewayWhoami({
-      gatewayUrl,
-      accessToken,
-      ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
-    });
+    let activeStored = stored;
+    let activeToken = accessToken;
+    let activeGatewayUrl = gatewayUrl;
+    if (activeStored !== undefined) {
+      const refreshed = await ensureFreshGatewayAuth(activeStored, {
+        env,
+        ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {}),
+        ...(io.now !== undefined ? { now: io.now } : {})
+      });
+      if (refreshed.accessToken !== activeStored.accessToken) {
+        activeStored = refreshed;
+        activeToken = refreshed.accessToken;
+        if (!valueAfter(args, "--gateway-url") && !env["OMEGA_GATEWAY_URL"]?.trim()) {
+          activeGatewayUrl = refreshed.gatewayUrl;
+        }
+      }
+    }
+    const authUrl = activeStored !== undefined ? resolveGatewayAuthUrl(activeStored) : undefined;
+    const callWhoami = (token: string, url: string) =>
+      fetchGatewayWhoami({
+        gatewayUrl: url,
+        ...(authUrl !== undefined ? { authUrl } : {}),
+        accessToken: token,
+        ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
+      });
+    let live: Awaited<ReturnType<typeof fetchGatewayWhoami>>;
+    try {
+      live = await callWhoami(activeToken, activeGatewayUrl);
+    } catch (firstErr) {
+      if (
+        activeStored !== undefined &&
+        activeStored.authMode === "device" &&
+        activeStored.refreshToken !== undefined &&
+        activeStored.deviceId !== undefined &&
+        firstErr instanceof Error &&
+        firstErr.message.startsWith("Unauthorized:")
+      ) {
+        const rotated = await ensureFreshGatewayAuth(activeStored, {
+          env,
+          ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {}),
+          ...(io.now !== undefined ? { now: io.now } : {}),
+          forceRefresh: true
+        });
+        activeStored = rotated;
+        activeToken = rotated.accessToken;
+        if (!valueAfter(args, "--gateway-url") && !env["OMEGA_GATEWAY_URL"]?.trim()) {
+          activeGatewayUrl = rotated.gatewayUrl;
+        }
+        live = await callWhoami(activeToken, activeGatewayUrl);
+      } else {
+        throw firstErr;
+      }
+    }
     const monthlyQuota = gatewayMonthlyQuota(live.monthlyLimitUsd, live.monthlySpendUsd, live.monthlyLimitSource);
-    if (stored !== undefined) {
+    if (activeStored !== undefined) {
       updateStoredGatewayBalance(
         {
           balanceUsd: live.balanceUsd,
@@ -603,8 +660,9 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
     }
     const payload = {
       authenticated: true,
-      gatewayUrl: live.gatewayUrl ?? gatewayUrl,
-      authMode: stored?.authMode ?? "api_key",
+      gatewayUrl: live.gatewayUrl ?? activeGatewayUrl,
+      ...(activeStored?.authUrl !== undefined ? { authUrl: activeStored.authUrl } : {}),
+      authMode: activeStored?.authMode ?? "api_key",
       user: live.user,
       org: live.org,
       plan: live.plan,
@@ -612,7 +670,8 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
       monthlySpendUsd: live.monthlySpendUsd,
       ...(live.monthlyLimitUsd !== undefined ? { monthlyLimitUsd: live.monthlyLimitUsd } : {}),
       ...(live.monthlyLimitSource !== undefined ? { monthlyLimitSource: live.monthlyLimitSource } : {}),
-      ...(live.topUpUrl !== undefined ? { topUpUrl: live.topUpUrl } : {})
+      ...(live.topUpUrl !== undefined ? { topUpUrl: live.topUpUrl } : {}),
+      ...(live.bundleStatus !== undefined ? { bundleStatus: live.bundleStatus } : {})
     };
     if (json) {
       writeOut(io, `${JSON.stringify(payload, null, 2)}\n`);
@@ -624,6 +683,7 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
           `  Organization : ${live.org.name} (${live.plan} plan)`,
           `  Gateway      : ${payload.gatewayUrl}`,
           `  Credits      : ${formatUsd(live.balanceUsd)} remaining (monthly spend: ${formatUsd(live.monthlySpendUsd)})`,
+          ...(live.bundleStatus !== undefined ? formatBundleStatusLines(live.bundleStatus).map((line) => `  ${line}`) : []),
           ""
         ].join("\n")
       );
@@ -686,14 +746,62 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
     return 2;
   }
   try {
-    const credits = await fetchGatewayCredits({
-      gatewayUrl,
-      accessToken,
-      env,
-      ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
-    });
+    let activeStored = stored;
+    let activeToken = accessToken;
+    let activeGatewayUrl = gatewayUrl;
+    if (activeStored !== undefined) {
+      const refreshed = await ensureFreshGatewayAuth(activeStored, {
+        env,
+        ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {}),
+        ...(io.now !== undefined ? { now: io.now } : {})
+      });
+      if (refreshed.accessToken !== activeStored.accessToken) {
+        activeStored = refreshed;
+        activeToken = refreshed.accessToken;
+        if (!valueAfter(args, "--gateway-url") && !env["OMEGA_GATEWAY_URL"]?.trim()) {
+          activeGatewayUrl = refreshed.gatewayUrl;
+        }
+      }
+    }
+    const authUrl = activeStored !== undefined ? resolveGatewayAuthUrl(activeStored) : undefined;
+    const callCredits = (token: string, url: string) =>
+      fetchGatewayCredits({
+        gatewayUrl: url,
+        ...(authUrl !== undefined ? { authUrl } : {}),
+        accessToken: token,
+        env,
+        ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
+      });
+    let credits: Awaited<ReturnType<typeof fetchGatewayCredits>>;
+    try {
+      credits = await callCredits(activeToken, activeGatewayUrl);
+    } catch (firstErr) {
+      if (
+        activeStored !== undefined &&
+        activeStored.authMode === "device" &&
+        activeStored.refreshToken !== undefined &&
+        activeStored.deviceId !== undefined &&
+        firstErr instanceof Error &&
+        firstErr.message.startsWith("Unauthorized:")
+      ) {
+        const rotated = await ensureFreshGatewayAuth(activeStored, {
+          env,
+          ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {}),
+          ...(io.now !== undefined ? { now: io.now } : {}),
+          forceRefresh: true
+        });
+        activeStored = rotated;
+        activeToken = rotated.accessToken;
+        if (!valueAfter(args, "--gateway-url") && !env["OMEGA_GATEWAY_URL"]?.trim()) {
+          activeGatewayUrl = rotated.gatewayUrl;
+        }
+        credits = await callCredits(activeToken, activeGatewayUrl);
+      } else {
+        throw firstErr;
+      }
+    }
     const monthlyQuota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
-    if (stored !== undefined) {
+    if (activeStored !== undefined) {
       updateStoredGatewayBalance(
         {
           balanceUsd: credits.balanceUsd,
@@ -714,6 +822,7 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
         ...(credits.monthlyLimitUsd !== undefined
           ? [`  Monthly limit : ${formatUsd(credits.monthlyLimitUsd)} (${credits.monthlySpendUsd !== undefined ? `${formatUsd(Math.max(0, credits.monthlyLimitUsd - credits.monthlySpendUsd))} remaining · ` : ""}${credits.monthlyLimitSource ?? "Gateway cap"})`]
           : []),
+        ...(credits.bundleStatus !== undefined ? formatBundleStatusLines(credits.bundleStatus).map((line) => `  ${line}`) : []),
         `  Top up        : ${credits.topUpUrl}`
       ];
       if (credits.transactions.length > 0) {
@@ -783,3 +892,4 @@ import { keyGoesToOtherServer } from "./connect/own-address.js";
 import type { CommandOrigin } from "./connect/inside-omega.js";
 import { addressRefusal } from "./connect/saved-key-address.js";
 import { ownCliOfArgs } from "./connect/own-cli.js";
+import { formatBundleStatusLines } from "./bundle-status.js";

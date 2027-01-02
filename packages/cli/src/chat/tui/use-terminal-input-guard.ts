@@ -4,6 +4,7 @@ import { noteTerminalFocus } from "./terminal-focus.js";
 import { askedBackground } from "./background-question.js";
 import { keyRuns } from "./held-key.js";
 import { createKeyPainter } from "./key-painter.js";
+import { noteTypingActivity } from "./stream-event-batcher.js";
 import { createTerminalInputGuard, installTerminalInputGuard, type GuardableEmitter, type TerminalInputGuard, type TerminalInputGuardOptions } from "./terminal-input-guard.js";
 import { createPasteHold, type PasteHold } from "./terminal-input.js";
 import type { ChatForWheel } from "./wheel-by-keys.js";
@@ -24,8 +25,11 @@ export interface TerminalInputGuardHookOptions {
   readonly onArmed?: () => void;
   /** A key handler threw; the key was dropped for that handler and the session kept running. */
   readonly onListenerError?: (error: unknown) => void;
-  /** An SGR mouse report; return true to consume it (see TerminalInputGuardOptions.onMouse). */
-  readonly onMouse?: (event: string) => boolean;
+  /**
+   * An SGR mouse report; return `true` to consume and trigger a prompt repaint, `"quiet"` to consume
+   * without triggering a repaint (e.g. `?1003h` hover motion over the same target), or `false` to pass through.
+   */
+  readonly onMouse?: (event: string) => boolean | "quiet";
   /** The chat that a wheel scrolls also where it arrives as arrow keys (wheel-by-keys.ts). */
   readonly chatForWheel?: ChatForWheel;
   /** See {@link TerminalInputGuardOptions.onCopy}. */
@@ -92,15 +96,20 @@ export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): T
       onExit: () => latest.current.onExit(),
       onArmed: () => latest.current.onArmed?.(),
       onMouse: (event) => {
-        const isTaken = latest.current.onMouse?.(event) === true;
+        const result = latest.current.onMouse?.(event) ?? false;
+        const isTaken = result === true || result === "quiet";
         // A wheel turned fast sends a hundred reports a second, and a frame of the full screen has many new rows. A line to
         // another computer may not carry that: there the wheel keeps the pace of the other frames.
-        if (isTaken && process.env.SSH_CONNECTION === undefined && process.env.SSH_TTY === undefined) painter.keyCame();
+        // Non-transition `?1003h` motion returns `"quiet"` so it NEVER floods the key painter or Ink backoff!
+        if (result === true && process.env.SSH_CONNECTION === undefined && process.env.SSH_TTY === undefined) painter.keyCame();
         return isTaken;
       },
       onCopy: () => latest.current.onCopy?.() === true,
       onFocus: noteTerminalFocus,
-      onKey: () => latest.current.onKey?.(),
+      onKey: () => {
+        noteTypingActivity();
+        latest.current.onKey?.();
+      },
       takesKey: (key) => latest.current.takesKey?.(key) === true,
       onFocusIn: () => latest.current.onFocusIn?.(),
       onEsc: () => latest.current.onEsc?.() === true,

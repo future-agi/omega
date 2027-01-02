@@ -1814,7 +1814,7 @@ export interface ToolExecutionContext extends RuntimeInvocationContext {
   /** Finite caller-owned absolute Unix epoch-ms deadline for command caps; never inferred from signal. */
   readonly deadlineAtMs?: number;
   /** Finite nonnegative command headroom; defaults to 120_000ms only with deadlineAtMs. Invalid timing fields reject the command. */
-  readonly commandTimeoutReserveMs?: number;
+  readonly commandTimeoutReserveMs?: number; /** The least time a call gets while the run has time left, in milliseconds: its limit is `max(minToolTimeoutMs, deadlineAtMs - now - commandTimeoutReserveMs)` at most. The runtime sets it with the run's own deadline: 5 s, or half of the reserve when that is shorter. Absent with a caller's `deadlineAtMs` alone: a command is then not started once its reserve has begun. */ readonly minToolTimeoutMs?: number;
   /**
    * `true` when the runtime screens this tool's result for secrets before the model reads it
    * (`redactToolResultSecrets`). A tool that saves output for the model to read later screens that copy too.
@@ -2809,13 +2809,13 @@ export interface ModelRequest {
     /** Index of the first message the stored response does not already cover; required with `previousResponseId`. */
     readonly newMessagesFrom?: number;
   };
-  /**
-   * Native structured output for the answer, set by the runtime when the agent declares an output
-   * schema (`agent({ output })`, or `runJson`'s `output`). A provider that supports it (see
-   * `nativeStructuredOutput`) sends the part of the schema its API accepts; every other provider
-   * ignores it, and the schema still reaches the model in the instructions.
-   */
+  /** A provider with nativeStructuredOutput sends the supported part of the agent or runJson output schema.
+   * The full schema also reaches the model in the instructions. */
   readonly responseFormat?: ModelResponseFormat;
+  /** Maximum extra time for a stream with active reasoning beyond the total deadline, in milliseconds. Off by default. */
+  readonly thinkingGraceMs?: number;
+  /** Limit explicit cache writes to the system prompt, or omit all cache hints. Providers may still cache automatically. */
+  readonly promptCacheMode?: "system-only" | "off";
   /** Per-request prompt-cache hints, read only from own fields. Omit for unchanged provider defaults. */
   readonly promptCache?: {
     /** OpenAI Chat Completions/Responses `prompt_cache_key`; ignored by other transports. */
@@ -3036,3 +3036,12 @@ export interface RunNoProgress {
  * - `unknown`: nobody can tell, for example because a hook answered while the tool could still start.
  */
 export type ToolEffectDisposition = "confirmed_no_effect" | "effect_started" | "unknown";
+
+// Declared last so the lines above keep their numbers (docs cite them).
+export interface ModelProvider {
+  /**
+   * Reads the cached prefix of a request that was already sent, without an answer, so that its lifetime starts again.
+   * Resolves to the read's usage, which is billed, or to undefined when the route cannot do it for this request.
+   */
+  readonly refreshPromptCache?: (request: ModelRequest) => Promise<ModelUsage | undefined>;
+}

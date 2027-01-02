@@ -19,9 +19,9 @@ describe("usage carries the one-hour cache-write split", () => {
     expect(usage?.cacheWrite1hInputTokens).toBe(200);
   });
 
-  it("leaves the field out when the split is absent or zero (control)", () => {
+  it("leaves the field out when the split is absent, and keeps a reported zero", () => {
     expect(normalizeModelUsage(wire({}))?.cacheWrite1hInputTokens).toBeUndefined();
-    expect(normalizeModelUsage(wire({ cache_creation: { ephemeral_5m_input_tokens: 300, ephemeral_1h_input_tokens: 0 } }))?.cacheWrite1hInputTokens).toBeUndefined();
+    expect(normalizeModelUsage(wire({ cache_creation: { ephemeral_5m_input_tokens: 300, ephemeral_1h_input_tokens: 0 } }))?.cacheWrite1hInputTokens).toBe(0);
   });
 
   it("never reports more one-hour tokens than cache writes", () => {

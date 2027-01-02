@@ -93,9 +93,9 @@ const LINE_NUM_DIFF_GUTTER_RE = /^\s*\d+\s+[+-]\s?/u;
 /** Plain aligned line-number gutter (e.g. `  42  const x = 1;`). Does NOT match Markdown `1. item`. */
 const LINE_NUM_PLAIN_GUTTER_RE = /^(\s*\d+)(\s{2,})/u;
 /** Left vertical rail (e.g. `│ `, `┃ `, `▎ `). Consumes at most one space after the rail so code indent survives. */
-const VERTICAL_RAIL_RE = /^\s*[│┃┆┇║▎▌]\s?/u;
+const VERTICAL_RAIL_RE = /^\s*[│┃┆┇║▎▌▕]\s?/u;
 /** Decorative tree/bullet chrome prefixes outside code blocks (preserves Markdown `- `, `* `, `1. `). */
-const CHROME_PREFIX_RE = /^\s*(?:(?:├──|└──|├─|└─|╰─|╭─)\s*|•\s+|⏺\s+|⎿\s*)/u;
+const CHROME_PREFIX_RE = /^\s*(?:(?:├──|└──|├─|└─|╰─|╭─)\s*|•\s+|⏺\s+|⎿\s*|❯\s+|✦\s+)/u;
 /** A fence opener/closer (` ``` ` or `~~~`). */
 const FENCE_LINE_RE = /^\s*(`{3,}|~{3,})/u;
 /** A line that starts a new Markdown block construct and must never be joined into the prior prose line. */
@@ -582,6 +582,8 @@ export interface MarkedChat {
   ) => DrawnLink | undefined;
   /** Opens it. False where a click opens nothing now: then it is an ordinary click. */
   readonly open?: (address: string) => boolean;
+  /** Called while a clickable link/WorkFlowCard row is held pressed (`undefined` on release/drag-out). */
+  readonly onPressLink?: (address: string | undefined) => void;
 }
 
 interface Range {
@@ -1035,15 +1037,25 @@ export class ChatSelection {
     if (this.press === undefined) return "beside";
     if (event.kind === "drag") {
       this.moves();
-      if (col !== this.press.col || line !== this.press.line || this.marked !== undefined) {
+      // On clickable WorkFlowCard rows, tolerate 1-cell trackpad wobble before turning a click into a drag-select.
+      const isWorkPress = this.press.link !== undefined && isWorkAddress(this.press.link);
+      const movedEnough = isWorkPress
+        ? Math.abs(col - this.press.col) >= 2 || line !== this.press.line
+        : col !== this.press.col || line !== this.press.line;
+      if (movedEnough || this.marked !== undefined) {
         this.pointer = { col, line };
+        this.chat.onPressLink?.(undefined);
         this.light(undefined);
         this.follow();
         this.scrollAtEdge();
       }
       return "marking";
     }
-    return this.released(col === this.press.col && line === this.press.line);
+    const isWorkPress = this.press.link !== undefined && isWorkAddress(this.press.link);
+    const isSamePlace = isWorkPress
+      ? Math.abs(col - this.press.col) <= 1 && line === this.press.line
+      : col === this.press.col && line === this.press.line;
+    return this.released(isSamePlace);
   }
 
   private pressed(col: number, line: number, row: number): "marking" | "beside" {
@@ -1069,8 +1081,10 @@ export class ChatSelection {
     if (text !== undefined) this.texts.set(place.id, text);
     this.chat.hold(true);
     this.moves();
-    if (link !== undefined)
+    if (link !== undefined) {
+      this.chat.onPressLink?.(link.address);
       this.light({ from: { ...place, col: link.from }, to: { ...place, col: link.to } });
+    }
     if (clicks > 1) this.mark(start);
     return "marking";
   }
@@ -1109,6 +1123,7 @@ export class ChatSelection {
     this.press = undefined;
     this.pointer = undefined;
     this.isCarried = false;
+    this.chat.onPressLink?.(undefined);
     this.chat.hold(false);
   }
 

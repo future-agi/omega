@@ -24,9 +24,13 @@ const PIECES_WITHIN_MS = 1_000;
 /** Longer than this without any turn that we know of: it may have been stopped. */
 const STOOD_STILL_MS = 250;
 
-/** Text, Backspace, an arrow without another key, the wheel. */
+/** Text, Backspace, an arrow without another key, the wheel, and no-button mouse motion. */
 const HARMLESS =
-  /^(?:[\p{L}\p{M}\p{N}\p{P}\p{S} \x7f]|\x1b\[[ABCD]|\x1b\[<6[45];\d{1,4};\d{1,4}M)+$/u;
+  /^(?:[\p{L}\p{M}\p{N}\p{P}\p{S} \x7f]|\x1b\[[ABCD]|\x1b\[<(?:35|6[45]);\d{1,5};\d{1,5}M)+$/u;
+
+/** With so many stream/thinking/tool events within so long, a single turn is actively streaming. */
+const STREAM_EVENTS = 2;
+const STREAM_WITHIN_MS = 2_000;
 
 let boxes = 0;
 let usualUntil = Number.NEGATIVE_INFINITY;
@@ -35,6 +39,9 @@ let turnAt = Number.NEGATIVE_INFINITY;
 let pieces: readonly number[] = [];
 /** When output came again after a pause that can have been a stop. */
 let wentOnAt = Number.NEGATIVE_INFINITY;
+let streamTicks: readonly number[] = [];
+/** When streaming/working activity resumed after a pause that could have been SIGSTOP/SIGCONT. */
+let streamWentOnAt = Number.NEGATIVE_INFINITY;
 
 /** A question is about to come up. Whoever asks calls it at that moment, before anything is drawn. */
 export function aroundAQuestion(): void {
@@ -67,12 +74,32 @@ export function commandPrinted(): void {
   pieces = [...pieces.slice(1 - MANY_PIECES), now];
 }
 
+/**
+ * Model streaming, reasoning, or tool execution made progress during the active turn.
+ * Uses the same anti-SIGCONT guard as {@link commandPrinted}: a burst right after a pause
+ * cannot mask that the process may have been stopped.
+ */
+export function streamActivity(): void {
+  const now = performance.now();
+  if (now - (streamTicks.at(-1) ?? Number.NEGATIVE_INFINITY) > STOOD_STILL_MS) {
+    streamWentOnAt = now;
+  }
+  streamTicks = [...streamTicks.slice(1 - STREAM_EVENTS), now];
+}
+
 /** A command has printed without pause until now. */
 const printsOn = (now: number): boolean =>
   pieces.length === MANY_PIECES &&
   now - pieces[0]! < PIECES_WITHIN_MS &&
   now - pieces.at(-1)! <= STOOD_STILL_MS &&
   now - wentOnAt > STOOD_STILL_MS;
+
+/** The active turn has been streaming/working continuously without a process pause. */
+const streamsOn = (now: number): boolean =>
+  streamTicks.length === STREAM_EVENTS &&
+  now - streamTicks[0]! < STREAM_WITHIN_MS &&
+  now - streamTicks.at(-1)! <= STREAM_WITHIN_MS &&
+  now - streamWentOnAt > STOOD_STILL_MS;
 
 /** Whether `read`, which has just come from the terminal, may be handed on now. Asked right before it is. */
 export function mayHandOnNow(read: string): boolean {
@@ -85,7 +112,7 @@ export function mayHandOnNow(read: string): boolean {
     !questionIsOnScreen() &&
     now > usualUntil &&
     now - lastQuestionAt() > AROUND_A_QUESTION_MS &&
-    ((manyWork && !stoodStill) || printsOn(now)) &&
+    ((manyWork && !stoodStill) || printsOn(now) || (streamsOn(now) && !stoodStill)) &&
     HARMLESS.test(read)
   );
 }

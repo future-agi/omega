@@ -192,7 +192,7 @@ See also [Workflows and durable runs](../../help/troubleshooting/workflows-and-d
 
 <details><summary>Source</summary>
 
-A throwing handler fails the run: `packages/core/src/workflow.ts:3332-3341`, `packages/core/src/workflow.ts:2029-2067`. A missing tool: `packages/core/src/tools.ts:584-590`, `packages/core/src/workflow.ts:2758-2761`. A checkpoint from another graph: `packages/core/src/workflow-graph-fingerprint.ts:57-74`. What a failed checkpoint re-runs: `packages/core/src/workflow.ts:1089-1106`, `packages/core/src/workflow.ts:4565-4576`.
+A throwing handler fails the run: `packages/core/src/workflow.ts:3332-3341`, `packages/core/src/workflow.ts:2029-2067`. A missing tool: `packages/core/src/tools.ts:588-594`, `packages/core/src/workflow.ts:2758-2761`. A checkpoint from another graph: `packages/core/src/workflow-graph-fingerprint.ts:57-74`. What a failed checkpoint re-runs: `packages/core/src/workflow.ts:1089-1106`, `packages/core/src/workflow.ts:4565-4576`.
 
 </details>
 

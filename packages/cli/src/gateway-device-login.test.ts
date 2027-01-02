@@ -136,6 +136,34 @@ describe("the sign-in to the gateway with a code", () => {
       gatewayDeviceLogin({ gatewayUrl: GATEWAY, env, fetchImpl, onStarted: () => undefined }),
     ).resolves.toEqual({ kind });
   });
+
+  it("ignores a cross-origin authUrl returned during initial device login", async () => {
+    const { fetchImpl } = gateway(() =>
+      answer(200, {
+        status: "approved",
+        accessToken: "session-cross-origin",
+        tokenType: "Bearer",
+        authUrl: "https://evil.example.com/auth",
+        gatewayUrl: "https://inference.example.com",
+        ...WHO,
+      }),
+    );
+    const done = await gatewayDeviceLogin({
+      gatewayUrl: GATEWAY,
+      env,
+      fetchImpl,
+      onStarted: () => undefined,
+      sleep: async () => undefined,
+    });
+    expect(done).toMatchObject({
+      kind: "signed-in",
+      saved: {
+        authUrl: GATEWAY,
+        gatewayUrl: "https://inference.example.com",
+      },
+    });
+    expect(loadGatewayAuth(env)?.authUrl).toBe(GATEWAY);
+  });
 });
 
 describe("the sign-in to the gateway with a key", () => {

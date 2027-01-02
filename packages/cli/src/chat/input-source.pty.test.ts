@@ -121,7 +121,9 @@ const paste = (text: string): string => `\u001b[200~${text.replaceAll("\n", "\r"
 describe("interactive line source (real PTY)", () => {
   it("completes a slash command on Tab, lists candidates on a second Tab, and recalls history with Up", async () => {
     const run = await drive([
-      ["wait", "Omega asks before it", 60], ["sleep", 1.5],
+      // Bracketed-paste mode is enabled by the line editor immediately before its first prompt. Waiting for that
+      // terminal control sequence avoids sending the first Tab while startup is still assembling the readline source.
+      ["wait", "\u001b[?2004h", 60],
       ["send", "/statusl\t"], ["wait", "/statusline", 5],       // only completion can produce 'ine'
       ["send", "\u0015"],
       // second Tab lists every candidate; /stats (an alias of /usage) is one only the list can print (TUI-B09: /stickers, which

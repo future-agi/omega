@@ -219,7 +219,7 @@ export function createDelegateSocietyWiring(controls = new SwarmControls(), live
   let teamWatchSink: TeamWatch | undefined;
   let signal: (() => AbortSignal | undefined) | undefined;
   let taskTreeHooks: (() => SocietyLaneTreeHooks | undefined) | undefined;
-  let moneyLimit: (() => boolean) | undefined, modelPlace: (() => boolean) | undefined; let beside: BesideTheChat | undefined, secretRead: ((source: string) => void) | undefined;
+  let moneyLimit: (() => boolean) | undefined, modelPlace: (() => boolean) | undefined; let beside: BesideTheChat | undefined, secretRead: ((source: string) => void) | undefined; let policy: SwarmCoordinatorPolicy = createSwarmCoordinatorPolicy({ enabled: false }); let tracker: SwarmTreeTracker | undefined;
   return {
     attachMemberBinding(next) { binding = next; },
     attachSocietyTreeSink(next, due) { treeSink = next; treeDue = due; },
@@ -237,7 +237,7 @@ export function createDelegateSocietyWiring(controls = new SwarmControls(), live
     memberToolResultSink: () => toolResultSink,
     teamWatchSink: () => teamWatchSink,
     signal: () => signal?.(),
-    taskTreeHooks: () => taskTreeHooks?.(), controls, attachBeside(next) { beside = next; }, beside: () => beside, live, attachSecretRead(next) { secretRead = next; }, secretRead: (source) => secretRead?.(source),
+    taskTreeHooks: () => taskTreeHooks?.(), controls, attachBeside(next) { beside = next; }, beside: () => beside, live, attachSecretRead(next) { secretRead = next; }, secretRead: (source) => secretRead?.(source), coordinatorPolicy: () => policy, setCoordinatorPolicy(next) { policy = typeof next === "boolean" ? createSwarmCoordinatorPolicy({ enabled: next }) : createSwarmCoordinatorPolicy(next); }, coordinatorDirective: (opts) => buildSwarmCoordinatorDirective({ policy, overrides: controls.getMemberRouteOverrides(), ...opts }), filterMainThreadTools: (tools, opts) => coordinatorAllowedTools(tools, policy, opts), swarmTreeTracker: (runId) => (tracker ??= createSwarmTreeTracker(runId ?? "swarm")), swarmTreeSnapshot: (nowMs) => tracker?.snapshot(nowMs),
   };
 }
 
@@ -420,7 +420,7 @@ export function createCooperativeDelegateSocietyTool(
   // when the operator asked for a team) instead of the generic tool card: the tool asks at the default
   // threshold (risk "high"), and its members' own tool calls still reach the same gate.
   const identity: ToolDefinition = {
-    ...engineIdentity, description: STARTS_AGENTS + nameTheParts() + PARTS_THAT_WRITE, inputSchema: withKeptFiles(schemaOfParts(withoutTask(engineIdentity.inputSchema))),
+    ...engineIdentity, description: STARTS_AGENTS + nameTheParts() + PARTS_THAT_WRITE, inputSchema: withMemberRoutingSchema(withKeptFiles(schemaOfParts(withoutTask(engineIdentity.inputSchema)))),
     annotations: withBuiltInToolIdentity("delegate_to_society", {
       ...engineIdentity.annotations,
       provenance: { kind: "local", source: DELEGATE_SOCIETY_TOOL_PROVENANCE_SOURCE },
@@ -445,7 +445,7 @@ export function createCooperativeDelegateSocietyTool(
       const readOnlyMcp = initialBinding === undefined ? [] : memberReadOnlyMcpTools(initialBinding.tools, allowReadOnlyMcp ? { allowReadOnlyMcp: true } : undefined);
       const prepared = prepareFanOutCall(rawGiven, context, wiring, options.provider, readOnlyMcp);
       const given = prepared.call;
-      const nobody = whyNobodyStarts(given, initialBinding?.writing?.places); if (nobody !== undefined) return { ok: false, error: nobody }; let input = withWholeParts(withTask(withNamedFiles(given))); const isFor = whatItIsFor(given), answers = new Map<string, string>();
+      const nobody = whyNobodyStarts(given, initialBinding?.writing?.places); if (nobody !== undefined) return { ok: false, error: nobody }; const childRoutePlan = extractAndStripChildRoutes(withWholeParts(withTask(withNamedFiles(given)))); let input = childRoutePlan.cleanedInput; const isFor = whatItIsFor(given), answers = new Map<string, string>();
       const sink = wiring?.societyTreeSink();
       const rawTask = (input as Record<string, JsonValue> | null | undefined)?.["task"];
       // DEFECT A, model-invoked leak. The tool stays MOUNTED (every surface-parity/composition
@@ -478,7 +478,7 @@ export function createCooperativeDelegateSocietyTool(
       const helperLimitMs = termination?.perSubtaskMs, teamLimitMs = termination?.maxWallClockMs;
       const tellParts = partsTeller(watch, input); const teamOver = announceTeam(watch, { kind: "forming", at: Date.now(), talk: true, atOnce: width, ...(helperLimitMs !== undefined ? { helperLimitMs } : {}), ...(teamLimitMs !== undefined ? { teamLimitMs } : {}) });
       const starts = createTeamStarts(); const hands = wiring?.controls.begin(); const joins: JoinSwarm | undefined = hands === undefined ? undefined : (children, options) => writing !== undefined ? writing.join(children, hands.control, options) : joinReaders(input, children, hands.control, options); if (joins !== undefined) hands?.opens(joins);
-      const binding = wiring?.memberBinding(); const level = delegationLevel.getStore() ?? 0;
+      const binding = wiring?.memberBinding(); const level = delegationLevel.getStore() ?? 0; const nestingMeta = resolveDelegationNesting(level); const routeCtx = createDelegationRouteContext({ wiring, binding, baseModel: binding?.baseAgent.model ?? options.provider.id, childRoutes: childRoutePlan.routes, childRoles: childRoutePlan.roles, nesting: nestingMeta });
       const helpers: CreateToolCapableSocietyMemberRunnerOptions | undefined = binding === undefined
         ? undefined
         : {
@@ -491,13 +491,13 @@ export function createCooperativeDelegateSocietyTool(
             ...(binding.toolCallBudget !== undefined
               ? { toolCallBudget: delegatedToolCallBudget(binding.toolCallBudget)! }
               : {}),
-            ...(writing !== undefined ? { memberCopies: writing.copyTools } : {}), ...(board !== undefined ? { board } : {}), ...(watch !== undefined ? { watch } : {}), ...(isFor !== undefined ? { isFor } : {}), onAnswer: (part, text) => answers.set(part, text), onAsks: (part) => starts.ready(part),
+            ...(writing !== undefined ? { memberCopies: writing.copyTools } : {}), ...(board !== undefined ? { board } : {}), ...(watch !== undefined ? { watch } : {}), ...(isFor !== undefined ? { isFor } : {}), onAnswer: (part, text) => answers.set(part, text), onAsks: (part) => starts.ready(part), ...routeCtx.runnerOptions((info) => hand?.recordPartRoute(info.subtaskId, info)),
             onToolResult: (event) => {
               bridge?.onMemberToolResult(event);
               if (writing?.tells(event) !== false) toolResultSink?.(event);
             },
           };
-      const plainRunner = helpers === undefined ? undefined : createToolCapableSocietyMemberRunner(helpers), ownRunner = plainRunner === undefined || writing === undefined ? plainRunner : writing.inTheCopy(plainRunner), hand = binding === undefined || helpers === undefined || level > 0 ? undefined : await swarmInHand({ wiring, binding, helpers, board, reader: writing === undefined ? plainRunner : readerBeside(helpers), ...(writing === undefined || joins === undefined ? {} : { joins }), screen: { onWorktree, ...(bridge === undefined ? {} : { onMessage: bridge.onMessage }) }, given, input, watch, limitMs: helperLimitMs, widthOf: (agents, asked) => widthForParts(agents, wiring?.hasMoneyLimit() === true || spendBudgetLedgerForProvider(options.provider) !== undefined, process.env, asked, wiring?.isOnThisComputer?.() === true), tell: (event) => { bridge?.onTreeStreamEvent(event); streamSink?.(event); } }), runner = ownRunner === undefined || hand === undefined ? ownRunner : hand.hears(ownRunner);
+      const plainRunner = helpers === undefined ? undefined : createToolCapableSocietyMemberRunner(helpers), ownRunner = plainRunner === undefined || writing === undefined ? plainRunner : writing.inTheCopy(plainRunner), hand = binding === undefined || helpers === undefined || level > 0 ? undefined : await swarmInHand({ wiring, binding, helpers, board, reader: writing === undefined ? plainRunner : readerBeside(helpers), ...(writing === undefined || joins === undefined ? {} : { joins }), screen: { onWorktree, ...(bridge === undefined ? {} : { onMessage: bridge.onMessage }) }, given, input, watch, limitMs: helperLimitMs, ...(nestingMeta.parentId !== undefined ? { parentId: nestingMeta.parentId } : {}), depth: nestingMeta.depth, routeForPart: routeCtx.routeForPart, widthOf: (agents, asked) => widthForParts(agents, wiring?.hasMoneyLimit() === true || spendBudgetLedgerForProvider(options.provider) !== undefined, process.env, asked, wiring?.isOnThisComputer?.() === true), tell: (event) => { bridge?.onTreeStreamEvent(event); streamSink?.(event); } }), runner = ownRunner === undefined || hand === undefined ? ownRunner : hand.hears(ownRunner);
       // The runner routes member model calls through the SAME provider the chat runtime uses, so
       // when that provider is bound to a hard spend ledger the executor provably participates in it.
       const ledgerId = runner !== undefined ? spendBudgetLedgerForProvider(options.provider)?.id : undefined;
@@ -515,7 +515,7 @@ export function createCooperativeDelegateSocietyTool(
         ...(runner !== undefined ? { workerExecutor: runner } : {}),
         ...(ledgerId !== undefined ? { workerExecutorSpendLedgerId: ledgerId } : {}),
         ...(bridge !== undefined || streamSink !== undefined || watch !== undefined || hand !== undefined
-          ? { onSocietyEvent: (event: SocietyTreeStreamEvent) => { tellParts(event.runId); const told = hand?.passes(event) ?? event; bridge?.onTreeStreamEvent(told); streamSink?.(told); } }
+          ? { onSocietyEvent: (event: SocietyTreeStreamEvent) => { tellParts(event.runId); const routed = routeCtx.enrichEvent(event); const told = hand?.passes(routed) ?? routed; wiring?.swarmTreeTracker?.(told.runId).applyStreamEvent(told); bridge?.onTreeStreamEvent(told); streamSink?.(told); } }
           : {}),
         ...(turnSignal !== undefined ? { signal: turnSignal } : {}),
         ...(laneHooks !== undefined || hand !== undefined
@@ -721,7 +721,7 @@ interface SwarmOfCall {
   readonly watch: TeamWatch | undefined;
   readonly limitMs: number | undefined;
   readonly widthOf: (agents: number, asked: number | undefined) => number;
-  readonly tell: (event: SocietyTreeStreamEvent) => void;
+  readonly tell: (event: SocietyTreeStreamEvent) => void; readonly parentId?: string; readonly depth?: number; readonly routeForPart?: (partId: string, role?: string) => { readonly model?: string; readonly effort?: SwarmEffortLevel; readonly role?: string } | undefined;
 }
 
 /** An agent that joins beside a team that writes only reads, in the person's folder: the copies and the messages are the team's. */
@@ -767,7 +767,7 @@ async function swarmInHand(of: SwarmOfCall): Promise<SwarmInHand | undefined> {
     lanes: wiring.taskTreeHooks(),
     signal: () => wiring.signal(),
     secretRead: wiring.secretRead,
-    agentLimitMs: of.limitMs,
+    agentLimitMs: of.limitMs, ...(of.parentId !== undefined ? { parentId: of.parentId } : {}), ...(of.depth !== undefined ? { depth: of.depth } : {}), ...(of.routeForPart !== undefined ? { routeForPart: of.routeForPart } : {}),
   });
 }
 
@@ -961,4 +961,305 @@ function withSwarmReceiptFields(
     extra["autoDecomposed"] = true;
   }
   return Object.keys(extra).length === 0 ? result : { ...result, ...extra };
+}
+
+// Per-worker model & effort routing, Coordinator-First policy, and recursive SwarmTreeNode tracking (at EOF so cited lines stay stable).
+import {
+  buildSwarmCoordinatorDirective,
+  coordinatorAllowedTools,
+  createSwarmCoordinatorPolicy,
+  createSwarmTreeTracker,
+  normalizeSwarmEffort,
+  resolveSwarmMemberRoute,
+  SWARM_EFFORT_LEVELS,
+  type ResolvedSwarmMemberRoute,
+  type SwarmCoordinatorPolicy,
+  type SwarmEffortLevel,
+  type SwarmMemberRouteOverride,
+  type SwarmProviderCandidate,
+  type SwarmTreeSnapshot,
+  type SwarmTreeTracker,
+} from "@omega/core/society-coordination";
+import {
+  currentMemberNestingParent,
+  type MemberExecutionRouteInfo,
+  type MemberRouteResolutionInput,
+} from "../society/tool-member-runner.js";
+
+/** Per-worker model pool & lazy provider registration hooks merged into `DelegateSocietyMemberBinding`. */
+export interface DelegateSocietyMemberBinding {
+  readonly availableProviders?: readonly SwarmProviderCandidate[];
+  readonly baseEffort?: string;
+  readonly crossFamilyVerifier?: boolean;
+  readonly ensureModelProvider?: (modelId: string) => Promise<boolean> | boolean;
+  readonly onModelFallback?: (info: { readonly assignee: string; readonly desiredModel: string; readonly fallbackModel: string }) => void;
+  readonly roleAwareRouting?: boolean;
+}
+
+/** Coordinator-First policy & live `SwarmTreeNode` snapshot hooks merged into `ChatDelegateSocietyWiring`. */
+export interface ChatDelegateSocietyWiring {
+  coordinatorPolicy?(): SwarmCoordinatorPolicy;
+  setCoordinatorPolicy?(policy: Partial<SwarmCoordinatorPolicy> | boolean): void;
+  coordinatorDirective?(options?: {
+    readonly baseModel?: string;
+    readonly availableProviders?: readonly SwarmProviderCandidate[];
+  }): string;
+  filterMainThreadTools?(
+    tools: readonly ToolDefinition[],
+    options?: { readonly includeLightweightInspect?: boolean },
+  ): ToolDefinition[];
+  swarmTreeTracker?(runId?: string): SwarmTreeTracker;
+  swarmTreeSnapshot?(nowMs?: number): SwarmTreeSnapshot | undefined;
+}
+
+/** Extend `delegate_to_society` children items schema with optional per-worker `model` and `effort`. */
+function withMemberRoutingSchema(schema: ToolDefinition["inputSchema"]): ToolDefinition["inputSchema"] {
+  const properties = ownField(schema, "properties");
+  if (properties === null || typeof properties !== "object" || Array.isArray(properties)) return schema;
+  const children = ownField(properties, "children");
+  if (children === null || typeof children !== "object" || Array.isArray(children)) return schema;
+  const items = ownField(children, "items");
+  if (items === null || typeof items !== "object" || Array.isArray(items)) return schema;
+  const itemProps = ownField(items, "properties");
+  if (itemProps === null || typeof itemProps !== "object" || Array.isArray(itemProps)) return schema;
+  return {
+    ...schema,
+    properties: {
+      ...properties,
+      children: {
+        ...children,
+        items: {
+          ...items,
+          properties: {
+            ...itemProps,
+            model: {
+              type: "string",
+              minLength: 1,
+              description:
+                "Optional model id for this worker (e.g. a fast-tier model for exploration or cross-family model for verification). Omit for role-aware routing.",
+            },
+            effort: {
+              type: "string",
+              enum: [...SWARM_EFFORT_LEVELS],
+              description:
+                "Optional reasoning effort for this worker (default: high for implementer/verifier/architect/reviewer, medium for researcher, low for explorer/reader/docs).",
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
+/** Extract explicit per-child `model` & `effort` overrides and strip them before core`s strict schema check. */
+function extractAndStripChildRoutes(input: JsonObject): {
+  readonly cleanedInput: JsonObject;
+  readonly routes: ReadonlyMap<string, SwarmMemberRouteOverride>;
+  readonly roles: ReadonlyMap<string, string>;
+} {
+  const rawChildren = ownField(input, "children");
+  if (!Array.isArray(rawChildren)) {
+    return { cleanedInput: input, routes: new Map(), roles: new Map() };
+  }
+  const routes = new Map<string, SwarmMemberRouteOverride>();
+  const roles = new Map<string, string>();
+  let strippedAny = false;
+  const cleanedChildren: JsonValue[] = rawChildren.map((entry, idx) => {
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return entry;
+    const obj = entry as JsonObject;
+    const rawModel = ownField(obj, "model");
+    const rawEffort = ownField(obj, "effort");
+    const model = typeof rawModel === "string" && rawModel.trim().length > 0 ? rawModel.trim() : undefined;
+    const effort = normalizeSwarmEffort(typeof rawEffort === "string" ? rawEffort : undefined);
+    const id = wordsAt(obj, "id") ?? `part-${idx + 1}`;
+    const roleVal = wordsAt(obj, "role");
+    if (roleVal !== undefined) roles.set(id, roleVal);
+    if (model !== undefined || effort !== undefined) {
+      routes.set(id, {
+        ...(model !== undefined ? { model } : {}),
+        ...(effort !== undefined ? { effort } : {}),
+      });
+    }
+    if (Object.hasOwn(obj, "model") || Object.hasOwn(obj, "effort")) {
+      strippedAny = true;
+      const copy: Record<string, JsonValue> = {};
+      for (const [k, v] of Object.entries(obj)) {
+        if (k !== "model" && k !== "effort") copy[k] = v;
+      }
+      return copy;
+    }
+    return entry;
+  });
+  return {
+    cleanedInput: strippedAny ? { ...input, children: cleanedChildren } : input,
+    routes,
+    roles,
+  };
+}
+
+function resolveDelegationNesting(level: number): {
+  readonly depth: number;
+  readonly parentId?: string;
+} {
+  const parent = currentMemberNestingParent();
+  if (parent !== undefined) {
+    return { depth: parent.depth + 1, parentId: parent.parentId };
+  }
+  return { depth: level };
+}
+
+function createDelegationRouteContext(params: {
+  readonly wiring: ChatDelegateSocietyWiring | undefined;
+  readonly binding: DelegateSocietyMemberBinding | undefined;
+  readonly baseModel: string;
+  readonly childRoutes: ReadonlyMap<string, SwarmMemberRouteOverride>;
+  readonly childRoles: ReadonlyMap<string, string>;
+  readonly nesting: { readonly depth: number; readonly parentId?: string };
+}): {
+  readonly routeForPart: (partId: string, role?: string) => ResolvedSwarmMemberRoute | undefined;
+  readonly runnerOptions: (
+    onResolved?: (info: MemberExecutionRouteInfo) => void,
+  ) => Partial<CreateToolCapableSocietyMemberRunnerOptions>;
+  readonly enrichEvent: (event: SocietyTreeStreamEvent) => SocietyTreeStreamEvent;
+} {
+  const resolvedByPart = new Map<string, ResolvedSwarmMemberRoute>();
+  let implementerModel: string | undefined;
+  for (const [partId, partRole] of params.childRoles) {
+    if (/^(?:implement|implementer|builder|coder|engineer|fix|fixer|backend|frontend)$/iu.test(partRole)) {
+      implementerModel = params.childRoutes.get(partId)?.model ?? params.baseModel;
+      break;
+    }
+  }
+
+  const binding = ownField(params, "binding");
+  const bindingRoleAwareRouting =
+    binding !== undefined ? ownField(binding, "roleAwareRouting") === true : false;
+  const bindingAvailableProviders =
+    binding !== undefined ? ownField(binding, "availableProviders") : undefined;
+  const bindingBaseEffort = binding !== undefined ? ownField(binding, "baseEffort") : undefined;
+  const bindingCrossFamilyVerifier =
+    binding !== undefined ? ownField(binding, "crossFamilyVerifier") : undefined;
+  const bindingEnsureModelProvider =
+    binding !== undefined ? ownField(binding, "ensureModelProvider") : undefined;
+  const bindingOnModelFallback =
+    binding !== undefined ? ownField(binding, "onModelFallback") : undefined;
+
+  const hasExplicitOrConfiguredRouting = (): boolean => {
+    const overrides = params.wiring?.controls.getMemberRouteOverrides();
+    return (
+      params.childRoutes.size > 0 ||
+      bindingRoleAwareRouting ||
+      (overrides !== undefined && Object.keys(overrides).length > 0) ||
+      (bindingAvailableProviders !== undefined && bindingAvailableProviders.length > 0)
+    );
+  };
+
+  const resolveFor = (input: {
+    readonly memberId?: string;
+    readonly subtaskId: string;
+    readonly role?: string;
+    readonly baseModel?: string;
+  }): ResolvedSwarmMemberRoute => {
+    const explicit = params.childRoutes.get(input.subtaskId);
+    const controlsOverrides = params.wiring?.controls.getMemberRouteOverrides();
+    const knownRole = input.role ?? params.childRoles.get(input.subtaskId);
+    const route = resolveSwarmMemberRoute({
+      ...(input.memberId !== undefined ? { memberId: input.memberId } : {}),
+      ...(knownRole !== undefined ? { role: knownRole } : {}),
+      ...(explicit?.model !== undefined ? { model: explicit.model } : {}),
+      ...(explicit?.effort !== undefined ? { effort: explicit.effort } : {}),
+      baseModel: input.baseModel ?? params.baseModel,
+      ...(bindingBaseEffort !== undefined ? { baseEffort: bindingBaseEffort } : {}),
+      ...(controlsOverrides !== undefined ? { overrides: controlsOverrides } : {}),
+      ...(bindingAvailableProviders !== undefined
+        ? { availableProviders: bindingAvailableProviders }
+        : {}),
+      ...(bindingCrossFamilyVerifier !== undefined
+        ? { crossFamilyVerifier: bindingCrossFamilyVerifier }
+        : {}),
+      ...(implementerModel !== undefined ? { implementerModel } : {}),
+    });
+    if (route.role === "implementer" && implementerModel === undefined) {
+      implementerModel = route.model;
+    }
+    resolvedByPart.set(input.subtaskId, route);
+    return route;
+  };
+
+  return {
+    routeForPart: (partId, role) => {
+      const existing = resolvedByPart.get(partId);
+      if (existing !== undefined) return existing;
+      if (!hasExplicitOrConfiguredRouting()) return undefined;
+      return resolveFor({ subtaskId: partId, ...(role !== undefined ? { role } : {}) });
+    },
+    runnerOptions: (onResolved) => {
+      const active = hasExplicitOrConfiguredRouting();
+      return {
+        ...(params.nesting.parentId !== undefined ? { parentId: params.nesting.parentId } : {}),
+        depth: params.nesting.depth,
+        ...(bindingAvailableProviders !== undefined
+          ? { availableProviders: bindingAvailableProviders }
+          : {}),
+        ...(bindingEnsureModelProvider !== undefined
+          ? { ensureModelProvider: bindingEnsureModelProvider }
+          : {}),
+        ...(bindingOnModelFallback !== undefined
+          ? { onModelFallback: bindingOnModelFallback }
+          : {}),
+        ...(params.wiring !== undefined
+          ? { routeOverrides: () => params.wiring!.controls.getMemberRouteOverrides() }
+          : {}),
+        ...(active
+          ? {
+              roleAwareRouting: true,
+              resolveMemberRoute: (req: MemberRouteResolutionInput) =>
+                resolveFor({
+                  memberId: req.memberId,
+                  subtaskId: req.subtaskId,
+                  role: req.role,
+                  baseModel: req.baseModel,
+                }),
+            }
+          : {}),
+        onMemberRouteResolved: (info) => {
+          onResolved?.(info);
+        },
+      };
+    },
+    enrichEvent: (event) => {
+      const md = event.metadata ?? {};
+      const subtaskId = metaString(md, "subtaskId");
+      const memberId = metaString(md, "memberId");
+      const role = metaString(md, "role");
+      const existingDepth = ownField(md, "depth");
+      const existingParent = metaString(md, "parentId");
+      const route =
+        subtaskId !== undefined
+          ? (resolvedByPart.get(subtaskId) ??
+            (hasExplicitOrConfiguredRouting()
+              ? resolveFor({
+                  subtaskId,
+                  ...(memberId !== undefined ? { memberId } : {}),
+                  ...(role !== undefined ? { role } : {}),
+                })
+              : undefined))
+          : undefined;
+      const patch: Record<string, JsonValue> = {};
+      if (ownField(md, "model") === undefined && route !== undefined) patch["model"] = route.model;
+      if (ownField(md, "effort") === undefined && route !== undefined) patch["effort"] = route.effort;
+      if (ownField(md, "role") === undefined && route !== undefined) patch["role"] = route.role;
+      if (existingDepth === undefined) {
+        patch["depth"] =
+          event.kind === "agent.society.expanded"
+            ? params.nesting.depth
+            : params.nesting.depth + (memberId !== undefined && params.nesting.parentId === undefined ? 0 : 0);
+      }
+      if (existingParent === undefined && params.nesting.parentId !== undefined) {
+        patch["parentId"] = params.nesting.parentId;
+      }
+      if (Object.keys(patch).length === 0) return event;
+      return { ...event, metadata: { ...md, ...patch } };
+    },
+  };
 }

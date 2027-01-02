@@ -4,23 +4,23 @@
   "docs": {
     "docs/public-docs/components/tools.md": {
       "packages/core/src/agent-toolkit.ts:215-228": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "762683f6da45" }],
-      "packages/core/src/framework.ts:5515-5527": [{ "text": "...(base.history !== undefined || options.history !== undefined ? { history: options.history ?? base.history } : {}),", "sha": "06b54af3dcc1" }],
+      "packages/core/src/framework.ts:5528-5540": [{ "text": "...(base.history !== undefined || options.history !== undefined ? { history: options.history ?? base.history } : {}),", "sha": "06b54af3dcc1" }],
       "packages/core/src/mcp.ts:4577-4620": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "de724f9b645b" }],
       "packages/core/src/openapi.ts:2066-2090": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "78a1cf675f31" }],
       "packages/core/src/openapi.ts:384-396": [{ "text": "const operationPolicy = context.classifyOperation?.(info);", "sha": "ef4365fbe59e" }],
-      "packages/core/src/runtime.ts:7281-7308": [{ "text": "finalizationPending = true;", "sha": "2ecfecf89de5" }],
-      "packages/core/src/runtime.ts:7310-7350": [{ "text": "completionAuditActive,", "sha": "440571ee06bc" }],
-      "packages/core/src/runtime.ts:7356-7365": [{ "text": "const sharedBudgetDenied = options.toolCallBudget !== undefined", "sha": "e28e5ed54ce0" }],
-      "packages/core/src/runtime.ts:7370-7413": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
-      "packages/core/src/runtime.ts:7414-7462": [{ "text": "content: JSON.stringify(result.content)", "sha": "7ad6bdc6752a" }],
-      "packages/core/src/runtime.ts:7699-7714": [{ "text": "// reading a schema error about fields it did send.", "sha": "26c8e38338ff" }],
-      "packages/core/src/runtime.ts:7801-7847": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "5d78ec49c021" }],
-      "packages/core/src/runtime.ts:7918-7975": [{ "text": "}", "sha": "f5d8cef8078c" }],
-      "packages/core/src/runtime.ts:8002-8050": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "8d05760ee97b" }],
-      "packages/core/src/runtime.ts:8609-8669": [{ "text": "await settleAbortedPreExecutionStart(error);", "sha": "f592778cddb2" }],
-      "packages/core/src/runtime.ts:8725-8734": [{ "text": "let result: ToolResult, toolEffect: ToolEffectDisposition = \"confirmed_no_effect\", nextStillRunning = false; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "7d7031bda4bc" }],
-      "packages/core/src/tools.ts:634-654": [{ "text": "if (tool && this.options.validateInput) {", "sha": "530d7c99554f" }],
-      "packages/core/src/tools.ts:943-948": [{ "text": "const failed: ToolResult = {", "sha": "e864a5483ca5" }]
+      "packages/core/src/runtime.ts:7280-7310": [{ "text": "finalizationPending = true;", "sha": "a44991e77b15" }],
+      "packages/core/src/runtime.ts:7312-7352": [{ "text": "completionAuditActive,", "sha": "440571ee06bc" }],
+      "packages/core/src/runtime.ts:7358-7367": [{ "text": "const sharedBudgetDenied = options.toolCallBudget !== undefined", "sha": "e28e5ed54ce0" }],
+      "packages/core/src/runtime.ts:7372-7415": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
+      "packages/core/src/runtime.ts:7416-7464": [{ "text": "content: JSON.stringify(result.content)", "sha": "7ad6bdc6752a" }],
+      "packages/core/src/runtime.ts:7701-7716": [{ "text": "// reading a schema error about fields it did send.", "sha": "26c8e38338ff" }],
+      "packages/core/src/runtime.ts:7803-7849": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "5d78ec49c021" }],
+      "packages/core/src/runtime.ts:7920-7977": [{ "text": "}", "sha": "f5d8cef8078c" }],
+      "packages/core/src/runtime.ts:8004-8052": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "8d05760ee97b" }],
+      "packages/core/src/runtime.ts:8611-8671": [{ "text": "await settleAbortedPreExecutionStart(error);", "sha": "36ba3c3c6ecf" }],
+      "packages/core/src/runtime.ts:8725-8734": [{ "text": "}, ...withNestedToolCallRunner({ withheldToolNames, run: (nested, args, sequence, nestedContext) => runNestedRuntimeToolCall({ outerCallId: call.id, getRegistry: () => typeof nested !== \"string\" && (verifyBeforeFinishMax > 0 || verifyGate !== undefined) ? verificationObservingRegistry(this.tools, nested, observeVerificationExecution) : this.tools, timeoutMs: this.toolTimeoutMs, limiter: toolCallLimiter, turn, withheldToolNames, checkNestedAvailability: availability.checkNestedAvailability, middleware: typeof nested !== \"string\" && this.tools.get(nested.name) === nested ? this.callControls.middleware : this.hostMiddleware, middlewareContext: middlewareContext(turn), unedited: uneditedCalls.has(callIndex), approve: (tool, nestedCall) => this.resolveToolApproval(tool, nestedCall, context, runSignal), preActionAuthorizer: this.preActionAuthorizer, runContext: context, signal: runSignal, syscall: this.syscallTable !== undefined && this.syscallPrincipal !== undefined ? { table: this.syscallTable, principal: this.syscallPrincipal, taskId: sessionId, agentId: agent.id } : undefined, trace: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind, data)) }, nested, args, sequence, nestedContext) }) // A call this tool makes to another tool (a composite's step) goes through this loop's checks, as the model's own call of it would (nested-tool-call.ts).", "sha": "13de854b2379" }],
+      "packages/core/src/tools.ts:638-658": [{ "text": "if (tool && this.options.validateInput) {", "sha": "530d7c99554f" }],
+      "packages/core/src/tools.ts:993-998": [{ "text": "const failed: ToolResult = {", "sha": "e864a5483ca5" }]
     }
   }
 }

@@ -11,7 +11,8 @@ const savedForceColor = vi.hoisted(() => {
 
 import { render } from "ink-testing-library";
 import { NOTHING_RUNS, ONE_ROW_FROM_COLUMNS } from "../bottom-rows.js";
-import { StatusBar, cacheExpiryWarning, fmtTokens, fmtCost, permissionModeChipLabel, shortWorkspacePath, workspaceStatusLabel } from "./StatusBar.js";
+import { createActiveGoalSnapshot } from "@omega/core/goal-loop-policy";
+import { activeGoalStatusBadge, StatusBar, cacheExpiryWarning, fmtTokens, fmtCost, permissionModeChipLabel, shortWorkspacePath, workspaceStatusLabel } from "./StatusBar.js";
 import { defaultTuiTheme } from "../theme.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import type { TuiStatus } from "../types.js";
@@ -602,5 +603,50 @@ describe("the name of a model in the bottom line", () => {
     expect(modelLabel("claude-opus-5-6")).toBe("opus-5-6");
     expect(modelOnScreen({ model: "claude-opus-5-6" })).toBe("Opus 5.6");
     expect(modelLabel("claude-3-5-sonnet-20241022")).toBe("3-5-sonnet-20241022");
+  });
+});
+
+describe("StatusBar persistent GOAL badge", () => {
+  it("shows compact GOAL badge ONLY when active/verifying/paused/recovering and fits 80x24, 140x42, and 240x55", () => {
+    expect(activeGoalStatusBadge(undefined)).toBeUndefined();
+    expect(activeGoalStatusBadge(createActiveGoalSnapshot({ objective: "done", status: "completed" }))).toBeUndefined();
+    expect(activeGoalStatusBadge(createActiveGoalSnapshot({ objective: "stopped", status: "stopped" }))).toBeUndefined();
+
+    const activeGoal = createActiveGoalSnapshot({
+      objective: "Migrate checkout routes",
+      status: "active",
+      iteration: 4,
+      maxIterations: 12,
+      milestones: [
+        { id: "m1", label: "a", status: "completed" },
+        { id: "m2", label: "b", status: "pending" },
+      ],
+    });
+    for (const cols of [80, 140, 240]) {
+      const { lastFrame } = render(
+        <StatusBar
+          theme={defaultTuiTheme}
+          status={baseStatus({ mode: "default", contextUsed: 42000, contextMax: 100000, activeGoal })}
+          columns={cols}
+        />,
+      );
+      const frame = plain(lastFrame() ?? "");
+      expect(frame).toContain("● GOAL");
+      for (const line of frame.split("\n")) {
+        expect(line.length).toBeLessThanOrEqual(cols);
+      }
+    }
+
+    const pausedGoal = createActiveGoalSnapshot({ objective: "Migrate checkout routes", status: "paused", iteration: 4 });
+    const paused = render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({ mode: "default", activeGoal: pausedGoal })} columns={80} />,
+    );
+    expect(plain(paused.lastFrame() ?? "")).toMatch(/○ (?:GOAL )?PAUSED/);
+
+    const verifyingGoal = createActiveGoalSnapshot({ objective: "Migrate checkout routes", status: "verifying", iteration: 4 });
+    const verifying = render(
+      <StatusBar theme={defaultTuiTheme} status={baseStatus({ mode: "default", activeGoal: verifyingGoal })} columns={80} />,
+    );
+    expect(plain(verifying.lastFrame() ?? "")).toMatch(/◇ (?:GOAL )?VERIFY/);
   });
 });

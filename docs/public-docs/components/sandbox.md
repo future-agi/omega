@@ -244,7 +244,7 @@ The read reached the `LocalSandbox`, so its root and protected paths still appli
 
 <details><summary>Source</summary>
 
-The interface (`packages/core/src/types.ts:2458-2537`). Which members each class implements (`packages/core/src/sandbox.ts:653-681`, `packages/core/src/sandbox.ts:1136`, `packages/core/src/sandbox.ts:1618-1907`, `packages/core/src/sandbox.ts:2869-2951`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:10084-10110`).
+The interface (`packages/core/src/types.ts:2458-2537`). Which members each class implements (`packages/core/src/sandbox.ts:653-681`, `packages/core/src/sandbox.ts:1136`, `packages/core/src/sandbox.ts:1618-1907`, `packages/core/src/sandbox.ts:2869-2951`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:10086-10112`).
 
 </details>
 
@@ -290,7 +290,7 @@ file: buy milk
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6764-6794`); `NoopSandbox` (`packages/core/src/sandbox.ts:649-681`); the `mode` values (`packages/core/src/types.ts:1356-1363`); the `agent()` default (`packages/core/src/framework.ts:7668`).
+`createSandbox` (`packages/core/src/sandbox.ts:6764-6794`); `NoopSandbox` (`packages/core/src/sandbox.ts:649-681`); the `mode` values (`packages/core/src/types.ts:1356-1363`); the `agent()` default (`packages/core/src/framework.ts:7685`).
 
 </details>
 

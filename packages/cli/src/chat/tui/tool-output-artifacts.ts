@@ -29,8 +29,14 @@ export const TOOL_OUTPUT_DIRECTORY = "tool-output";
 
 /** Keep the in-memory settled card bounded; the complete body lives in the sibling artifact file. */
 const MAX_CARD_TEXT_CHARS = 16_384;
+/** Compact preview length for older cards within {@link CARDS_WITH_TEXT}; the complete body lives in `outputPath`. */
+const OLDER_CARD_PREVIEW_CHARS = 1_024;
+/** Newest cards that retain full capped `output` and `raw` text in session metadata; older cards keep compact previews. */
+const RECENT_FULL_CARDS = 24;
 /** So many of the newest cards keep their text in the saved chat too. An older one has it in its file. */
 const CARDS_WITH_TEXT = 200;
+const detachArtifactText = (value: string): string =>
+  value.length === 0 ? "" : Buffer.from(value, "utf16le").toString("utf16le");
 export const CHAT_TOOL_OUTPUTS_METADATA_KEY = "chatToolOutputArtifacts";
 
 export interface WrittenToolOutput {
@@ -61,10 +67,17 @@ function safeSegment(value: string): string {
 /** Ends a text that was cut here before: it is not cut a second time. */
 const CUT_CARD_TEXT = /\n…\(\d{1,15} chars truncated\)$/u;
 
-function capCardText(value: string | undefined): string | undefined {
-  if (value === undefined || value.length <= MAX_CARD_TEXT_CHARS) return value;
-  if (value.length <= MAX_CARD_TEXT_CHARS + 40 && regExpTest(CUT_CARD_TEXT, value)) return value;
-  return `${value.slice(0, MAX_CARD_TEXT_CHARS)}\n…(${value.length - MAX_CARD_TEXT_CHARS} chars truncated)`;
+function capCardText(value: string | undefined, maxChars = MAX_CARD_TEXT_CHARS): string | undefined {
+  if (value === undefined || value.length <= maxChars) return value;
+  if (value.length <= maxChars + 40 && regExpTest(CUT_CARD_TEXT, value)) return value;
+  return `${detachArtifactText(value.slice(0, maxChars))}\n…(${value.length - maxChars} chars truncated)`;
+}
+
+function compactOlderCard(card: StoredToolOutputArtifact): StoredToolOutputArtifact {
+  const output = capCardText(card.output, OLDER_CARD_PREVIEW_CHARS);
+  if (card.raw === undefined && output === card.output) return card;
+  const { raw: _raw, ...rest } = card;
+  return { ...rest, ...(output === undefined ? {} : { output }) };
 }
 
 /** The directory one chat session's long tool outputs are written to, below `outputRoot`. */
@@ -717,11 +730,13 @@ function saveCards(store: DurableRunStore, recordId: string, waiting: WaitingCar
 function withoutOldText(
   cards: readonly StoredToolOutputArtifact[],
 ): readonly StoredToolOutputArtifact[] {
-  return cards.map((card, index) =>
-    index >= cards.length - CARDS_WITH_TEXT || (card.output === undefined && card.raw === undefined)
-      ? card
-      : withoutText(card),
-  );
+  const fullStart = cards.length - RECENT_FULL_CARDS;
+  const textStart = cards.length - CARDS_WITH_TEXT;
+  return cards.map((card, index) => {
+    if (index >= fullStart) return card;
+    if (index >= textStart) return compactOlderCard(card);
+    return card.output === undefined && card.raw === undefined ? card : withoutText(card);
+  });
 }
 
 /** The saved cards as they stand in the record. The store knows an entry that did not change, so it is not made anew here. */

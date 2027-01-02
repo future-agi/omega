@@ -48,6 +48,7 @@ export type TuiSlashAction =
   | { readonly kind: "messageBox"; readonly mode: TuiSwitchCommandMode }
   /** Without `speed` the list opens; "status" only says it. */
   | { readonly kind: "scrollSpeed"; readonly speed?: number | "usual" | "status" }
+  | { readonly kind: "mouse"; readonly mode: "on" | "off" | "toggle" | "status" }
   | { readonly kind: "editor"; readonly name: string }
   /** "Search this chat" of the menu, also `/find` and `/search`. `text`: the whole line, for the list that the backend makes. */
   | { readonly kind: "find"; readonly words: string; readonly text: string }
@@ -162,6 +163,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/focus", summary: "keep the latest answer, failures, and edited files in view — /focus on|off|status", usage: "/focus [on|off|status]", acceptsArgs: true },
   { name: "/message-box", summary: "keep the message box at the bottom while the chat scrolls, or let the terminal scroll — on|off", usage: "/message-box [on|off|status]", acceptsArgs: true },
   { name: "/scroll-speed", summary: "how far the chat moves for a step of the wheel — 1 to 10 rows", usage: "/scroll-speed [1-10|usual|status]", acceptsArgs: true },
+  { name: "/mouse", summary: "toggle mouse capture (off lets your terminal select & copy natively)", usage: "/mouse [on|off|status]", acceptsArgs: true },
   { name: "/editor", summary: "choose where your code opens when you click on a file", usage: "/editor [cursor|vscode|zed|vim|none]", acceptsArgs: true },
   { name: "/resume", summary: "pick up a past conversation" },
   { name: "/continue", summary: "resume cancelled work, or pick a past conversation" },
@@ -555,6 +557,7 @@ const TUI_ARGUMENT_HINTS: Readonly<Record<string, string>> = {
   "/focus": "/focus [on|off|status]",
   "/message-box": "/message-box [on|off|status]",
   "/scroll-speed": "/scroll-speed [1-10|usual|status]",
+  "/mouse": "/mouse [on|off|status]",
   "/editor": "/editor [cursor|vscode|zed|vim|none]",
   "/access": "/access [on|off|status]",
   "/ime": "/ime [on|off|status]",
@@ -895,6 +898,11 @@ function resolveBuiltinTuiSlash(line: string): TuiSlashAction {
       if (word === undefined) return { kind: "scrollSpeed" };
       const speed = word === "usual" || word === "status" ? word : /^\d{1,2}$/u.test(word) ? scrollSpeedIn(Number(word)) : undefined;
       return speed === undefined || words.length > 1 ? usageAction("/scroll-speed", trimmed) : { kind: "scrollSpeed", speed };
+    }
+    case "/mouse": {
+      if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
+      const mode = parseSwitchArgument(trimmed);
+      return mode !== undefined ? { kind: "mouse", mode } : usageAction("/mouse", trimmed);
     }
     case "/editor":
       return { kind: "editor", name: slashArgTail(trimmed).toLowerCase() };
@@ -1241,6 +1249,8 @@ export interface TuiSubmitHandlers {
   readonly messageBox?: (mode: TuiSwitchCommandMode) => void;
   /** `/scroll-speed [1-10|usual|status]`: how far the chat goes for a step of the wheel. */
   readonly scrollSpeed?: (speed: number | "usual" | "status" | undefined) => void;
+  /** `/mouse [on|off|status]`: toggle fullscreen mouse capture (off restores native terminal selection). */
+  readonly mouse?: (mode: "on" | "off" | "toggle" | "status") => void;
   /** `/editor [<name>]`: where code opens. */
   readonly editor?: (name: string) => void;
   /** Opens the search in the chat, with these words in it. False: it is not here, and the backend lists the messages. */
@@ -1409,6 +1419,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "focus": handlers.focus?.(action.mode); return "focus";
     case "messageBox": handlers.messageBox?.(action.mode); return "messageBox";
     case "scrollSpeed": handlers.scrollSpeed?.(action.speed); return "scrollSpeed";
+    case "mouse": handlers.mouse?.(action.mode); return "mouse";
     case "editor": handlers.editor?.(action.name); return "editor";
     case "find":
       if (handlers.find?.(action.words) === true) return "find";

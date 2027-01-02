@@ -30,6 +30,7 @@ const SEARCHERS: ReadonlySet<string> = new Set(["grep", "file_search", "find_fil
 /** `web_fetch` keeps no larger page. */
 const LARGEST_PAGE = 30 * 1024 * 1024;
 /** The pages that were looked at, with what they were then: a folder of many is not read again for each search. */
+const MAX_KNOWN_PAGES = 512;
 const known = new Map<string, string>();
 
 export interface OwnNetwork {
@@ -81,7 +82,13 @@ function isPage(folder: string, file: string): boolean {
   const kept = readFileSync(real);
   const content = page[2] === undefined ? kept : Buffer.from(kept.toString("latin1"), "base64");
   if (createHash("sha256").update(content).digest("hex") !== page[1]) return false;
+  known.delete(real);
   known.set(real, look);
+  while (known.size > MAX_KNOWN_PAGES) {
+    const oldest = known.keys().next().value;
+    if (oldest === undefined) break;
+    known.delete(oldest);
+  }
   return true;
 }
 

@@ -165,6 +165,8 @@ export const FullscreenTranscript = memo(function FullscreenTranscript({
 /** Asked with every button of the mouse: true when it was for the pill. */
 export interface JumpPill {
   readonly clicked: (event: MouseButtonEvent) => boolean;
+  /** Returns true only when hover state transitioned so non-transition motion skips repaint. */
+  readonly hover?: (row: number, col: number) => boolean;
 }
 
 export interface JumpToBottomProps extends WithTheme {
@@ -231,17 +233,33 @@ export const JumpToBottom = memo(function JumpToBottom({
     setPill(!isUp || !hides ? "none" : hasNewBelow() ? "new" : "back");
   });
   const box = useRef<DOMElement | null>(null);
-  const isPressed = useRef(false);
+  const isPressedRef = useRef(false);
+  const isHoveredRef = useRef(false);
+  const [visualState, setVisualState] = useState<"idle" | "hover" | "pressed">("idle");
   useImperativeHandle(
     pillRef,
     () => ({
+      hover: (row, col) => {
+        const at = box.current === null ? undefined : cellsOf(box.current);
+        const onIt = at !== undefined && row - 1 === at.row && col - 1 >= at.column && col - 1 < at.column + at.width;
+        if (onIt === isHoveredRef.current) return false;
+        isHoveredRef.current = onIt;
+        if (!isPressedRef.current) setVisualState(onIt ? "hover" : "idle");
+        return true;
+      },
       clicked: ({ kind, button, row, col }) => {
         const at = box.current === null ? undefined : cellsOf(box.current);
         const isOnIt = at !== undefined && row - 1 === at.row && col - 1 >= at.column && col - 1 < at.column + at.width;
-        if (kind === "press") return (isPressed.current = isOnIt && button === "left");
-        if (!isPressed.current) return false;
+        if (kind === "press") {
+          const hit = isOnIt && button === "left";
+          isPressedRef.current = hit;
+          if (hit) setVisualState("pressed");
+          return hit;
+        }
+        if (!isPressedRef.current) return false;
         if (kind !== "drag") {
-          isPressed.current = false;
+          isPressedRef.current = false;
+          setVisualState(isHoveredRef.current && isOnIt ? "hover" : "idle");
           if (isOnIt) onScrollToBottom();
         }
         return true;
@@ -251,7 +269,10 @@ export const JumpToBottom = memo(function JumpToBottom({
   );
   if (!isUp || pill === "none") return null;
   const hasNew = pill === "new";
-  const { raised } = rolesOf(theme);
+  const roles = rolesOf(theme);
+  const pillFill: "plate" | "box" | "raised" =
+    visualState === "pressed" ? "plate" : visualState === "hover" ? "box" : "raised";
+  const bg = roles[pillFill];
   const words = ` ${jumpWords(hasNew, insideMargins(columns) - 2)} `;
   const before = surfaceEdge(columns) + Math.max(0, (surfaceWidth(columns) - cellWidth(words)) >> 1);
   return (
@@ -259,9 +280,10 @@ export const JumpToBottom = memo(function JumpToBottom({
       <Box ref={box} position="absolute" marginLeft={before} width={cellWidth(words)}>
         <Text
           wrap="truncate-end"
-          bold={hasNew}
-          color={toneColour(theme, hasNew ? "accent" : "text", raised === undefined ? undefined : "raised")}
-          {...(raised === undefined ? {} : { backgroundColor: raised })}
+          bold={hasNew || visualState !== "idle"}
+          inverse={bg === undefined && visualState !== "idle"}
+          color={toneColour(theme, hasNew || visualState !== "idle" ? "accent" : "text", bg === undefined ? undefined : pillFill)}
+          {...(bg === undefined ? {} : { backgroundColor: bg })}
         >
           {words}
         </Text>

@@ -19,12 +19,13 @@ import {
   OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN,
   createToolMediaAdmissionBudget,
   type ToolMediaAdmissionBudget,
-  type ToolMediaAdmissionLimits
+  type ToolMediaAdmissionLimits,
 } from "./tools.js";
 import type { ContentPart, JsonObject, Message, ToolAnnotations, ToolResult } from "./types.js";
 
 /** The reason an evicted part's placeholder gives. */
-export const OMEGA_TOOL_MEDIA_EVICTED_REASON = "moved out of the model's context to make room for newer tool media";
+export const OMEGA_TOOL_MEDIA_EVICTED_REASON =
+  "moved out of the model's context to make room for newer tool media";
 
 /** One run's tool-media budget and its record of evicted media. */
 export interface RunToolMediaWindow {
@@ -56,12 +57,13 @@ export interface RunToolMediaWindow {
  */
 export function createRunToolMediaWindow(
   limits: ToolMediaAdmissionLimits = resolveToolMediaBudget(undefined),
-  annotationsOf: (toolName: string) => ToolAnnotations | undefined = () => undefined
+  annotationsOf: (toolName: string) => ToolAnnotations | undefined = () => undefined,
 ): RunToolMediaWindow {
   const evicted = new WeakSet<ContentPart>();
   // The parts arrays the budget released, and how to release each array still held: the registry's
   // final reservation is the very array a result's `media` holds.
   const evictedArrays = new WeakSet<readonly ContentPart[]>();
+  const budgetToOriginal = new WeakMap<readonly ContentPart[], readonly ContentPart[]>();
   const releases = new WeakMap<readonly ContentPart[], () => void>();
   let evictedCount = 0;
   let unpruned = false;
@@ -75,25 +77,67 @@ export function createRunToolMediaWindow(
   };
   const budget = createToolMediaAdmissionBudget(limits, {
     onEvict(parts) {
-      evictedArrays.add(parts);
+      evictedArrays.add(budgetToOriginal.get(parts) ?? parts);
       remember(parts);
-    }
+    },
   });
   const admission: ToolMediaAdmissionBudget = {
     reserve(parts, options) {
-      const reservation = budget.reserve(parts, options);
+      // Text labels sit beside images in the provider-facing content but are not media. Keep them
+      // outside the aggregate image/audio/file budget so two screenshot labels cannot consume slots.
+      const budgetParts = parts.filter((part) => part.type !== "text");
+      if (budgetParts.length === 0)
+        return { accepted: true as const, parts: 0, encodedBytes: 0, release: () => undefined };
+      // A committed result can carry an image plus an independent audio/file attachment. Keep
+      // image FIFO eviction scoped to image parts so an expired screenshot does not erase audio.
+      const imageParts =
+        options?.replaceable === true ? budgetParts.filter((part) => part.type === "image") : [];
+      const otherParts =
+        options?.replaceable === true
+          ? budgetParts.filter((part) => part.type !== "image")
+          : budgetParts;
+      if (imageParts.length > 0 && otherParts.length > 0) {
+        budgetToOriginal.set(otherParts, parts);
+        budgetToOriginal.set(imageParts, parts);
+        const fixed = budget.reserve(otherParts);
+        if (!fixed.accepted) return { ...fixed, parts: parts.length };
+        const images = budget.reserve(imageParts, { replaceable: true });
+        if (!images.accepted) {
+          fixed.release();
+          return { ...images, parts: parts.length };
+        }
+        let active = true;
+        const release = (): void => {
+          if (!active) return;
+          active = false;
+          fixed.release();
+          images.release();
+        };
+        const reservation = {
+          accepted: true as const,
+          parts: parts.length,
+          encodedBytes: (fixed.encodedBytes ?? 0) + (images.encodedBytes ?? 0),
+          release,
+        };
+        releases.set(parts, release);
+        return reservation;
+      }
+      budgetToOriginal.set(budgetParts, parts);
+      const reservation = budget.reserve(budgetParts, options);
       if (reservation.accepted) releases.set(parts, reservation.release);
       return reservation;
     },
-    snapshot: () => budget.snapshot()
+    snapshot: () => budget.snapshot(),
   };
+  Object.defineProperty(admission, "__omegaImageEvictionWindow", { value: true });
   return {
     admission,
     readmit(executed, rewritten) {
       // Only a successful result's media reaches the transcript (the runtime's tool message).
-      const before = executed.ok ? executed.media ?? [] : [];
-      const after = rewritten.ok ? rewritten.media ?? [] : [];
-      if (before.length === after.length && before.every((part, index) => part === after[index])) return rewritten;
+      const before = executed.ok ? (executed.media ?? []) : [];
+      const after = rewritten.ok ? (rewritten.media ?? []) : [];
+      if (before.length === after.length && before.every((part, index) => part === after[index]))
+        return rewritten;
       const ownMediaEvicted = executed.media !== undefined && evictedArrays.has(executed.media);
       if (executed.media !== undefined) releases.get(executed.media)?.();
       if (after.length === 0) return rewritten;
@@ -109,11 +153,18 @@ export function createRunToolMediaWindow(
       const annotations = annotationsOf(rewritten.name);
       const reservation = admission.reserve(
         media,
-        annotations?.resultMediaRetention === "recent" ? { replaceable: true } : undefined
+        annotations?.resultMediaRetention === "recent" ||
+          (annotations?.resultMediaRetention !== "run" &&
+            media.some((part) => part.type === "image"))
+          ? { replaceable: true }
+          : { replaceable: false },
       );
       if (reservation.accepted) return { ...rewritten, media };
       const metadata: JsonObject = rewritten.metadata ?? {};
-      const count = (key: string): number => (typeof metadata[key] === "number" ? metadata[key] as number : 0);
+      const count = (key: string): number =>
+        Object.hasOwn(metadata, key) && typeof metadata[key] === "number"
+          ? (metadata[key] as number)
+          : 0;
       const required = new Set<string>(annotations?.resultMedia ?? []);
       if (media.some((part) => required.has(part.type))) {
         return {
@@ -127,8 +178,10 @@ export function createRunToolMediaWindow(
             mediaAdmissionRejected: true,
             mediaAdmissionRejectionReason: "budget_exceeded",
             emittedMediaParts: reservation.parts,
-            ...(reservation.encodedBytes !== undefined ? { emittedMediaEncodedBytes: reservation.encodedBytes } : {})
-          }
+            ...(reservation.encodedBytes !== undefined
+              ? { emittedMediaEncodedBytes: reservation.encodedBytes }
+              : {}),
+          },
         };
       }
       // Counted on top of what the registry already left out of this call; like the registry's, the
@@ -136,7 +189,8 @@ export function createRunToolMediaWindow(
       const { media: _omitted, ...kept } = rewritten;
       const { omittedMediaEncodedBytes: _bytes, ...rest } = metadata;
       const priorParts = count("omittedMediaParts");
-      const bytesKnown = reservation.encodedBytes !== undefined &&
+      const bytesKnown =
+        reservation.encodedBytes !== undefined &&
         (priorParts === 0 || typeof metadata.omittedMediaEncodedBytes === "number");
       return {
         ...kept,
@@ -145,8 +199,13 @@ export function createRunToolMediaWindow(
           mediaAdmissionOmitted: true,
           omittedMediaParts: priorParts + reservation.parts,
           mediaAdmissionOmissionReason: "budget_exceeded",
-          ...(bytesKnown ? { omittedMediaEncodedBytes: count("omittedMediaEncodedBytes") + reservation.encodedBytes! } : {})
-        }
+          ...(bytesKnown
+            ? {
+                omittedMediaEncodedBytes:
+                  count("omittedMediaEncodedBytes") + reservation.encodedBytes!,
+              }
+            : {}),
+        },
       };
     },
     prune(messages) {
@@ -159,34 +218,43 @@ export function createRunToolMediaWindow(
         if (!message.content.some((part) => evicted.has(part))) continue;
         messages[index] = {
           ...message,
-          content: message.content.map((part): ContentPart =>
-            part.type !== "text" && evicted.has(part)
-              ? { type: "text", text: toolResultMediaPlaceholder(part, OMEGA_TOOL_MEDIA_EVICTED_REASON) }
-              : part
-          )
+          content: message.content.map(
+            (part): ContentPart =>
+              part.type !== "text" && evicted.has(part)
+                ? {
+                    type: "text",
+                    text: toolResultMediaPlaceholder(part, OMEGA_TOOL_MEDIA_EVICTED_REASON),
+                  }
+                : part,
+          ),
         };
         changed += 1;
       }
       return changed;
     },
-    evictedParts: () => evictedCount
+    evictedParts: () => evictedCount,
   };
 }
 
 /**
- * The runtime's `toolMediaBudget` option with its defaults filled in: 16 parts and 16 MiB, and
- * one-at-a-time eviction unless `evictToParts` is set. Each limit must be a whole number of 0 or more;
- * 0 parts lets no tool media reach the model. `evictToParts` must also be at most `maxParts`.
+ * The runtime's `toolMediaBudget` option with its defaults filled in: 16 parts and 16 MiB. An
+ * `evictToParts` that is not set stays out, for {@link runToolMediaLimits} to decide in each run. Each
+ * limit must be a whole number of 0 or more; 0 parts lets no tool media reach the model.
+ * `evictToParts` must also be at most `maxParts`.
  *
  * @throws Error naming the bad field when a limit is not a non-negative safe integer, or when
  * `evictToParts` is over `maxParts`.
  */
-export function resolveToolMediaBudget(option: Partial<ToolMediaAdmissionLimits> | undefined): ToolMediaAdmissionLimits {
+export function resolveToolMediaBudget(
+  option: Partial<ToolMediaAdmissionLimits> | undefined,
+): ToolMediaAdmissionLimits {
   const limit = (name: keyof ToolMediaAdmissionLimits, fallback: number): number => {
     const value = option?.[name];
     if (value === undefined) return fallback;
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-      throw new Error(`toolMediaBudget.${name} must be a whole number of 0 or more, got ${String(value)}.`);
+      throw new Error(
+        `toolMediaBudget.${name} must be a whole number of 0 or more, got ${String(value)}.`,
+      );
     }
     return value;
   };
@@ -196,7 +264,20 @@ export function resolveToolMediaBudget(option: Partial<ToolMediaAdmissionLimits>
   if (option?.evictToParts === undefined) return { maxParts, maxEncodedBytes };
   const evictToParts = limit("evictToParts", maxParts);
   if (evictToParts > maxParts) {
-    throw new Error(`toolMediaBudget.evictToParts must be at most maxParts (${maxParts}), got ${evictToParts}.`);
+    throw new Error(
+      `toolMediaBudget.evictToParts must be at most maxParts (${maxParts}), got ${evictToParts}.`,
+    );
   }
   return { maxParts, maxEncodedBytes, evictToParts };
+}
+
+/**
+ * The limits of one run's media budget. `evictToParts` is what the option says. When it says nothing and the run's
+ * route caches the conversation, it is half of `maxParts`: taking media out rewrites an early message, so one part at a
+ * time would lose the cached prefix on every request once the view is full, and a batch loses it once. Without such a
+ * cache there is nothing to save, and eviction stays one at a time so the model sees as much media as fits.
+ */
+export function runToolMediaLimits(limits: ToolMediaAdmissionLimits, cachesConversation: boolean): ToolMediaAdmissionLimits {
+  if (!cachesConversation || limits.evictToParts !== undefined) return limits;
+  return { ...limits, evictToParts: Math.min(limits.maxParts, Math.max(1, Math.floor(limits.maxParts / 2))) };
 }

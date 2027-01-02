@@ -14,11 +14,11 @@ import { ASKS_WHAT_TO_DO, Branding, cardFitsBeside, CardGap, chatsAtStart, FIRST
 import { FOCUS_DISABLE, FOCUS_ENABLE, noteTerminalFocus } from "./terminal-focus.js"; import { isClaudeCodeRoute } from "../claude-code-chat-only.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
-import { FindBar } from "./components/FindBar.js";
+import { laterScreen } from "./later-screen.js"; import { FindBar } from "./components/FindBar.js";
 import { FullscreenTranscript, JumpToBottom, type JumpPill } from "./components/FullscreenTranscript.js";
-import { useFullscreenTranscript } from "./use-fullscreen-transcript.js"; import type { WaysDown } from "./scroll-rows.js"; import { stepsInWords, usualRows } from "./wheel-step.js"; import { ScrollSpeedList, type ScrollSpeedChoice } from "./components/ScrollSpeedList.js"; import { onlyWheelsHere } from "./pointing-devices.js";
+import { useFullscreenTranscript } from "./use-fullscreen-transcript.js"; import type { WaysDown } from "./scroll-rows.js"; import { stepsInWords, usualRows } from "./wheel-step.js"; import type { ScrollSpeedChoice } from "./components/ScrollSpeedList.js"; const scrollSpeedListScreen = laterScreen(() => import("./components/ScrollSpeedList.js").then((m) => m.ScrollSpeedList)), ScrollSpeedList = scrollSpeedListScreen.Screen; import { onlyWheelsHere } from "./pointing-devices.js";
 import { createWorkFrames } from "./work-frames.js";
-import { aroundAQuestion } from "./keys-at-once.js";
+import { aroundAQuestion, streamActivity } from "./keys-at-once.js";
 import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { createLiveStreamStore, type LiveStreamSnapshot, type LiveStreamStore } from "./live-stream-store.js";
 import { TipsBar } from "./components/TipsBar.js";
@@ -26,11 +26,11 @@ import { useLiveBlockBudget } from "./use-live-block-budget.js";
 import { COMPOSER_ALT_ENTER_MS, disableFocusReporting, disableKeyboardEnhance, enableFocusReporting, enableKeyboardEnhance, isUnambiguousEscape, sanitizePastedText, whenWritten, writeTtyControlSequence } from "./terminal-input.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js"; import { slashArgInUse } from "./slash-args.js";
-import { HelpList } from "./components/HelpList.js";
-import { QuickHelp } from "./components/QuickHelp.js";
+const helpListScreen = laterScreen(() => import("./components/HelpList.js").then((m) => m.HelpList)), HelpList = helpListScreen.Screen;
+import { AccessEndedCard } from "./components/AccessEndedCard.js";
 import { modelLabel, modelOnScreen, StatusBar, type StatusBarProps } from "./components/StatusBar.js"; import { modelSaid } from "../model-name.js";
-import { InsufficientCreditsCard, type InsufficientCreditsInfo } from "./components/InsufficientCreditsCard.js";
-import { laterScreen } from "./later-screen.js";
+import type { InsufficientCreditsInfo } from "./components/InsufficientCreditsCard.js"; const insufficientCreditsCardScreen = laterScreen(() => import("./components/InsufficientCreditsCard.js").then((m) => m.InsufficientCreditsCard)), InsufficientCreditsCard = insufficientCreditsCardScreen.Screen;
+// `laterScreen` imported above before first use.
 // Not `lazy`: one frame without a card would let the whole chat drop to the bottom row and jump back.
 const accountsScreen = laterScreen(() => import("./components/AccountsScreen.js").then((m) => m.AccountsScreen)), AccountsScreen = accountsScreen.Screen;
 const gatewayModels = laterScreen(() => import("./components/GatewayModelPicker.js").then((m) => m.GatewayModelPicker)), GatewayModelPicker = gatewayModels.Screen;
@@ -40,6 +40,22 @@ const themePickerScreen = laterScreen(() => import("./components/ThemePicker.js"
 const statusLinePickerScreen = laterScreen(() => import("./components/StatusLinePicker.js").then((m) => m.StatusLinePicker)), StatusLinePicker = statusLinePickerScreen.Screen;
 const sideThreadPanelScreen = laterScreen(() => import("./components/SideThreadPanel.js").then((m) => m.SideThreadPanel)), SideThreadPanel = sideThreadPanelScreen.Screen;
 const societyLiveCardScreen = laterScreen(() => import("./components/SocietyLiveCard.js").then((m) => m.SocietyLiveCard)), SocietyLiveCard = societyLiveCardScreen.Screen;
+import { SessionPicker } from "./components/SessionPicker.js";
+import { TranscriptPager } from "./components/TranscriptPager.js";
+const undoQuestionScreen = laterScreen(() => import("./components/UndoQuestion.js").then((m) => m.UndoQuestion)), UndoQuestion = undoQuestionScreen.Screen;
+const resourceManagerScreen = laterScreen(() => import("./components/ResourceManager.js").then((m) => m.ResourceManager)), ResourceManager = resourceManagerScreen.Screen;
+import { DiffView } from "./components/DiffView.js";
+const processPanelScreen = laterScreen(() => import("./components/ProcessPanel.js").then((m) => m.ProcessPanel)), ProcessPanel = processPanelScreen.Screen;
+const memoryScreenLoader = laterScreen(() => import("./components/MemoryScreen.js").then((m) => m.MemoryScreen)), MemoryScreen = memoryScreenLoader.Screen;
+const thingsScreenLoader = laterScreen(() => import("./components/ThingsScreen.js").then((m) => m.ThingsScreen)), ThingsScreen = thingsScreenLoader.Screen;
+const rewindListScreen = laterScreen(() => import("./components/RewindList.js").then((m) => m.RewindList)), RewindList = rewindListScreen.Screen;
+const permissionPickerScreen = laterScreen(() => import("./components/PermissionPicker.js").then((m) => m.PermissionPicker)), PermissionPicker = permissionPickerScreen.Screen;
+const speedPickerScreen = laterScreen(() => import("./components/SpeedPicker.js").then((m) => m.SpeedPicker)), SpeedPicker = speedPickerScreen.Screen;
+const effortPickerScreen = laterScreen(() => import("./components/EffortPicker.js").then((m) => m.EffortPicker)), EffortPicker = effortPickerScreen.Screen;
+const oldRulesQuestionScreen = laterScreen(() => import("./components/OldRulesQuestion.js").then((m) => m.OldRulesQuestion)), OldRulesQuestion = oldRulesQuestionScreen.Screen;
+const editorQuestionScreen = laterScreen(() => import("./components/EditorQuestion.js").then((m) => m.EditorQuestion)), EditorQuestion = editorQuestionScreen.Screen;
+const quickHelpScreen = laterScreen(() => import("./components/QuickHelp.js").then((m) => m.QuickHelp)), QuickHelp = quickHelpScreen.Screen;
+const activeGoalBannerScreen = laterScreen(() => import("./components/ActiveGoalBanner.js").then((m) => m.ActiveGoalBanner)), ActiveGoalBanner = activeGoalBannerScreen.Screen;
 const GatewayCreditsCard = lazy(() => import("./components/GatewayCreditsCard.js").then((m) => ({ default: m.GatewayCreditsCard })));
 const ToolsExplorerOverlay = lazy(() => import("./components/ToolsExplorerOverlay.js").then((m) => ({ default: m.ToolsExplorerOverlay })));
 const McpToolsChecklistOverlay = lazy(() => import("./components/McpToolsChecklistOverlay.js").then((m) => ({ default: m.McpToolsChecklistOverlay })));
@@ -65,6 +81,7 @@ import {
   loadGatewayAuth,
   loadGatewayAuthStrict,
   resolveGatewayAuthPath,
+  resolveGatewayAuthUrl,
   updateStoredGatewayBalance,
   type StoredGatewayAuth
 } from "../../gateway-auth-store.js";
@@ -81,22 +98,21 @@ import {
   subscribeGatewayBillingUpdates
 } from "../gateway-billed-cost.js";
 import { ApprovalOverlay, approvalTimeoutFromEnv } from "./components/ApprovalOverlay.js";
-import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
+const approvalWaitingBannerScreen = laterScreen(() => import("./components/ApprovalWaitingBanner.js").then((m) => m.ApprovalWaitingBanner)), ApprovalWaitingBanner = approvalWaitingBannerScreen.Screen;
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker, hasAccount, markedModelOf } from "./components/ModelPicker.js"; import { KEY_NOT_SHOWN, mayBeKey, wordsToShow } from "./open-field.js"; import { keepPastedKeys } from "../typed-keys.js"; import { keyGoesTo } from "../../connect/own-address.js"; import { isConnectVendor } from "../../connect/store.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
 import { chosenNote, mouseComesHere, useClickOnFile } from "./click-on-file.js"; import { cellWidth } from "../cell-width.js"; import type { Note } from "./open-file.js"; import { answerLinks, openAnswerLink } from "./answer-links.js"; import { fileNow, type FilesOfChat, lookForFilesIn } from "./answer-files.js"; import { turnIsAtWork } from "./turns-over.js"; import { chatFiles } from "./file-changes.js"; import { fileChoices, withoutScreen } from "./open-file.js"; import { useFileToOpen } from "./use-file-to-open.js";
 import { TrustPrompt, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
-import { CommandPalette } from "./components/CommandPalette.js";
+const commandPaletteScreen = laterScreen(() => import("./components/CommandPalette.js").then((m) => m.CommandPalette)), CommandPalette = commandPaletteScreen.Screen;
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
-import { SessionPicker } from "./components/SessionPicker.js";
-import { PermissionPicker } from "./components/PermissionPicker.js"; import { SpeedPicker } from "./components/SpeedPicker.js"; import { EffortPicker } from "./components/EffortPicker.js"; import { type InstructionFile, MemoryScreen } from "./components/MemoryScreen.js"; import { ThingsScreen } from "./components/ThingsScreen.js"; import { addedServerQuestion, connectorThings, hookThings, pluginThings, serverThings, skillThings, type Things, type ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { OldRulesQuestion } from "./components/OldRulesQuestion.js"; import { EditorQuestion } from "./components/EditorQuestion.js"; import { editorChosen, editorForClicks, isEditorChoice, READ_HERE, READ_HERE_CHOSEN } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import { ResourceManager, type ResourceManagerItem, type ResourceManagerTab, type ResourceManagerTabId } from "./components/ResourceManager.js"; import { RewindList } from "./components/RewindList.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
+import type { InstructionFile } from "./components/MemoryScreen.js"; import type { Things, ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { editorChosen, editorForClicks, isEditorChoice, READ_HERE, READ_HERE_CHOSEN } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import type { ResourceManagerItem, ResourceManagerTab, ResourceManagerTabId } from "./components/ResourceManager.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
 import { tuiSocietyControlOf } from "./society-control.js";
 
-import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPanel.js";
+import type { ProcessPanelKeyAction } from "./components/ProcessPanel.js";
 import { workflowReceiptSettledLine } from "./workflow-receipt-chip.js";
 import { useBottomRunning } from "./use-bottom-running.js";
-import { TodoPanel } from "./components/TodoPanel.js";
+const todoPanelScreen = laterScreen(() => import("./components/TodoPanel.js").then((m) => m.TodoPanel)), TodoPanel = todoPanelScreen.Screen;
 import { annotateTodoChanges, cancelRunningTodoSteps, formatTodoArchiveLine, liveJobsProgressKey, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, sameTodoModel, syncTodoModelWithJobs, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
 import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, reuseMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
@@ -104,12 +120,12 @@ import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../con
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { createTuiSpeechOutput, otherWordsLine, speechFailureReason, type TuiSpeechOutput } from "./speech-output.js";
-import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
-import { ProviderKeyOverlay } from "./components/ProviderKeyOverlay.js";
-import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
+const apiKeyOverlayScreen = laterScreen(() => import("./components/ApiKeyOverlay.js").then((m) => m.ApiKeyOverlay)), ApiKeyOverlay = apiKeyOverlayScreen.Screen;
+const providerKeyOverlayScreen = laterScreen(() => import("./components/ProviderKeyOverlay.js").then((m) => m.ProviderKeyOverlay)), ProviderKeyOverlay = providerKeyOverlayScreen.Screen;
+const mcpSecretOverlayScreen = laterScreen(() => import("./components/McpSecretOverlay.js").then((m) => m.McpSecretOverlay)), McpSecretOverlay = mcpSecretOverlayScreen.Screen;
 import { sameMcpToolSelection, selectionFromMcpChecklist, toggleMcpChecklistItem, type McpToolChecklistItem, type McpToolSelectionConfig } from "../mcp-tool-selection.js";
-import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
-import { ElicitationForm } from "./components/ElicitationForm.js";
+import type { ConfiguratorOption } from "./components/Configurator.js"; const configuratorScreen = laterScreen(() => import("./components/Configurator.js").then((m) => m.Configurator)), Configurator = configuratorScreen.Screen;
+const elicitationFormScreen = laterScreen(() => import("./components/ElicitationForm.js").then((m) => m.ElicitationForm)), ElicitationForm = elicitationFormScreen.Screen;
 import { tuiElicitationOf, acceptElicitation, declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "../elicitation.js";
 import { formatBrowserAutonomyChange, formatBrowserAutonomyStatus } from "./browser-command-intent.js";
 import { clearViewOnlyReceipt } from "../transcript-deletion-copy.js";
@@ -263,11 +279,10 @@ import {
 } from "./input-history-store.js";
 import type { ChatActiveTurnQueueItem } from "../active-turn-command-queue.js";
 import type { ChatTuiController, TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, TuiModelOption, TuiStatus } from "./types.js";
-import { TranscriptPager } from "./components/TranscriptPager.js";
-import { MARKING_DISABLE, MARKING_ENABLE, MOUSE_ENABLE, MOUSE_DISABLE, parseMouseButton, parseMouseEvent, parseMouseMove } from "./mouse.js";
+import { MARKING_DISABLE, MARKING_ENABLE, MOUSE_ENABLE, MOUSE_DISABLE, parseMouseButton, parseMouseEvent, parseMouseMove, type MouseButtonEvent } from "./mouse.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 
-import { YesNoQuestion } from "./components/YesNoQuestion.js";
+const yesNoQuestionScreen = laterScreen(() => import("./components/YesNoQuestion.js").then((m) => m.YesNoQuestion)), YesNoQuestion = yesNoQuestionScreen.Screen;
 import { askGatewayFor, GATEWAY_LIST_MS, isIdForGatewayInUse, notListedLine, resolveTypedModelTarget } from "./model-query.js";
 import { vendorForBackend } from "../../connect/vendor-metadata.js";
 import { focusMessages } from "./focus-view.js";
@@ -682,8 +697,14 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
 });
 
 /** What is said about text that was marked with the mouse: never more than is known. */
-function copiedWord(delivery: CopyDelivery): readonly string[] {
-  return delivery === "clipboard" ? ["Copied"] : delivery === "osc52" ? ["Copied, if your terminal allows it", "Copied?"] : ["Too long to copy"];
+function copiedWord(delivery: CopyDelivery, text?: string): readonly string[] {
+  if (delivery === "none") return ["Too long to copy"];
+  const lines = text === undefined || text.length === 0 ? 0 : text.split("\n").length;
+  const suffix = lines > 1 ? ` ${lines} lines` : "";
+  const head = `Copied${suffix}`;
+  return delivery === "clipboard"
+    ? (suffix === "" ? ["Copied"] : [head, "Copied"])
+    : [`${head}, if your terminal allows it`, head, "Copied?"];
 }
 
 /** How long the text of a finished answer waits for its message. An answer that was taken back has none. */
@@ -712,8 +733,15 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   readonly columns: number;
   readonly buildActivity: (input: { readonly statusLabel: string; readonly tools: readonly import("./types.js").TuiTool[]; readonly streaming: string; readonly thinking: import("./types.js").TuiThinking | undefined; readonly room: number }) => ReturnType<ReturnType<typeof useLiveActivity>["handle"]["source"]>;
 }) {
-  const live = useSyncExternalStore(liveStreamStore.subscribe, liveStreamStore.getSnapshot);
-  const label = live.statusLabel ?? fallbackLabel;
+  // Subscribe ONLY to phase-level changes (label / streaming-started / thinking-active), NOT every streamed token delta.
+  // WorkingIndicator reads the latest live snapshot inside its own 80ms shared animation clock.
+  const phaseKey = useSyncExternalStore(liveStreamStore.subscribe, () => {
+    const snap = liveStreamStore.getSnapshot();
+    return `${snap.statusLabel ?? ""}|${snap.streaming.length > 0 ? 1 : 0}|${snap.thinking?.streaming === true ? 1 : 0}`;
+  });
+  const snapNow = liveStreamStore.getSnapshot();
+  const label = snapNow.statusLabel ?? fallbackLabel;
+  void phaseKey;
   const { left, pad } = usePlace(columns);
   if (!activityLineShown || label === "finalizing") {
     return null;
@@ -728,7 +756,10 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
         frames={frames}
         motion={motion}
         columns={columns - before}
-        activity={() => buildActivity({ statusLabel: label, tools, streaming: live.streaming, thinking: live.thinking, room: columns - before - BESIDE_THE_WORDS })}
+        activity={() => {
+          const cur = liveStreamStore.getSnapshot();
+          return buildActivity({ statusLabel: cur.statusLabel ?? fallbackLabel, tools, streaming: cur.streaming, thinking: cur.thinking, room: columns - before - BESIDE_THE_WORDS });
+        }}
       />
     </Box>
   );
@@ -854,6 +885,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [statusLineItems, setStatusLineItems] = useState<readonly StatusLineItemId[] | undefined>(() => preferencesRef.current?.statusLineItems);
   const [statusLineThemeColors, setStatusLineThemeColors] = useState<boolean>(() => preferencesRef.current?.statusLineThemeColors ?? true);
   const [copyOnSelectPref] = useState<boolean>(() => preferencesRef.current?.copyOnSelect ?? true);
+  const [mouseCapturePref, setMouseCapturePref] = useState<boolean>(() => preferencesRef.current?.mouseCapture ?? true);
   const [statusLinePickerOpen, setStatusLinePickerOpen] = useState(false);
   const [draftStash] = useState(() => createSessionDraftStash());
   const [mentionFrecency] = useState(() =>
@@ -1472,7 +1504,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   } | undefined>(undefined);
   const [subscribeOverlay, setSubscribeOverlay] = useState<SubscribeViewData | undefined>(undefined);
   /** The code of these screens comes once the chat stands, one after the other. */
-  useEffect(() => { let active = true; const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 25)); void (async () => { for (const loader of [signInCardScreen, accountsScreen, gatewayModels, ownServiceScreen]) { await pause(); if (!active) return; await loader.load(); } })(); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 25)); void (async () => { await Promise.all([stepsViewScreen.load(), apiKeyOverlayScreen.load(), thingsScreenLoader.load()]); for (const loader of [signInCardScreen, accountsScreen, gatewayModels, ownServiceScreen]) { await pause(); if (!active) return; await loader.load(); } })(); return () => { active = false; }; }, []);
   /** From the Enter that saves a key, or the yes of a sign-in, until its model answers. */
   const [isConnecting, setIsConnecting] = useState(false), connectingRun = useRef(0);
   /** A message waits without a question while `work` runs, and not longer, however that ends. What it begins at its end goes on with it. */
@@ -1549,7 +1581,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const sentCountRef = useRef(0);
   /** Set by the message box while it stands there: puts its cursor to a cell of the window (counted from 1), and says whether that cell is in its text. */
   const boxClickRef = useRef<((row: number, col: number) => boolean) | undefined>(undefined);
-  const boxClicks = { clickRef: boxClickRef };
+  const boxMouseRef = useRef<((event: MouseButtonEvent) => boolean) | undefined>(undefined);
+  const boxCopySelectedRef = useRef<(() => boolean) | undefined>(undefined);
+  const lastHoverPosRef = useRef<{ row: number; col: number }>({ row: -1, col: -1 });
   const overlayActiveRef = useRef(false);
   const modelRefusedRef = useRef<(refused: { readonly vendor: string; readonly model: string }) => void>(() => undefined);
   /** The models that a provider refused in this window, the last one first: no list of its models offers them again by itself. */
@@ -2018,7 +2052,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // OMEGA-QA-043 — the same probe `/copy-context` uses, so the two copy paths cannot report
   // different clipboards in one terminal.
   const deliverCopy = copyToClipboard ?? ((text: string): CopyDelivery =>
-    deliverClipboardText(text, { env: env ?? process.env, writeEscape: (sequence: string) => { stdout?.write(sequence); } }));
+    deliverClipboardText(text, {
+      env: env ?? process.env,
+      writeEscape: (sequence: string) => {
+        if (process.stdout.isTTY === true) writeTtyControlSequence(process.stdout, sequence);
+        else if (stdout?.isTTY === true) writeTtyControlSequence(stdout, sequence);
+        else stdout?.write(sequence);
+      },
+    }));
 
   /** A click on `[Copy]` over code. */
   const copyCode = (code: string): void => {
@@ -2271,7 +2312,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const goesOnRef = useRef<number | undefined>(undefined);
   const otherWindow = useOtherWindow(env ?? process.env), otherWindowRef = useRef<OtherWindow | undefined>(undefined);
   useEffect(() => { if (remoteIdentity === undefined && draftSessionId !== STARTING_SESSION_ID) otherWindow.look(draftSessionId); }, [draftSessionId]);
-  const lastEnterRef = useRef(-Infinity), sameEnterRef = useRef(false);
+  const lastEnterRef = useRef(-Infinity), sameEnterRef = useRef(false), lastSubmitAtRef = useRef(-Infinity), draftBeforeKeyRef = useRef("");
   /** Whether this Enter is the one before it, still held, or pressed twice. `sameEnterRef` speaks of this one when the handler below ran first, else of the one before. */
   const isEnterHeld = (): boolean => {
     const since = performance.now() - lastEnterRef.current;
@@ -2335,6 +2376,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const elsewhere = await others; const missing = controller.foldersNotLookedInto?.(); setNotLookedInto(missing);
       if (elsewhere.length === 0 && !(list ?? []).some(isResumableSession)) { dispatch({ type: "system", text: `There are no saved chats yet.${missing === undefined ? "" : ` ${missing}`}` }); return; }
       setOtherFolderChats(elsewhere);
+      /* SessionPicker statically imported */
       setSessions(list ?? []);
       setSessionPickerOpen(true);
     }).catch((error: unknown) => dispatch({
@@ -2803,7 +2845,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         dispatch({ type: "message", message });
       },
-      onStreamDelta: (text) => { liveActivity.handle.delta(text); tally.delta(text); streamBatcher.delta(text); },
+      onStreamDelta: (text) => { streamActivity(); liveActivity.handle.delta(text); tally.delta(text); streamBatcher.delta(text); },
       onStreamEnd: () => {
         flushStream();
         const buffered = liveStreamStore.getStreamText();
@@ -2816,6 +2858,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "streamEnd" });
       },
       onTool: (tool) => {
+        streamActivity();
         liveActivity.handle.tool(tool); toolHearing.tool(tool, Date.now());
         const drawn = drawnStepsRef.current;
         // The steps of an agent stand on its page: of sixteen agents they would push the chat away in seconds.
@@ -2832,7 +2875,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         flushStream();
         dispatch({ type: "tool", tool });
       },
-      onThinking: (thinking) => { liveActivity.handle.thinking(thinking); streamBatcher.thinking(thinking); },
+      onThinking: (thinking) => { streamActivity(); liveActivity.handle.thinking(thinking); streamBatcher.thinking(thinking); },
       onStreamHeld: () => liveActivity.handle.touch(),
       onToolWriting: (writing) => tally.writing(writing),
       onToolOutput: (id, lines) => { toolHearing.printed(id, lines, Date.now()); tally.printing(id, lines); },
@@ -3631,10 +3674,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     copy: (text) => {
       const delivery = deliverCopy(text);
       const own = delivery === "none" || preferencesRef.current?.ownMarkingSaid === true ? undefined : ownMarkingWord(env ?? process.env);
-      const words = copiedWord(delivery);
+      const words = copiedWord(delivery, text);
       return own === undefined ? words : [...words.map((word) => `${word} · ${own}`), ...words]; // also where only the shorter word has room beside it
     },
     copyOnSelect: copyOnSelectPref,
+    onPressLink: (address) => { workFlow.press(address !== undefined && isWorkAddress(address) ? address : undefined); },
     copySaid: (word) => { if (word.includes(" · ") && preferencesRef.current?.ownMarkingSaid !== true) persistPreference({ ownMarkingSaid: true }); },
     open: (address) => address.startsWith(COPY_CODE) ? (copyCode(address.slice(COPY_CODE.length)), true) : hasStepsInChat && runAt(address) !== undefined ? (setOpenSteps(toggled(runAt(address)!, tally.steps, liveOpenSteps())), true) : address === "omega://steps" || address.startsWith("omega://steps/") ? (setStepsRequested({ kind: "all" }), true) : isWorkAddress(address) ? (openWork(address), true) : clicks.open(address), opensNow: () => !approvalShown, // while Omega asks, the mouse opens nothing
     rightSide: {
@@ -3677,6 +3721,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const jumpPill = useRef<JumpPill | null>(null), toLatestRef = useRef(fsTranscript.scrollToBottom);
   toLatestRef.current = fsTranscript.scrollToBottom;
   const jumpToBottom = useCallback(() => toLatestRef.current(), []);
+  const stableMentionScore = useCallback((candidate: string) => mentionFrecency.score(candidate), [mentionFrecency]);
+  const copySelectionRef = useRef<(text: string) => void>(() => {});
+  copySelectionRef.current = (text: string) => {
+    const delivery = deliverCopy(text);
+    const words = copiedWord(delivery, text);
+    if (words[0] !== undefined) sayInBox(words[0]);
+  };
+  const stableComposerCopy = useCallback((text: string) => copySelectionRef.current(text), []);
   // Whatever comes meanwhile waits behind the search: a letter that was meant for it must never answer a question.
   const findIsOpen = fullscreen && bottomPage?.kind === "find", [findWaits, setFindWaits] = useState(false), openFindRef = useRef<() => FindAnswer>(() => "not here");
   openFindRef.current = () => {
@@ -3731,9 +3783,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Every other way out ends like /exit. While an answer is being written it stops at once, so what is there stays on the screen.
   const leave = (): void => { if (isAtWork) exitSession(); else setLeaving(true); };
   const enterAgain = useEnterAgain(linesKept); const inputGuard = useTerminalInputGuard({
-    // With something marked on the screen, Ctrl+C copies it and nothing else. The next one is an ordinary one.
-    onCopy: () => { const copied = fsTranscript.selection.copySeen(); fsTranscript.selection.clear(); return copied; },
-    onKey: () => { fsTranscript.selection.clear(); agentRows.keyComes(); }, takesKey: takesWorkKey,
+    // With something marked on the screen (or inside the composer), Ctrl+C / Ctrl+Shift+C copies it cleanly.
+    onCopy: () => {
+      if (fsTranscript.selection.copySeen()) { fsTranscript.selection.clear(); return true; }
+      if (boxCopySelectedRef.current?.() === true) return true;
+      return false;
+    },
+    onKey: () => {
+      draftBeforeKeyRef.current = liveInput(); fsTranscript.selection.clear();
+      workFlow.light(undefined);
+      jumpPill.current?.hover?.(-1, -1);
+      lastHoverPosRef.current = { row: -1, col: -1 };
+      agentRows.keyComes();
+    }, takesKey: takesWorkKey,
     onFocusIn: () => {
       reprobeTerminalBackgroundOnFocus({
         theme: themeNameRef.current,
@@ -3764,16 +3826,34 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     onMouse: (event) => {
       const moved = parseMouseMove(event);
       if (moved !== undefined) {
-        const under = hasWorkCards && chatHasMouse ? fsTranscript.openerAt(moved.row, moved.col) : undefined;
-        workFlow.light(under !== undefined && isWorkAddress(under) ? under : undefined);
-        return true;
+        // Coalesce ?1003h motion strictly to hit-target transitions ONLY: return "quiet" when unchanged
+        // so moving the mouse NEVER floods Ink's key-painter or frame-pacing backoff!
+        if (moved.row === lastHoverPosRef.current.row && moved.col === lastHoverPosRef.current.col) {
+          return "quiet";
+        }
+        lastHoverPosRef.current = moved;
+        let changed = false;
+        const nextLit = hasWorkCards && chatHasMouse ? fsTranscript.openerAt(moved.row, moved.col) : undefined;
+        const nextWork = nextLit !== undefined && isWorkAddress(nextLit) ? nextLit : undefined;
+        if (nextWork !== workFlow.litNow) {
+          workFlow.light(nextWork);
+          changed = true;
+        }
+        if (chatHasMouse && jumpPill.current?.hover?.(moved.row, moved.col) === true) {
+          changed = true;
+        }
+        return changed ? true : "quiet";
       }
       workFlow.mark(undefined);
       if (side.mouse.current?.(event) === true) return true; wheelMayBeKeys.current = false; if (agentRows.clicked(event)) return true; // also while a page stands in the place of the chat
       // Reports that were on their way when the last view that wanted them closed, or a question came: they are no text for anybody.
       if (!chatHasMouse) { const pressed = pageInPlace ? parseMouseButton(event) : undefined; if (pressed !== undefined && fsTranscript.clicked(pressed)) return true; return !mouseOverlayActiveRef.current; }
       const mouse = parseMouseEvent(event);
-      if (mouse?.kind === "wheel-up" || mouse?.kind === "wheel-down") fsTranscript.selection.wheel();
+      if (mouse?.kind === "wheel-up" || mouse?.kind === "wheel-down") {
+        fsTranscript.selection.wheel();
+        workFlow.light(undefined);
+        jumpPill.current?.hover?.(-1, -1);
+      }
       if (mouse?.kind === "wheel-up") {
         fsTranscript.wheelBy(rowsOfReport(), speedIsUsual());
       } else if (mouse?.kind === "wheel-down") {
@@ -3783,8 +3863,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (button !== undefined && jumpPill.current?.clicked(button) === true) return true;
       if (button !== undefined && fsTranscript.clicked(button)) return true;
       const did = button === undefined ? undefined : fsTranscript.selection.mouse(button);
-      // The message box stands beside the chat, where nothing is marked: a press there puts its cursor to that place.
-      if (did === "beside" && button?.kind === "press" && button.button === "left" && boxClickRef.current?.(button.row, button.col) === true) return true;
+      // The message box stands beside the chat: supports click-to-place caret, drag-to-select, double/triple-click copy!
+      if (did === "beside" && button !== undefined) {
+        if (boxMouseRef.current?.(button) === true) return true;
+        if (button.kind === "press" && button.button === "left" && boxClickRef.current?.(button.row, button.col) === true) return true;
+      }
       const clicked = hasStepsInChat && button !== undefined && did === "click" && button.button === "left" && !scrollSpeedOpen ? clickedSteps(textInRow(liveBudget.rootRef.current, button.row), ownScreenMessages, tally.steps, liveOpenSteps()) : undefined;
       if (clicked === "list") { setStepsRequested({ kind: "all" }); return true; }
       if (clicked !== undefined) { setOpenSteps(clicked.next); return true; }
@@ -3847,7 +3930,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const saveOk = persistPreference({ scrollSpeed: set ?? null });
     dispatch({ type: "system", text: `The chat now moves ${stepsInWords(set, usualWheel())}${savedSuffix(saveOk)}.${where}` });
   };
-  const chatHasMouse = fullscreen && (approvalShown || !isCovered || findIsOpen || scrollSpeedOpen) && (env ?? process.env).OMEGA_TUI_FULLSCREEN_MOUSE !== "0";
+  const chatHasMouse = fullscreen && mouseCapturePref && (approvalShown || !isCovered || findIsOpen || scrollSpeedOpen) && (env ?? process.env).OMEGA_TUI_FULLSCREEN_MOUSE !== "0";
+  pageHasRightSide(fullscreen && !accessProfileIsOn({ motion: motionLevel, theme: themeName, skin: skinName }) && cols >= FROM_COLUMNS.rightSide && rows >= FROM_ROWS.airy && agentRows.below.isThere());
   // Something else owned the keyboard when the card took over, and the keys on their way were aimed at THAT
   // (↓↓⏎ in a picker would otherwise walk the card to a grant), so the card waits longer before it takes keys.
   const cardAfterBoard = useCardAfterBoard(team.open || findIsOpen || (agentRows.hadMark && !approvalShown), activeApproval?.id), approvalOverOtherOverlay = approvalShown && (otherOverlayActive || cardAfterBoard);
@@ -4086,7 +4170,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   };
   const openGatewayModels = (gateway: StoredGatewayAuth, otherwise: () => void, isAsked = false): void => {
     setGatewayModelPicker({ models: [], loading: true, isAsked });
-    void loadGatewayClient().then((gw) => gw.fetchGatewayModels({ gatewayUrl: gateway.gatewayUrl, accessToken: gateway.accessToken, env: env ?? process.env }))
+    void loadGatewayClient()
+      .then(async (gw) => {
+        const fresh = await gw.ensureFreshGatewayAuth(gateway, { env: env ?? process.env });
+        if (fresh.accessToken !== gateway.accessToken) setGatewayAuth(fresh);
+        return await gw.fetchGatewayModels({ gatewayUrl: fresh.gatewayUrl, authUrl: resolveGatewayAuthUrl(fresh), accessToken: fresh.accessToken, env: env ?? process.env });
+      })
       .then((models) => { setGatewayModelPicker((prev) => (prev !== undefined ? { ...prev, models, loading: false } : undefined)); })
       .catch(() => { setGatewayModelPicker(undefined); otherwise(); });
   };
@@ -4655,7 +4744,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // history, PageDown back toward the newest; clamped. Shift (or Alt) jumps to the first or the newest line.
     // (Scrollback mode uses the terminal's own scroll.) Ctrl+Down, and Enter in an empty box, go to the newest
     // line too: a message that is sent is seen at the end.
-    if (fullscreen && (key.end || ((key.ctrl || key.meta) && key.downArrow && !fsTranscript.atEnd()) || (key.return && !fsTranscript.atEnd() && !composerDraft.hasNonWhitespace()))) {
+    if (fullscreen && (key.end || ((key.ctrl || key.meta) && key.downArrow && !fsTranscript.atEnd()) || (key.return && !fsTranscript.atEnd() && !composerDraft.hasNonWhitespace() && draftBeforeKeyRef.current.trim().length === 0 && performance.now() - lastSubmitAtRef.current > 20))) {
       fsTranscript.toLatest();
       return;
     }
@@ -4670,7 +4759,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     if (key.ctrl && _input === "f" && findKey) { if (fullscreen) setBottomPage({ kind: "find" }); else openTranscriptPager(undefined, true); return; }
     // The last chats of the first screen: Down marks the first, and then the keys are there.
-    if (lastChatsRef.current?.takes(key, liveInput().length === 0) === true) return;
+    if (lastChatsRef.current?.takes(key, liveInput().length === 0 && draftBeforeKeyRef.current.length === 0) === true) return;
     // W2-03 — Ctrl-T: open the transcript pager (renders the durable session record + full tool output).
     if (key.ctrl && _input === "t") {
       openTranscriptPager();
@@ -4863,7 +4952,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // An Enter with nothing written does what the row above the box says: at the start it opens the chat that was left in the middle of a
     // message, and in that chat it goes on. Two rows and two Enters, because people press Enter twice, and to go on costs money.
     const readFor = (since: number): boolean => performance.now() - since >= LAST_CHAT_READABLE_MS;
-    if (key.return && !isSameEnter && !key.shift && !key.meta && !key.ctrl && !state.status.busy && liveInput().trim().length === 0) {
+    if (key.return && !isSameEnter && !key.shift && !key.meta && !key.ctrl && !state.status.busy && liveInput().trim().length === 0 && draftBeforeKeyRef.current.trim().length === 0 && performance.now() - lastSubmitAtRef.current > 20) {
       if (cutOffChatRef.current !== undefined && readFor(lastChatSince.current)) {
         const id = cutOffChatRef.current;
         cutOffChatRef.current = undefined;
@@ -5024,7 +5113,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
         if (plan.dropGateway && plan.currentGateway !== undefined) {
           const revokedRemote = await loadGatewayClient()
-            .then((gw) => gw.logoutGatewaySession({ gatewayUrl: plan.currentGateway!.gatewayUrl, accessToken: plan.currentGateway!.accessToken }))
+            .then((gw) =>
+              gw.logoutGatewaySession({
+                gatewayUrl: plan.currentGateway!.gatewayUrl,
+                authUrl: resolveGatewayAuthUrl(plan.currentGateway!),
+                accessToken: plan.currentGateway!.accessToken,
+                ...(plan.currentGateway!.refreshToken !== undefined ? { refreshToken: plan.currentGateway!.refreshToken } : {}),
+                ...(plan.currentGateway!.deviceId !== undefined ? { deviceId: plan.currentGateway!.deviceId } : {}),
+                ...(plan.currentGateway!.expiresAt !== undefined ? { expiresAt: plan.currentGateway!.expiresAt } : {})
+              })
+            )
             .catch(() => false);
           let removedGateway = false;
           try {
@@ -5478,14 +5576,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       asText: () => { thingsAsTextRef.current = true; submitWizardCommand(name); },
       signIn: controller.reauthMcp === undefined ? undefined : openSignInAgain,
     };
-    const listed = (): Things | undefined => {
-      if (name === "/skills") return skillThings(now.skills(), host);
-      if (name === "/hooks") return hookThings(now.hooks(), host);
-      if (name === "/plugins" || name === "/plugin") return pluginThings(now.plugins(), host);
-      if (name === "/mcp") {
-        const servers = now.servers();
-        if (servers === undefined) return undefined;
+    const servers = name === "/mcp" ? now.servers() : undefined;
+    if (name === "/mcp" && servers === undefined) return false;
+    const isKnown = name === "/skills" || name === "/hooks" || name === "/plugins" || name === "/plugin" || name === "/mcp";
+    const catalog = isKnown ? [] : (controller.listConnectors?.() ?? []);
+    if (!isKnown && catalog.length === 0) return false;
+    void import("./things.js").then(({ skillThings, hookThings, pluginThings, serverThings, connectorThings }) => {
+      if (name === "/skills") { setThings(skillThings(now.skills(), host)); return; }
+      if (name === "/hooks") { setThings(hookThings(now.hooks(), host)); return; }
+      if (name === "/plugins" || name === "/plugin") { setThings(pluginThings(now.plugins(), host)); return; }
+      if (name === "/mcp" && servers !== undefined) {
         const initial = serverThings(servers, host);
+        setThings(initial);
         void import("../mcp-external-bridge.js")
           .then(({ discoverExternalMcpServers, formatExternalMcpHints }) => {
             const discovery = discoverExternalMcpServers({
@@ -5501,14 +5603,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             setThings((cur) => (cur === initial ? serverThings(servers, host, { hints, sources }) : cur));
           })
           .catch(() => {});
-        return initial;
+        return;
       }
-      const catalog = controller.listConnectors?.() ?? [];
-      return catalog.length === 0 ? undefined : connectorThings(catalog, host);
-    };
-    const found = listed();
-    if (found === undefined) return false;
-    setThings(found);
+      setThings(connectorThings(catalog, host));
+    }).catch(() => {});
     return true;
   };
 
@@ -5572,6 +5670,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const isCommandName = (name: string): boolean => [...commandNames, ...(unlistedCommandTokens ?? [])].includes(name) || answersCommand(name); const submit = (text: string, given: ComposerSubmitOptions = {}): void => {
     // The channel listener updates synchronously; an old composer callback can outlive its paint.
     if (liveSlashAnswer() !== undefined) return;
+    if (text.trim().length > 0) lastSubmitAtRef.current = performance.now();
     beginNowRef.current?.(); // sent before the session began: it begins now, and nothing is lost
     // An answer to a question of `/provider add` goes to no model, and a key there may be any service's: it says so itself (model-registry-slash.ts).
     const answersQuestion = modelRegistrySlash.pending() && !text.trimStart().startsWith("/");
@@ -6230,6 +6329,27 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const where = fullscreen ? "" : " Here your terminal scrolls the chat, at its own speed: this counts while the message box stays at the bottom, /message-box.";
         if (speed === undefined || speed === "status") dispatch({ type: "system", text: `${stepsInWords(set, usualWheel())}. /scroll-speed 1 to 10 changes it.${where}` });
         else setScrollSpeed(speed, where);
+      },
+      mouse: (mode) => {
+        dispatch({ type: "localEcho", text: line });
+        if (mode === "status") {
+          dispatch({
+            type: "system",
+            text: mouseCapturePref
+              ? "Mouse capture is on (drag to select & copy, wheel scrolls, Shift/Option+drag uses native terminal selection). /mouse off disables capture."
+              : "Mouse capture is off (drag freely with your terminal's native selection & Cmd+C). /mouse on restores wheel scrolling & clickable cards.",
+          });
+          return;
+        }
+        const next = mode === "toggle" ? !mouseCapturePref : mode === "on";
+        setMouseCapturePref(next);
+        const saveOk = persistPreference({ mouseCapture: next });
+        dispatch({
+          type: "system",
+          text: next
+            ? `Mouse capture is on${savedSuffix(saveOk)} · drag selects & copies, wheel scrolls, Shift/Option+drag uses native selection.`
+            : `Mouse capture is off${savedSuffix(saveOk)} · your terminal now owns drag-to-select & copy natively (/mouse on restores wheel scrolling).`,
+        });
       },
       find: (words) => {
         if (!fullscreen) {
@@ -7074,7 +7194,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({ type: "system", text: "Not logged in to Future AGI AI Gateway. Run `omega login --device` or `/login` to view live credits." });
           return;
         }
-        void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken, env: env ?? process.env }))
+        void loadGatewayClient()
+          .then(async (gw) => {
+            const fresh = await gw.ensureFreshGatewayAuth(current, { env: env ?? process.env });
+            if (fresh.accessToken !== current.accessToken) setGatewayAuth(fresh);
+            return await gw.fetchGatewayCredits({ gatewayUrl: fresh.gatewayUrl, authUrl: resolveGatewayAuthUrl(fresh), accessToken: fresh.accessToken, env: env ?? process.env });
+          })
           .then((credits) => {
             const quota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
             updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
@@ -7105,7 +7230,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         };
         setSubscribeOverlay(initial);
         if (current) {
-          void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken, env: env ?? process.env }))
+          void loadGatewayClient()
+            .then(async (gw) => {
+              const fresh = await gw.ensureFreshGatewayAuth(current, { env: env ?? process.env });
+              if (fresh.accessToken !== current.accessToken) setGatewayAuth(fresh);
+              return await gw.fetchGatewayCredits({ gatewayUrl: fresh.gatewayUrl, authUrl: resolveGatewayAuthUrl(fresh), accessToken: fresh.accessToken, env: env ?? process.env });
+            })
             .then((live) => {
               const quota = gatewayMonthlyQuota(live.monthlyLimitUsd, live.monthlySpendUsd, live.monthlyLimitSource);
               updateStoredGatewayBalance({ balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
@@ -7283,7 +7413,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           void liveActivity.handle.track(`connecting MCP ${safeTuiText(parsed.entry.name)}`, probeAdd(parsed.entry))
             .then((res) => {
               if (res.ok && res.connected && res.name !== undefined && controller.thingsNow !== undefined && !overlayActiveRef.current && !composerDraft.hasNonWhitespace()) {
-                setThings(addedServerQuestion(res.name, res.toolNames ?? [], { run: submitWizardCommand, later: (text) => dispatch({ type: "system", text }) }));
+                const addedName = res.name, addedTools = res.toolNames ?? []; void import("./things.js").then(({ addedServerQuestion }) => setThings(addedServerQuestion(addedName, addedTools, { run: submitWizardCommand, later: (text) => dispatch({ type: "system", text }) }))).catch(() => {});
                 return;
               }
               dispatch({ type: "system", text: safeTuiText(res.note) });
@@ -8617,7 +8747,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               setInsufficientCredits(undefined);
               return;
             }
-            void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken, env: env ?? process.env }))
+            void loadGatewayClient()
+              .then(async (gw) => {
+                const fresh = await gw.ensureFreshGatewayAuth(current, { env: env ?? process.env });
+                if (fresh.accessToken !== current.accessToken) setGatewayAuth(fresh);
+                return await gw.fetchGatewayCredits({ gatewayUrl: fresh.gatewayUrl, authUrl: resolveGatewayAuthUrl(fresh), accessToken: fresh.accessToken, env: env ?? process.env });
+              })
               .then((credits) => {
                 const quota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
                 updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
@@ -8646,7 +8781,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onRefresh={() => {
             const current = loadGatewayAuth(env) ?? gatewayAuth;
             if (!current) return;
-            void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken, env: env ?? process.env }))
+            void loadGatewayClient()
+              .then(async (gw) => {
+                const fresh = await gw.ensureFreshGatewayAuth(current, { env: env ?? process.env });
+                if (fresh.accessToken !== current.accessToken) setGatewayAuth(fresh);
+                return await gw.fetchGatewayCredits({ gatewayUrl: fresh.gatewayUrl, authUrl: resolveGatewayAuthUrl(fresh), accessToken: fresh.accessToken, env: env ?? process.env });
+              })
               .then((credits) => {
                 const quota = gatewayMonthlyQuota(credits.monthlyLimitUsd, credits.monthlySpendUsd, credits.monthlyLimitSource);
                 updateStoredGatewayBalance({ balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
@@ -8686,7 +8826,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onRefresh={() => {
             const current = loadGatewayAuth(env) ?? gatewayAuth;
             if (!current) return;
-            void loadGatewayClient().then((gw) => gw.fetchGatewayCredits({ gatewayUrl: current.gatewayUrl, accessToken: current.accessToken, env: env ?? process.env }))
+            void loadGatewayClient()
+              .then(async (gw) => {
+                const fresh = await gw.ensureFreshGatewayAuth(current, { env: env ?? process.env });
+                if (fresh.accessToken !== current.accessToken) setGatewayAuth(fresh);
+                return await gw.fetchGatewayCredits({ gatewayUrl: fresh.gatewayUrl, authUrl: resolveGatewayAuthUrl(fresh), accessToken: fresh.accessToken, env: env ?? process.env });
+              })
               .then((live) => {
                 const quota = gatewayMonthlyQuota(live.monthlyLimitUsd, live.monthlySpendUsd, live.monthlyLimitSource);
                 updateStoredGatewayBalance({ balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd, ...(quota !== undefined ? { monthlyQuota: quota } : {}) }, env);
@@ -9507,7 +9652,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme={theme}
           diff={diffShown.diff}
           label={diffShown.label}
-          initialViewMode={resolveDefaultDiffViewMode(cols)}
           {...(workspaceRoot !== undefined ? { workspaceRoot } : {})}
           {...(diffShown.ofChat === undefined ? {} : { ofChat: diffShown.ofChat })}
           columns={cols}
@@ -9693,8 +9837,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               canSteerNow={steerController !== undefined && (steerController.canSteerNow?.() ?? true)}
             />
           ) : null}
+          {effectiveStatus.activeGoal !== undefined ? (
+            <ActiveGoalBanner theme={theme} goal={effectiveStatus.activeGoal} columns={cols} motion={motionLevel} />
+          ) : null}
           <Box ref={boxInChat} flexDirection="column" flexShrink={0}>{fullscreen && !isRead ? <JumpToBottom theme={theme} isUp={!fsTranscript.atEnd()} hasNewBelow={fsTranscript.hasNewBelow} columns={cols} onScrollToBottom={jumpToBottom} pillRef={jumpPill} viewportRef={fsTranscript.viewportRef} contentRef={fsTranscript.contentRef} /> : null}<RowsForStar.Provider value={isStartPage ? rowsForStar(rows) : 0}><Composer
-          mentionFrecencyScore={(candidate) => mentionFrecency.score(candidate)}
+          mentionFrecencyScore={stableMentionScore}
           key={slashQuestion?.id ?? "composer"}
           theme={theme}
           answeringQuestion={slashQuestion !== undefined}
@@ -9739,7 +9886,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
           cursorInInputRef={cursorInInputRef}
-          {...boxClicks}
+          clickRef={boxClickRef}
+          mouseRef={boxMouseRef}
+          copySelectedRef={boxCopySelectedRef}
+          onCopySelection={stableComposerCopy}
           busy={composerBusy}
           columns={cols} rows={rows}
           kept={keptMessages(waitingLines, rows)}
@@ -9857,7 +10007,7 @@ import { useFolderBrings, useTrustReach } from "./use-directory-trust-inventory.
 import { useFirstRunLoginMenu, usePendingLogin } from "./use-pending-login.js";
 import { useSignInCard } from "./use-sign-in-card.js";
 // The rows of the agents below the message box.
-import { FROM_ROWS } from "./page.js"; import { jobAt, type JobPage } from "./agent-groups.js"; import { useAgentRows } from "./use-agent-rows.js"; import { AgentRows } from "./components/AgentRows.js"; import { RestingBox, RESTING_ROWS } from "./components/RestingBox.js"; import { stopRow } from "./team-now.js"; import type { BottomSources } from "./use-bottom-running.js";
+import { FROM_COLUMNS, FROM_ROWS, pageHasRightSide } from "./page.js"; import { jobAt, type JobPage } from "./agent-groups.js"; import { useAgentRows } from "./use-agent-rows.js"; import { AgentRows } from "./components/AgentRows.js"; import { RestingBox, RESTING_ROWS } from "./components/RestingBox.js"; import { stopRow } from "./team-now.js"; import type { BottomSources } from "./use-bottom-running.js";
 import { keyPageInstead } from "./key-page-instead.js";
 import { GATEWAY_NAME } from "./gateway-sign-in.js";
 import { defaultOpenBrowser } from "../../open-browser.js";
@@ -9991,8 +10141,6 @@ function chatSecretReceipt(name: string, shell: "given" | "waiting" | "refused")
 import { useRefusedMessage, type HeldLine } from "./refused-message.js";
 import { localModelWait } from "../../connect/local-model-wait.js"; import { oldestToolWait } from "../tool-wait.js";
 import { answerCheckWait, followAnswerChecks } from "../answer-check-wait.js"; import { modelSigns, unansweredRequest } from "../held-request.js"; import { ownWait } from "../own-wait.js";
-import { AccessEndedCard } from "./components/AccessEndedCard.js";
-import { UndoQuestion } from "./components/UndoQuestion.js";
 import { UNDO_LEFT, UNDO_LEFT_FOR_MESSAGE, type UndoPlan } from "../undo-plan.js";
 import { EnterAgainEnds, NOT_SENT, useEnterAgain } from "./components/enter-again.js"; import { keyRuns } from "./held-key.js"; import { clearedJustNow, hasKeptWords, isTooEarly, keptInBox, takeUnsentWords, wasCleared, wordsAreIn, type KeptInBox, type UnsentWords } from "./unsent-words.js";
 import { vendorToOAuthMethod } from "./auth-menu-offers.js";
@@ -10013,9 +10161,16 @@ import { createRunTally, type RunTally, type RunTallyOptions } from "./run-statu
 import { isPendingToolState } from "./tool-result-status.js";
 import { RunStatus } from "./components/RunStatus.js";
 import { VIM_KEYS } from "./vim-mode.js";
-import { StepsView, stepsRequest, type StepsRequest } from "./components/StepsView.js";
+import type { StepsRequest } from "./components/StepsView.js";
+const stepsViewScreen = laterScreen(() => import("./components/StepsView.js").then((m) => m.StepsView)), StepsView = stepsViewScreen.Screen;
+function stepsRequest(args: string): StepsRequest {
+  const text = args.trim();
+  if (text === "") return { kind: "all" };
+  if (/^failed$/iu.test(text)) return { kind: "failed" };
+  const n = /^#?(\d[\d,]*)$/u.exec(text)?.[1];
+  return n === undefined ? { kind: "words", words: text } : { kind: "step", n: Number(n.replaceAll(",", "")) };
+}
 import { useOverTheChat } from "./use-over-the-chat.js"; import { questionAbove, useQuestionUnderList } from "./use-question-under-list.js"; import { oneLine } from "./step-words.js"; import { YouRow } from "./components/surface/YouBlock.js";
-import { DiffView, resolveDefaultDiffViewMode } from "./components/DiffView.js";
 import { QueuedMessages } from "./components/QueuedMessages.js";
 import { isBaseLayoutCmdC } from "./clipboard.js";
 import { isBusySafeSlashCommand } from "./busy-input-policy.js";

@@ -31,7 +31,7 @@ export interface OutputListener {
 }
 
 interface Call {
-  readonly listener: OutputListener | undefined;
+  listener: OutputListener | undefined;
   started: boolean;
   printed?: PrintedOutput;
   /** What the tool gave back. */
@@ -56,29 +56,39 @@ export function keepPrinted(id: string, listener?: OutputListener): void {
  * What the call printed, once. Undefined when its command did not run to its end, or when `content` is not what the tool
  * gave back: whoever changed that had a reason, and the raw output would undo it.
  */
+function releaseCall(call: Call | undefined): void {
+  if (call === undefined) return;
+  call.listener?.end();
+  call.listener = undefined;
+  delete call.printed;
+  delete call.result;
+}
+
 export function takePrinted(id: string, content: unknown): PrintedOutput | undefined {
   const call = calls.get(id);
   calls.delete(id);
-  call?.listener?.end();
-  if (call?.printed === undefined || call.result === undefined) return undefined;
+  const printed = call?.printed;
+  const result = call?.result;
+  releaseCall(call);
+  if (printed === undefined || result === undefined) return undefined;
   return (["stdout", "stderr"] as const).every(
-    (stream) => ownText(content, stream) === ownText(call.result, stream),
+    (stream) => ownText(content, stream) === ownText(result, stream),
   )
-    ? call.printed
+    ? printed
     : undefined;
 }
 
 /** The newest part of what a call had printed when it was stopped, once. */
 export function takeHeard(id: string): string | undefined {
-  const listener = calls.get(id)?.listener;
-  const text = listener?.heard();
+  const call = calls.get(id);
+  const text = call?.listener?.heard();
   calls.delete(id);
-  listener?.end();
+  releaseCall(call);
   return text;
 }
 
 export function forgetPrinted(): void {
-  for (const { listener } of calls.values()) listener?.end();
+  for (const call of calls.values()) releaseCall(call);
   calls.clear();
 }
 

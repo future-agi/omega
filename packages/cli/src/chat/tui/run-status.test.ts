@@ -3742,7 +3742,7 @@ describe("which rows reach the chat", () => {
     replaced: ["replaced-change-"],
   };
   const other = new Set(
-    `told- left-in-paste- asked-in-paste- steps-not-kept- kept-files- sys-program- refused-answer- refused-answer-why- refused-picture- interrupt-left- sys-starts-on- start-safety- undo- redo- auto-model- auto-model-feedback- auto-model-toggle- autocompact-ask- autocompact-failed- autocompact-hold-
+    `told- told-implicit- swarm-fallback- left-in-paste- asked-in-paste- steps-not-kept- kept-files- sys-program- refused-answer- refused-answer-why- refused-picture- interrupt-left- sys-starts-on- start-safety- undo- redo- auto-model- auto-model-feedback- auto-model-toggle- autocompact-ask- autocompact-failed- autocompact-hold-
     autocompact-released- autocompact-stopped- bg-follow- bg-runtime-
     browser-grounding-unresolved- browser-profile- cancel-task- candidate-resolution-audit-receipt- candidate-resolution-gate-
     candidate-resolution-presentation-mismatch- candidate-resolution-unresolved- beside-ended- candidate-verify-resolved- cmd- cmd-empty-turn- ends-
@@ -3750,7 +3750,7 @@ describe("which rows reach the chat", () => {
     ctx-warn- default-model- deprecated- deterministic-execution-evidence-unresolved- dream-ready- edited- edits-end- effort-route- elicit-
     evidence-finalization-deadline- evidence-finalization-unresolved- execution-result-reconciliation-unresolved- external-
     fanout- folded-chat- free-search- forge- forge-not-attached- forge-unread- sys-long-start- sys-shell-confinement no-command- forge-receipt- forge-refused- forget- forget-chats- forget-failed- forget-named-users- forget-undo- goal-busy- goal-done-
-    goal-err- goal-esc- goal-start- goal-status- goal-stop- goal-turn- handoff- helper- hooks-config- img- key-home- lane-settled- left-out- local-memory-
+    goal-err- goal-esc- goal-pause- goal-start- goal-status- goal-stop- goal-turn- handoff- helper- hooks-config- img- key-home- lane-settled- left-out- local-memory-
     launch-policy- limit- limit-over- limit-work- managed-mode- managed-settings- mcp- mcp-late- mcp-reauth- mcp-reauth-progress- mcp-surface- mcp-warning- memory-masked-
     memory-secrets- memory-upgrade- mention- merge- mode- model-switch- model-switch-compact- model-switch-compact-done-
     normal-turn-goal-stop- notes-taken- not-computed- oauth-login- oldest-stay- output-limit- past-turns- pid- run- pinned- post-answer-audit-budget-exhausted-

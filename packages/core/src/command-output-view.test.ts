@@ -30,27 +30,27 @@ describe("viewCommandOutput: head and tail, numbered as file_read numbers lines"
     expect(viewCommandOutput("a\n".repeat(700), 1_000)).toBeUndefined();
   });
 
-  it("cuts at line boundaries, 60% head and 40% tail, and names the omitted lines", () => {
+  it("cuts at line boundaries, one third head and two thirds tail, and names the omitted lines", () => {
     const lines = Array.from({ length: 200 }, (_, index) => `line ${String(index + 1).padStart(3, "0")} ${"x".repeat(40)}`);
     const text = `${lines.join("\n")}\n`;
     const view = viewCommandOutput(text, 2_000)!;
-    expect(view.head).toBe(`${lines.slice(0, 24).join("\n")}\n`);
-    expect(view.tail).toBe(`${lines.slice(184).join("\n")}\n`);
-    expect(view).toMatchObject({ firstOmittedLine: 25, lastOmittedLine: 184, totalLines: 200, omittedChars: 8_000 });
+    expect(view.head).toBe(`${lines.slice(0, 13).join("\n")}\n`);
+    expect(view.tail).toBe(`${lines.slice(174).join("\n")}\n`);
+    expect(view).toMatchObject({ firstOmittedLine: 14, lastOmittedLine: 174, totalLines: 200, omittedChars: 8_050 });
     expect(view.head.length + view.tail.length).toBeLessThanOrEqual(2_000);
   });
 
   it("cuts inside a line when that line alone is longer than its share", () => {
     const view = viewCommandOutput("x".repeat(300_000), 1_000)!;
-    expect(view).toMatchObject({ head: "x".repeat(600), tail: "x".repeat(400), firstOmittedLine: 1, lastOmittedLine: 1, totalLines: 1 });
+    expect(view).toMatchObject({ head: "x".repeat(333), tail: "x".repeat(667), firstOmittedLine: 1, lastOmittedLine: 1, totalLines: 1 });
     expect(view.omittedChars).toBe(299_000);
   });
 
   it("does not shrink the head to a short first line in front of a long one (curl -i: headers, then a JSON line)", () => {
     const text = `HTTP/1.1 200 OK\n${"y".repeat(100_000)}\n`;
     const view = viewCommandOutput(text, 1_000)!;
-    expect(view.head).toBe(`HTTP/1.1 200 OK\n${"y".repeat(600 - 16)}`);
-    expect(view.tail).toBe(`${"y".repeat(399)}\n`);
+    expect(view.head).toBe(`HTTP/1.1 200 OK\n${"y".repeat(333 - 16)}`);
+    expect(view.tail).toBe(`${"y".repeat(666)}\n`);
     expect(view).toMatchObject({ firstOmittedLine: 2, lastOmittedLine: 2, totalLines: 2 });
   });
 });
@@ -85,12 +85,12 @@ describe("commandOutputShellPage: the sed page from the first character not show
     const text = `${"x".repeat(1_000)}${"w".repeat(299_000)}`;
     const view = viewCommandOutput(text, 1_000)!;
     const command = commandOutputShellPage(text, view, "out.txt", 1_000);
-    expect(command).toBe("sed -n '1p' out.txt | cut -c 601-1600");
-    expect(runPage(text, command)).toBe(`${text.slice(600, 1_600)}\n`);
+    expect(command).toBe("sed -n '1p' out.txt | cut -c 334-1333");
+    expect(runPage(text, command)).toBe(`${text.slice(333, 1_333)}\n`);
   });
 
   it("quotes a path the shell would split", () => {
     const view = viewCommandOutput("x".repeat(3_000), 1_000)!;
-    expect(commandOutputShellPage("x".repeat(3_000), view, "my out.txt", 1_000)).toBe("sed -n '1p' 'my out.txt' | cut -c 601-1600");
+    expect(commandOutputShellPage("x".repeat(3_000), view, "my out.txt", 1_000)).toBe("sed -n '1p' 'my out.txt' | cut -c 334-1333");
   });
 });

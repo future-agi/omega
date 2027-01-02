@@ -449,7 +449,27 @@
         "./oss-telemetry": {
           "tier": "experimental",
           "note": "Privacy-first OSS telemetry and scrubbed crash reporting primitives."
-        }, "./leaf-utilities": { "tier": "evolving", "note": "Helpers (secret masking, trace events, proxy fetch, ids, run control, workflow-run approvals) that the SDK and the Studio protocol import without loading the root barrel; the same values the root exports. What the stable SDK re-exports or references from it is stable (the SDK's floor)." }
+        },
+        "./leaf-utilities": {
+          "tier": "evolving",
+          "note": "Helpers (secret masking, trace events, proxy fetch, ids, run control, workflow-run approvals) that the SDK and the Studio protocol import without loading the root barrel; the same values the root exports. What the stable SDK re-exports or references from it is stable (the SDK's floor)."
+        },
+        "./effort-policy": {
+          "tier": "experimental",
+          "note": "Shared headless effort calibration, engineering Pareto defaults, and per-turn task effort routing. No ready docs page imports it yet."
+        },
+        "./prompt-discipline": {
+          "tier": "experimental",
+          "note": "Shared headless sticky prompt-cache options, auto-compaction policy, and turn tool-call budgets. No ready docs page imports it yet."
+        },
+        "./society-coordination": {
+          "tier": "experimental",
+          "note": "Shared headless multi-agent society board, confined execution verifier, and read-only MCP admission policy. No ready docs page imports it yet."
+        },
+        "./goal-loop-policy": {
+          "tier": "experimental",
+          "note": "Shared headless long-running Goal loop policy, ActiveGoalSnapshot schema, compaction anchors, and progress watchdog. No ready docs page imports it yet."
+        }
       }
     },
     "@omega/sdk": {

@@ -1414,6 +1414,11 @@ interface ModelProvider {
     readonly toolResultMedia?: readonly Modality[] | undefined;
 }
 
+// @public (undocumented)
+interface ModelProvider {
+    readonly refreshPromptCache?: (request: ModelRequest) => Promise<ModelUsage | undefined>;
+}
+
 // @public
 type ModelProviderBilling = "free" | "paid";
 
@@ -1504,11 +1509,13 @@ interface ModelRequest {
         readonly key?: string;
         readonly breakpoints?: readonly ("system" | "tools" | "lastMessage")[];
     };
+    readonly promptCacheMode?: "system-only" | "off";
     readonly responseFormat?: ModelResponseFormat;
     readonly responsesChain?: {
         readonly previousResponseId?: string;
         readonly newMessagesFrom?: number;
     };
+    readonly thinkingGraceMs?: number;
     readonly toolSearch?: "regex" | "bm25";
 }
 

@@ -1,12 +1,12 @@
 /**
- * held-out-eval.ts — the framework's held-out evaluation loop (the GAIA/TB harness core).
+ * held-out-eval.ts — the framework's held-out evaluation loop (the harness core).
  *
  * Each task is SOLVED, then GRADED by the producer-independent {@link heldOutGate}. Producer-independence is
  * STRUCTURAL here: the solver is handed ONLY the question + non-revealing metadata (id/level) — never the gold.
  * The held-out reference is loaded by `sourceOf` (host-side, inside the gate), so a solver cannot read or
  * write the answer key. This is the loop the whole milestone is measured on; it is model-agnostic (the solver
  * is injected) and benchmark-agnostic (the scorer + reference source are injected), so the SAME loop serves
- * Terminal-Bench (held-out reward) and GAIA (held-out gold answer).
+ * coding tasks (held-out reward) and question answering (held-out gold answer).
  */
 
 import { heldOutGate, type HeldOutScorer, type HeldOutSource } from "./held-out-answer-verifier.js";

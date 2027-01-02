@@ -28,6 +28,7 @@ import {
   fitCommandOutputBytes,
   viewBetween,
   viewCommandOutput,
+  viewCommandOutputWithHeadShare,
   type CommandOutputView
 } from "./command-output-view.js";
 import {
@@ -108,8 +109,23 @@ export async function spillCommandOutput(
   options: SpillCommandOutputOptions
 ): Promise<SpilledCommandOutput> {
   const cut = sandboxCutNote(output, options.writtenBytes);
-  const planned = viewCommandOutput(output, options.budget);
-  if (planned === undefined) return { text: whole(output, cut) };
+  const planned = options.salienceCompression === true
+    ? (isApexTailWeightEnabled()
+        ? viewCommandOutputWithHeadShare(output, options.budget, COMMAND_OUTPUT_APEX_HEAD_SHARE)
+        : viewCommandOutput(output, options.budget))
+    : (isApexTailWeightEnabled()
+        ? shapeCommandOutput(output, options.budget, COMMAND_OUTPUT_APEX_HEAD_SHARE)
+        : shapeCommandOutput(output, options.budget));
+  if (planned === undefined) {
+    return {
+      text: whole(
+        options.salienceCompression === true || viewCommandOutput(output, options.budget) === undefined
+          ? output
+          : collapseCarriageReturns(output),
+        cut
+      )
+    };
+  }
   const masked = options.redactSecrets === true ? await runInSteps(redactingKeepingLines(output)) : output;
   await pause();
   if (options.salienceCompression === true) {
@@ -365,3 +381,6 @@ function withForwardSlashes(dir: string): string {
   return process.platform === "win32" ? dir.replace(/\\/gu, "/") : dir;
 }
 import { withoutTrailingSlashes } from "./path-segment.js";
+
+import { COMMAND_OUTPUT_APEX_HEAD_SHARE, isApexTailWeightEnabled } from "./omega-apex-organs.js";
+import { collapseCarriageReturns, shapeCommandOutput } from "./runtime-velocity/output-shaping.js";

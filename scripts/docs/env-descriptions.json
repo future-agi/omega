@@ -41,7 +41,7 @@
     },
     "OMEGA_MODEL_BASE_URL": {
       "group": "Model endpoints",
-      "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega web` requires it, and so does that of `omega chat` unless a stored gateway login or an `AGENTCC_API_KEY` gateway key supplies the endpoint: without one, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:685-706`, `packages/cli/src/web-command.ts:199`)."
+      "description": "Base URL of the OpenAI-compatible endpoint that `--provider chat-completions` uses when `--base-url` is not passed. The `omega model` commands and the `@omega/model-chat-provider` and `@omega/model-response-provider` factories read it too. The `gateway` backend of `omega web` requires it, and so does that of `omega chat` unless a stored gateway login or an `AGENTCC_API_KEY` gateway key supplies the endpoint: without one, both refuse to start instead of calling a placeholder URL (`packages/cli/src/chat/backend-resolution.ts:688-709`, `packages/cli/src/web-command.ts:199`)."
     },
     "OMEGA_MODEL_BASE_URLS": {
       "group": "Model endpoints",
@@ -841,7 +841,7 @@
     },
     "OMEGA_CHAT_COST_BUDGET_USD": {
       "group": "Chat and the terminal CLI",
-      "description": "Session spend budget in US dollars (a positive number). The full-screen chat's effort chip, when shown (any effort other than medium), turns amber when the projected spend at that effort reaches the budget. Display only: it stops nothing. It wins over `OMEGA_COST_BUDGET_USD` (`packages/cli/src/chat/operator-effort.ts:194-228`)."
+      "description": "Session spend budget in US dollars (a positive number). The full-screen chat's effort chip, when shown (any effort other than medium), turns amber when the projected spend at that effort reaches the budget. Display only: it stops nothing. It wins over `OMEGA_COST_BUDGET_USD` (`packages/core/src/effort-policy/operator-effort.ts:269-291`)."
     },
     "OMEGA_COST_BUDGET_USD": {
       "group": "Chat and the terminal CLI",
@@ -861,7 +861,7 @@
     },
     "OMEGA_CHAT_SKEPTIC_EFFORT": {
       "group": "Chat and the terminal CLI",
-      "description": "Reasoning effort of chat's skeptic call: `low` (the default), `medium`, `high`, `xhigh` or `max` (aliases such as `fast`, `balanced`, `deep` and `ultracode` also work), fitted to the levels the route's model takes, or `default` to send none. Any other value is refused (`packages/cli/src/chat/skeptic-posture.ts:59-70`, `packages/cli/src/chat/operator-effort.ts:11-36`)."
+      "description": "Reasoning effort of chat's skeptic call: `low` (the default), `medium`, `high`, `xhigh` or `max` (aliases such as `fast`, `balanced`, `deep` and `ultracode` also work), fitted to the levels the route's model takes, or `default` to send none. Any other value is refused (`packages/cli/src/chat/skeptic-posture.ts:59-70`, `packages/core/src/effort-policy/operator-effort.ts:15-50`)."
     },
     "OMEGA_CHAT_TOOL_SURFACE": {
       "group": "Chat and the terminal CLI",
@@ -1633,7 +1633,7 @@
     },
     "AZURE_AI_API_KEY": {
       "group": "Model endpoints",
-      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10274-10280`)."
+      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10327-10333`)."
     },
     "BLAND_AI_API_KEY": {
       "group": "Integrations",

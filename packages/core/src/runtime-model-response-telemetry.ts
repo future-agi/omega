@@ -1,3 +1,4 @@
+import { modelResponseServiceTier } from "./model-request-reasoning.js";
 import { SECRET_VALUE_PATTERNS } from "./secret-redaction.js";
 import type { JsonObject, ModelProvider, ModelResponse } from "./types.js";
 
@@ -126,7 +127,7 @@ export function modelResponseTelemetry(provider: ModelProvider, response: ModelR
       : splitProviderId(provider.id);
   const usage = response.usage;
   const providerReportedCost = finiteCount(usage?.providerReportedCost);
-  const counts: JsonObject = {};
+  const serviceTier = genAiToken(modelResponseServiceTier(response), "reason"); const counts: JsonObject = {};
   const inputTokens = finiteCount(usage?.inputTokens);
   const outputTokens = finiteCount(usage?.outputTokens);
   const totalTokens = finiteCount(usage?.totalTokens);
@@ -136,13 +137,13 @@ export function modelResponseTelemetry(provider: ModelProvider, response: ModelR
   if (totalTokens !== undefined) counts.totalTokens = totalTokens;
   if (reasoningTokens !== undefined) counts.reasoningTokens = reasoningTokens;
   // Cache counts price at their own rates (span cost); absent stays absent.
-  for (const key of ["cacheReadInputTokens", "cacheWriteInputTokens"] as const) { const value = finiteCount(usage?.[key]); if (value !== undefined) counts[key] = value; }
+  for (const key of ["cacheReadInputTokens", "cacheWriteInputTokens", "cacheWrite1hInputTokens"] as const) { const value = finiteCount(usage?.[key]); if (value !== undefined) counts[key] = value; }
   return {
     providerName: identity.providerName,
     ...(routed !== undefined ? { selectedProviderId: routed } : {}),
     responseModel: reportedModel(response) ?? identity.responseModel,
     ...completionTelemetry(rawField(response, "raw")),
-    ...mcpTurnCounts(response),
+    ...mcpTurnCounts(response), ...(serviceTier !== undefined ? { serviceTier } : {}),
     ...(providerReportedCost !== undefined && providerReportedCost <= 1e6 ? { providerReportedCost } : {}),
     ...(Object.keys(counts).length > 0 ? { usage: counts } : {})
   };

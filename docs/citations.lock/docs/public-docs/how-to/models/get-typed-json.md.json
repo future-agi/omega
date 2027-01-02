@@ -5,13 +5,13 @@
     "docs/public-docs/how-to/models/get-typed-json.md": {
       "packages/core/src/framework.ts:2216-2282": [{ "text": "* contract: `options.output`, or that agent's own `output`; repair turns go to that agent. A handoff that is refused or", "sha": "1e80bd4858fd" }],
       "packages/core/src/framework.ts:2311-2340": [{ "text": "// A refused or pending handoff is not an answer, and a repair turn cannot route it: report it, with no repair.", "sha": "3033fa736b99" }],
-      "packages/core/src/framework.ts:3480-3507": [{ "text": "", "sha": "f58a5067f38e" }],
-      "packages/core/src/framework.ts:3536-3549": [{ "text": "export function structuredOutput<TOutput = JsonValue>(schema: OmegaJsonSchemaShorthand, options?: OmegaStructuredOutputBuilderOptions<TOutput>): OmegaStructuredOutputSpec<TOutput>;", "sha": "0665854f9488" }],
-      "packages/core/src/framework.ts:5272-5306": [{ "text": "function runtimeRunOptionsForAgent(", "sha": "764414747b54" }],
-      "packages/core/src/framework.ts:5308-5358": [{ "text": "}", "sha": "25d81d598383" }],
-      "packages/core/src/framework.ts:5438-5475": [{ "text": "if (spec.description !== undefined) {", "sha": "0b65e61f7371" }],
-      "packages/core/src/framework.ts:7836-7867": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
-      "packages/core/src/framework.ts:7925-7938": [{ "text": "if (dynamicBudget) dynamic.set(key, value);", "sha": "5c3d51c30aac" }],
+      "packages/core/src/framework.ts:3493-3520": [{ "text": "", "sha": "f58a5067f38e" }],
+      "packages/core/src/framework.ts:3549-3562": [{ "text": "export function structuredOutput<TOutput = JsonValue>(schema: OmegaJsonSchemaShorthand, options?: OmegaStructuredOutputBuilderOptions<TOutput>): OmegaStructuredOutputSpec<TOutput>;", "sha": "0665854f9488" }],
+      "packages/core/src/framework.ts:5285-5319": [{ "text": "function runtimeRunOptionsForAgent(", "sha": "764414747b54" }],
+      "packages/core/src/framework.ts:5321-5371": [{ "text": "}", "sha": "25d81d598383" }],
+      "packages/core/src/framework.ts:5451-5488": [{ "text": "if (spec.description !== undefined) {", "sha": "0b65e61f7371" }],
+      "packages/core/src/framework.ts:7858-7889": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
+      "packages/core/src/framework.ts:7947-7960": [{ "text": "if (dynamicBudget) dynamic.set(key, value);", "sha": "5c3d51c30aac" }],
       "packages/core/src/runtime.ts:905-940": [{ "text": "return undefined;", "sha": "85d9dba17875" }]
     }
   }

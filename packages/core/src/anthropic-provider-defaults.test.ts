@@ -79,14 +79,14 @@ const OFF = { promptCacheTtl: false, contextManagement: false, serverTools: {} }
 const betas = (headers: Record<string, string>): string[] => (headers["anthropic-beta"] ?? "").split(",").filter((name) => name !== "");
 
 describe("promptCacheTtl default", () => {
-  it("is 1h on Anthropic's API, with or without an explicit baseUrl", async () => {
+  it("is 5m on Anthropic's API, with or without an explicit baseUrl", async () => {
     for (const extra of [{}, { baseUrl: API }, { baseUrl: `${API}/` }]) {
       const { provider, sent } = build({ ...extra, contextManagement: false, serverTools: {} });
       await provider.generate(request());
       const found = markers(sent[0]!.body);
       expect(found.length).toBeGreaterThan(0);
-      expect(found.every((marker) => marker.ttl === "1h")).toBe(true);
-      expect(provider.cacheWriteTtl).toBe("1h");
+      expect(found.every((marker) => marker.ttl === "5m")).toBe(true);
+      expect(provider.cacheWriteTtl).toBe("5m");
     }
   });
 
@@ -128,7 +128,7 @@ describe("promptCacheTtl default", () => {
 
   it("a hard spend budget keeps the default off: no ttl is sent and none is reserved; an explicit 1h is still reserved", async () => {
     const { provider, sent } = build({ contextManagement: false, serverTools: {} });
-    expect(provider.cacheWriteTtl).toBe("1h");
+    expect(provider.cacheWriteTtl).toBe("5m");
     expect(provider.hardBudget.estimateInputTokens(request())).toBeGreaterThan(0);
     expect(provider.cacheWriteTtl).toBeUndefined();
     const budgeted = createSpendBudgetedModelProvider(provider, createSpendBudgetLedger({ policy: { maxRunTokens: 1_000_000, priceTable } }));

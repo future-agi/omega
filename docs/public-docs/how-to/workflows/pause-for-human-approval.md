@@ -145,7 +145,7 @@ node packages/cli/dist/index.js workflow approve <runId> --reject --reason "Need
 
 <details><summary>Source</summary>
 
-The queue: `packages/core/src/workflow-runs.ts:968-987`. `approve` loads the record, resumes from the approval's checkpoint with the decision in `metadata.workflowApprovals`, and saves it in place (`packages/cli/src/cli-main.ts:6284-6442`). Inferring the approval id: `packages/cli/src/cli-main.ts:11701-11704`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
+The queue: `packages/core/src/workflow-runs.ts:968-987`. `approve` loads the record, resumes from the approval's checkpoint with the decision in `metadata.workflowApprovals`, and saves it in place (`packages/cli/src/cli-main.ts:6293-6451`). Inferring the approval id: `packages/cli/src/cli-main.ts:11723-11726`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 
@@ -237,7 +237,7 @@ To keep the store, [try it on a store you keep](../../reference/cli/workflow.md#
 
 <details><summary>Source</summary>
 
-`omega workflow approve` builds a runtime with the models the agents name, or the one `--backend` or `--provider` gives (`packages/cli/src/agent-model-providers.ts:38-75`), defaulting to `echo` (`packages/cli/src/cli-main.ts:9596-9607`), and records the decision in the continuation (`packages/cli/src/cli-main.ts:6419-6438`). The step reports the decision, including its reason and metadata when supplied, and keeps the reviewed input for plain decisions (`packages/core/src/workflow.ts:4021-4050`) or returns the edited input for an accepted edit (`packages/core/src/workflow.ts:5437-5465`).
+`omega workflow approve` builds a runtime with the models the agents name, or the one `--backend` or `--provider` gives (`packages/cli/src/agent-model-providers.ts:40-81`), defaulting to `echo` (`packages/cli/src/cli-main.ts:9618-9629`), and records the decision in the continuation (`packages/cli/src/cli-main.ts:6428-6447`). The step reports the decision, including its reason and metadata when supplied, and keeps the reviewed input for plain decisions (`packages/core/src/workflow.ts:4021-4050`) or returns the edited input for an accepted edit (`packages/core/src/workflow.ts:5437-5465`).
 
 </details>
 

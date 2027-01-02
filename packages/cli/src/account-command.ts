@@ -1,17 +1,31 @@
 import {
   AccountAuthError,
+  attachWithRefresh,
+  ensureFreshAccountSession,
   fetchAttachment,
+  isAccountTokenFamilyRevokedError,
   normalizeServerUrl,
   requestEmailCode,
   signInWithPassword,
+  TOKEN_FAMILY_REVOKED_MESSAGE,
   verifyEmailCode,
   type Attachment,
-  type FetchLike
+  type FetchLike,
+  type SignInResult
 } from "./account/attach-client.js";
 import { OmegaAccountStore, type AccountSession } from "./account/session-store.js";
 import { fetchUsage, runAttached, watchRun, type AttachedRun, type UsageReport } from "./account/run-client.js";
 import { BILL_SETTLES_SENTENCE, INTERNAL_RATE_LABEL } from "./spend-labels.js";
 import { resolveChatInitiator } from "./chat/run-initiator.js";
+import {
+  filterModelsByTierBadge,
+  formatBundleStatusLines,
+  formatModelTierBadge,
+  parseModelTierFilter,
+  resolveModelTierBadge,
+  resolveModelTierBadgeLabel
+} from "./bundle-status.js";
+import type { OmegaModelTierBadge } from "@omega/managed-client";
 
 /**
  * `omega account` — sign the PERSON in to an Omega deployment and show what they are attached to.
@@ -71,7 +85,9 @@ export async function accountCommand(argv: readonly string[], io: AccountCommand
     case "whoami":
       return await runStatus(io, { verbose: false });
     case "models":
-      return await runModels(io);
+      return await runModels(argv.slice(1), io);
+    case "refresh":
+      return await runRefresh(io);
     case "run":
       return await runAttachedTurn(argv.slice(1), io);
     case "watch":
@@ -106,9 +122,10 @@ async function runLogin(args: readonly string[], io: AccountCommandIo): Promise<
       return 2;
     }
 
+    const deviceId = await store.getOrCreateDeviceId();
     const signedIn = args.includes("--password")
-      ? await passwordFlow(serverUrl, email, args, prompt, fetchImpl, io)
-      : await codeFlow(serverUrl, email, args, prompt, fetchImpl, io);
+      ? await passwordFlow(serverUrl, email, args, prompt, fetchImpl, io, deviceId)
+      : await codeFlow(serverUrl, email, args, prompt, fetchImpl, io, deviceId);
     if (signedIn === undefined) {
       return 2;
     }
@@ -120,6 +137,13 @@ async function runLogin(args: readonly string[], io: AccountCommandIo): Promise<
       version: 1,
       serverUrl,
       token: signedIn.token,
+      ...(signedIn.expiresAt !== undefined ? { expiresAt: signedIn.expiresAt } : {}),
+      ...(signedIn.gatewayJwt !== undefined ? { gatewayJwt: signedIn.gatewayJwt } : {}),
+      ...(signedIn.gatewayJwtExpiresAt !== undefined ? { gatewayJwtExpiresAt: signedIn.gatewayJwtExpiresAt } : {}),
+      ...(signedIn.refreshToken !== undefined ? { refreshToken: signedIn.refreshToken } : {}),
+      ...(signedIn.refreshExpiresAt !== undefined ? { refreshExpiresAt: signedIn.refreshExpiresAt } : {}),
+      deviceId: signedIn.deviceId ?? deviceId,
+      ...(signedIn.tokenFamilyId !== undefined ? { tokenFamilyId: signedIn.tokenFamilyId } : {}),
       accountId: attachment.account.id,
       email: attachment.account.email,
       loggedInAt: (io.now?.() ?? new Date()).toISOString(),
@@ -128,7 +152,7 @@ async function runLogin(args: readonly string[], io: AccountCommandIo): Promise<
     await store.save(session); if (store.environmentActive) write(io, "Stored the authenticated session. The environment session takes precedence for other commands while set; unset OMEGA_ACCOUNT_TOKEN to use the stored session.\n\n");
 
     write(io, `Signed in as ${attachment.account.email}.\n\n`);
-    write(io, renderAttachment(attachment));
+    write(io, renderAttachment(attachment, io.now?.()));
     return 0;
   } catch (error) { if (error instanceof Error && error.name === "PromptInterruptedError") throw error; // Ctrl-C is no failed sign-in
     return reportFailure(io, error, {
@@ -144,8 +168,9 @@ async function codeFlow(
   args: readonly string[],
   prompt: ((question: string, opts?: { readonly masked?: boolean }) => Promise<string>) | undefined,
   fetchImpl: FetchLike,
-  io: AccountCommandIo
-): Promise<{ token: import("./connect/redacted-secret.js").RedactedSecret } | undefined> {
+  io: AccountCommandIo,
+  deviceId: string
+): Promise<SignInResult | undefined> {
   let code = valueAfter(args, "--code");
   if (code === undefined) {
     await requestEmailCode(serverUrl, email, fetchImpl);
@@ -163,7 +188,7 @@ async function codeFlow(
     writeErr(io, "No code entered; nothing changed.\n");
     return undefined;
   }
-  return await verifyEmailCode(serverUrl, email, code, fetchImpl);
+  return await verifyEmailCode(serverUrl, email, code, fetchImpl, { deviceId });
 }
 
 async function passwordFlow(
@@ -172,14 +197,15 @@ async function passwordFlow(
   args: readonly string[],
   prompt: ((question: string, opts?: { readonly masked?: boolean }) => Promise<string>) | undefined,
   fetchImpl: FetchLike,
-  io: AccountCommandIo
-): Promise<{ token: import("./connect/redacted-secret.js").RedactedSecret } | undefined> {
+  io: AccountCommandIo,
+  deviceId: string
+): Promise<SignInResult | undefined> {
   const password = valueAfter(args, "--password-value") ?? (prompt !== undefined ? await prompt("Password: ", { masked: true }) : undefined);
   if (password === undefined || password.length === 0) {
     writeErr(io, "A password is required for `--password` sign-in.\n");
     return undefined;
   }
-  return await signInWithPassword(serverUrl, email, password, fetchImpl);
+  return await signInWithPassword(serverUrl, email, password, fetchImpl, { deviceId });
 }
 
 async function runStatus(io: AccountCommandIo, options: { verbose: boolean }): Promise<number> {
@@ -190,22 +216,71 @@ async function runStatus(io: AccountCommandIo, options: { verbose: boolean }): P
     return 1;
   }
   try {
-    // Always re-attach. The stored org name is a display hint; the server owns the answer.
-    const attachment = await fetchAttachment(session.serverUrl, session.token, io.fetch ?? (globalThis.fetch as FetchLike));
+    // Always re-attach (rotating a single-use refresh token transparently when expiring/401).
+    const { session: active, attachment } = await attachWithRefresh(
+      store,
+      session,
+      io.fetch ?? (globalThis.fetch as FetchLike),
+      { ...(io.now !== undefined ? { now: io.now } : {}) }
+    );
     if (!options.verbose) {
       const where = attachment.org !== undefined ? `${attachment.org.name} (${attachment.org.role})` : "no org";
-      write(io, `${attachment.account.email} · ${where} · ${session.serverUrl}\n`);
+      write(io, `${attachment.account.email} · ${where} · ${active.serverUrl}\n`);
       return 0;
     }
-    write(io, session.source === "environment" ? `Using the environment session for ${session.serverUrl}; no session file was written.\n\n` : `Signed in to ${session.serverUrl} since ${session.loggedInAt}.\n\n`);
-    write(io, renderAttachment(attachment));
+    write(io, active.source === "environment" ? `Using the environment session for ${active.serverUrl}; no session file was written.\n\n` : `Signed in to ${active.serverUrl} since ${active.loggedInAt}.\n\n`);
+    write(io, renderAttachment(attachment, io.now?.()));
     return 0;
   } catch (error) {
     return reportFailure(io, error, { url: session.serverUrl });
   }
 }
 
-async function runModels(io: AccountCommandIo): Promise<number> {
+async function runRefresh(io: AccountCommandIo): Promise<number> {
+  const store = io.store ?? new OmegaAccountStore({ ...(io.env !== undefined ? { env: io.env } : {}) });
+  const session = await store.load();
+  if (session === undefined) {
+    write(io, "Not signed in. Run `omega account login`.\n");
+    return 1;
+  }
+  if (session.source === "environment") {
+    writeErr(io, "Environment sessions (OMEGA_ACCOUNT_TOKEN) cannot be rotated locally.\n");
+    return 2;
+  }
+  if (session.refreshToken === undefined) {
+    writeErr(io, "This stored session has no rotating refresh token. Run `omega account login` to establish one.\n");
+    return 2;
+  }
+  try {
+    const rotated = await ensureFreshAccountSession(
+      store,
+      session,
+      io.fetch ?? (globalThis.fetch as FetchLike),
+      { ...(io.now !== undefined ? { now: io.now } : {}), forceRefresh: true }
+    );
+    write(
+      io,
+      `Session rotated for ${rotated.email}${rotated.deviceId !== undefined ? ` (device ${rotated.deviceId})` : ""}` +
+        `${rotated.expiresAt !== undefined ? `; expires ${rotated.expiresAt}` : ""}.\n`
+    );
+    return 0;
+  } catch (error) {
+    return reportFailure(io, error, { url: session.serverUrl });
+  }
+}
+
+async function runModels(args: readonly string[], io: AccountCommandIo): Promise<number> {
+  const tierRaw = valueAfter(args, "--tier");
+  if (args.includes("--tier") && tierRaw === undefined) {
+    writeErr(io, "A value is required after `--tier` (for example, `--tier standard`).\n");
+    return 2;
+  }
+  const tierFilter = tierRaw !== undefined ? parseModelTierFilter(tierRaw) : undefined;
+  if (tierRaw !== undefined && tierFilter === undefined) {
+    writeErr(io, `Invalid tier \`${tierRaw}\`. Pass a tier identifier (letters, digits, underscores, or hyphens).\n`);
+    return 2;
+  }
+
   const store = io.store ?? new OmegaAccountStore({ ...(io.env !== undefined ? { env: io.env } : {}) });
   const session = await store.load();
   if (session === undefined) {
@@ -213,8 +288,13 @@ async function runModels(io: AccountCommandIo): Promise<number> {
     return 1;
   }
   try {
-    const attachment = await fetchAttachment(session.serverUrl, session.token, io.fetch ?? (globalThis.fetch as FetchLike));
-    write(io, renderModels(attachment));
+    const { attachment } = await attachWithRefresh(
+      store,
+      session,
+      io.fetch ?? (globalThis.fetch as FetchLike),
+      { ...(io.now !== undefined ? { now: io.now } : {}) }
+    );
+    write(io, renderModels(attachment, tierFilter));
     return 0;
   } catch (error) {
     return reportFailure(io, error, { url: session.serverUrl });
@@ -242,11 +322,13 @@ async function runAttachedTurn(args: readonly string[], io: AccountCommandIo): P
   }
   const fetchImpl = io.fetch ?? (globalThis.fetch as FetchLike);
   try {
-    const attachment = await fetchAttachment(session.serverUrl, session.token, fetchImpl);
+    const { session: active, attachment } = await attachWithRefresh(store, session, fetchImpl, {
+      ...(io.now !== undefined ? { now: io.now } : {})
+    });
     const agentId = valueAfter(args, "--agent");
     const initiator = resolveChatInitiator(args, io.env ?? process.env);
 
-    write(io, `Running on ${session.serverUrl} as ${attachment.account.email}`);
+    write(io, `Running on ${active.serverUrl} as ${attachment.account.email}`);
     write(io, attachment.org !== undefined ? ` (${attachment.org.name}).\n` : ".\n");
     // Say where this run's memory and money will go BEFORE it runs. A user who learns after the fact
     // that their work went to the wrong org has already paid for the lesson.
@@ -254,8 +336,8 @@ async function runAttachedTurn(args: readonly string[], io: AccountCommandIo): P
     write(io, `Billing   ${attachment.billingAccountId}\n\n`);
 
     const run = await runAttached(
-      session.serverUrl,
-      session.token,
+      active.serverUrl,
+      active.token,
       { prompt, ...(agentId !== undefined ? { agentId } : {}), ...(initiator !== undefined ? { initiator } : {}) },
       fetchImpl,
       { onPhase: (phase) => write(io, `  … ${phase}\n`) }
@@ -263,6 +345,9 @@ async function runAttachedTurn(args: readonly string[], io: AccountCommandIo): P
     write(io, renderRun(run, attachment.billingAccountId));
     return run.status === "failed" || run.status === "error" ? 1 : 0;
   } catch (error) {
+    if (isAccountTokenFamilyRevokedError(error) && session.source !== "environment") {
+      await store.clear();
+    }
     return reportFailure(io, error, { url: session.serverUrl });
   }
 }
@@ -280,13 +365,20 @@ async function runWatch(args: readonly string[], io: AccountCommandIo): Promise<
     writeErr(io, "A conversation id is required: `omega account watch conv_...`.\n");
     return 2;
   }
+  const fetchImpl = io.fetch ?? (globalThis.fetch as FetchLike);
   try {
-    const run = await watchRun(session.serverUrl, session.token, conversationId, io.fetch ?? (globalThis.fetch as FetchLike), {
+    const active = await ensureFreshAccountSession(store, session, fetchImpl, {
+      ...(io.now !== undefined ? { now: io.now } : {})
+    });
+    const run = await watchRun(active.serverUrl, active.token, conversationId, fetchImpl, {
       onPhase: (phase) => write(io, `  … ${phase}\n`)
     });
     write(io, renderRun(run));
     return 0;
   } catch (error) {
+    if (isAccountTokenFamilyRevokedError(error) && session.source !== "environment") {
+      await store.clear();
+    }
     return reportFailure(io, error, { url: session.serverUrl });
   }
 }
@@ -301,11 +393,16 @@ async function runUsage(io: AccountCommandIo): Promise<number> {
   }
   const fetchImpl = io.fetch ?? (globalThis.fetch as FetchLike);
   try {
-    const attachment = await fetchAttachment(session.serverUrl, session.token, fetchImpl);
-    const usage = await fetchUsage(session.serverUrl, session.token, attachment.billingAccountId, fetchImpl);
+    const { session: active, attachment } = await attachWithRefresh(store, session, fetchImpl, {
+      ...(io.now !== undefined ? { now: io.now } : {})
+    });
+    const usage = await fetchUsage(active.serverUrl, active.token, attachment.billingAccountId, fetchImpl);
     write(io, renderUsage(usage));
     return 0;
   } catch (error) {
+    if (isAccountTokenFamilyRevokedError(error) && session.source !== "environment") {
+      await store.clear();
+    }
     return reportFailure(io, error, { url: session.serverUrl });
   }
 }
@@ -340,7 +437,9 @@ async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<nu
   try {
     // The attachment is the server's current org decision. The CLI never trusts the stored org hint or
     // lets the caller nominate an arbitrary org id, and authorization remains entirely server-owned.
-    const attachment = await fetchAttachment(session.serverUrl, session.token, fetchImpl);
+    const { session: active, attachment } = await attachWithRefresh(store, session, fetchImpl, {
+      ...(io.now !== undefined ? { now: io.now } : {})
+    });
     if (attachment.org === undefined) {
       writeErr(io, "This account is not attached to an organization.\n");
       return 1;
@@ -350,8 +449,8 @@ async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<nu
     // no operation below prints the session bearer; the invite token is deliberately revealed once.
     managed = await import("@omega/managed-client");
     const client = new managed.OmegaClient({
-      baseUrl: session.serverUrl,
-      bearer: session.token.reveal(),
+      baseUrl: active.serverUrl,
+      bearer: active.token.reveal(),
       fetch: fetchImpl as typeof fetch
     });
     let result: unknown;
@@ -395,6 +494,19 @@ async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<nu
     write(io, renderGovernanceResult(result));
     return 0;
   } catch (error) {
+    if (isAccountTokenFamilyRevokedError(error) || managed?.isTokenFamilyRevokedError(error) === true) {
+      if (session.source !== "environment") {
+        await store.clear();
+      }
+      return reportFailure(
+        io,
+        new AccountAuthError(401, TOKEN_FAMILY_REVOKED_MESSAGE, {
+          code: "token_family_revoked",
+          tokenFamilyRevoked: true
+        }),
+        { url: session.serverUrl }
+      );
+    }
     if (error instanceof AccountAuthError || (error instanceof TypeError && (error as { readonly cause?: unknown }).cause !== undefined)) {
       return reportFailure(io, error, { url: session.serverUrl });
     }
@@ -513,7 +625,7 @@ async function runLogout(io: AccountCommandIo): Promise<number> {
 }
 
 /** The human rendering of an attachment. Every line is the server's answer, including its gaps. */
-function renderAttachment(attachment: Attachment): string {
+function renderAttachment(attachment: Attachment, now?: Date): string {
   const lines: string[] = [];
   lines.push(`Account   ${attachment.account.email}  (${attachment.account.id})`);
   if (attachment.org !== undefined) {
@@ -545,20 +657,42 @@ function renderAttachment(attachment: Attachment): string {
       : " — this deployment's catalog states no caps";
     lines.push(`Plan      ${attachment.plan.displayName}${provisional}${caps}`);
   }
+  if (attachment.bundleStatus !== undefined) {
+    lines.push(...formatBundleStatusLines(attachment.bundleStatus, ...(now !== undefined ? [{ now }] : [])));
+  }
   lines.push(`Models    ${attachment.models.filter((model) => model.access !== "denied").length} available (\`omega account models\`)`);
   const notices = renderNotices(attachment.notices);
   return `${lines.join("\n")}\n${notices}`;
 }
 
-function renderModels(attachment: Attachment): string {
-  const lines: string[] = [`Model roster (rate card ${attachment.rateCardVersion}):`, ""];
-  for (const model of attachment.models) {
+function renderModels(attachment: Attachment, tierFilter?: OmegaModelTierBadge): string {
+  const resolveBadge = (model: Attachment["models"][number]): OmegaModelTierBadge | undefined =>
+    resolveModelTierBadge(model.modelId, model.tierBadge, attachment.bundleStatus);
+  const models = filterModelsByTierBadge(attachment.models, tierFilter, resolveBadge);
+  const filterHeader = tierFilter !== undefined
+    ? ` [tier: ${formatModelTierBadge(tierFilter, {
+        badgeLabel: resolveModelTierBadgeLabel("", undefined, tierFilter, attachment.bundleStatus),
+        zdrVerified: attachment.bundleStatus?.zdrVerified
+      })}]`
+    : "";
+  const lines: string[] = [`Model roster (rate card ${attachment.rateCardVersion})${filterHeader}:`, ""];
+  if (models.length === 0 && tierFilter !== undefined) {
+    lines.push(`  (no models match tier "${tierFilter}")`);
+  }
+  for (const model of models) {
     const marker = model.orgDefault === true ? "*" : " ";
     const id = model.modelId.padEnd(28);
+    const badge = resolveBadge(model);
+    const badgeTag = badge !== undefined
+      ? `  [${formatModelTierBadge(badge, {
+          badgeLabel: resolveModelTierBadgeLabel(model.modelId, model.tierBadgeLabel, badge, attachment.bundleStatus),
+          zdrVerified: model.zdrVerified
+        })}]`
+      : "";
     if (model.rate === undefined) {
       // No rate FIELD means no token line will be charged, for one of several different reasons. Say
       // which: "unavailable" and "free" are opposite facts and must never render the same.
-      lines.push(`${marker} ${id} ${describeReason(model.reason)}`);
+      lines.push(`${marker} ${id} ${describeReason(model.reason)}${badgeTag}`);
       continue;
     }
     const scheduled = model.rate.supersededBy !== undefined
@@ -567,7 +701,7 @@ function renderModels(attachment: Attachment): string {
     const provisional = model.rate.provisional ? "  [provisional rate]" : "";
     lines.push(
       `${marker} ${id} $${model.rate.inputPer1MUsd}/1M in · ` +
-        `$${model.rate.outputPer1MUsd}/1M out${scheduled}${provisional}`
+        `$${model.rate.outputPer1MUsd}/1M out${badgeTag}${scheduled}${provisional}`
     );
   }
   lines.push("", "* = your org's default model");
@@ -700,7 +834,7 @@ function reportFailure(
 ): number {
   if (error instanceof AccountAuthError) {
     writeErr(io, `${maskCaughtErrorText(error, error.message)}\n`);
-    return error.status === 401 ? 1 : 2;
+    return error.status === 401 || error.tokenFamilyRevoked ? 1 : 2;
   }
   const message = (error as Error).message ?? String(error);
   if (server !== undefined && error instanceof TypeError && (error as { readonly cause?: unknown }).cause !== undefined) {
@@ -757,8 +891,9 @@ function helpText(): string {
     "  omega account login [--server URL] [--email you@example.com] [--code 123456]",
     "  omega account login --password [--email you@example.com]",
     "  omega account status     what your session is attached to (re-read from the server)",
+    "  omega account refresh    rotate your device-bound single-use refresh token",
     "  omega account whoami     one line: who you are and which org layer you are on",
-    "  omega account models     your org's model roster and published rates",
+    "  omega account models [--tier <tier>]  your org's model roster, tier badges, and rates",
     "  omega account run \"...\"   run a turn ON THE SERVER: your org's memory, models and ledger",
     "  omega account watch ID   pick a run already in flight back up",
     "  omega account usage      this period's spend on the ledger you bill to, by model",

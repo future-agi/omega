@@ -62,7 +62,7 @@ describe("Terminal-Bench score-loop dispatch", () => {
         expect.objectContaining({
           workItemId: "tb-score-loop-tb-score-loop-fixture-task-b",
           to: expect.objectContaining({ id: "subagent:tbench-repair-a", kind: "subagent" }),
-          content: expect.stringContaining("Terminal-Bench score-loop repair item #1: task-b"),
+          content: expect.stringContaining("Score-loop repair item #1: task-b"),
           evidenceRefs: expect.arrayContaining([
             "omega://terminal-bench/score-loop/tb-score-loop-fixture",
             "omega://terminal-bench/official-evidence/tb-latest/trials/task-b:b"

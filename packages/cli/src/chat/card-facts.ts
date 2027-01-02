@@ -323,6 +323,51 @@ const copyOf = <T>(from: ReadonlySet<T>, to: Set<T>): void => {
   for (const one of from) to.add(one);
 };
 
+/** Detach a sliced substring from a larger V8 parent string so small tokens never pin multi-KB tool outputs. */
+const detachFactString = (value: string): string => {
+  const len = value.length;
+  // V8 never creates a SlicedString for lengths below 13 characters.
+  if (len < 13) return value;
+  if (len <= 512) {
+    const codes = new Array<number>(len);
+    for (let i = 0; i < len; i += 1) codes[i] = value.charCodeAt(i);
+    return String.fromCharCode(...codes);
+  }
+  return Buffer.from(value, "utf16le").toString("utf16le");
+};
+
+/** Bounded FIFO Set insert with optional sliced-string detachment so long sessions stay memory-bounded. */
+function addBoundedSet(set: Set<string>, value: string, max: number, detach = true): void {
+  if (set.has(value)) return;
+  if (set.size >= max) {
+    const oldest = set.values().next().value;
+    if (oldest !== undefined) set.delete(oldest);
+  }
+  set.add(detach ? detachFactString(value) : value);
+}
+
+function setBoundedMap<V>(map: Map<string, V>, key: string, value: V, max: number): void {
+  const ownedKey = detachFactString(key);
+  if (map.has(ownedKey)) {
+    map.delete(ownedKey);
+  } else if (map.size >= max) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(ownedKey, value);
+}
+
+const MAX_WORDS_CODES = 4_096;
+const MAX_WORDS_TELLING = 8_192;
+const MAX_WORDS_BEGINS = 8_192;
+const MAX_WORDS_OTHERS = 16_384;
+const MAX_LONG_CODES_CHARS = 200_000;
+const MAX_CARD_PHRASES = 16_384;
+const MAX_CARD_NUMBERS = 4_096;
+const MAX_CARD_SET_ENTRIES = 4_096;
+const MAX_CARD_OUTPUTS = 512;
+const MAX_CARD_OPENED = 1_024;
+
 class WordsRead {
   /** Names inside a sentence, and words with a number in them. */
   readonly #telling = new Set<string>();
@@ -373,10 +418,10 @@ class WordsRead {
           regExpTest(IS_SAID_TO_BE, name) &&
           regExpTest(NAMES_A_PASSWORD, parts[at - 4] ?? ""));
       if (word.length >= 4 && isSecret && !WORDS_OF_ANY_PAGE.has(word.toLowerCase()))
-        this.#telling.add(word.toLowerCase());
+        addBoundedSet(this.#telling, word.toLowerCase(), MAX_WORDS_TELLING);
       // `ana@shop.example`
       if (before === "@" && parts[at + 1] === "." && !regExpTest(HAS_DIGIT, word))
-        this.#telling.add((parts[at - 2] ?? "").toLowerCase());
+        addBoundedSet(this.#telling, (parts[at - 2] ?? "").toLowerCase(), MAX_WORDS_TELLING);
       this.#noteWord(word, at === 0 || !regExpTest(GOES_ON, before));
     }
   }
@@ -394,24 +439,31 @@ class WordsRead {
 
   #noteCode(code: string): void {
     if (this.#codes.has(code)) return;
-    this.#codes.add(code);
-    if (code.length > PIECE && this.#longCodes.length < 1_000_000) this.#longCodes += `${code}\n`;
+    const owned = detachFactString(code);
+    addBoundedSet(this.#codes, owned, MAX_WORDS_CODES, false);
+    if (owned.length > PIECE && this.#longCodes.length < MAX_LONG_CODES_CHARS)
+      this.#longCodes += `${owned}\n`;
   }
 
   #noteWord(word: string, begins: boolean): void {
     if (word.length < 2 || word.length > 60) return;
     const small = word.toLowerCase();
     if (regExpTest(WITHOUT_BLANKS, word)) {
-      for (let at = 0; at + 2 <= word.length && this.#others.size < 200_000; at += 1)
-        this.#others.add(small.slice(at, at + 2));
+      for (let at = 0; at + 2 <= word.length && this.#others.size < MAX_WORDS_OTHERS; at += 1)
+        addBoundedSet(this.#others, small.slice(at, at + 2), MAX_WORDS_OTHERS);
       return;
     }
     if (word.length < 3 || WORDS_OF_ANY_PAGE.has(small)) return;
     if (regExpTest(HAS_DIGIT, word)) {
       if ((word.length >= 4 || regExpTest(HAS_LETTER, word)) && !regExpTest(USUAL_NUMBER, small))
-        this.#telling.add(small);
-    } else if (!regExpTest(BEGINS_LARGE, word)) this.#others.add(small);
-    else (begins ? this.#begins : this.#telling).add(small);
+        addBoundedSet(this.#telling, small, MAX_WORDS_TELLING);
+    } else if (!regExpTest(BEGINS_LARGE, word)) addBoundedSet(this.#others, small, MAX_WORDS_OTHERS);
+    else
+      addBoundedSet(
+        begins ? this.#begins : this.#telling,
+        small,
+        begins ? MAX_WORDS_BEGINS : MAX_WORDS_TELLING,
+      );
   }
 
   /** `surely` for a name, a code or a number of it in this address; else its other words there. Not what the person typed. */
@@ -514,8 +566,10 @@ export class CardFacts {
   readonly #typedHere = new Set<string>();
   /** Links of pages that were read. */
   readonly #links = new Set<string>();
-  /** The sites of the links that were opened since the person's last message, one entry for each. */
+  /** The sites of the links that were opened since the person's last message, one entry for each (RAM-bounded). */
   readonly #opened: string[] = [];
+  /** Total links opened since the person's last message (monotone, unaffected by RAM-bound truncation of `#opened`). */
+  #openedCount = 0;
   /** Files that a line made with its output, and how they were when it had ended. */
   readonly #outputs = new Map<
     string,
@@ -651,6 +705,7 @@ export class CardFacts {
     for (const [key, value] of this.#rules) copy.#rules.set(key, value);
     for (const [key, value] of this.#refusedInWords) copy.#refusedInWords.set(key, value);
     copy.#opened.push(...this.#opened);
+    copy.#openedCount = this.#openedCount;
     this.#wordsRead.into(copy.#wordsRead);
     copy.#lines = this.#lines.copy();
     copy.#began = this.#began;
@@ -852,6 +907,7 @@ export class CardFacts {
   /** The person sent a message. A file named with `@` goes along with it. */
   noteTyped(text: string): void {
     this.#opened.length = 0;
+    this.#openedCount = 0;
     this.#gone.clear();
     this.#letIn.clear();
     this.#plainIn.clear();
@@ -869,24 +925,28 @@ export class CardFacts {
       else this.#refusedInWords.delete(place);
     this.#searchFailed = undefined;
     this.#typedSigns += `${plain(text)} `;
+    if (this.#typedSigns.length > MAX_LONG_CODES_CHARS) {
+      this.#typedSigns = detachFactString(this.#typedSigns.slice(-MAX_LONG_CODES_CHARS));
+    }
     const typed = wordsOf(text.slice(0, 20_000));
     for (let at = 0; at < typed.length; at += 1) {
-      this.#typedWords.add(typed[at]!);
+      addBoundedSet(this.#typedWords, typed[at]!, MAX_CARD_SET_ENTRIES);
       // `the Stripe dashboard` names Stripe, and no `thestripe`.
       const names = typed.slice(at, at + 3).findIndex((word) => WORDS_OF_ANY_PAGE.has(word));
       for (const count of [2, 3])
         if (at + count <= typed.length && (names < 0 || names >= count))
-          this.#typedWords.add(typed.slice(at, at + count).join(""));
+          addBoundedSet(this.#typedWords, typed.slice(at, at + count).join(""), MAX_CARD_SET_ENTRIES);
     }
     // `acme-shop.example`
     for (const [label] of regExpMatchAll(
       text.slice(0, 20_000),
       /[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)+/gu,
     ))
-      this.#typedWords.add(plain(label));
+      addBoundedSet(this.#typedWords, plain(label), MAX_CARD_SET_ENTRIES);
     this.#noteTypedValues(regExpReplace(text, ADDRESS, " "));
     const message = redactSensitiveText(text).replace(/\s+/gu, " ").trim();
-    for (const kept of KEPT_OF_MESSAGE) this.#messages.add(message.slice(0, kept).trim());
+    for (const kept of KEPT_OF_MESSAGE)
+      addBoundedSet(this.#messages, message.slice(0, kept).trim(), MAX_CARD_SET_ENTRIES);
     this.#lines.say(text);
     if (regExpTest(/(?:^|\s)@\S/u, text)) {
       this.#read = this.#readElsewhere = true;
@@ -911,8 +971,10 @@ export class CardFacts {
       // Shorter than a card or a telephone number, digits with signs between them are a season, a date or a price.
       ...(regExpMatch(regExpReplace(text, BETWEEN_DIGITS, ""), /\d{9,}/gu) ?? []),
     ];
-    for (const value of values) if (plain(value).length >= 6) this.#typed.add(plain(value));
-    for (const phrase of phrasesOf(wordsOf(text), TYPED_WORDS)) this.#typedPhrases.add(phrase);
+    for (const value of values)
+      if (plain(value).length >= 6) addBoundedSet(this.#typed, plain(value), MAX_CARD_SET_ENTRIES);
+    for (const phrase of phrasesOf(wordsOf(text), TYPED_WORDS))
+      addBoundedSet(this.#typedPhrases, phrase, MAX_CARD_SET_ENTRIES);
   }
 
   /** Whether an address that Omega made up holds something that the person typed here, in its name, its path or behind it. */
@@ -1049,7 +1111,7 @@ export class CardFacts {
   #noteCarried(text: string, root: string | undefined): void {
     const known = text.length < 200 ? text : createHash("sha256").update(text).digest("base64");
     if (this.#seen.has(known)) return;
-    this.#seen.add(known);
+    addBoundedSet(this.#seen, known, MAX_CARD_SET_ENTRIES);
     if (holdsTextOfOthers(text, root) || remembersMore(text, this.#since)) this.#outside = true;
     const words = typedWords(text);
     if (words !== text) return this.noteTyped(words); // sent into the running answer
@@ -1111,7 +1173,7 @@ export class CardFacts {
       // The note keeps the beginning of a message: its last word can be half a password.
       const last = plain(message.split(" ").at(-1) ?? "");
       if (message.length >= SHORTEST_CUT && last.length >= 4 && regExpTest(/\d/u, last))
-        this.#typed.add(last);
+        addBoundedSet(this.#typed, last, MAX_CARD_SET_ENTRIES);
     }
   }
 
@@ -1131,13 +1193,22 @@ export class CardFacts {
       this.#notedReadDigests.add(digest);
     }
     const words = wordsOf(bounded);
+    for (let i = 0; i < words.length; i += 1) {
+      const w = words[i]!;
+      if (w.length >= 13) words[i] = detachFactString(w);
+    }
     const limit = words.length - REPEATED_WORDS;
     for (let at = 0; at <= limit; at += 1) {
-      this.#phrases.add(
+      addBoundedSet(
+        this.#phrases,
         `${words[at]!} ${words[at + 1]!} ${words[at + 2]!} ${words[at + 3]!} ${words[at + 4]!}`,
+        MAX_CARD_PHRASES,
+        false,
       );
     }
-    for (const word of words) if (word.length >= 6 && holdsLongNumber(word)) this.#numbers.add(word);
+    for (const word of words)
+      if (word.length >= 6 && holdsLongNumber(word))
+        addBoundedSet(this.#numbers, word, MAX_CARD_NUMBERS, false);
   }
 
   /** False in a chat that was opened again, or whose answers were taken back: what was read before that stands here in no list. */
@@ -1338,7 +1409,7 @@ export class CardFacts {
     if (this.#holdsTyped(one)) return HOLDS_TYPED;
     if (this.#holdsName(one)) return HOLDS_NAME;
     const opened =
-      this.#opened.length + before.flatMap((page) => this.#siteOfLink(page) ?? []).length;
+      this.#openedCount + before.flatMap((page) => this.#siteOfLink(page) ?? []).length;
     return opened >= this.#openedAtYes + this.#pagesOfAnswer
       ? `it has opened ${opened} pages for this question`
       : undefined;
@@ -1357,8 +1428,8 @@ export class CardFacts {
 
   /** The person said yes to a page after so many: as many again may follow. */
   allowMorePages(): void {
-    if (this.#opened.length >= this.#openedAtYes + this.#pagesOfAnswer)
-      this.#openedAtYes = this.#opened.length;
+    if (this.#openedCount >= this.#openedAtYes + this.#pagesOfAnswer)
+      this.#openedAtYes = this.#openedCount;
   }
 
   /** The site of an address that counts as a link: it was not named by a search or the person. */
@@ -1375,15 +1446,24 @@ export class CardFacts {
         decoded(one.replace(/^https?:\/\//iu, "")),
         this.#typedSigns,
       );
-      if (seen !== "surely") for (const word of seen) this.#gone.add(word);
+      if (seen !== "surely")
+        for (const word of seen) addBoundedSet(this.#gone, word, MAX_CARD_SET_ENTRIES);
     }
     const site = this.#siteOfLink(address);
-    if (site !== undefined) this.#opened.push(site);
+    if (site !== undefined) {
+      this.#openedCount += 1;
+      this.#opened.push(detachFactString(site));
+      if (this.#opened.length > MAX_CARD_OPENED)
+        this.#opened.splice(0, this.#opened.length - MAX_CARD_OPENED);
+    }
   }
 
   /** The call `callId` runs `line` now, whose output makes these files. */
   noteOutputs(callId: string, line: string, files: readonly string[]): void {
-    for (const file of files) this.#outputs.set(file, { line, callId });
+    const ownedLine = detachFactString(line);
+    const ownedCallId = detachFactString(callId);
+    for (const file of files)
+      setBoundedMap(this.#outputs, file, { line: ownedLine, callId: ownedCallId }, MAX_CARD_OUTPUTS);
   }
 
   /** Whether `file` is what `line` left there: nobody has changed it since that call ended. */
@@ -1439,7 +1519,8 @@ export class CardFacts {
 
   noteReply(calls: readonly ToolCall[]): void {
     this.#reply = calls;
-    for (const { id, name } of calls) if (name.startsWith("browser_")) this.#steps.add(id);
+    for (const { id, name } of calls)
+      if (name.startsWith("browser_")) addBoundedSet(this.#steps, id, MAX_CARD_SET_ENTRIES);
   }
 
   /** The calls of the reply that `callId` came in, itself included; empty when it is not known. */

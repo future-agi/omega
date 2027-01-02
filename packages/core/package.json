@@ -1,10 +1,27 @@
 {
   "name": "@omega/core",
-  "version": "1.17.5",
+  "version": "1.17.6",
   "private": true,
   "type": "module",
   "description": "Core SDK and runtime for Omega agents.",
-  "keywords": ["omega", "agent", "agents", "ai-agents", "agent-framework", "llm", "workflows", "evals", "governance", "sandbox", "future-agi", "agent-harness", "agent-runtime", "mcp", "sdk", "typescript"],
+  "keywords": [
+    "omega",
+    "agent",
+    "agents",
+    "ai-agents",
+    "agent-framework",
+    "llm",
+    "workflows",
+    "evals",
+    "governance",
+    "sandbox",
+    "future-agi",
+    "agent-harness",
+    "agent-runtime",
+    "mcp",
+    "sdk",
+    "typescript"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -333,7 +350,27 @@
     "./oss-telemetry": {
       "types": "./dist/oss-telemetry.d.ts",
       "import": "./dist/oss-telemetry.js"
-    }, "./leaf-utilities": { "types": "./dist/leaf-utilities.d.ts", "import": "./dist/leaf-utilities.js" }
+    },
+    "./leaf-utilities": {
+      "types": "./dist/leaf-utilities.d.ts",
+      "import": "./dist/leaf-utilities.js"
+    },
+    "./effort-policy": {
+      "types": "./dist/effort-policy/index.d.ts",
+      "import": "./dist/effort-policy/index.js"
+    },
+    "./prompt-discipline": {
+      "types": "./dist/prompt-discipline/index.d.ts",
+      "import": "./dist/prompt-discipline/index.js"
+    },
+    "./society-coordination": {
+      "types": "./dist/society-coordination/index.d.ts",
+      "import": "./dist/society-coordination/index.js"
+    },
+    "./goal-loop-policy": {
+      "types": "./dist/goal-loop-policy.d.ts",
+      "import": "./dist/goal-loop-policy.js"
+    }
   },
   "files": [
     "dist",

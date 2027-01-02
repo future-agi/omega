@@ -55,6 +55,9 @@ export async function modelCatalogList(
   const json = args.includes("--json");
   const providerFilter = parseFlag(args, "--provider")?.trim().toLowerCase();
   const grep = parseFlag(args, "--grep")?.trim().toLowerCase();
+  const tierRaw = parseFlag(args, "--tier");
+  const tierFlagPresent = args.includes("--tier") || args.some((a) => a.startsWith("--tier="));
+  const tierFilter = tierRaw !== undefined ? parseModelTierFilter(tierRaw) : undefined;
 
   const { registry, source, models } = await catalogBackedRegistry({ env }); const overlay = loadModelRegistry({ env: env as NodeJS.ProcessEnv }); if (providerFilter !== undefined && overlay.providers.some((p) => p.id === providerFilter)) return listCustomProvider(providerFilter, overlay, grep, json, write);
   /** A usage error: exit 2, in either output mode, before anything is listed (on standard error with `--json`). */
@@ -66,6 +69,9 @@ export async function modelCatalogList(
   // No id after `--provider` listed every provider, or read the next flag as an id.
   if (providerIdMissing(args)) {
     return refuse(`omega models: --provider needs a provider id after it, such as openai, so nothing was listed. Known: ${registry.listProviders().map((p) => p.id).join(", ")}.`);
+  }
+  if (tierFlagPresent && (tierRaw === undefined || tierRaw.trim() === "" || tierRaw.startsWith("-") || tierFilter === undefined)) {
+    return refuse("omega models: --tier needs a valid tier identifier (for example, free or standard), so nothing was listed.");
   }
   // A `--provider` the catalog does not have is a usage error, with the closest ids and then every
   // id (lead ruling 410 Q3). It exited 1 (text) or 0 (`--json`).
@@ -93,18 +99,22 @@ export async function modelCatalogList(
       ]
         .filter((id) => !isModelHidden(p.id, id, overlay))
         .filter((id) => grep === undefined || id.toLowerCase().includes(grep))
+        .filter((id) => tierFilter === undefined || catalogModelTierBadge(p.id, id) === tierFilter)
     }))
     .concat(overlay.providers
       .filter((custom) => providerFilter === undefined || custom.id === providerFilter)
       .map((custom) => ({
         id: custom.id,
         label: custom.label ?? custom.id,
-        modelIds: overlayModelsForVendor(custom.id, overlay).map((model) => model.id).filter((id) => grep === undefined || id.toLowerCase().includes(grep))
+        modelIds: overlayModelsForVendor(custom.id, overlay)
+          .map((model) => model.id)
+          .filter((id) => grep === undefined || id.toLowerCase().includes(grep))
+          .filter((id) => tierFilter === undefined || catalogModelTierBadge(custom.id, id) === tierFilter)
       })))
-    .filter((p) => p.modelIds.length > 0 || providerFilter !== undefined);
+    .filter((p) => p.modelIds.length > 0 || (providerFilter !== undefined && tierFilter === undefined));
 
   if (json) {
-    write(JSON.stringify({ source, catalogModels: models, providers, ...overlayListingJson(overlay) }, null, 2));
+    write(JSON.stringify({ source, catalogModels: models, ...(tierFilter !== undefined ? { tier: tierFilter } : {}), providers, ...overlayListingJson(overlay) }, null, 2));
     return 0;
   }
   for (const error of overlay.errors) write(`models.json error (file not applied): ${error}`);
@@ -132,14 +142,18 @@ export async function modelCatalogList(
     write(`${provider.label} (${provider.id}) — ${count} model${count === 1 ? "" : "s"}${note !== undefined ? ` · ${note}` : ""}`);
     // A full listing is thousands of lines; show a sample and tell the operator how to see the rest,
     // rather than making them pipe a wall of text into `less` to answer "is my model here?".
-    const shown = grep !== undefined || providerFilter !== undefined ? provider.modelIds : provider.modelIds.slice(0, 8);
-    for (const id of shown) write(`  ${id}${overlayRowNote(provider.id, id, overlay)}`);
+    const shown = grep !== undefined || providerFilter !== undefined || tierFilter !== undefined ? provider.modelIds : provider.modelIds.slice(0, 8);
+    for (const id of shown) {
+      const tierBadge = tierFilter !== undefined ? catalogModelTierBadge(provider.id, id) : undefined;
+      const tierNote = tierBadge !== undefined ? `  [${formatModelTierBadge(tierBadge)}]` : "";
+      write(`  ${id}${tierNote}${overlayRowNote(provider.id, id, overlay)}`);
+    }
     if (shown.length < count) {
       write(`  … ${count - shown.length} more — \`omega models --provider ${provider.id}\``);
     }
     write("");
   }
-  write("Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--json`");
+  write("Filter: `omega models --provider <id>` · `omega models --tier <tier>` · `omega models --grep <text>` · `--json`");
   return 0;
 }
 
@@ -179,3 +193,17 @@ function listCustomProvider(id: string, overlay: MergedModelRegistry, grep: stri
   return 0;
 }
 import { goneProviderMessage } from "./gone-provider.js"; // imported last (imports are hoisted) so the line numbers above are unchanged
+import { formatModelTierBadge, parseModelTierFilter } from "./bundle-status.js";
+import type { OmegaModelTierBadge } from "@omega/managed-client";
+
+/**
+ * Generic local catalog tier classification used ONLY when `--tier` filtering is requested on the
+ * offline catalog. Hosted/gateway models always use server-reported `tierBadge` metadata instead.
+ */
+export function catalogModelTierBadge(providerId: string, modelId: string): OmegaModelTierBadge | undefined {
+  const id = `${providerId}/${modelId}`.toLowerCase();
+  if (/:free(?:\b|$)/u.test(id)) {
+    return "free";
+  }
+  return "standard";
+}

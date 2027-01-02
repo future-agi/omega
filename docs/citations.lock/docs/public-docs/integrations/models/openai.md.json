@@ -6,16 +6,16 @@
       "packages/core/src/image-token-bound.ts:1-62": [{ "text": "/**", "sha": "c52022d42c4f" }],
       "packages/core/src/model-registry/builtin-models.ts:46-54": [{ "text": "/**", "sha": "f310b3fdb39a" }],
       "packages/core/src/model-registry/transport-flags.ts:82-102": [{ "text": "export function openAiApiSupportsOriginalImageDetail(model: string): boolean {", "sha": "18f94472ab06" }],
-      "packages/core/src/models.ts:2466-2508": [{ "text": "constructor(options: StructuredResponsesOptions) {", "sha": "2eeec47827e1" }],
-      "packages/core/src/models.ts:3247-3304": [{ "text": "if (drop.dropChain === true) chainOutcome = { mode: \"full\", reason: \"previous_response_rejected\" };", "sha": "82e595dbf7f8" }],
-      "packages/core/src/models.ts:3285-3287": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "2f321fb4af28" }],
-      "packages/core/src/models.ts:7032-7033": [{ "text": "proofReceiptSubject: proofReceipt.subject.kind,", "sha": "73874ac30966" }],
-      "packages/core/src/models.ts:7248-7264": [{ "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "5986ba72d0b4" }, { "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "5986ba72d0b4" }],
-      "packages/core/src/models.ts:7268-7273": [{ "text": "", "sha": "bf065fb4c367" }],
-      "packages/core/src/models.ts:8325-8341": [{ "text": ": extraContent !== undefined", "sha": "159e75b261b7" }],
-      "packages/core/src/models.ts:8354-8432": [{ "text": "if (typeof google.thought_signature === \"string\" && google.thought_signature.length > 0) {", "sha": "49a660150b83" }],
-      "packages/core/src/models.ts:8500-8513": [{ "text": "call_id: call.id,", "sha": "2b534730be11" }],
-      "packages/core/src/runtime.ts:10699": [{ "text": "if (this.streaming !== \"off\" && isStreamingModelProvider(provider)) {", "sha": "7d11e4936d3e" }]
+      "packages/core/src/models.ts:2482-2524": [{ "text": "constructor(options: StructuredResponsesOptions) {", "sha": "2eeec47827e1" }],
+      "packages/core/src/models.ts:3263-3320": [{ "text": "if (drop.dropChain === true) chainOutcome = { mode: \"full\", reason: \"previous_response_rejected\" };", "sha": "82e595dbf7f8" }],
+      "packages/core/src/models.ts:3301-3303": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "2f321fb4af28" }],
+      "packages/core/src/models.ts:7050-7051": [{ "text": "proofReceiptSubject: proofReceipt.subject.kind,", "sha": "73874ac30966" }],
+      "packages/core/src/models.ts:7266-7282": [{ "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "5986ba72d0b4" }, { "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "5986ba72d0b4" }],
+      "packages/core/src/models.ts:7286-7291": [{ "text": "", "sha": "bf065fb4c367" }],
+      "packages/core/src/models.ts:8344-8360": [{ "text": ": extraContent !== undefined", "sha": "159e75b261b7" }],
+      "packages/core/src/models.ts:8373-8451": [{ "text": "if (typeof google.thought_signature === \"string\" && google.thought_signature.length > 0) {", "sha": "49a660150b83" }],
+      "packages/core/src/models.ts:8519-8532": [{ "text": "call_id: call.id,", "sha": "2b534730be11" }],
+      "packages/core/src/runtime.ts:10701": [{ "text": "if (this.streaming !== \"off\" && isStreamingModelProvider(provider)) {", "sha": "7d11e4936d3e" }]
     }
   }
 }

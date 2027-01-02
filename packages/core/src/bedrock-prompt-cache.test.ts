@@ -281,3 +281,12 @@ describe("Bedrock prompt caching: named breakpoints on the merged default", () =
     for (const response of [defaults, placed, optOut, claude]) expect(response).not.toHaveProperty("metadata");
   });
 });
+
+it("limits a one-shot call even when all provider cache points are enabled", () => {
+  for (const promptCacheMode of ["system-only", "off"] as const) {
+    const sent = body(request({ promptCacheMode }), { promptCaching: true });
+    expect(JSON.stringify(sent.messages)).not.toContain("cachePoint");
+    expect(JSON.stringify(sent.toolConfig)).not.toContain("cachePoint");
+    expect(JSON.stringify(sent.system).includes("cachePoint")).toBe(promptCacheMode === "system-only");
+  }
+});

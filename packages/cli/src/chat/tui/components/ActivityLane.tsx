@@ -2,7 +2,7 @@ import { memo, useEffect, useState } from "react";
 import { Box, Text } from "ink";
 import type { TuiTool, WithTheme } from "../types.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
-import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "../motion.js";
+import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { fitOrchestrationChipText, isOrchestrationChipRow } from "../../orchestration-script-chip.js";
 import { screenToolDetail, screenToolName } from "../plain-screen.js";
 import { cardState } from "../step-words.js";
@@ -15,20 +15,20 @@ import { isPendingToolState } from "../tool-result-status.js";
  * render is deterministic (tests read `lastFrame()` before any tick fires).
  * Stops its interval when `motion === "off"` (e.g. while an approval modal is waiting, M10K-002).
  */
-function Spinner({ color, frames = TUI_SPINNER_FRAMES, motion = DEFAULT_MOTION_LEVEL }: { readonly color: string; readonly frames?: readonly string[]; readonly motion?: MotionLevel }) {
+const Spinner = memo(function Spinner({ color, frames = TUI_SPINNER_FRAMES, motion = DEFAULT_MOTION_LEVEL }: { readonly color: string; readonly frames?: readonly string[]; readonly motion?: MotionLevel }) {
   const cels = frames.length > 0 ? frames : TUI_SPINNER_FRAMES;
   const [frame, setFrame] = useState(0);
-  useEffect(() => {
-    if (motion === "off") return;
-    // 10 fps at most (the activity line's cadence); 3x slower under reduced motion.
-    const intervalMs = motion === "reduced" ? 300 : 100;
-    const id = setInterval(() => {
-      setFrame((f) => (f + 1) % cels.length);
-    }, intervalMs);
-    return () => clearInterval(id);
-  }, [cels.length, motion]);
+  useEffect(
+    () =>
+      subscribeMotion({
+        level: motion,
+        baseMs: 100,
+        onTick: () => setFrame((f) => (f + 1) % cels.length),
+      }),
+    [cels.length, motion],
+  );
   return <Text color={color}>{cels[frame % cels.length] ?? ""}</Text>;
-}
+});
 
 /** The words after the tool name on a row that has not started: why it is waiting. */
 export function pendingToolRowLabel(tool: Pick<TuiTool, "state">): string {
@@ -70,16 +70,20 @@ function displayLaneToolName(name: string): string {
  * since the tool started), so long tools visibly progress instead of looking hung. Unmounts when the
  * tool completes (the card then shows its final `elapsedMs`). Starts at 0s for a deterministic first render.
  */
-function RunningElapsed({ color, motion = DEFAULT_MOTION_LEVEL }: { readonly color: string; readonly motion?: MotionLevel }) {
+const RunningElapsed = memo(function RunningElapsed({ color, motion = DEFAULT_MOTION_LEVEL }: { readonly color: string; readonly motion?: MotionLevel }) {
   const [sec, setSec] = useState(0);
-  useEffect(() => {
-    if (motion === "off") return;
-    const id = setInterval(() => setSec((s) => s + 1), 1000);
-    return () => clearInterval(id);
-  }, [motion]);
+  useEffect(
+    () =>
+      subscribeMotion({
+        level: motion,
+        baseMs: 1000,
+        onTick: () => setSec((s) => s + 1),
+      }),
+    [motion],
+  );
   const label = sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, "0")}s`;
   return <Text color={color}>{` (${label})`}</Text>;
-}
+});
 
 /**
  * The transient tool-activity lane. Running tools get an animated spinner;

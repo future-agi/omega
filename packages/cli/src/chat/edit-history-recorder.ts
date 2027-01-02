@@ -60,8 +60,10 @@ export interface ChatEditHistory {
   /** A person is at this chat and reads what it says (files-seen.ts). */ readonly isPerson?: boolean;
 }
 
-/** What /undo keeps in memory at most, for all changes of a chat together; also the largest file it keeps. */
+/** Largest single file /undo keeps; callers may also pass it as an explicit ceiling to {@link forgetOldContent}. */
 export const KEPT_MAX_BYTES = 64 * 1024 * 1024;
+/** Default in-memory undo-stack byte ceiling across a long session (drops oldest bodies first, keeps edit metadata). */
+export const KEPT_STACK_MAX_BYTES = 8 * 1024 * 1024;
 const NO_LONGER_KEPT =
   "its old content is no longer kept, because many or large changes came after it";
 const UNREADABLE = "its content before the edit could not be read";
@@ -554,16 +556,29 @@ function editWith(
 }
 
 /** A new change ends what /redo could bring back. */
+/** Reuse the prior edit's `after` string when a repeated edit to the same file starts from the exact same text. */
+function sharePriorContent(undoStack: readonly ChatEditDelta[], edit: ChatEditDelta): ChatEditDelta {
+  if (edit.before === null || edit.before.length < 1_024) return edit;
+  for (let i = undoStack.length - 1; i >= Math.max(0, undoStack.length - 64); i -= 1) {
+    const prev = undoStack[i]!;
+    if (prev.path === edit.path && prev.after === edit.before) {
+      return { ...edit, before: prev.after };
+    }
+  }
+  return edit;
+}
+
 function recordEdit(
   { undoStack, redoStack }: Pick<ChatEditHistory, "undoStack" | "redoStack">,
   edit: ChatEditDelta,
 ): void {
   redoStack.length = 0;
-  undoStack.push(edit);
+  const shared = sharePriorContent(undoStack, edit);
+  undoStack.push(shared);
   // The whole list is added up only once enough is new: a chat can hold very many small changes.
-  const added = (addedSince.get(undoStack) ?? 0) + sizeOf(edit);
-  if (added > KEPT_MAX_BYTES / 16) forgetOldContent(undoStack);
-  addedSince.set(undoStack, added > KEPT_MAX_BYTES / 16 ? 0 : added);
+  const added = (addedSince.get(undoStack) ?? 0) + sizeOf(shared);
+  if (added > KEPT_STACK_MAX_BYTES / 8) forgetOldContent(undoStack, KEPT_STACK_MAX_BYTES);
+  addedSince.set(undoStack, added > KEPT_STACK_MAX_BYTES / 8 ? 0 : added);
 }
 
 /** Content that came to a list since it was added up last. */

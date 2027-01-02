@@ -103,7 +103,7 @@ const maxPending = 64 * 1024;
 export function createEventStream(write: (line: string) => void, options: { approvals?: boolean; recordArguments?: boolean; refusalReason?: RefusalReason } = {}) {
   let root: string | undefined, traceId: string | undefined, sessionId: string | undefined, started = false, finished = false;
   let canBindRoot = true, completedBeforeTrace = false, respondedAt: string | undefined;
-  let noProgress: JsonObject | undefined; let outputTruncation: JsonObject | undefined;
+  let noProgress: JsonObject | undefined; let outputTruncation: JsonObject | undefined, outcome: TerminalOutcome | undefined;
   let unregister: (() => void) | undefined;
   const starts = new Map<string, number>();
   const callPermissions = new Map<string, { readonly requestId?: string; readonly grantId?: string }>();
@@ -279,9 +279,9 @@ export function createEventStream(write: (line: string) => void, options: { appr
               if (typeof n === "number" && Number.isSafeInteger(n) && n >= 0) outputTruncation[key] = n;
             }
           }
-          close(); heldBack = ""; break;
+          outcome = readTerminalOutcome(field("terminalOutcome")); close(); heldBack = ""; break;
         }
-        case "run.failed": close(); break;
+        case "run.failed": outcome = readTerminalOutcome(field("terminalOutcome")); close(); break;
       }
     },
     model(event: ModelStreamEvent): void {
@@ -318,7 +318,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
       ensureStarted(); close();
       // No second answer took its place: the first one is the text of this run again.
       if (status !== "completed" && rejectedAnswer !== undefined) { emit("model.retracted"); pushText(rejectedAnswer); flushText(); emit("model.completed"); } else if (status === "failed" && heldBack !== "" && !heldAfterCut) { pushText(heldBack); flushText(); } // broke off: no model.completed
-      emit("run.finished", { status, ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}), ...(noProgress !== undefined ? { noProgress: screen(noProgress) } : {}), ...(structuredOutput !== undefined ? { structured_output: screen(structuredOutput) } : {}) }, undefined, writeFinal);
+      emit("run.finished", { status, ...(outcome !== undefined && outcome !== "completed_with_output" ? { outcome } : {}), ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}), ...(noProgress !== undefined ? { noProgress: screen(noProgress) } : {}), ...(structuredOutput !== undefined ? { structured_output: screen(structuredOutput) } : {}) }, undefined, writeFinal);
       finished = true;
     },
     close,
@@ -412,3 +412,4 @@ function withoutScriptReason(result: JsonValue): JsonValue {
   const reason = Object.hasOwn(result, "reason") ? (result as JsonObject).reason : undefined;
   return typeof reason === "string" ? { ...result, reason: withoutScriptLines(reason).refusal } : result;
 }
+import { readTerminalOutcome, type TerminalOutcome } from "@omega/core";

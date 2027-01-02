@@ -2,7 +2,7 @@
  * Adversarial verification (`omega-adversarial-verify/v0`) — the confident-wrong fix.
  *
  * The dominant residual failure is not "the agent gave up" but "the agent declared DONE while wrong":
- * it does real work, its own self-check passes, and the grader still scores 0 (e.g. count-dataset-tokens
+ * it does real work, its own self-check passes, and the verifier still scores 0 (e.g. count-dataset-tokens
  * — 10 commands, real output, internal verification passed, reward 0). A self-check the same model runs
  * shares the model's blind spots. This adds an INDEPENDENT, skeptical pass: before a terminal "done" is
  * accepted, a verifier is asked to TRY HARD TO REFUTE the solution; if it finds a concrete flaw, the
@@ -24,7 +24,7 @@ import type { JsonObject, ModelDecline } from "./types.js"; import { isProviderM
 export const OMEGA_ADVERSARIAL_VERIFY_PROTOCOL = "omega-adversarial-verify/v0" as const;
 
 /**
- * Narrow authority marker for a Terminal-Bench release that has already bound the agent to the
+ * Narrow authority marker for a graded release that has already bound the agent to the
  * benchmark's exact mutable task runtime and will invoke its official grader after the run.
  *
  * This is intentionally not a general "allow unverified completion" switch. The runtime may defer
@@ -138,7 +138,7 @@ export interface AdversarialVerifyResult {
     | "effectful_work" | "verifier_execution" | "decisive_check";
   /**
    * Compact requirement-to-check evidence for an executed verifier. Every requirement is a public,
-   * verbatim task-spec mechanism; no private grader path or hidden test detail belongs here.
+   * verbatim task-spec mechanism; no private grader path or private verification detail belongs here.
    */
   readonly requirementToCheckEvidence?: readonly AdversarialRequirementToCheckEvidence[];
   /**
@@ -207,7 +207,7 @@ export type OmegaAdversarialVerificationReceipt =
        */
       readonly retries?: number;
     }
-  /** Narrow Terminal-Bench deferral. Shape is load-bearing for the official-grader handoff guard. */
+  /** Narrow official-grader deferral. Shape is load-bearing for the official-grader handoff guard. */
   | {
       readonly status: "deferred_to_official_grader";
       readonly authority: typeof OMEGA_TERMINAL_BENCH_OFFICIAL_GRADER_RELEASE_AUTHORITY;

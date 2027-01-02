@@ -35,7 +35,13 @@ export function useOtherWindow(env: NodeJS.ProcessEnv): {
   const look = useCallback((chat: string): void => {
     const lookNow = (): boolean => {
       const work = chatAtWorkElsewhere(chat, envRef.current);
-      setOther(work === undefined ? undefined : { chat, work, at: performance.now() });
+      setOther((now) => {
+        if (work === undefined) return undefined;
+        if (now?.chat === chat && now.work !== undefined) {
+          return otherWindowRow(now) === otherWindowRow({ work }) ? now : { chat, work, at: now.at };
+        }
+        return { chat, work, at: performance.now() };
+      });
       return work !== undefined;
     };
     clearTimeout(later.current);

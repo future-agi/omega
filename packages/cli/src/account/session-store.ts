@@ -1,4 +1,4 @@
-import { chmod, mkdir, open, readFile, stat, unlink } from "node:fs/promises";
+import { chmod, link, mkdir, open, readFile, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -32,8 +32,10 @@ import { RedactedSecret } from "../connect/redacted-secret.js";
  */
 
 const STORE_FILE = "account.json";
+const DEVICE_ID_FILE = "device-id";
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
+const DEVICE_ID_PATTERN = /^[A-Za-z0-9._-]{8,128}$/;
 
 /** The on-disk shape version. Bumped when a field's meaning changes so an old file fails loudly. */
 export const ACCOUNT_SESSION_VERSION = 1 as const;
@@ -45,6 +47,20 @@ export interface AccountSession {
   readonly serverUrl: string;
   /** The session bearer. Always redacted in memory; revealed only when building a request header. */
   readonly token: RedactedSecret;
+  /** Optional ISO instant when `token` expires. */
+  readonly expiresAt?: string;
+  /** Optional short-lived gateway JWT issued for gateway inference. Always redacted in memory. */
+  readonly gatewayJwt?: RedactedSecret;
+  /** Optional ISO instant when `gatewayJwt` expires. */
+  readonly gatewayJwtExpiresAt?: string;
+  /** Optional single-use rotating refresh token bound to `deviceId`. Always redacted in memory. */
+  readonly refreshToken?: RedactedSecret;
+  /** Optional ISO instant when `refreshToken` expires. */
+  readonly refreshExpiresAt?: string;
+  /** Stable local device id binding this rotating refresh-token family to this installation. */
+  readonly deviceId?: string;
+  /** Opaque server-tracked token family id (non-secret diagnostic). */
+  readonly tokenFamilyId?: string;
   /** The signed-in account id, as the SERVER resolved it. A display hint, never an authorization input. */
   readonly accountId: string;
   readonly email: string;
@@ -69,11 +85,83 @@ export function accountStorePath(env: NodeJS.ProcessEnv = process.env): string {
  */
 export class OmegaAccountStore {
   readonly dir: string;
-  readonly file: string; get environmentActive(): boolean { const env = accountStoreEnvironments.get(this); return env !== undefined && ownField(env, "OMEGA_ACCOUNT_TOKEN") !== undefined; }
+  readonly file: string;
+  readonly deviceIdFile: string;
+  get environmentActive(): boolean { const env = accountStoreEnvironments.get(this); return env !== undefined && ownField(env, "OMEGA_ACCOUNT_TOKEN") !== undefined; }
 
   constructor(options: { env?: NodeJS.ProcessEnv; dir?: string } = {}) {
     accountStoreEnvironments.set(this, options.env ?? process.env); this.dir = options.dir ?? connectHomeDir(options.env);
     this.file = path.join(this.dir, STORE_FILE);
+    this.deviceIdFile = path.join(this.dir, DEVICE_ID_FILE);
+  }
+
+  /**
+   * Read the stable local device identifier if present, or `undefined`. Never writes to disk.
+   * Rejects group/other-readable files on POSIX systems.
+   */
+  async readDeviceId(): Promise<string | undefined> {
+    let raw: string;
+    try {
+      await this.assertSecureFilePerms(this.deviceIdFile);
+      raw = await readFile(this.deviceIdFile, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return undefined;
+      }
+      throw error;
+    }
+    const candidate = raw.trim();
+    return regExpTest(DEVICE_ID_PATTERN, candidate) ? candidate : undefined;
+  }
+
+  /**
+   * Return the stable local device identifier for this installation, generating and atomically
+   * persisting one (`0600`, inside the `0700` dir) if absent. Survives `clear()` so re-logins on
+   * the same machine keep the same `deviceId` instead of burning through device caps.
+   */
+  async getOrCreateDeviceId(): Promise<string> {
+    const existing = await this.readDeviceId();
+    if (existing !== undefined) return existing;
+    const generated = `dev_${randomUUID()}`;
+    const made = await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
+    if (mayClose(this.dir, made)) await chmod(this.dir, DIR_MODE).catch(() => undefined);
+    const tmp = `${this.deviceIdFile}.tmp-${process.pid.toString(36)}-${randomUUID()}`;
+    try {
+      const handle = await open(tmp, "wx", FILE_MODE);
+      try {
+        await handle.writeFile(`${generated}\n`, "utf8");
+      } finally {
+        await handle.close();
+      }
+      try {
+        await link(tmp, this.deviceIdFile);
+        await unlink(tmp).catch(() => undefined);
+      } catch (linkError) {
+        const code = (linkError as NodeJS.ErrnoException).code;
+        if (code === "EEXIST") {
+          await unlink(tmp).catch(() => undefined);
+          const winner = await this.readDeviceId();
+          if (winner !== undefined) return winner;
+          // Existing file was unreadable/malformed: replace it atomically with a fresh temp file.
+          const repairHandle = await open(tmp, "wx", FILE_MODE);
+          try {
+            await repairHandle.writeFile(`${generated}\n`, "utf8");
+          } finally {
+            await repairHandle.close();
+          }
+          await renameWithRetry(tmp, this.deviceIdFile);
+        } else if (code === "EXDEV" || code === "EPERM" || code === "ENOSYS" || code === "ENOTSUP") {
+          await renameWithRetry(tmp, this.deviceIdFile);
+        } else {
+          throw linkError;
+        }
+      }
+    } catch (error) {
+      await unlink(tmp).catch(() => undefined);
+      throw error;
+    }
+    await chmod(this.deviceIdFile, FILE_MODE).catch(() => undefined);
+    return generated;
   }
 
   /** Load the stored session, or `undefined` when signed out. Throws on loose file permissions. */
@@ -132,9 +220,13 @@ export class OmegaAccountStore {
 
   /** Fail-closed: refuse to read a credential file any other user on the box can read. */
   private async assertSecurePerms(): Promise<void> {
+    await this.assertSecureFilePerms(this.file);
+  }
+
+  private async assertSecureFilePerms(targetPath: string): Promise<void> {
     let info;
     try {
-      info = await stat(this.file);
+      info = await stat(targetPath);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         return;
@@ -150,20 +242,27 @@ export class OmegaAccountStore {
     const mode = info.mode & 0o777;
     if ((mode & 0o077) !== 0) {
       throw new Error(
-        `Refusing to load ${this.file}: it is group/other-accessible (mode ${mode.toString(8)}). ` +
-          `A session token must be private. Fix with: chmod 600 ${this.file}`
+        `Refusing to load ${targetPath}: it is group/other-accessible (mode ${mode.toString(8)}). ` +
+          `A session token must be private. Fix with: chmod 600 ${targetPath}`
       );
     }
   }
 }
 
-/** Serialize for disk, revealing the token at the single persistence egress. */
+/** Serialize for disk, revealing credentials at the single persistence egress. */
 function serializeSession(session: AccountSession): string {
   return `${JSON.stringify(
     {
       version: ACCOUNT_SESSION_VERSION,
       serverUrl: session.serverUrl,
       token: session.token.reveal(),
+      ...(session.expiresAt !== undefined ? { expiresAt: session.expiresAt } : {}),
+      ...(session.gatewayJwt !== undefined ? { gatewayJwt: session.gatewayJwt.reveal() } : {}),
+      ...(session.gatewayJwtExpiresAt !== undefined ? { gatewayJwtExpiresAt: session.gatewayJwtExpiresAt } : {}),
+      ...(session.refreshToken !== undefined ? { refreshToken: session.refreshToken.reveal() } : {}),
+      ...(session.refreshExpiresAt !== undefined ? { refreshExpiresAt: session.refreshExpiresAt } : {}),
+      ...(session.deviceId !== undefined ? { deviceId: session.deviceId } : {}),
+      ...(session.tokenFamilyId !== undefined ? { tokenFamilyId: session.tokenFamilyId } : {}),
       accountId: session.accountId,
       email: session.email,
       loggedInAt: session.loggedInAt,
@@ -176,7 +275,7 @@ function serializeSession(session: AccountSession): string {
 }
 
 /**
- * Parse on-disk JSON, wrapping the token in a {@link RedactedSecret} immediately. A file missing any
+ * Parse on-disk JSON, wrapping credentials in {@link RedactedSecret} immediately. A file missing any
  * required field is treated as SIGNED OUT rather than half-loaded: a partial credential that looks
  * present is worse than an absent one, because the user would believe they were attached.
  */
@@ -204,10 +303,24 @@ function parseSession(raw: string): AccountSession | undefined {
   }
   const orgIdHint = stringField(parsed.orgIdHint);
   const orgNameHint = stringField(parsed.orgNameHint);
+  const expiresAt = stringField(parsed.expiresAt);
+  const gatewayJwtRaw = stringField(parsed.gatewayJwt);
+  const gatewayJwtExpiresAt = stringField(parsed.gatewayJwtExpiresAt);
+  const refreshTokenRaw = stringField(parsed.refreshToken);
+  const refreshExpiresAt = stringField(parsed.refreshExpiresAt);
+  const deviceId = stringField(parsed.deviceId);
+  const tokenFamilyId = stringField(parsed.tokenFamilyId);
   return {
     version: ACCOUNT_SESSION_VERSION,
     serverUrl,
     token: new RedactedSecret(token, "omega-account-session"),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+    ...(gatewayJwtRaw !== undefined ? { gatewayJwt: new RedactedSecret(gatewayJwtRaw, "omega-account-gateway-jwt") } : {}),
+    ...(gatewayJwtExpiresAt !== undefined ? { gatewayJwtExpiresAt } : {}),
+    ...(refreshTokenRaw !== undefined ? { refreshToken: new RedactedSecret(refreshTokenRaw, "omega-account-refresh-token") } : {}),
+    ...(refreshExpiresAt !== undefined ? { refreshExpiresAt } : {}),
+    ...(deviceId !== undefined ? { deviceId } : {}),
+    ...(tokenFamilyId !== undefined ? { tokenFamilyId } : {}),
     accountId,
     email,
     loggedInAt,
@@ -239,5 +352,5 @@ function accountSessionFromEnvironment(env: NodeJS.ProcessEnv): AccountSession |
 import { credentialOriginUrl, environmentCredential } from "../store-environment.js";
 
 // Imported last (imports are hoisted).
-import { ownField } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js";
 import { mayClose } from "../chat/omega-dir.js";

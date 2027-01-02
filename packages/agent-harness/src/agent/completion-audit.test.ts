@@ -69,7 +69,7 @@ describe("harness completionAudit profile flag", () => {
     const { result } = await run({ ...leanProfile(), verifyGate: "off" }); // the verify gate is on by default; this case pins the audit-off serialisation
     expect(result.completionAudit).toBeUndefined();
     expect(stableJson(result)).toBe(
-      "{\"taskId\":\"completion-audit\",\"status\":\"completed\",\"output\":\"Done.\",\"turns\":1,\"toolCalls\":0,\"toolsUsed\":[],\"toolFailures\":0,\"artifacts\":[],\"messages\":[{\"role\":\"system\",\"content\":\"You are Omega, a rigorous autonomous agent. Solve the given task END-TO-END using your tools: inspect before acting, verify every claim by execution or direct observation, and state the final answer plainly. Never claim success you have not verified. When the task asks for a specific output format, produce exactly that format.\"},{\"role\":\"user\",\"content\":\"Say done.\"},{\"role\":\"assistant\",\"content\":\"Done.\"}],\"metadataKeys\":[\"contextPack\",\"contextVersion\"]}"
+      "{\"taskId\":\"completion-audit\",\"status\":\"completed\",\"output\":\"Done.\",\"turns\":1,\"toolCalls\":0,\"toolsUsed\":[],\"toolFailures\":0,\"artifacts\":[],\"messages\":[{\"role\":\"system\",\"content\":\"You are Omega, a rigorous autonomous agent. Solve the given task END-TO-END using your tools: inspect before acting, verify every claim by execution or direct observation, and state the final answer plainly. Never claim success you have not verified. When the task asks for a specific output format, produce exactly that format.\"},{\"role\":\"user\",\"content\":\"Say done.\"},{\"role\":\"assistant\",\"content\":\"Done.\"}],\"metadataKeys\":[\"terminalOutcome\",\"contextPack\",\"contextVersion\"]}"
     );
   });
 });

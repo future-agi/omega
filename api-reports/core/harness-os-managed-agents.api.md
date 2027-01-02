@@ -5318,6 +5318,11 @@ interface ModelProvider {
     readonly toolResultMedia?: readonly Modality[] | undefined;
 }
 
+// @public (undocumented)
+interface ModelProvider {
+    readonly refreshPromptCache?: (request: ModelRequest) => Promise<ModelUsage | undefined>;
+}
+
 // @public
 type ModelProviderBilling = "free" | "paid";
 
@@ -5417,11 +5422,13 @@ interface ModelRequest {
         readonly key?: string;
         readonly breakpoints?: readonly ("system" | "tools" | "lastMessage")[];
     };
+    readonly promptCacheMode?: "system-only" | "off";
     readonly responseFormat?: ModelResponseFormat;
     readonly responsesChain?: {
         readonly previousResponseId?: string;
         readonly newMessagesFrom?: number;
     };
+    readonly thinkingGraceMs?: number;
     readonly toolSearch?: "regex" | "bm25";
 }
 
@@ -6094,7 +6101,7 @@ type OmegaAdversarialVerificationReceipt =
     readonly claim: string;
     readonly retries?: number;
 }
-/** Narrow Terminal-Bench deferral. Shape is load-bearing for the official-grader handoff guard. */
+/** Narrow official-grader deferral. Shape is load-bearing for the official-grader handoff guard. */
 | {
     readonly status: "deferred_to_official_grader";
     readonly authority: typeof OMEGA_TERMINAL_BENCH_OFFICIAL_GRADER_RELEASE_AUTHORITY;
@@ -6525,6 +6532,8 @@ interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRepairPol
     readonly proceduralInstructionApprovals?: Pick<MemoryPromotionQueue, "get" | "receipts">;
     readonly providers?: ProviderRegistry;
     readonly redactToolResultSecrets?: boolean;
+    // (undocumented)
+    readonly reliabilityGuard?: boolean | ReliabilityGuardOptions;
     readonly responsesChaining?: boolean;
     readonly rotDetector?: RotDetector;
     readonly routePolicyStore?: ModelRoutePolicyStore;
@@ -7226,6 +7235,13 @@ interface RelevanceJudgment {
 type RelevanceRecommendation = "admit-full" | "summarize" | "pointer" | "reject";
 
 // @public
+interface ReliabilityGuardOptions {
+    readonly maxFinishReminders?: number;
+    readonly remindUnchecked?: boolean;
+    readonly repeatedFailureThreshold?: number;
+}
+
+// @public
 interface RememberReceipt {
     readonly id: string;
     // (undocumented)
@@ -7465,6 +7481,11 @@ interface RuntimeContextManagerOptions {
     readonly thresholds: MonitorThresholds;
     readonly transcriptSummarizer?: TranscriptSummarizer;
     readonly windowMax?: number;
+}
+
+// @public (undocumented)
+interface RuntimeContextManagerOptions {
+    readonly windowBudget?: boolean;
 }
 
 // @public (undocumented)
@@ -10030,6 +10051,8 @@ interface ToolExecutionContext extends RuntimeInvocationContext {
     readonly deadlineAtMs?: number;
     readonly emitMedia?: (parts: readonly ContentPart[]) => ToolMediaEmissionResult;
     readonly learn: (signal: LearningSignal) => Promise<LearningItem | undefined>;
+    // (undocumented)
+    readonly minToolTimeoutMs?: number;
     readonly recallMemory?: AgentMemoryRecall;
     readonly redactToolResultSecrets?: boolean;
     readonly remember: (record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">) => Promise<MemoryRecord>;
@@ -10359,10 +10382,12 @@ class ToolRegistry {
 
 // @public (undocumented)
 interface ToolRegistryExecutionOptions {
+    readonly maxTimeoutMs?: number;
     readonly mediaAdmission?: ToolMediaAdmissionBudget;
     readonly onRetryAttempt?: (attempt: JsonObject) => void;
     readonly supportsResultMedia?: (modalities: readonly Modality[]) => boolean;
     readonly timeoutMs?: number;
+    readonly timeoutSource?: string;
     readonly toolErrors?: ToolErrorPolicy;
     readonly toolRetry?: ToolRetryOptions;
 }

@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1739,
-    "fields": 14058
+    "types": 1742,
+    "fields": 14100
   },
   "types": [
     {
@@ -2424,6 +2424,11 @@
         "serverTools",
         "clientTools",
         {
+          "name": "expectedIdleMs",
+          "from": "AnthropicMessagesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "nativeStructuredOutput",
           "from": "OmegaNativeStructuredOutputOptions",
           "in": "packages/core/src/structured-output-native.ts"
@@ -3866,7 +3871,12 @@
         "executedVerificationIsolationPolicy",
         "agentIds",
         "skipUnreadMetacognition",
-        "toolSkillCautionsOnly"
+        "toolSkillCautionsOnly",
+        {
+          "name": "transcriptSummarizer",
+          "from": "BuildOrgansOptions",
+          "in": "packages/agent-harness/src/agent/organs.ts"
+        }
       ]
     },
     {
@@ -12756,6 +12766,11 @@
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         },
+        {
+          "name": "refreshPromptCache",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
         "id",
         "respond"
       ]
@@ -13826,6 +13841,11 @@
         },
         {
           "name": "preFinishCheck",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "reliabilityGuard",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -20501,6 +20521,11 @@
         "generate",
         "stream",
         "countTokens",
+        {
+          "name": "refreshPromptCache",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
         "[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]",
         "[OMEGA_MODEL_PROVIDER_SPEND_BINDING]"
       ]
@@ -20597,6 +20622,16 @@
         },
         {
           "name": "responseFormat",
+          "from": "ModelRequest",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "thinkingGraceMs",
+          "from": "ModelRequest",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "promptCacheMode",
           "from": "ModelRequest",
           "in": "packages/core/src/types.ts"
         },
@@ -22597,6 +22632,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "reliabilityGuard",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "strictGuardrails",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
@@ -23022,6 +23062,11 @@
         },
         {
           "name": "preFinishCheck",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "reliabilityGuard",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -24429,6 +24474,8 @@
         "packageId",
         "adapterFamily",
         "metadata",
+        "gatewayRouting",
+        "pinPrefixForCache",
         {
           "name": "reasoningEffort",
           "from": "ChatCompletionsCompatibleOptions",
@@ -24717,6 +24764,16 @@
         },
         {
           "name": "adapterFamily",
+          "from": "OmegaChatModelProviderConfig",
+          "in": "packages/model-chat-provider/src/index.ts"
+        },
+        {
+          "name": "gatewayRouting",
+          "from": "OmegaChatModelProviderConfig",
+          "in": "packages/model-chat-provider/src/index.ts"
+        },
+        {
+          "name": "pinPrefixForCache",
           "from": "OmegaChatModelProviderConfig",
           "in": "packages/model-chat-provider/src/index.ts"
         },
@@ -25108,6 +25165,16 @@
           "name": "pdfAsFilePart",
           "from": "ChatCompletionsRouteOptions",
           "in": "packages/core/src/chat-completions-vendor-options.ts"
+        },
+        {
+          "name": "gatewayRouting",
+          "from": "OmegaChatModelProviderConfig",
+          "in": "packages/model-chat-provider/src/index.ts"
+        },
+        {
+          "name": "pinPrefixForCache",
+          "from": "OmegaChatModelProviderConfig",
+          "in": "packages/model-chat-provider/src/index.ts"
         }
       ]
     },
@@ -25686,6 +25753,18 @@
           "from": "ChatCompletionsRouteOptions",
           "in": "packages/core/src/chat-completions-vendor-options.ts"
         }
+      ]
+    },
+    {
+      "id": "OmegaGatewayRoutingOptions",
+      "name": "OmegaGatewayRoutingOptions",
+      "module": "@omega/model-provider-adapter",
+      "declaredIn": "packages/model-provider-adapter/src/gateway-routing.ts",
+      "reachedFrom": "OmegaChatModelProviderConfig.gatewayRouting",
+      "fields": [
+        "surface",
+        "sessionId",
+        "evalFlex"
       ]
     },
     {
@@ -27688,6 +27767,8 @@
         "providerKind",
         "packageId",
         "adapterFamily",
+        "gatewayRouting",
+        "pinPrefixForCache",
         {
           "name": "parallelToolCalls",
           "from": "StructuredResponsesOptions",
@@ -28263,6 +28344,16 @@
           "name": "defaultPromptCacheKey",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "gatewayRouting",
+          "from": "OmegaResponseModelProviderConfig",
+          "in": "packages/model-response-provider/src/index.ts"
+        },
+        {
+          "name": "pinPrefixForCache",
+          "from": "OmegaResponseModelProviderConfig",
+          "in": "packages/model-response-provider/src/index.ts"
         }
       ]
     },
@@ -28532,6 +28623,16 @@
           "name": "defaultPromptCacheKey",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "gatewayRouting",
+          "from": "OmegaResponseModelProviderConfig",
+          "in": "packages/model-response-provider/src/index.ts"
+        },
+        {
+          "name": "pinPrefixForCache",
+          "from": "OmegaResponseModelProviderConfig",
+          "in": "packages/model-response-provider/src/index.ts"
         }
       ]
     },
@@ -29165,7 +29266,11 @@
         "temperature",
         "topP",
         "maxOutputTokens",
-        "reasoningEffort"
+        "reasoningEffort",
+        "thinkingGraceMs",
+        "promptCacheMode",
+        "promptCacheTtl",
+        "onPromptCacheKeepAlive"
       ]
     },
     {
@@ -29459,6 +29564,7 @@
         "validateToolInput",
         "guardrailChecks",
         "preFinishCheck",
+        "reliabilityGuard",
         {
           "name": "strictGuardrails",
           "from": "OmegaRuntimeOptions",
@@ -29579,6 +29685,7 @@
         "requestBodyLimitBytes",
         "verifyGate",
         "epistemicLedger",
+        "reliabilityGuard",
         "pidBudgetController",
         "promptCacheKey",
         "workspaceTransactions",
@@ -29660,6 +29767,11 @@
         },
         {
           "name": "saveTurnNotes",
+          "from": "OmegaRuntimeRunOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "promptCacheKeepAlive",
           "from": "OmegaRuntimeRunOptions",
           "in": "packages/core/src/runtime.ts"
         }
@@ -33385,6 +33497,17 @@
       ]
     },
     {
+      "id": "PromptCacheKeepAliveOptions",
+      "name": "PromptCacheKeepAliveOptions",
+      "module": null,
+      "declaredIn": "packages/core/src/runtime-velocity/cache-economics.ts",
+      "reachedFrom": "OmegaRuntimeRunOptions.promptCacheKeepAlive",
+      "fields": [
+        "intervalMs",
+        "maxBeats"
+      ]
+    },
+    {
       "id": "PromptRenderInput",
       "name": "PromptRenderInput",
       "module": "@omega/core",
@@ -34859,6 +34982,18 @@
       ]
     },
     {
+      "id": "ReliabilityGuardOptions",
+      "name": "ReliabilityGuardOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/reliability-guard.ts",
+      "reachedFrom": "GovernedBrowserRunOptions.reliabilityGuard",
+      "fields": [
+        "maxFinishReminders",
+        "repeatedFailureThreshold",
+        "remindUnchecked"
+      ]
+    },
+    {
       "id": "RemoteAssistantSubgraphsOptions",
       "name": "RemoteAssistantSubgraphsOptions",
       "module": "@omega/sdk",
@@ -35922,6 +36057,11 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "reliabilityGuard",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "strictGuardrails",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
@@ -36632,7 +36772,12 @@
         "engageMinTokens",
         "metacognitionTrigger",
         "metacognitionTimeoutMs",
-        "skipUnreadMetacognition"
+        "skipUnreadMetacognition",
+        {
+          "name": "windowBudget",
+          "from": "RuntimeContextManagerOptions",
+          "in": "packages/core/src/runtime-context-manager.ts"
+        }
       ]
     },
     {
@@ -37487,6 +37632,11 @@
         },
         {
           "name": "countTokens",
+          "from": "ModelProvider",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "refreshPromptCache",
           "from": "ModelProvider",
           "in": "packages/core/src/types.ts"
         },
@@ -40572,6 +40722,7 @@
         "signal",
         "deadlineAtMs",
         "commandTimeoutReserveMs",
+        "minToolTimeoutMs",
         "redactToolResultSecrets",
         {
           "name": "runContext",
@@ -40808,7 +40959,9 @@
         "toolErrors",
         "mediaAdmission",
         "supportsResultMedia",
-        "timeoutMs"
+        "timeoutMs",
+        "maxTimeoutMs",
+        "timeoutSource"
       ]
     },
     {

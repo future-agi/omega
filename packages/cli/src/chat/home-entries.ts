@@ -120,6 +120,7 @@ export const HOME_ENTRIES: readonly string[] = [
   "tui-preferences.json",
   "undo-copies",
   "update-check.json",
+  "user-memory.json",
   "workflows",
   "world-import.key",
 ];

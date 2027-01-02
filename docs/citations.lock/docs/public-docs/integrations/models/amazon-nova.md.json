@@ -6,16 +6,16 @@
       "packages/core/src/model-registry/models-dev-providers.ts:150": [{ "text": "{\"id\":\"nova\",\"name\":\"Nova\",\"npm\":\"@ai-sdk/openai-compatible\",\"api\":\"https://api.nova.amazon.com/v1\",\"env\":[\"NOVA_API_KEY\"],\"doc\":\"https://nova.amazon.com/dev/documentation\",\"protocol\":\"openai-compatible\",\"baseUrl\":\"https://api.nova.amazon.com/v1\",\"urlEnv\":[],\"keyEnv\":[\"NOVA_API_KEY\"]},", "sha": "39528573d85e" }],
       "packages/core/src/model-registry/models-dev-routes.ts:107-115": [{ "text": "export function modelsDevBaseUrl(route: ModelsDevRoute, env: Readonly<Record<string, string | undefined>>, modelSpec: string): string {", "sha": "3becf37c51bb" }],
       "packages/core/src/model-registry/models-dev-routes.ts:83-101": [{ "text": "export function modelsDevRoute(provider: ModelsDevProvider): ModelsDevRoute | ModelsDevNoRoute {", "sha": "5213477db265" }],
-      "packages/core/src/models.ts:10102-10106": [{ "text": "", "sha": "43aef85995dd" }],
-      "packages/core/src/models.ts:10217-10239": [{ "text": "const capped = envelope && isObject(value.incomplete_details)", "sha": "db26852e1467" }],
-      "packages/core/src/models.ts:6934-6955": [{ "text": "challengePassed: false", "sha": "7d746c54835e" }],
-      "packages/core/src/models.ts:6992-7009": [{ "text": "const status = modelProviderConformanceStatus(finalGates);", "sha": "67940a1a44e1" }],
-      "packages/core/src/models.ts:7045-7065": [{ "text": "metadata: mergeJsonObjects(options.metadata, {", "sha": "1ed2f1def890" }],
-      "packages/core/src/models.ts:7083-7085": [{ "text": "/** `false`: `anthropic:`, `claude:` and `vertex-anthropic:` models send cache markers with no one-hour `ttl`. */", "sha": "f31e068740a9" }],
-      "packages/core/src/models.ts:7139-7141": [{ "text": "* builds. When absent, or 0 or less, there is none.", "sha": "5545e8ef4906" }],
-      "packages/core/src/models.ts:7146-7194": [{ "text": "/**", "sha": "d553d72da34e" }],
-      "packages/core/src/models.ts:7208-7210": [{ "text": "const [name] = Object.keys(responsesOnlyOptionsSet(options));", "sha": "95cdff6bad60" }],
-      "packages/core/src/models.ts:7249-7261": [{ "text": "return wrapped;", "sha": "bcda7697bdcb" }]
+      "packages/core/src/models.ts:10150-10154": [{ "text": "", "sha": "43aef85995dd" }],
+      "packages/core/src/models.ts:10270-10292": [{ "text": "const capped = envelope && isObject(value.incomplete_details)", "sha": "db26852e1467" }],
+      "packages/core/src/models.ts:6952-6973": [{ "text": "challengePassed: false", "sha": "7d746c54835e" }],
+      "packages/core/src/models.ts:7010-7027": [{ "text": "const status = modelProviderConformanceStatus(finalGates);", "sha": "67940a1a44e1" }],
+      "packages/core/src/models.ts:7063-7083": [{ "text": "metadata: mergeJsonObjects(options.metadata, {", "sha": "1ed2f1def890" }],
+      "packages/core/src/models.ts:7101-7103": [{ "text": "/** `false`: `anthropic:`, `claude:` and `vertex-anthropic:` models send cache markers with no one-hour `ttl`. */", "sha": "f31e068740a9" }],
+      "packages/core/src/models.ts:7157-7159": [{ "text": "* builds. When absent, or 0 or less, there is none.", "sha": "5545e8ef4906" }],
+      "packages/core/src/models.ts:7164-7212": [{ "text": "/**", "sha": "d553d72da34e" }],
+      "packages/core/src/models.ts:7226-7228": [{ "text": "const [name] = Object.keys(responsesOnlyOptionsSet(options));", "sha": "95cdff6bad60" }],
+      "packages/core/src/models.ts:7267-7279": [{ "text": "return wrapped;", "sha": "bcda7697bdcb" }]
     }
   }
 }

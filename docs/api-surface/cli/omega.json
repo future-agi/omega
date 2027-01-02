@@ -1,6 +1,6 @@
 [
   {"id":"cli:omega/a2a/a2a","kind":"command","signature":"eb09b8955fa57052","doc":"d93b37520a7d1ba6","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega a2a"]},
-  {"id":"cli:omega/account/account","kind":"command","signature":"ee7e0f60fe9fcae3","doc":"4cd2ab511fdcaf2c","documented":true,"deprecated":false,"edition":"ee","importPaths":["omega account"]},
+  {"id":"cli:omega/account/account","kind":"command","signature":"ea3702be11f944bc","doc":"4cd2ab511fdcaf2c","documented":true,"deprecated":false,"edition":"ee","importPaths":["omega account"]},
   {"id":"cli:omega/accounts/accounts","kind":"command","signature":"2ba3f4676327d1ad","doc":"158e5d26f106164f","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega accounts"]},
   {"id":"cli:omega/acp/acp","kind":"command","signature":"8d51a689a2d8f383","doc":"e3b0c44298fc1c14","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega acp"]},
   {"id":"cli:omega/agent-mailbox/agent-mailbox","kind":"command","signature":"4619d6dd4252b8d4","doc":"17d499e6d9759fb8","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega agent-mailbox","omega agent-bus","omega mailbox","omega mailboxes"]},

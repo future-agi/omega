@@ -1245,24 +1245,6 @@
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
     },
     {
-      "file": "packages/bench/src/bridge-instructions.ts",
-      "fn": "sanitizeAttemptFeedbackHint",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "hint?.replace(/[^a-zA-Z0-9_,.;:=@|+-]+/g, \"_\").replace(/^_+|_+$/g, \"\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
-      "file": "packages/bench/src/bridge-instructions.ts",
-      "fn": "sanitizeAttemptFeedbackHint",
-      "category": "regexp-decision",
-      "field": "redaction",
-      "site": "hint?.replace(/[^a-zA-Z0-9_,.;:=@|+-]+/g, \"_\")",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): R57-1 a redaction or sanitizing replace that a replaced RegExp.prototype method can answer; open: the captured regExp* helper (own-fields.ts) with a red case"
-    },
-    {
       "file": "packages/bench/src/bridge-verification.ts",
       "fn": "evaluateTerminalBenchBridgeVerification",
       "category": "proto-read",
@@ -2602,24 +2584,6 @@
       "site": "result.endpoint.agentId",
       "inventory": null,
       "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited agentId is read as this object's own and can name a tenant, owner, agent, session or scope the caller did not (unreviewed); open"
-    },
-    {
-      "file": "packages/cli/src/account/attach-client.ts",
-      "fn": "sessionFrom",
-      "category": "proto-read",
-      "field": "token",
-      "site": "session?.token",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited token can add or replace a credential or an auth switch (the PP-29 / PP-30 class); open"
-    },
-    {
-      "file": "packages/cli/src/account/attach-client.ts",
-      "fn": "sessionFrom",
-      "category": "proto-read",
-      "field": "token",
-      "site": "session.token",
-      "inventory": null,
-      "reason": "outside the gate files (recorded at the B2.5 widening, not reviewed site by site): an inherited token can add or replace a credential or an auth switch (the PP-29 / PP-30 class); open"
     },
     {
       "file": "packages/cli/src/account/run-client.ts",

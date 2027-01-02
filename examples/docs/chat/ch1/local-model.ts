@@ -16,7 +16,7 @@ export async function main() {
     ]
   });
   try {
-    const env = cleanEnv(box.home, gatewayEnv(model, "qwen3"));
+    const env = cleanEnv(box.home, { ...gatewayEnv(model, "qwen3"), OMEGA_OFFLINE: "" });
     const run = await omega(["chat", "--backend", "gateway", "--json"], {
       cwd: box.project,
       env,

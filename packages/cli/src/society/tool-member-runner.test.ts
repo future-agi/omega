@@ -914,3 +914,87 @@ describe("verified read-only MCP admission in trusted workspaces", () => {
     }
   });
 });
+
+describe("real ProviderRegistry prototype methods, model fallback notification, and synthetic provider exclusion", () => {
+  it("gracefully falls back to baseAgent.model when child requests unregistered mock/mini-fast on a real ProviderRegistry", async () => {
+    const providers = new ProviderRegistry();
+    const seenRequests: ModelRequest[] = [];
+    const baseProvider: ModelProvider = {
+      id: "openrouter:openai/gpt-4o-mini",
+      supports: ["text"],
+      async generate(request: ModelRequest): Promise<ModelResponse> {
+        seenRequests.push(request);
+        return { content: "Completed safely on fallback base model." };
+      },
+    };
+    const echoProvider: ModelProvider = {
+      id: "echo",
+      supports: ["text"],
+      async generate(): Promise<ModelResponse> {
+        throw new Error("Synthetic echo provider MUST NEVER be selected as a cross-family verifier!");
+      },
+    };
+    providers.register(baseProvider);
+    providers.register(echoProvider);
+    const runtime = new OmegaRuntime({ providers, tools: new ToolRegistry() });
+    const baseAgent: AgentSpec = {
+      id: "chat-agent",
+      name: "Chat Agent",
+      model: baseProvider.id,
+      instructions: "Help the user.",
+      tools: [],
+    };
+
+    const fallbacks: Array<{ readonly assignee: string; readonly desiredModel: string; readonly fallbackModel: string }> = [];
+    const runner = createToolCapableSocietyMemberRunner({
+      runtime,
+      baseAgent,
+      tools: [],
+      sessionId: "sess-p14",
+      workspaceId: "ws-p14",
+      roleAwareRouting: true,
+      resolveMemberRoute: (req) =>
+        req.subtaskId === "t-unregistered"
+          ? { model: "mock/mini-fast", effort: "high" }
+          : undefined,
+      onModelFallback: (info) => fallbacks.push(info),
+    });
+
+    const resUnreg = await runner({
+      societyId: "soc-1",
+      subtaskId: "t-unregistered",
+      assignee: "researcher-1",
+      objective: "Inspect record blue",
+      meshInbox: "",
+      context: {
+        subtask: { id: "t-unregistered", role: "researcher", successCriterion: "Return summary", dependsOn: [] },
+        dependencyContext: "",
+        recalledMemory: "",
+        adoptedCapabilities: "",
+      },
+    });
+    expect(resUnreg).toContain("Completed safely");
+    expect(fallbacks).toEqual([{ assignee: "researcher-1", desiredModel: "mock/mini-fast", fallbackModel: "openrouter:openai/gpt-4o-mini" }]);
+    expect(seenRequests).toHaveLength(1);
+    expect(seenRequests[0]!.agent.model).toBe("openrouter:openai/gpt-4o-mini");
+    expect(seenRequests[0]!.reasoningEffort).toBe("high");
+
+    // Verifier role with only baseProvider + synthetic "echo" in ProviderRegistry MUST NOT pick "echo"!
+    const resVerifier = await runner({
+      societyId: "soc-1",
+      subtaskId: "t-verify",
+      assignee: "verifier-1",
+      objective: "Verify implementation",
+      meshInbox: "",
+      context: {
+        subtask: { id: "t-verify", role: "verifier", successCriterion: "Return verdict", dependsOn: [] },
+        dependencyContext: "",
+        recalledMemory: "",
+        adoptedCapabilities: "",
+      },
+    });
+    expect(resVerifier).toContain("Completed safely");
+    expect(seenRequests).toHaveLength(2);
+    expect(seenRequests[1]!.agent.model).toBe("openrouter:openai/gpt-4o-mini");
+  });
+});

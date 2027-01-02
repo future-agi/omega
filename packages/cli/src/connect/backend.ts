@@ -153,7 +153,7 @@ export function defaultModelForVendor(
  * Raising it cannot overrun the caller's budget: `retryAttemptCost` charges the OUTER retry budget by
  * this transport's own `attempts` count, so total POSTs stay bounded by the turn-level `--max-retries`
  * exactly as before. Only failures carrying the proof consume it; everything else still throws on the
- * first attempt. Callers that need single-POST semantics (the Terminal-Bench release gate) set
+ * first attempt. Callers that need single-POST semantics (the exact release gate) set
  * `OMEGA_CODEX_FETCH_RETRIES=0` explicitly and are unaffected by this default.
  */
 export const DEFAULT_CODEX_TRANSPORT_MAX_RETRIES = 2;
@@ -1953,7 +1953,7 @@ function buildProvider(
             },
           }
         : {}),
-      ...(oauth ? { betas: [ANTHROPIC_OAUTH_BETA] } : {}),
+      ...(oauth ? { betas: [ANTHROPIC_OAUTH_BETA] } : {}), ...personPacedRequests(),
       ...(customAnthropicBaseUrl !== undefined ? { baseUrl: customAnthropicBaseUrl } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
       ...(options.firstByteTimeoutMs !== undefined
@@ -2648,3 +2648,4 @@ function hasOwnOpenAiServer(vendor: ConnectVendor, env: NodeJS.ProcessEnv): bool
   const name = vendor === "openai" || vendor === "openai-chatgpt" ? API_KEY_ENV[vendor] : undefined;
   return name !== undefined && Boolean(env.OPENAI_BASE_URL?.trim()) && Boolean(env[name]?.trim());
 }
+import { personPacedRequests } from "../providers/resolve-selection.js";

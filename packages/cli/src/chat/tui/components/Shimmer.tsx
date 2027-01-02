@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Text } from "ink";
 import type { WithTheme } from "../types.js";
+import { tuiColourDepth } from "../theme.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
+import { shimmerTextSpans } from "./WorkingIndicator.js";
 
 export interface ShimmerProps extends WithTheme {
   /** Frame interval in ms (matches the WorkingIndicator spinner cadence by default). */
@@ -31,23 +33,27 @@ function formatShimmerElapsed(seconds: number): string {
   return `${mins}m ${rem}s`;
 }
 
-export function Shimmer({ theme, frameMs = 90, motion = DEFAULT_MOTION_LEVEL, label }: ShimmerProps) {
-  const [head, setHead] = useState(0);
-  const [elapsedSec, setElapsedSec] = useState(0);
-  useEffect(
-    () => subscribeMotion({ level: motion, baseMs: frameMs, onTick: () => setHead((h) => (h + 1) % (SHIMMER_WIDTH + SHIMMER_GAP)) }),
-    [motion, frameMs],
-  );
-  // M10K-012 — show live elapsed time beside `synthesizing…` / `thinking…` during long waits
-  // (starts showing after 1s so first-frame snapshots stay deterministic, pauses when motion is off for M10K-002).
-  // Routed through motion.ts like the sweep (the motion lint forbids a raw timer here); the count is read
-  // from the mount time, so a stretched `reduced` cadence still shows true seconds.
+export const Shimmer = memo(function Shimmer({ theme, frameMs = 80, motion = DEFAULT_MOTION_LEVEL, label }: ShimmerProps) {
   const [mountAt] = useState(() => Date.now());
+  const [tick, setTick] = useState(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const counting = label !== undefined && label.length > 0;
   useEffect(
-    () => subscribeMotion({ level: motion, baseMs: 1000, active: counting, onTick: () => setElapsedSec(Math.floor((Date.now() - mountAt) / 1000)) }),
-    [motion, counting, mountAt],
+    () =>
+      subscribeMotion({
+        level: motion,
+        baseMs: frameMs,
+        onTick: () => {
+          setTick((t) => t + 1);
+          if (counting) {
+            const nextSec = Math.floor((Date.now() - mountAt) / 1000);
+            setElapsedSec((prev) => (prev === nextSec ? prev : nextSec));
+          }
+        },
+      }),
+    [motion, frameMs, counting, mountAt],
   );
+  const head = tick % (SHIMMER_WIDTH + SHIMMER_GAP);
   // A 3-cell gradient trails the sweep head (brightest at the head, fading behind it); the rest is a dim base.
   // Shade glyphs (░▒▓) + accent color BOTH encode the brightness, so the glow reads even on 16-color terminals.
   const cells = Array.from({ length: SHIMMER_WIDTH }, (_, i) => {
@@ -62,6 +68,10 @@ export function Shimmer({ theme, frameMs = 90, motion = DEFAULT_MOTION_LEVEL, la
         return { ch: "░", color: theme.dim };
     }
   });
+  const labelSpans =
+    counting && motion !== "off" && tuiColourDepth() === "truecolor"
+      ? shimmerTextSpans(label, tick, theme.muted, theme.accentBright)
+      : undefined;
   return (
     <Text>
       {cells.map((c, i) => (
@@ -69,11 +79,19 @@ export function Shimmer({ theme, frameMs = 90, motion = DEFAULT_MOTION_LEVEL, la
           {c.ch}
         </Text>
       ))}
-      {label !== undefined && label.length > 0 ? (
+      {counting ? (
         <Text color={theme.muted}>
-          {`  ${label}${elapsedSec >= 1 ? ` ${formatShimmerElapsed(elapsedSec)}` : ""}`}
+          {"  "}
+          {labelSpans !== undefined
+            ? labelSpans.map((span, sIdx) => (
+                <Text key={sIdx} color={span.color} bold={span.peak}>
+                  {span.text}
+                </Text>
+              ))
+            : label}
+          {elapsedSec >= 1 ? <Text color={theme.dim}>{` ${formatShimmerElapsed(elapsedSec)}`}</Text> : null}
         </Text>
       ) : null}
     </Text>
   );
-}
+});

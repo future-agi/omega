@@ -4,7 +4,7 @@
 
 This page lists what you can import: the runtime (value) exports of `@omega/sdk`, and every subpath that `@omega/core` exports. Summaries are quoted from the source. For an SDK export, the summary is the first sentence of the doc comment above its declaration, and **Declared at** cites that line. A dash means the declaration has no doc comment yet.
 
-The SDK and core libraries are published as `@future-agi/omega-sdk` (version `1.17.5`) and `@future-agi/omega-core` (version `1.17.5`). Install them in your project to import them by package name. The checkout-based examples can instead import a built file by path, such as `packages/sdk/dist/index.js`.
+The SDK and core libraries are published as `@future-agi/omega-sdk` (version `1.17.6`) and `@future-agi/omega-core` (version `1.17.6`). Install them in your project to import them by package name. The checkout-based examples can instead import a built file by path, such as `packages/sdk/dist/index.js`.
 
 To import `@omega/sdk` by package name from a built checkout in your own project, [link the SDK package](../how-to/deploy/add-dataset-rows-in-bulk.md#install-the-typescript-sdk).
 
@@ -67,11 +67,11 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 ## `@omega/core` subpath exports
 
-`packages/core/package.json` exports 83 entry points: the package root (`@omega/core`) and 82 subpaths (`@omega/core/<subpath>`). **Values** is the number of runtime exports the built module has. A summary is the module's opening comment. A module that only re-exports another is summarised by that module's opening comment, or by what it re-exports. A module with no comment is summarised by a few of its value names.
+`packages/core/package.json` exports 87 entry points: the package root (`@omega/core`) and 86 subpaths (`@omega/core/<subpath>`). **Values** is the number of runtime exports the built module has. A summary is the module's opening comment. A module that only re-exports another is summarised by that module's opening comment, or by what it re-exports. A module with no comment is summarised by a few of its value names.
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6866 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6900 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |
@@ -154,5 +154,9 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `@omega/core/testing` | Test doubles for agents built on Omega, with no API key and no network: scripted and function-driven models, a live-or-scripted switch with a call cap, a live model matrix across vendors, vendor wire replay, wire-format reply builders, a network guard and a fake Chat Completions server. | `packages/core/src/testing.ts` | 48 |
 | `@omega/core/oss-telemetry` | Privacy-first Open-Source PostHog product analytics and scrubbed crash reporting shared by Omega Studio, Agent Server, SDKs, and editor integrations. | `packages/core/src/oss-telemetry.ts` | 22 |
 | `@omega/core/leaf-utilities` | Helpers that `@omega/sdk`, `@omega/studio-protocol` and the deploy client import without the `@omega/core` root barrel, as one entry point that loads all of them (about 270 modules) when any one is imported: secret masking and redaction, trace events, the proxy-aware fetch, canonical JSON, ids, the run-control model, the workflow-run claim key, breakpoint pauses and approval requests. | `packages/core/src/leaf-utilities.ts` | 39 |
+| `@omega/core/effort-policy` | No module comment. Values include `CHAT_EFFORT_ARGUMENT_SPEC`, `CHAT_NATIVE_REASONING_EFFORTS`, `EFFORT_COST_WEIGHT`, `NO_LEVELS`, `canonicalChatEffortMode` and 38 more. | `packages/core/src/effort-policy/index.ts` | 43 |
+| `@omega/core/prompt-discipline` | No module comment. Values include `ANTI_STALE_SUMMARY_FRAMING`, `AUTO_COMPACT_CONSENT_PCT`, `AUTO_COMPACT_FORECAST_PCT`, `CHANGED_LINES_HEADING`, `COMPACT_SUMMARY_FENCE_HEADER` and 34 more. | `packages/core/src/prompt-discipline/index.ts` | 39 |
+| `@omega/core/society-coordination` | Headless multi-agent society coordination, confined execution verification, and read-only MCP admission policies. | `packages/core/src/society-coordination/index.ts` | 42 |
+| `@omega/core/goal-loop-policy` | Shared long-running Goal contract & durability/anti-stall/checkpoint/verification policy. | `packages/core/src/goal-loop-policy.ts` | 31 |
 
 Each subpath's value export names are listed in `scripts/docs/sdk-reference.exports.json`.

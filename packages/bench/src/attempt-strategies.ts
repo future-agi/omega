@@ -182,10 +182,10 @@ const supportedStrategies = [
   {
     id: "adversarial-verifier",
     title: "Adversarial Verification",
-    focus: "stress hidden-test behavior, boundary cases, idempotence, and artifact correctness",
+    focus: "stress boundary cases, idempotence, and artifact correctness",
     instructions: [
       "After the first fix, try to break it with edge cases, repeated runs, path/permission checks, and exact-output checks.",
-      "Do not stop at a green narrow check if a hidden grader is likely to test broader or malformed inputs."
+      "Do not stop at a green narrow check if broader or malformed inputs may matter."
     ]
   },
   {

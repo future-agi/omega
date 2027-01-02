@@ -8,6 +8,7 @@ import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../moti
 import { CACHE_TTL_MS, useCacheExpiryClock } from "../cache-expiry-clock.js";
 import { formatChatModelLabel, requestedModelName } from "../../session-model-label.js";
 import type { StatusLineItemId } from "../preferences.js";
+import type { ActiveGoalSnapshot } from "@omega/core/goal-loop-policy";
 import type { TuiStatus, WithTheme } from "../types.js";
 import { contextShare } from "../../context-left.js";
 import { insideMargins, marginOf } from "../page.js";
@@ -54,6 +55,44 @@ export function statusEffortTag(status: Pick<TuiStatus, "effort" | "effortLevels
  */
 export function statusFastTag(status: Pick<TuiStatus, "fast" | "speed">): string | undefined {
   return (status.speed ?? status.fast)?.on === true ? "fast" : undefined;
+}
+
+/**
+ * Compact Menlo-safe GOAL badge for StatusBar ONLY when a goal is active / verifying / paused / recovering.
+ * Pure inline helper (zero runtime imports) so fast-boot / first-screen bundle adds 0 bytes.
+ */
+export function activeGoalStatusBadge(
+  goal: ActiveGoalSnapshot | undefined,
+): { readonly short: string; readonly long: string; readonly tone: BottomTone } | undefined {
+  if (goal === undefined || goal.objective.trim().length === 0) return undefined;
+  if (
+    goal.status !== "active" &&
+    goal.status !== "verifying" &&
+    goal.status !== "paused" &&
+    goal.status !== "recovering"
+  ) {
+    return undefined;
+  }
+  const done = goal.milestones.filter((m) => m.status === "completed").length;
+  const total = goal.milestones.filter((m) => m.status !== "skipped").length;
+  const suffixParts: string[] = [];
+  if (goal.iteration > 0) {
+    suffixParts.push(
+      goal.maxIterations !== undefined ? `${goal.iteration}/${goal.maxIterations}` : `iter ${goal.iteration}`,
+    );
+  }
+  if (total > 0) suffixParts.push(`${done}/${total}`);
+  const detail = suffixParts.length > 0 ? ` · ${suffixParts.join(" · ")}` : "";
+  switch (goal.status) {
+    case "active":
+      return { short: "● GOAL", long: `● GOAL${detail}`, tone: "good" };
+    case "verifying":
+      return { short: "◇ VERIFY", long: `◇ GOAL VERIFY${detail}`, tone: "warn" };
+    case "paused":
+      return { short: "○ PAUSED", long: `○ GOAL PAUSED${detail}`, tone: "quiet" };
+    case "recovering":
+      return { short: "⚠ RECOVER", long: `⚠ GOAL RECOVER${detail}`, tone: "warn" };
+  }
 }
 
 /** Spinner cadence (ms). Fast enough to read as motion, slow enough to spare re-renders. */
@@ -395,6 +434,14 @@ export const StatusBar = memo(function StatusBar({
     goesOnAt,
     now,
   }).concat(
+    (() => {
+      const badge = activeGoalStatusBadge(status.activeGoal);
+      if (badge === undefined) return [];
+      const forms: readonly (readonly [string, number])[] =
+        badge.long === badge.short ? [[badge.short, 52]] : [[badge.long, 44], [badge.short, 52]];
+      return [{ id: "goal", tone: badge.tone, bold: true, forms }];
+    })(),
+  ).concat(
     btwUnreadBadge !== undefined && btwUnreadBadge.length > 0
       ? [{ id: "btw", tone: "warn" as const, bold: true, forms: [[btwUnreadBadge, 48]] }]
       : [],

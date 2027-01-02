@@ -154,7 +154,7 @@ When a lane's model call fails, the tool still returns: `executionSucceeded` is 
 
 <details><summary>Source</summary>
 
-The `answerConstraint` (`packages/core/src/delegate-society-tool.ts:1062-1108`). The notice (`packages/core/src/society-answer-qualification.ts:468-470`), prepended to the final answer (`packages/core/src/runtime.ts:9923-9925`).
+The `answerConstraint` (`packages/core/src/delegate-society-tool.ts:1062-1108`). The notice (`packages/core/src/society-answer-qualification.ts:468-470`), prepended to the final answer (`packages/core/src/runtime.ts:9925-9927`).
 
 </details>
 

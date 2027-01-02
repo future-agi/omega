@@ -188,7 +188,7 @@ The test also asks for a $60 refund: the handler refuses it, the tool body does 
 
 <details><summary>Source</summary>
 
-An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5501-5513`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2989-2995`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:270-286`, `packages/core/src/agent-contract.ts:546-604`.
+An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5514-5526`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2989-2995`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:270-286`, `packages/core/src/agent-contract.ts:546-604`.
 
 </details>
 
@@ -402,7 +402,7 @@ The cost is computed from the recorded replies' token counts at the placeholder 
 
 <details><summary>Source</summary>
 
-Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:432-439`, `packages/core/src/spend-budget.ts:831-884`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2465-2509`, `packages/core/src/spend-budget.ts:275-291`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1720-1738`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1069-1077`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:110-139`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:143-149`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1058-1060`.
+Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:432-439`, `packages/core/src/spend-budget.ts:831-884`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2481-2525`, `packages/core/src/spend-budget.ts:275-291`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1720-1738`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1069-1077`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:110-139`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:143-149`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1058-1060`.
 
 </details>
 

@@ -19,7 +19,7 @@ import { chatCommand } from "../chat-command.js";
 import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiStatus } from "./tui/types.js";
-import { ownHitsFirst, ownRecallText, turnRecallQuery } from "./turn-recall-query.js";
+import { filterRelevantFactHits, ownHitsFirst, ownRecallText, turnRecallQuery } from "./turn-recall-query.js";
 
 const FACT = "The weekly files start with three stars";
 const ASKED = "Write the weekly files with their stars.";
@@ -264,4 +264,95 @@ it("searches by the same rule as a run of core", async () => {
         core.ownHitsFirst(asked, hits, hits.slice(2, 4), places),
       );
   expect(turnRecallQuery("Go on.", [...history, ...notes])).toBe("Write the weekly files.\nGo on.");
+});
+
+it("filterRelevantFactHits abstains on unrelated coding prompts while keeping specific matches", () => {
+  const mkHit = (id: string, content: string, score: number, reason = "lexical match") => ({
+    record: {
+      id,
+      scope: "workspace" as const,
+      content,
+      tags: ["user-fact"],
+      importance: 0.9,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    },
+    score,
+    reason,
+    signals: { lexical: score, embeddingCosine: 0 },
+  });
+
+  // Unrelated CS prompt should abstain from weak generic-token matches.
+  const unrelated = filterRelevantFactHits(
+    "Write a binary search function in Rust with generic Ord bounds.",
+    [mkHit("1", "Search results use a Redis cache in staging.", 0.35)],
+  );
+  expect(unrelated).toEqual([]);
+
+  // Specific identifier match passes, and weak trailing distractor is pruned.
+  const specific = filterRelevantFactHits("Where do we store analytics clickstreams?", [
+    mkHit("1", "We store analytics clickstreams in ClickHouse cluster ch-east-04.", 0.92),
+    mkHit("2", "We store temporary uploads in an S3 bucket.", 0.35),
+  ]);
+  expect(specific.map((h) => h.record.id)).toEqual(["1"]);
+
+  // Neural semantic hits (embeddingCosine >= 0.4) pass even with zero lexical overlap.
+  const semantic = filterRelevantFactHits("How do releases roll out to Kubernetes?", [
+    {
+      ...mkHit("3", "We deploy with ArgoCD on GKE.", 0.72, "semantic match"),
+      signals: { lexical: 0, embeddingCosine: 0.78 },
+    },
+  ]);
+  expect(semantic.map((h) => h.record.id)).toEqual(["3"]);
+});
+
+it("recalls short direct lookups and project component questions without false positives on greetings or generic CS prompts", () => {
+  const mkHit = (id: string, content: string, score: number) => ({
+    record: {
+      id,
+      scope: "workspace" as const,
+      content,
+      tags: ["user-fact"],
+      importance: 0.9,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    },
+    score,
+    reason: "lexical",
+  });
+
+  const logoHits = filterRelevantFactHits("what colour is our logo?", [
+    mkHit("logo-1", "Our logo is green.", 0.8),
+    mkHit("other-1", "Production deploys happen on Tuesdays.", 0.3),
+  ]);
+  expect(logoHits.map((h) => h.record.id)).toEqual(["logo-1"]);
+
+  const nameHits = filterRelevantFactHits("what is my name?", [
+    mkHit("name-1", "The user's name is Tomasz Nowak.", 0.78),
+    mkHit("other-2", "Staging database is Postgres 16.", 0.3),
+  ]);
+  expect(nameHits.map((h) => h.record.id)).toEqual(["name-1"]);
+
+  const greetingHits = filterRelevantFactHits("hello there", [
+    mkHit("name-1", "The user's name is Tomasz Nowak.", 0.6),
+    mkHit("logo-1", "Our logo is green.", 0.6),
+  ]);
+  expect(greetingHits).toEqual([]);
+
+  const apiDb = filterRelevantFactHits("which database does the api use?", [
+    mkHit("api-db", "Our API uses Postgres.", 0.8),
+    mkHit("noise-1", "Service 1 runs on cluster ch-east-01.", 0.2),
+  ]);
+  expect(apiDb.map((h) => h.record.id)).toEqual(["api-db"]);
+
+  const backendCache = filterRelevantFactHits("what cache does the backend use?", [
+    mkHit("cache", "Our backend uses Valkey 8.", 0.75),
+    mkHit("noise-2", "My dog is called Rex.", 0.1),
+  ]);
+  expect(backendCache.map((h) => h.record.id)).toEqual(["cache"]);
+
+  const csTree = filterRelevantFactHits("What is a binary search tree?", [
+    mkHit("unrelated", "Our API uses Postgres.", 0.4),
+  ]);
+  expect(csTree).toEqual([]);
 });

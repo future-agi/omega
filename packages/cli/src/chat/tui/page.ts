@@ -20,30 +20,62 @@ let hasFrames = false;
 export function pageHasFrames(on: boolean): void {
   hasFrames = on;
 }
+let hasRightSide = false;
+/** True while the right-side jobs panel actually renders beside the chat on wide windows (>= 200 cols). */
+export function pageHasRightSide(on: boolean): void {
+  hasRightSide = on;
+}
+let hasWideOverlay = false;
+/** True while a wide side-by-side overlay (e.g. split `/diff`) renders, allowing up to 180 centered columns. */
+export function pageHasWideOverlay(on: boolean): void {
+  hasWideOverlay = on;
+}
 /** No name hangs beside the chat at any width: a sign says who speaks. Kept for whoever still asks. */
 export const namesHang = (_columns: number): boolean => false;
 
-/** From edge to edge of a surface in a wide window. Sentences stay as wide as on a page of {@link PAGE_COLUMNS}. */
-const WIDE_PAGE_COLUMNS = 148;
-/** And beside the right side panel: up to here a wider window gives its columns to the chat, not to a gutter at its left. */
-const WIDEST_CHAT_COLUMNS = 180;
+/** Standard max surface width on mid-wide terminals (< 180 cols), preserving original margins at 140..160 cols. */
+const STANDARD_WIDE_COLUMNS = 148;
+/** Broad-terminal width threshold where the centered 128-col canvas takes over. */
+const BROAD_CENTER_FROM = 180;
+/** Calm centered max width of the main chat canvas on broad / ultra-wide terminals (180..260+ cols). */
+export const WIDE_PAGE_COLUMNS = 128;
+/** Centered max width for wide split overlays (split `/diff` or chat + right-side panel duo). */
+export const WIDEST_CHAT_COLUMNS = 180;
 /** Free gap (3) + max right-side panel (48) + trailing empty column (1). */
 const RIGHT_SIDE_BAND = 52;
 
-/** The free columns at the left and at the right of every surface. A wide window keeps the page in its middle, a narrow one has none. */
+/**
+ * The free columns at the left and at the right of every surface.
+ * On wide/ultra-wide terminals (`> 130` cols), the main chat canvas centers symmetrically at
+ * {@link WIDE_PAGE_COLUMNS} (`128` cols) instead of slamming hard-left or stretching bands across 180+ cols.
+ * Only when the right-side jobs panel is actually visible does the combined `(chat + panel)` duo center together.
+ */
 function marginsOf(columns: number): readonly [number, number] {
-  if (!hasFrames && columns >= FROM_COLUMNS.rightSide) {
+  if (!hasFrames && hasWideOverlay) {
+    const least = columns >= 80 ? EDGE : 0;
+    const width = Math.min(WIDEST_CHAT_COLUMNS, columns - 2 * least);
+    const rest = Math.max(0, columns - width);
+    const left = Math.floor(rest / 2);
+    return [left, rest - left];
+  }
+  if (!hasFrames && hasRightSide && columns >= FROM_COLUMNS.rightSide) {
     const least = EDGE + 1;
-    const chat = Math.min(WIDEST_CHAT_COLUMNS, columns - least - RIGHT_SIDE_BAND);
+    const chat = Math.min(WIDE_PAGE_COLUMNS, columns - least - RIGHT_SIDE_BAND);
     const spread = chat + RIGHT_SIDE_BAND - EDGE;
-    const flushLeft = columns - chat - RIGHT_SIDE_BAND;
-    const left = flushLeft <= 24 ? Math.max(least, flushLeft) : Math.max(least, Math.floor((columns - spread) / 2));
+    const left = Math.max(least, Math.floor((columns - spread) / 2));
     return [left, columns - left - chat];
   }
   const least = columns >= 80 ? EDGE : 0;
-  const rest = columns - Math.min(hasFrames ? PAGE_COLUMNS : WIDE_PAGE_COLUMNS, columns - 2 * least);
-  const left = Math.floor(rest / 2);
-  return [left, rest - left];
+  const maxWidth = hasFrames ? PAGE_COLUMNS : columns >= BROAD_CENTER_FROM ? WIDE_PAGE_COLUMNS : STANDARD_WIDE_COLUMNS;
+  const width = Math.min(maxWidth, columns - 2 * least);
+  const rest = columns - width;
+  const centeredLeft = Math.floor(rest / 2);
+  // From 200 cols on, reserve room for the 48-col right-side panel so it never overlaps the chat
+  // or shifts the chat when jobs appear; for >= 232 cols (240, 260, ...) centeredLeft already fits.
+  const left = !hasFrames && columns >= FROM_COLUMNS.rightSide
+    ? Math.max(least, Math.min(centeredLeft, columns - RIGHT_SIDE_BAND - width))
+    : centeredLeft;
+  return [left, columns - left - width];
 }
 
 /** Where every surface begins: the message box, a card, code, what the person said. */

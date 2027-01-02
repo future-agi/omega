@@ -160,6 +160,10 @@ export function erasePastTurns(
     ...new Set(unread.map(({ code }) => code)),
     ...(notMarked === undefined ? [] : [notMarked]),
   ];
+  const scrubScope = confirmedForgetPromptScrub.getStore();
+  if (scrubScope !== undefined && facts.length > 0) {
+    scrubInputHistoryFile(tuiInputHistoryFilePath(places.env), facts, scrubScope.query);
+  }
   const words = findChatWordsLeft({
     sessions: [],
     typed: [],
@@ -233,4 +237,18 @@ const countWords = (count: number): string =>
 export function shownPath(file: string): string {
   const home = homedir();
   return maskEchoedValue(home.length > 1 ? file.split(home).join("~") : file);
+}
+
+import { AsyncLocalStorage } from "node:async_hooks";
+import { scrubInputHistoryFile, tuiInputHistoryFilePath } from "./tui/input-history-store.js";
+
+const confirmedForgetPromptScrub = new AsyncLocalStorage<{ readonly query?: string }>();
+
+/**
+ * Run a confirmed `/forget` erasure step with persistent input-history scrubbing enabled so
+ * `~/.omega/chat-input-history.jsonl` retains zero plaintext bytes of erased facts or the
+ * matching `/forget` command.
+ */
+export function withConfirmedForgetPromptScrub<T>(query: string | undefined, fn: () => T): T {
+  return confirmedForgetPromptScrub.run(query !== undefined ? { query } : {}, fn);
 }

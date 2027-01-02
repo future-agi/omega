@@ -80,6 +80,7 @@ const CHAT_VALUE_FLAGS = new Set([
   "--mcp",
   "--brain-dir",
   "--atif-path",
+  "--trajectory-out",
   "--effort",
   "--reasoning-effort",
   "--context-window",

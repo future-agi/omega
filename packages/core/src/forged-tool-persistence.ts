@@ -266,7 +266,7 @@ export function compileForgedToolDefinition(
     execute: async (input): Promise<JsonValue> => {
       // FAIL-SAFE: a persisted forged tool's body may throw (bad input, its own validation). It must
       // degrade to an error RESULT the model can react to — NEVER an uncaught throw, which (observed on
-      // chess-best-move) crashed the whole process via an unhandled rejection and lost the task.
+      // one run) crashed the whole process via an unhandled rejection and lost the task.
       try {
         const args = { ...(input as Record<string, unknown>) };
         delete args.callId;

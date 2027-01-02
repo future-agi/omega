@@ -705,7 +705,7 @@ export async function main(file = "proof.json") {
 
 <details><summary>Source</summary>
 
-`app.prove`: `packages/core/src/framework.ts:2534-2609`. `createOmegaAppProofReleaseEvidence`: `packages/core/src/framework.ts:3703-3739`. The CLI reads the file at `packages/cli/src/release-command.ts:1613-1634` and `packages/cli/src/release-command.ts:2116-2156`.
+`app.prove`: `packages/core/src/framework.ts:2534-2609`. `createOmegaAppProofReleaseEvidence`: `packages/core/src/framework.ts:3716-3752`. The CLI reads the file at `packages/cli/src/release-command.ts:1613-1634` and `packages/cli/src/release-command.ts:2116-2156`.
 
 </details>
 
@@ -1270,7 +1270,7 @@ A tool that exists only as a stub in the project's `omega.capabilities.json` fai
 
 <details><summary>Source</summary>
 
-`contractSpec`: `packages/cli/src/cli-main.ts:2258-2524`. The built-in policies: `packages/core/src/agent-contract.ts:262-304`.
+`contractSpec`: `packages/cli/src/cli-main.ts:2267-2533`. The built-in policies: `packages/core/src/agent-contract.ts:262-304`.
 
 </details>
 

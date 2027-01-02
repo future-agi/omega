@@ -18,7 +18,7 @@ import {
 /**
  * Embodied Curiosity Loop (`omega-embodied-curiosity-loop/v0`).
  *
- * Targets the failure mode observed in hard and long-horizon Terminal-Bench tasks: an agent that
+ * Targets the failure mode observed in hard and long-horizon terminal tasks: an agent that
  * keeps replaying the same failing sub-strategy, making no new information available to the model
  * ("looping in place"). The loop is the STALL DETECTOR + EXPLORATION PROPOSER bridge:
  *

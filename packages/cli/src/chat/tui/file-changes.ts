@@ -49,6 +49,18 @@ export interface WorkedFile {
 /** Steps of one file whose lines can be shown. */
 const STEPS_OF_A_FILE = 100;
 
+/** Detach path slices so tracked file names never pin large diff or tool-output parent strings. */
+function detachFilePath(value: string): string {
+  const len = value.length;
+  if (len < 13) return value;
+  if (len <= 512) {
+    const codes = new Array<number>(len);
+    for (let i = 0; i < len; i += 1) codes[i] = value.charCodeAt(i);
+    return String.fromCharCode(...codes);
+  }
+  return Buffer.from(value, "utf16le").toString("utf16le");
+}
+
 /** The files that the steps of this chat worked on. A file that is gone again is not among them. */
 export class ChatFiles {
   /** In the order of their last change. */
@@ -67,7 +79,7 @@ export class ChatFiles {
     this.begun ??= row.at;
     const files = (end.files.length > 0 ? end.files : [row.what]).map(plainPath);
     if (kind === "read") {
-      if (this.read.size < NAMES_KEPT) this.read.add(plainPath(row.what));
+      if (this.read.size < NAMES_KEPT) this.read.add(detachFilePath(plainPath(row.what)));
     } else if (kind === "change" && end.unchanged !== true) {
       for (const name of files) {
         const lines = end.changes?.find(({ path }) => plainPath(path) === name);
@@ -97,12 +109,14 @@ export class ChatFiles {
     for (const { name, isNew } of made) if (!this.files.has(name)) this.change(name, isNew);
   }
 
-  private change(name: string, isNew: boolean, step?: FileStep): void {
+  private change(rawName: string, isNew: boolean, step?: FileStep): void {
+    const name = detachFilePath(rawName);
+    const ownedStep = step === undefined ? undefined : { ...step, name: detachFilePath(step.name) };
     const known = this.files.get(name);
     if (known === undefined && this.files.size >= NAMES_KEPT)
       this.files.delete(this.files.keys().next().value!);
     this.files.delete(name);
-    const steps = [...(known?.steps ?? []), ...(step === undefined ? [] : [step])];
+    const steps = [...(known?.steps ?? []), ...(ownedStep === undefined ? [] : [ownedStep])];
     this.files.set(name, {
       isNew: known?.isNew ?? (isNew && !this.deleted.has(name)),
       isMoved: known?.isMoved ?? false,
@@ -117,13 +131,13 @@ export class ChatFiles {
       : [name];
     for (const file of gone) {
       if (this.files.get(file)?.isNew !== true && this.deleted.size < NAMES_KEPT)
-        this.deleted.add(file);
+        this.deleted.add(detachFilePath(file));
       this.files.delete(file);
     }
   }
 
   private move(from: string, to: string): void {
-    const [old, name] = [plainPath(from), plainPath(to)];
+    const [old, name] = [detachFilePath(plainPath(from)), detachFilePath(plainPath(to))];
     const known = this.files.get(old);
     this.files.delete(old);
     this.files.delete(name);

@@ -347,7 +347,7 @@ function withAddressedRole(roles: readonly string[], address: string | undefined
  * the resolved `SocietyResult` carries the single final answer + the folded tree.
  */
 export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emit: (event: SocietyEvent) => void): Promise<SocietyResult> {
-  if (opts.memberCopies === true && !memberCopiesBindings.has(opts)) return runSocietyWithMemberCopies(task, opts, emit); const diagnostics = opts.executionRecorder ?? createSocietyExecutionRecorder(), planLog = opts.planLog ?? createSocietyPlanLog();
+  if (opts.memberCopies === true && !memberCopiesBindings.has(opts)) return runSocietyWithMemberCopies(task, opts, emit); const diagnostics = opts.executionRecorder ?? createSocietyExecutionRecorder(), planLog = opts.planLog ?? createSocietyPlanLog(), routePlan = createSocietyRoutePlan(opts);
   const folded = createSocietyTreeFold(); // folded as it streams: a run keeps one row per member, never every event it sent
   const out = (event: SocietyEvent): void => { folded.apply(event); emit(event); };
 
@@ -404,10 +404,10 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     ...(opts.requireChainReason !== undefined ? { requireChainReason: opts.requireChainReason } : {}),
     ...(opts.capabilityPlane !== undefined ? { capabilityPlane: opts.capabilityPlane } : {}),
     ...(opts.memberApproval !== undefined ? { memberApproval: opts.memberApproval } : {}), ...memberCopiesRuntimeOptionsOf(opts),
-    ...(opts.workerExecutor !== undefined
+    ...((opts.workerExecutor !== undefined || routePlan.enabled)
       ? {
-          workerExecutor: async (input) => opts.workerExecutor!({
-            ...input,
+          workerExecutor: async (input) => routePlan.runMember(input, opts.workerExecutor, (wrapped) => ({
+            ...wrapped,
             onToolResult: (result) => {
               out({ kind: "agent.tool", nodeId: input.societyId, agentId: input.assignee,
                 toolName: result.name, ok: result.ok,
@@ -423,7 +423,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
               task.forgeGuidance ?? "",
               input.meshInbox,
             ].filter((part) => part.trim().length > 0).join("\n\n"),
-          }),
+          })),
         }
       : {}),
   };
@@ -458,7 +458,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   };
 
   const onEvent = (event: SocietyTreeStreamEvent): void => {
-    opts.onStreamEvent?.(event);
+    opts.onStreamEvent?.(routePlan.enrichStreamEvent(event));
     ensurePlan(event);
     // Child-node delegation shares this event kind but has no memberId. Keep its plan above,
     // without inventing a running member that can never receive a member completion event.
@@ -561,7 +561,7 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
       ? stoppedParts.length > 0 ? { unfinished: stoppedParts } : {}
       : { stoppedEarly: stopReason ?? "the society stopped before completing", ...(finishedWithoutPlan ? { finishedWithoutPlan: true as const } : {}), ...unfinishedOf(planLog, result.rootResult) }),
     ...(planSubstituted ? { planSubstituted: true as const, ...(treeChainWithoutReason(result.rootResult) ? { chainWithoutReason: true as const } : {}) } : {}),
-    ...(result.mesh !== undefined ? { mesh: result.mesh } : {})
+    ...(result.mesh !== undefined ? { mesh: result.mesh } : {}), ...routePlan.resultFields()
   };
 }
 
@@ -893,3 +893,164 @@ import type { TeamWatchEvent } from "./member-watch.js";
 import { atOnceSet } from "./how-many-at-once.js";
 import { endReasonOfWords } from "../chat/child-status.js";
 import { createOwnSeatsProvider } from "./own-seats.js"; // last, so the lines above keep their numbers
+
+// Per-worker model & reasoning effort routing (declared at EOF so all cited lines 1..895 stay unchanged).
+import { runAgent } from "@omega/core";
+import {
+  resolveSwarmMemberRoute,
+  swarmEffortToWireValue,
+  type ResolvedSwarmMemberRoute,
+  type SwarmMemberRouteOverride,
+  type SwarmProviderCandidate,
+} from "@omega/core/society-coordination";
+import { ownField } from "../own-fields.js";
+
+/** Per-worker model & effort routing options merged into `SocietyRunOptions`. */
+export interface SocietyRunOptions {
+  /** Additional configured providers keyed by model/provider id so workers can run on distinct models. */
+  readonly memberProviders?: Readonly<Record<string, ModelProvider>>;
+  /** Configured provider pool metadata for fast-tier & cross-family verifier routing. */
+  readonly availableProviders?: readonly SwarmProviderCandidate[];
+  /** Operator/caller per-worker or per-role overrides (`/swarm model`, `/swarm effort`). */
+  readonly memberRouteOverrides?: Readonly<Record<string, SwarmMemberRouteOverride>>;
+  /** Base reasoning effort fallback for general roles. */
+  readonly baseEffort?: string;
+  /** Enable cross-family verifier/reviewer model selection when multiple providers are configured (default true). */
+  readonly crossFamilyVerifier?: boolean;
+  /** Explicitly opt into per-worker role-aware routing even with a single provider. */
+  readonly roleAwareRouting?: boolean;
+  /** Optional parent agent/node id & nesting depth offset for recursive Swarm trees. */
+  readonly parentId?: string;
+  readonly depthOffset?: number;
+}
+
+/** Resolved per-worker routes merged into `SocietyResult`. */
+export interface SocietyResult {
+  readonly workerRoutes?: Readonly<Record<string, ResolvedSwarmMemberRoute>>;
+}
+
+function createSocietyRoutePlan(opts: SocietyRunOptions) {
+  const hasMemberProviders =
+    opts.memberProviders !== undefined && Object.keys(opts.memberProviders).length > 0;
+  const hasOverrides =
+    opts.memberRouteOverrides !== undefined && Object.keys(opts.memberRouteOverrides).length > 0;
+  const hasPool = opts.availableProviders !== undefined && opts.availableProviders.length > 0;
+  const enabled = opts.roleAwareRouting === true || hasMemberProviders || hasOverrides || hasPool;
+  const resolvedByKey = new Map<string, ResolvedSwarmMemberRoute>();
+  let implementerModel: string | undefined;
+
+  const pool = (): readonly SwarmProviderCandidate[] | undefined => {
+    if (opts.availableProviders !== undefined && opts.availableProviders.length > 0) {
+      return opts.availableProviders;
+    }
+    if (!hasMemberProviders) return undefined;
+    const ids = new Set<string>([opts.provider.id, ...Object.keys(opts.memberProviders!)]);
+    return [...ids].map((id) => ({ id }));
+  };
+
+  const resolveFor = (memberId: string, subtaskId: string, role?: string): ResolvedSwarmMemberRoute => {
+    const seededRole = roleOfMemberLabel(memberId);
+    const inferredRole = (seededRole !== undefined && seededRole !== "aux" ? seededRole : undefined) ?? role ?? "general";
+    const route = resolveSwarmMemberRoute({
+      memberId,
+      role: inferredRole,
+      baseModel: opts.provider.id,
+      ...(opts.baseEffort !== undefined ? { baseEffort: opts.baseEffort } : {}),
+      ...(opts.memberRouteOverrides !== undefined ? { overrides: opts.memberRouteOverrides } : {}),
+      ...(pool() !== undefined ? { availableProviders: pool()! } : {}),
+      ...(opts.crossFamilyVerifier !== undefined ? { crossFamilyVerifier: opts.crossFamilyVerifier } : {}),
+      ...(implementerModel !== undefined ? { implementerModel } : {}),
+    });
+    if (route.role === "implementer" && implementerModel === undefined) {
+      implementerModel = route.model;
+    }
+    resolvedByKey.set(subtaskId, route);
+    resolvedByKey.set(memberId, route);
+    return route;
+  };
+
+  const providerForModel = (modelId: string): ModelProvider => {
+    if (opts.memberProviders !== undefined) {
+      const matched = ownField(opts.memberProviders, modelId);
+      if (matched !== undefined) return matched;
+    }
+    return opts.provider;
+  };
+
+  return {
+    enabled,
+    async runMember(
+      input: Parameters<FixedSocietyMemberRunner>[0],
+      customExecutor: FixedSocietyMemberRunner | undefined,
+      decorate: (wrapped: Parameters<FixedSocietyMemberRunner>[0]) => Parameters<FixedSocietyMemberRunner>[0],
+    ): Promise<string> {
+      const route = enabled ? resolveFor(input.assignee, input.subtaskId, input.context.subtask.role) : undefined;
+      if (customExecutor !== undefined) {
+        return customExecutor(decorate(input));
+      }
+      const resolved = route ?? resolveFor(input.assignee, input.subtaskId, input.context.subtask.role);
+      const chosenProvider = providerForModel(resolved.model);
+      const wireEffort = swarmEffortToWireValue(resolved.effort);
+      const promptParts = [
+        `Subtask (${input.subtaskId} · ${resolved.role}):\n${input.objective}`,
+        input.meshInbox.trim().length > 0 ? input.meshInbox : undefined,
+        input.context.dependencyContext.trim().length > 0
+          ? `Dependency evidence:\n${input.context.dependencyContext}`
+          : undefined,
+      ].filter((part): part is string => part !== undefined && part.trim().length > 0);
+      const promptBody = promptParts.join("\n\n");
+      const out = await runAgent(
+        {
+          id: `society-worker-${input.assignee}`,
+          name: input.assignee,
+          instructions: `You are ${input.assignee} (role: ${resolved.role}). Complete ONLY your assigned subtask cleanly and concisely.`,
+          model: chosenProvider.id,
+          ...(wireEffort !== "" ? { reasoningEffort: wireEffort } : {}),
+          tools: [],
+        },
+        promptBody,
+        {
+          providers: [chosenProvider],
+          run: {
+            ...(input.signal !== undefined ? { signal: input.signal } : {}),
+            ...(wireEffort === ""
+              ? { initialReasoningEffort: "" }
+              : { modelSettings: { reasoningEffort: wireEffort } }),
+          },
+        },
+      );
+      return typeof out.content === "string" ? out.content : JSON.stringify(out.content);
+    },
+    enrichStreamEvent(event: SocietyTreeStreamEvent): SocietyTreeStreamEvent {
+      const md = event.metadata ?? {};
+      const memberId = str(ownField(md, "memberId"));
+      const subtaskId = str(ownField(md, "subtaskId"));
+      const role = str(ownField(md, "role"));
+      const route =
+        (subtaskId !== undefined ? resolvedByKey.get(subtaskId) : undefined) ??
+        (memberId !== undefined ? resolvedByKey.get(memberId) : undefined) ??
+        (enabled && memberId !== undefined ? resolveFor(memberId, subtaskId ?? memberId, role) : undefined);
+      const patch: Record<string, string | number> = {};
+      if (ownField(md, "model") === undefined && route !== undefined) patch["model"] = route.model;
+      if (ownField(md, "effort") === undefined && route !== undefined) patch["effort"] = route.effort;
+      if (ownField(md, "role") === undefined && route !== undefined) patch["role"] = route.role;
+      if (ownField(md, "parentId") === undefined && opts.parentId !== undefined) {
+        patch["parentId"] = opts.parentId;
+      }
+      if (ownField(md, "depth") === undefined && opts.depthOffset !== undefined) {
+        patch["depth"] = opts.depthOffset;
+      }
+      if (Object.keys(patch).length === 0) return event;
+      return { ...event, metadata: { ...md, ...patch } };
+    },
+    resultFields(): { readonly workerRoutes?: Readonly<Record<string, ResolvedSwarmMemberRoute>> } {
+      if (!enabled || resolvedByKey.size === 0) return {};
+      const out: Record<string, ResolvedSwarmMemberRoute> = Object.create(null) as Record<
+        string,
+        ResolvedSwarmMemberRoute
+      >;
+      for (const [k, v] of resolvedByKey) out[k] = v;
+      return { workerRoutes: out };
+    },
+  };
+}

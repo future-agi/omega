@@ -381,7 +381,7 @@ export function createToolMediaAdmissionBudget(
     reserve(parts, reserveOptions) {
       const partCount = parts.length;
       const nextParts = admittedParts + partCount;
-      const evictable = onEvict !== undefined;
+      const evictable = onEvict !== undefined && reserveOptions?.replaceable !== false;
       if (nextParts > maxParts && (!evictable || nextParts - replaceableParts > maxParts)) {
         return {
           accepted: false,
@@ -472,6 +472,10 @@ export interface ToolRegistryExecutionOptions {
    * runtime passes its `toolTimeoutMs` here. Falls back to the registry's `toolTimeoutMs`.
    */
   readonly timeoutMs?: number;
+  /** Hard ceiling for this call, used to clamp annotations and model-provided timeout requests. */
+  readonly maxTimeoutMs?: number;
+  /** Human-readable setting name included in a timeout result when a configured limit applies. */
+  readonly timeoutSource?: string;
 }
 
 type ToolMediaAdmissionRejectionReason = "budget_exceeded" | "provider_unsupported";
@@ -710,6 +714,13 @@ export class ToolRegistry {
     const mediaReservations: Array<Extract<ToolMediaAdmissionReservation, { readonly accepted: true }>> = [];
     // The tool's own annotations only: a value a polluted Object.prototype carries never changes how the tool runs.
     const annotations = ownField(tool, "annotations");
+    // Images are a sliding context window: the oldest image is replaceable even when a tool did not
+    // opt into the generic `recent` retention policy. Other media keeps the declared policy.
+    const replaceableMedia = (parts: readonly ContentPart[]): ToolMediaReserveOptions | undefined =>
+      annotations?.resultMediaRetention === "recent" ||
+      (annotations?.resultMediaRetention !== "run" && parts.some((part) => part.type === "image"))
+        ? { replaceable: true }
+        : undefined;
     const requiredResultMedia = new Set(annotations?.resultMedia ?? []);
     const collectedMedia: ContentPart[] = [];
     let omittedMediaParts = 0;
@@ -772,7 +783,14 @@ export class ToolRegistry {
         message: `Active model provider cannot receive emitted tool-result media: ${required.join(", ")}.`
       };
     };
-    const timeoutMs = annotations?.timeoutMs ?? executionOptions.timeoutMs ?? this.options.toolTimeoutMs;
+    const requestedTimeoutMs = annotations?.timeoutMs ?? executionOptions.timeoutMs ?? this.options.toolTimeoutMs;
+    const maxTimeoutMs = executionOptions.maxTimeoutMs;
+    const timeoutMs = maxTimeoutMs === undefined
+      ? requestedTimeoutMs
+      : Math.min(requestedTimeoutMs ?? maxTimeoutMs, maxTimeoutMs);
+    const timeoutSource = timeoutMs !== undefined
+      ? executionOptions.timeoutSource ?? (maxTimeoutMs !== undefined ? "toolMaxTimeoutMs" : undefined)
+      : undefined;
     let timeout: ToolTimeout | undefined;
     const omissionMetadata = (): JsonObject => omittedMediaParts === 0
       ? {}
@@ -784,7 +802,7 @@ export class ToolRegistry {
         };
     try {
       // Inside the try, so a bad per-call limit fails this call as a ToolResult instead of throwing.
-      timeout = timeoutMs === undefined ? undefined : createToolTimeout(name, timeoutMs, context.signal);
+      timeout = timeoutMs === undefined ? undefined : createToolTimeout(name, timeoutMs, context.signal, timeoutSource);
       // Give the tool a media sink so it can surface binary content (image/etc.) FOR THE MODEL
       // (e.g. view_image) without polluting its JSON `content`. Collected into ToolResult.media,
       // which the runtime renders as content parts. Byte-identical for tools that never emit.
@@ -807,20 +825,25 @@ export class ToolRegistry {
           if (providerRejection !== undefined) {
             return recordMediaOmission(providerRejection, parts);
           }
-          const reservation = executionOptions.mediaAdmission?.reserve(parts);
+          // Reserve while room remains so ordinary budgets can report an omission immediately. A
+          // run image window defers only its over-cap image emissions until commit; this prevents an
+          // interim burst or a failed call from evicting already-committed images.
+          const reservation = executionOptions.mediaAdmission?.reserve(parts, { replaceable: false });
           if (reservation !== undefined) {
             if (!reservation.accepted) {
-              // Never throw from the sink: emitMedia may be invoked by a detached callback while
-              // the tool Promise is still pending. Latch the disposition and resolve required-media
-              // failure at the controlled settlement boundary instead of risking an uncaught throw.
-              return recordMediaOmission({
-                parts: reservation.parts,
-                ...(reservation.encodedBytes !== undefined ? { encodedBytes: reservation.encodedBytes } : {}),
-                reason: "budget_exceeded",
-                message: reservation.reason
-              }, parts);
+              const imageWindow = (executionOptions.mediaAdmission as ToolMediaAdmissionBudget & { readonly __omegaImageEvictionWindow?: true }).__omegaImageEvictionWindow === true;
+              const canDefer = imageWindow && replaceableMedia(parts) !== undefined;
+              if (!canDefer) {
+                return recordMediaOmission({
+                  parts: reservation.parts,
+                  ...(reservation.encodedBytes !== undefined ? { encodedBytes: reservation.encodedBytes } : {}),
+                  reason: "budget_exceeded",
+                  message: reservation.reason
+                }, parts);
+              }
+            } else {
+              mediaReservations.push(reservation);
             }
-            mediaReservations.push(reservation);
           }
           collectedMedia.push(...parts);
           return { accepted: true };
@@ -847,22 +870,31 @@ export class ToolRegistry {
         collectedMedia.length = 0;
       }
       let retainedMedia: readonly ContentPart[] | undefined;
-      if (executionOptions.mediaAdmission !== undefined && mediaReservations.length > 0) {
-        // A tool receives its original objects and could mutate them after emitMedia returned. Replace
-        // the incremental reservations with one final atomic measurement before anything is retained;
-        // this closes that mutation seam without cloning multi-megabyte payload strings.
-        for (const reservation of mediaReservations.splice(0)) reservation.release();
-        const finalized = executionOptions.mediaAdmission.reserve(collectedMedia);
-        if (!finalized.accepted) {
+      if (executionOptions.mediaAdmission !== undefined && collectedMedia.length > 0) {
+        // A single tool call can emit a burst larger than either window. Keep the newest image parts
+        // for that call and report the omitted FIFO prefix; never evict older committed media here.
+        // Audio and other modalities are never candidates for this local trim. This is deliberately
+        // done before the final reservation: rejecting the whole frozen burst on bytes would deliver
+        // zero images even when several fit under the run budget.
+        const { maxParts, maxEncodedBytes } = executionOptions.mediaAdmission.snapshot();
+        const omitted: ContentPart[] = [];
+        while (
+          collectedMedia.length > maxParts ||
+          encodedMediaBytes(collectedMedia, maxEncodedBytes + 1) > maxEncodedBytes
+        ) {
+          const index = collectedMedia.findIndex((part) => part.type === "image");
+          if (index < 0) break;
+          omitted.push(collectedMedia[index]!);
+          collectedMedia.splice(index, 1);
+        }
+        if (omitted.length > 0) {
+          const omittedEncodedBytes = encodedMediaBytes(omitted, Number.MAX_SAFE_INTEGER);
           recordMediaOmission({
-            parts: finalized.parts,
-            ...(finalized.encodedBytes !== undefined ? { encodedBytes: finalized.encodedBytes } : {}),
+            parts: omitted.length,
+            encodedBytes: omittedEncodedBytes,
             reason: "budget_exceeded",
-            message: finalized.reason
-          }, collectedMedia);
-          collectedMedia.length = 0;
-        } else {
-          mediaReservations.push(finalized);
+            message: `Tool media budget retained ${collectedMedia.length} part${collectedMedia.length === 1 ? "" : "s"} from this burst within ${maxParts} parts and ${maxEncodedBytes} encoded bytes.`
+          }, omitted);
         }
       }
       if (collectedMedia.length > 0) {
@@ -874,20 +906,38 @@ export class ToolRegistry {
         retainedMedia = immutableMediaSnapshot(collectedMedia);
         if (executionOptions.mediaAdmission !== undefined) {
           for (const reservation of mediaReservations.splice(0)) reservation.release();
-          const retained = executionOptions.mediaAdmission.reserve(
-            retainedMedia,
-            annotations?.resultMediaRetention === "recent" ? { replaceable: true } : undefined
-          );
-          if (!retained.accepted) {
+          while (retainedMedia.length > 0) {
+            const retained = executionOptions.mediaAdmission.reserve(
+              retainedMedia,
+              replaceableMedia(retainedMedia) ?? { replaceable: false }
+            );
+            if (retained.accepted) {
+              mediaReservations.push(retained);
+              break;
+            }
+            const imageIndex = retainedMedia.findIndex((part) => part.type === "image");
+            if (imageIndex < 0) {
+              recordMediaOmission({
+                parts: retained.parts,
+                ...(retained.encodedBytes !== undefined ? { encodedBytes: retained.encodedBytes } : {}),
+                reason: "budget_exceeded",
+                message: retained.reason
+              }, retainedMedia);
+              retainedMedia = undefined;
+              break;
+            }
+            const omittedPart = retainedMedia[imageIndex];
+            if (omittedPart === undefined) break;
+            retainedMedia = Object.freeze([
+              ...retainedMedia.slice(0, imageIndex),
+              ...retainedMedia.slice(imageIndex + 1)
+            ]);
             recordMediaOmission({
-              parts: retained.parts,
-              ...(retained.encodedBytes !== undefined ? { encodedBytes: retained.encodedBytes } : {}),
+              parts: 1,
+              encodedBytes: encodedMediaBytes([omittedPart], Number.MAX_SAFE_INTEGER),
               reason: "budget_exceeded",
               message: retained.reason
-            }, retainedMedia);
-            retainedMedia = undefined;
-          } else {
-            mediaReservations.push(retained);
+            }, [omittedPart]);
           }
         }
       }
@@ -965,7 +1015,7 @@ export class ToolRegistry {
           ...(error instanceof ToolRequiredResultMediaMissingError
             ? { requiredResultMediaMissing: [...error.missing] }
             : {}),
-          ...(error instanceof ToolTimeoutError ? { timedOut: true, timeoutMs: error.timeoutMs } : {}),
+          ...(error instanceof ToolTimeoutError ? { timedOut: true, timeoutMs: error.timeoutMs, ...(error.limitSource !== undefined ? { timeoutLimitSource: error.limitSource } : {}) } : {}),
           ...(annotations ? { annotations: annotationsToJson(annotations) } : {})
         }
       };
@@ -1050,9 +1100,14 @@ function forgetRegisteredToolSource(tools: Map<ToolName, ToolDefinition>, name: 
 
 export interface ToolMediaAdmissionLimits {
   /**
-   * Opt-in batched eviction: a reservation that does not fit releases the oldest replaceable
-   * reservations until at most this many parts, and the same share of `maxEncodedBytes`, stay held
-   * besides the new emission. Left out, it releases only what it needs, one at a time.
+   * Batched eviction: a reservation that does not fit releases the oldest replaceable reservations
+   * until at most this many parts, and the same share of `maxEncodedBytes`, stay held besides the new
+   * emission. Left out, it releases only what it needs, one at a time; an agent run on a route that
+   * caches the conversation then uses half of `maxParts` instead.
+   *
+   * That route is one whose provider declares `keepsTurnHints` (Anthropic Messages and Bedrock Claude
+   * with prompt caching on, OpenAI Responses), for an agent whose `promptCaching` is not `false`. Set
+   * `evictToParts` to `maxParts` to evict one at a time there too.
    *
    * Without it, once the budget is full every new screenshot moves one old one out, so an early
    * message changes before every request and the provider's cached prompt prefix is lost on each

@@ -237,6 +237,8 @@ export interface FullscreenTranscriptInput {
   readonly copySaid: (word: string) => void;
   /** Whether mouse selection release automatically copies to clipboard (default true). */
   readonly copyOnSelect?: boolean;
+  /** Optional pressed-link callback (tactile WorkFlowCard active press highlight). */
+  readonly onPressLink?: (address: string | undefined) => void;
   /** Opens what stands behind an address that was clicked. False for an address that opens nothing. */
   readonly open?: (address: string) => boolean;
   /** Whether a click opens something at this moment. */
@@ -376,6 +378,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     copy,
     copySaid,
     copyOnSelect,
+    onPressLink,
     initialExpandedPartIds,
   } = input;
   const viewportRef = useRef<DOMElement | null>(null);
@@ -384,6 +387,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
   const selectionRef = useRef<ChatSelection | undefined>(undefined);
   const anchorRef = useRef<TranscriptAnchor | undefined>(undefined);
   const pendingReanchorRef = useRef<TranscriptAnchor | undefined>(undefined);
+  const materializeAnchorRef = useRef<() => TranscriptAnchor | undefined>(() => anchorRef.current);
   const prevMessagesRef = useRef<readonly TuiMessage[]>(messages);
   const [expandedPartIds, setExpandedPartIds] = useState<ReadonlySet<string>>(
     () => new Set(initialExpandedPartIds ?? []),
@@ -416,7 +420,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     const prevMessages = prevMessagesRef.current;
     if (prevMessages !== messages) {
       const prepended = detectPrependedHistoryCount(prevMessages, messages);
-      anchorRef.current = reconcileTranscriptAnchor(anchorRef.current, prevMessages, messages);
+      anchorRef.current = reconcileTranscriptAnchor(materializeAnchorRef.current(), prevMessages, messages);
       if (prepended > 0 && anchorRef.current !== undefined) {
         pendingReanchorRef.current = anchorRef.current;
       }
@@ -492,6 +496,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     copy,
     copySaid,
     copyOnSelect,
+    onPressLink,
     columns,
     theme,
     isRead,
@@ -503,6 +508,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     copy,
     copySaid,
     copyOnSelect,
+    onPressLink,
     columns,
     theme,
     isRead,
@@ -543,18 +549,39 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
   /** The rows of the last picture and what stands in them: nearly all of them stand there again. */
   const looked = useRef<Map<string, SeenRow>>(new Map());
 
-  /** Refresh the content-addressed scroll anchor from the current top-of-viewport point. */
-  const refreshAnchor = (): void => {
-    if (scroll.atEnd) {
+  /** Latest cheap `(id, row)` top-of-viewport point; full `drawnRows` anchor capture happens lazily off the 16ms scroll hot path. */
+  const anchorPointRef = useRef<{ readonly id: string; readonly row: number } | undefined>(undefined);
+  const anchorDirtyRef = useRef(false);
+
+  const materializeAnchor = (): TranscriptAnchor | undefined => {
+    if (!anchorDirtyRef.current) return anchorRef.current;
+    anchorDirtyRef.current = false;
+    const point = anchorPointRef.current;
+    if (point === undefined) {
       anchorRef.current = undefined;
-      return;
+      return undefined;
     }
-    const point = scroll.pointAt(coveredRows());
-    if (point === undefined) return;
     const box = boxOf(point.id);
     const drawn = box === undefined ? undefined : drawnRows(box);
     const raw = searched.current.find((m) => m.id === point.id)?.text;
     anchorRef.current = captureTranscriptAnchor(point.id, point.row, drawn, raw);
+    return anchorRef.current;
+  };
+  materializeAnchorRef.current = materializeAnchor;
+
+  /** Record top-of-viewport anchor point in O(1) without walking Yoga/drawnRows on every scroll frame. */
+  const refreshAnchor = (): void => {
+    if (scroll.atEnd) {
+      anchorPointRef.current = undefined;
+      anchorRef.current = undefined;
+      anchorDirtyRef.current = false;
+      return;
+    }
+    const point = scroll.pointAt(coveredRows());
+    if (point === undefined) return;
+    if (anchorPointRef.current?.id === point.id && anchorPointRef.current.row === point.row) return;
+    anchorPointRef.current = point;
+    anchorDirtyRef.current = true;
   };
 
   /** Jump directly to a content-addressed `(messageId, logicalLineOffset)` anchor. */
@@ -566,6 +593,8 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     const box = boxOf(target.messageId);
     const drawn = box === undefined ? undefined : drawnRows(box);
     const row = resolveTranscriptAnchorRow(target, drawn);
+    anchorPointRef.current = { id: target.messageId, row };
+    anchorDirtyRef.current = false;
     anchorRef.current = target;
     pendingReanchorRef.current = target;
     scroll.show(target.messageId, row, coveredRows());
@@ -580,8 +609,9 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     // Preserve current reading anchor (or anchor on the toggled cell if currently scrolled up).
     if (!scroll.atEnd) {
       refreshAnchor();
-      if (anchorRef.current !== undefined) {
-        pendingReanchorRef.current = anchorRef.current;
+      const currentAnchor = materializeAnchor();
+      if (currentAnchor !== undefined) {
+        pendingReanchorRef.current = currentAnchor;
       }
     }
     const next = new Set(current);
@@ -772,6 +802,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
       return box === undefined || screenRow(box) + row !== onScreen ? undefined : linkAt(box, row, col);
     },
     open: (address) => outside.current.open?.(address) === true,
+    onPressLink: (address) => outside.current.onPressLink?.(address),
   }));
   const find = (findRef.current ??= new ChatFind({
     messages: () => searched.current,
@@ -805,8 +836,9 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
   const markedLayout = useRef(`${columns}:${effectiveLayoutKey}`);
   if (markedLayout.current !== `${columns}:${effectiveLayoutKey}`) {
     markedLayout.current = `${columns}:${effectiveLayoutKey}`;
-    if (anchorRef.current !== undefined && !scroll.atEnd) {
-      pendingReanchorRef.current = anchorRef.current;
+    const currentAnchor = materializeAnchor();
+    if (currentAnchor !== undefined && !scroll.atEnd) {
+      pendingReanchorRef.current = currentAnchor;
     }
     selection.clear();
     wasLaidOutAnew.current = true;
@@ -971,6 +1003,8 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
   });
   const toLatest = (): void => {
     wheel.settle();
+    anchorPointRef.current = undefined;
+    anchorDirtyRef.current = false;
     anchorRef.current = undefined;
     pendingReanchorRef.current = undefined;
     scroll.toEnd();
@@ -1004,7 +1038,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     viewportRef,
     contentRef,
     atEnd: () => scroll.atEnd,
-    anchor: () => anchorRef.current,
+    anchor: () => materializeAnchor(),
     scrollToAnchor,
     expandedPartIds,
     togglePartExpanded,
@@ -1082,10 +1116,12 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     hasNewBelow: () => enabled && scroll.saysNews,
     unreadBelowCount,
     remember: () => {
-      const savedAnchor = anchorRef.current;
+      const savedAnchor = materializeAnchor();
       const back = scroll.remember();
       return () => {
         wheel.settle();
+        anchorPointRef.current = undefined;
+        anchorDirtyRef.current = false;
         anchorRef.current = savedAnchor;
         pendingReanchorRef.current = savedAnchor;
         back();

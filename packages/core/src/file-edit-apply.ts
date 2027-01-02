@@ -11,10 +11,12 @@
  * first, then ignoring trailing whitespace, then ignoring indentation (re-anchoring the replacement
  * to the file's own indentation), then folding curly quotes / dashes / non-breaking spaces to ASCII.
  * A patch authored against slightly-drifted source lands instead of failing. Exact still wins first,
- * so nothing about the normal case changes.
+ * so nothing about the normal case changes. Where indentation is ignored, the lines must still be nested
+ * in the file as they are in the patch (edit-indentation.ts); otherwise the edit is refused, not guessed.
  *
  * Every edit in a batch is matched against the ORIGINAL body and the whole batch is all-or-nothing:
- * a six-hunk refactor is one call, one approval, one diff, and it never half-applies.
+ * a six-hunk refactor is one call, one approval, one diff, and it never half-applies. A refusal names
+ * every hunk that cannot be applied, so that one more call can correct them all.
  */
 import { assertFileEditText, canonicalEditText as canonicalizeFilePattern, fileEditTextMap } from "./file-edit-text.js";
 
@@ -38,13 +40,15 @@ export interface AppliedFileEdit {
 
 export type FileEditOutcome =
   | { readonly ok: true; readonly updated: string; readonly applied: readonly AppliedFileEdit[]; readonly editRanges?: readonly (readonly [number, number, number, number])[]; readonly skipped?: readonly number[] }
-  | { readonly ok: false; readonly error: string; readonly editIndex: number };
+  | { readonly ok: false; readonly error: string; readonly editIndex: number; readonly missingEdits?: readonly number[] }; // missingEdits: every edit that found no match, 0-based
 
 interface MatchRange {
   readonly start: number;
   readonly end: number;
   readonly replacement: string;
   readonly line: number;
+  /** The lines are there but nested differently, so the replacement's indentation has no certain place. */
+  readonly isNestedDifferently?: true;
 }
 
 const PUNCTUATION_FOLD: Readonly<Record<string, string>> = {
@@ -60,10 +64,6 @@ function foldPunctuation(text: string): string {
 
 function stripTrailing(line: string): string {
   return line.replace(/(?<![ \t])[ \t]+$/u, "");
-}
-
-function leadingWhitespace(line: string): string {
-  return /^[ \t]*/u.exec(line)?.[0] ?? "";
 }
 
 const COMPARATORS: Readonly<Record<Exclude<FileEditStrictness, "exact" | "quote-escape">, (line: string) => string>> = {
@@ -90,20 +90,6 @@ function lineNumberOf(starts: readonly number[], offset: number): number {
     else high = mid - 1;
   }
   return low + 1;
-}
-
-/** Re-anchor `text` from the pattern's indentation onto the file's own. */
-function reindent(text: string, patternIndent: string, bodyIndent: string): string {
-  if (patternIndent === bodyIndent) return text;
-  return text
-    .split("\n")
-    .map((line) => {
-      if (line.length === 0) return line;
-      if (patternIndent.length === 0) return `${bodyIndent}${line}`;
-      if (line.startsWith(patternIndent)) return `${bodyIndent}${line.slice(patternIndent.length)}`;
-      return line;
-    })
-    .join("\n");
 }
 
 function exactMatches(body: string, pattern: string, newString: string, starts: readonly number[]): MatchRange[] {
@@ -142,7 +128,6 @@ function lineSequenceMatches(
 ): MatchRange[] {
   const compare = COMPARATORS[level];
   const normalizedPattern = pattern.lines.map(compare);
-  const patternIndent = leadingWhitespace(pattern.lines[0] ?? "");
   const found: MatchRange[] = [];
   const span = normalizedPattern.length;
   for (let first = 0; first + span <= bodyLines.length; first += 1) {
@@ -159,9 +144,11 @@ function lineSequenceMatches(
     const contentEnd = (starts[lastIndex] ?? 0) + (bodyLines[lastIndex] ?? "").length;
     const end = pattern.consumesNewline && contentEnd < bodyLength ? contentEnd + 1 : contentEnd;
     const replacement = REINDENTING_LEVELS.has(level)
-      ? reindent(newString, patternIndent, leadingWhitespace(bodyLines[first] ?? ""))
+      ? reindentToFile(newString, pattern.lines, bodyLines, first)
       : newString;
-    found.push({ start, end, replacement, line: first + 1 });
+    found.push(replacement === undefined
+      ? { start, end, replacement: "", line: first + 1, isNestedDifferently: true }
+      : { start, end, replacement, line: first + 1 });
     first = lastIndex;
   }
   return found;
@@ -260,6 +247,7 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
 
   const planned: { readonly range: MatchRange; readonly editIndex: number; readonly strictness: FileEditStrictness }[] = [];
   const applied: AppliedFileEdit[] = [], skipped: number[] = []; // skipped: indexes of no-op edits
+  const missingDiagnostics: Array<{ readonly index: number; readonly error: string; readonly parts: CoreReviewPart[] }> = [];
   for (let index = 0; index < edits.length; index += 1) {
     const edit = edits[index] as FileEditRequest;
     if (canonicalizeFilePattern(edit.oldString).length === 0) {
@@ -284,22 +272,26 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
         parts.push({ kind: "literal", text: ` Closest text in the file is line ${nearestLine}: ` },
           { kind: "source", span: fullLine, quote: "json" }, { kind: "literal", text: "." });
       }
-      return fail({ ok: false, error: prefix + hint, editIndex: index }, parts);
+      const window = closestLineWindow(bodyLines, canonicalizeFilePattern(edit.oldString));
+      const detail = window === undefined ? prefix + hint : `${prefix}${hint}\n${window}`;
+      missingDiagnostics.push({ index, error: detail, parts });
+      continue;
     }
     const { matches, strictness } = located;
-    if (matches.length > 1 && declaredField(edit, "replaceAll") !== true) { // the edit's flag: one only Object.prototype holds is not set
-      const lines = matches.slice(0, 8).map((match) => match.line).join(", ");
-      return fail({
-        ok: false,
-        error:
-          `edit ${index + 1}: oldString matches ${matches.length} times (lines ${lines}${matches.length > 8 ? ", …" : ""}). ` +
-          `Include surrounding context to make it unique, or pass replaceAll:true.`,
-        editIndex: index
-      });
+    const refusal = refuseMatches(index, edit, matches, bodyLines);
+    if (refusal !== undefined) {
+      missingDiagnostics.push(refusal);
+      continue;
     }
     const chosen = declaredField(edit, "replaceAll") === true ? matches : [matches[0] as MatchRange];
     for (const range of chosen) planned.push({ range, editIndex: index, strictness });
     applied.push({ index, replacements: chosen.length, strictness, lines: chosen.map((match) => match.line) });
+  }
+  if (missingDiagnostics.length > 0) {
+    const first = missingDiagnostics[0]!;
+    const bodyText = missingDiagnostics.map((d) => d.error).join("\n");
+    const combinedError = bodyText.includes("\n") ? `${bodyText}\nNo edit was applied; the file is unchanged.` : `${bodyText} No edit was applied; the file is unchanged.`;
+    return fail({ ok: false, error: combinedError, editIndex: first.index, missingEdits: missingDiagnostics.map(({ index }) => index) }, first.parts);
   }
 
   planned.sort((a, b) => a.range.start - b.range.start);
@@ -365,6 +357,102 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
   if (!append(raw.slice(cursor), false)) return boundaryError(previousEditIndex);
   if (review && cursor < raw.length) review.parents.push({ fieldId: "f1", start: cursor, end: raw.length });
   return { ok: true, updated, applied, editRanges: raw.includes("\r") || updated.includes("\r") ? [] : editRanges, ...(skipped.length > 0 ? { skipped } : {}) };
+}
+
+/** Why the places an edit matched cannot be used, or undefined when they can: more than one, or nested differently. */
+function refuseMatches(
+  index: number,
+  edit: FileEditRequest,
+  matches: readonly MatchRange[],
+  bodyLines: readonly string[]
+): { readonly index: number; readonly error: string; readonly parts: CoreReviewPart[] } | undefined {
+  const isReplaceAll = declaredField(edit, "replaceAll") === true; // the edit's flag: one only Object.prototype holds is not set
+  // The review shows text of the file only as a mapped span, so its part of the message holds none.
+  const refusal = (text: string, fromFile: string) => ({ index, error: `${text}\n${fromFile}`, parts: [{ kind: "literal" as const, text }] });
+  if (matches.length > 1 && !isReplaceAll) {
+    const shown = matches.slice(0, MAX_PLACES_SHOWN);
+    const lines = shown.map((match) => match.line).join(", ");
+    return refusal(
+      `edit ${index + 1}: oldString matches ${matches.length} times (lines ${lines}${matches.length > MAX_PLACES_SHOWN ? ", …" : ""}). ` +
+        `Include surrounding context to make it unique, or pass replaceAll:true.`,
+      shown.map(({ line }) => `  line ${line}, ${placeOf(line, bodyLines)}`).join("\n")
+    );
+  }
+  const nested = matches.find((match) => match.isNestedDifferently === true);
+  if (nested === undefined) return undefined;
+  return refusal(
+    `edit ${index + 1}: the lines of oldString are at line ${nested.line}, but the file nests them differently, so the ` +
+      `indentation of newString has no certain place. Copy the lines exactly as they are in the file.`,
+    numberedLines(bodyLines, nested.line - 1, canonicalizeFilePattern(edit.oldString).replace(/\n$/u, "").split("\n").length)
+  );
+}
+
+const MAX_PLACES_SHOWN = 8;
+const MAX_LINES_SHOWN = 12;
+
+/** What tells one match from another: the line that encloses it, else the line above it. */
+function placeOf(line: number, bodyLines: readonly string[]): string {
+  const depth = leadingWhitespace(bodyLines[line - 1] ?? "").length;
+  let above: string | undefined;
+  for (let at = line - 2; at >= 0; at -= 1) {
+    const text = bodyLines[at] ?? "";
+    if (text.trim() === "") continue;
+    above ??= text;
+    if (depth === 0) break;
+    if (leadingWhitespace(text).length < depth) return `inside ${quoted(text)}`;
+  }
+  return above === undefined ? "the first line with text" : `below ${quoted(above)}`;
+}
+
+function quoted(line: string): string {
+  const text = line.trim();
+  return JSON.stringify(text.length > 120 ? `${textStart(text, 120)}…` : text);
+}
+
+/** Up to {@link MAX_LINES_SHOWN} lines of the file with their numbers; a tab is shown as an arrow. */
+function numberedLines(bodyLines: readonly string[], from: number, count: number): string {
+  const to = Math.min(bodyLines.length, from + Math.min(count, MAX_LINES_SHOWN));
+  const width = String(to).length;
+  return bodyLines
+    .slice(from, to)
+    .map((line, k) => `${String(from + k + 1).padStart(width, " ")}| ${line.replace(/\t/gu, "→\t")}`)
+    .join("\n");
+}
+
+function closestLineWindow(bodyLines: readonly string[], oldText: string): string | undefined {
+  const lineKey = (line: string): string => line.trim().replace(/\s+/gu, " ");
+  const want = oldText.replace(/\n$/u, "").split("\n");
+  const keys = want.map(lineKey);
+  const anchor = keys.findIndex((k) => k.length >= 3);
+  if (anchor === -1) return undefined;
+  let best = -1;
+  let bestScore = 0;
+  for (let i = 0; i < bodyLines.length; i += 1) {
+    if (lineKey(bodyLines[i] ?? "") !== keys[anchor]) continue;
+    const start = i - anchor;
+    let score = 0;
+    for (let j = 0; j < keys.length; j += 1) {
+      if (start + j >= 0 && start + j < bodyLines.length && lineKey(bodyLines[start + j] ?? "") === keys[j]) score += 1;
+    }
+    if (score > bestScore) {
+      best = start;
+      bestScore = score;
+    }
+  }
+  if (best === -1) {
+    const needle = keys[anchor]!.slice(0, 40);
+    const at = bodyLines.findIndex((line) => lineKey(line).includes(needle));
+    if (at === -1) return undefined;
+    best = Math.max(0, at - anchor);
+  }
+  const from = Math.max(0, best);
+  const lineCount = Math.max(want.length, 3);
+  const to = Math.min(bodyLines.length, from + Math.min(lineCount, MAX_LINES_SHOWN));
+  const sameOnTrim = bestScore === keys.length && bestScore > 0;
+  const why = sameOnTrim
+    ? "The same lines exist with different indentation or spacing"
+    : `Closest lines (${bestScore}/${keys.length} lines match ignoring whitespace)`;
+  return `${why}, lines ${from + 1}-${to} (tabs shown as →):\n${numberedLines(bodyLines, from, lineCount)}`;
 }
 
 // The read that never takes a field from Object.prototype (PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).
@@ -510,3 +598,6 @@ export function applyFileEditsForReview(raw: string, edits: readonly FileEditReq
     return unavailable("source-map");
   }
 }
+import { textStart } from "./society-text-cut.js";
+import { leadingWhitespace, reindentToFile } from "./edit-indentation.js";
+export { leadingWhitespace, reindentToFile };

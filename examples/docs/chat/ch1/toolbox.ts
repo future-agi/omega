@@ -37,12 +37,12 @@ export async function main() {
     const [tools, forge] = await Promise.all([
       omega(["chat", "--backend", "echo", "--json"], {
         cwd: toolsBox.project,
-        env: cleanEnv(toolsBox.home),
+        env: cleanEnv(toolsBox.home, { OMEGA_OFFLINE: "" }),
         input: "/tools\n"
       }),
       omega(["chat", "--backend", "echo", "--json", "--forge-tools"], {
         cwd: forgeBox.project,
-        env: cleanEnv(forgeBox.home),
+        env: cleanEnv(forgeBox.home, { OMEGA_OFFLINE: "" }),
         input: "/forge\n"
       })
     ]);

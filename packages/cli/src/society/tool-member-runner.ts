@@ -17,7 +17,7 @@ import { createSocietyExecutorAskTools, runWithScopedTools, societyCannotAskNote
 import type { ElasticMemberRunner, ElasticMemberRunnerInput } from "./elastic-turn.js";
 import { MEMBER_SEARCH_QUERY_GUIDANCE } from "./society-turn.js"; import { countsAsReadOnlyTool, isVerifiedReadOnlyMcpTool, toolScopeHintsCount } from "../chat/approval-tool-source.js";
 import { createMemberToolIdentityTracker, type MemberToolIdentity, type MemberToolPlanContext, type MemberToolResultContext } from "./member-tool-identity.js";
-import { ownField } from "../own-fields.js"; import { askingForOwner, type SwarmReadOnlyMcpAllowance } from "../chat/approval-owner-scope.js";
+import { ownField, regExpTest } from "../own-fields.js"; import { askingForOwner, type SwarmReadOnlyMcpAllowance } from "../chat/approval-owner-scope.js";
 import { roleOfMemberLabel } from "./roster.js";
 import { omegaWrote } from "../chat/request-lines.js";
 
@@ -477,11 +477,11 @@ export function createToolCapableElasticMemberRunner(
     const laneTools = statefulToolOwner
       ? scopedTools
       : scopedTools.filter((tool) => !tool.name.startsWith("browser_"));
-    const memberAgent = buildToolCapableElasticMemberAgent({
+    const elasticRoute = await resolveElasticMemberExecutionRoute(options, input); const memberAgent = applyRouteToMemberAgent(buildToolCapableElasticMemberAgent({
       baseAgent: options.baseAgent,
       tools: laneTools,
       statefulToolOwner,
-    });
+    }), elasticRoute);
     const laneToolCallBudget = options.toolCallBudgetForLane?.(input) ?? options.toolCallBudget;
     const identities = createMemberToolIdentityTracker(), noProgress = createNoProgressWatch(HELPER_STEPS_WITHOUT_NEWS);
     const toolResults: ToolResult[] = [];
@@ -515,7 +515,7 @@ export function createToolCapableElasticMemberRunner(
       onRetry: () => tellRetry(options.watch, watched, 2),
       // An elastic member has no standing role: its card says only that a team member asks.
       runOnce: (attemptInput) => asHelper(watched, () => askingForOwner({ label: ELASTIC_MEMBER_CARD_LABEL, ...(swarmReadOnlyMcp !== undefined ? { swarmReadOnlyMcp } : {}) }, () => options.runtime.run(memberAgent, attemptInput, {
-        ...(input.signal !== undefined ? { signal: input.signal } : {}),
+        ...(input.signal !== undefined ? { signal: input.signal } : {}), ...memberRouteRunOptions(elasticRoute),
         ...(laneToolCallBudget !== undefined ? { toolCallBudget: laneToolCallBudget } : {}),
         // A nested member may execute only the read-only schemas explicitly mounted on its agent.
         strictToolAllowlist: true,
@@ -592,11 +592,11 @@ export function createToolCapableSocietyMemberRunner(
     const registry = options.runtime.tools, copy = registry !== undefined ? memberCopyScope(options.memberCopies, input.context, boardOf(options)) : undefined;
     const askTools = registry !== undefined ? createSocietyExecutorAskTools(input.context) : [];
     const askNote = omegaWrote(societyExecutorAskNote(input.context, askTools.length > 0, "this member's runtime has no tool registry to mount the ask_member tool on"));
-    const agent: AgentSpec = {
+    const memberRoute = await resolveFixedMemberExecutionRoute(options, input); const agent: AgentSpec = applyRouteToMemberAgent({
       ...memberAgent,
       instructions: `${copy?.role !== undefined ? composeMemberInstructions(memberBaseAgent(options.baseAgent).instructions, copy.role) : memberAgent.instructions} ${askNote}${copy !== undefined ? ` ${omegaWrote(copy.note)}` : ""}`,
       ...(askTools.length > 0 || copy !== undefined ? { tools: [...new Set([...(memberAgent.tools ?? []), ...askTools.map((tool) => tool.name), ...(copy?.tools ?? []).map((tool) => tool.name)])] } : {}),
-    };
+    }, memberRoute);
     const runInput: RunInput = {
       input: withTeamNote(`${options.isFor === undefined ? "" : `${FOR_ALL_PARTS}\n${options.isFor}\n\n`}${fixedSocietyMemberRuntimePrompt(input, copy?.role !== undefined)}`, options.nesting),
       sessionId: `${options.sessionId}:society:${input.societyId}:${input.subtaskId}:${input.assignee}`,
@@ -609,7 +609,7 @@ export function createToolCapableSocietyMemberRunner(
         societyId: input.societyId,
         memberId: input.assignee,
         subtaskId: input.subtaskId,
-        objective: input.objective, omegaSyntheticTurn: "society-member", // as in the elastic runner above
+        objective: input.objective, omegaSyntheticTurn: "society-member", ...memberRouteMetadata(memberRoute), // as in the elastic runner above
       } satisfies JsonObject,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
@@ -628,8 +628,8 @@ export function createToolCapableSocietyMemberRunner(
       budget: options.toolCallBudget,
       onRetry: () => tellRetry(options.watch, watched, 2),
       // The member's cards: withdrawn when it stops, its timeout paused while they wait.
-      runOnce: (attemptInput) => asHelper(watched, () => runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => askingForOwner({ ...(input.signal !== undefined ? { signal: input.signal } : {}), ...(input.pauseTimeout !== undefined ? { pauseTimeout: input.pauseTimeout } : {}), label: societyMemberCardLabel(input.assignee), ...(swarmReadOnlyMcp !== undefined ? { swarmReadOnlyMcp } : {}) }, () => options.runtime.run(agent, attemptInput, {
-        ...(input.signal !== undefined ? { signal: input.signal } : {}),
+      runOnce: (attemptInput) => withMemberNestingScope(input, memberRoute, () => asHelper(watched, () => runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => askingForOwner({ ...(input.signal !== undefined ? { signal: input.signal } : {}), ...(input.pauseTimeout !== undefined ? { pauseTimeout: input.pauseTimeout } : {}), label: societyMemberCardLabel(input.assignee), ...(swarmReadOnlyMcp !== undefined ? { swarmReadOnlyMcp } : {}) }, () => options.runtime.run(agent, attemptInput, {
+        ...(input.signal !== undefined ? { signal: input.signal } : {}), ...memberRouteRunOptions(memberRoute),
         ...(options.toolCallBudget !== undefined ? { toolCallBudget: options.toolCallBudget } : {}),
         // A nested member may execute only the read-only schemas explicitly mounted on its agent.
         strictToolAllowlist: true,
@@ -689,7 +689,7 @@ export function createToolCapableSocietyMemberRunner(
           const steers = input.context.takeSteers?.(turnsBefore + (context?.turn ?? 0) + 2).map(saidToMember), stop = options.toolCallBudget === undefined ? undefined : noProgressStop(noProgress, context?.call, result, undefined, context?.runId), question = [...(boardOf(options)?.newsFor(input.subtaskId) ?? []), ...noProgressQuestion(noProgress)];
           return stop === undefined ? (question.length === 0 ? steers : [...(steers ?? []), ...question]) : { ...stop, messages: [...(steers ?? []), ...stop.messages] };
         },
-      }))), input.signal, () => options.onAsks?.(input.subtaskId)),
+      }))), input.signal, () => options.onAsks?.(input.subtaskId))),
     });
     tellResult(options.watch, watched, contentToText(run.content)); options.onAnswer?.(input.subtaskId, contentToText(run.content));
     return contentToText(run.content);
@@ -1094,4 +1094,351 @@ function frozenSwarmReadOnlyMcpAllowance(
   return allowedToolNames.size > 0 && allowedServers.size > 0
     ? { allowedToolNames, allowedServers }
     : undefined;
+}
+
+// Per-worker model & reasoning effort routing + recursive parent/depth tracking (declared at end so lines above stay stable).
+import { AsyncLocalStorage } from "node:async_hooks";
+import {
+  resolveSwarmMemberRoute,
+  swarmEffortToWireValue,
+  type ResolvedSwarmMemberRoute,
+  type SwarmEffortLevel,
+  type SwarmMemberRouteOverride,
+  type SwarmProviderCandidate,
+} from "@omega/core/society-coordination";
+
+/** Parent execution context propagated across nested `delegate_to_society` worker calls (`depth 0 -> 1 -> 2`). */
+export interface MemberNestingParentContext {
+  readonly parentId: string;
+  readonly parentMemberId: string;
+  readonly parentNodeId: string;
+  readonly depth: number;
+}
+
+const memberNestingParentStorage = new AsyncLocalStorage<MemberNestingParentContext>();
+
+/** Active parent worker context when a worker spawns a nested sub-swarm; `undefined` at root. */
+export function currentMemberNestingParent(): MemberNestingParentContext | undefined {
+  return memberNestingParentStorage.getStore();
+}
+
+/** Resolved per-worker model, effort, and nesting metadata emitted when a member starts. */
+export interface MemberExecutionRouteInfo {
+  readonly memberId: string;
+  readonly subtaskId: string;
+  readonly role: string;
+  readonly model: string;
+  readonly effort?: SwarmEffortLevel;
+  readonly parentId?: string;
+  readonly depth: number;
+}
+
+/** Input passed to `resolveMemberRoute` per worker invocation. */
+export interface MemberRouteResolutionInput {
+  readonly memberId: string;
+  readonly subtaskId: string;
+  readonly role: string;
+  readonly objective: string;
+  readonly baseModel: string;
+}
+
+/** Provider-check & per-call modelSettings extension merged into `ToolCapableMemberRuntime`. */
+export interface ToolCapableMemberRuntime {
+  readonly providers?: {
+    readonly has?: (id: string) => boolean;
+    readonly list?: () => readonly string[];
+  };
+  run(
+    agent: AgentSpec,
+    input: RunInput,
+    options?: {
+      readonly signal?: AbortSignal;
+      readonly modelSettings?: { readonly reasoningEffort?: string };
+      readonly initialReasoningEffort?: string;
+      readonly onToolPlan?: (
+        calls: readonly ToolCall[],
+        context: MemberToolPlanContext,
+      ) => Promise<void> | void;
+      readonly onToolResult?: (result: ToolResult, context?: MemberToolResultContext) => Promise<RuntimeToolResultHandlerOutput> | RuntimeToolResultHandlerOutput;
+      readonly onTurnCommitted?: (turn: { readonly index: number; readonly messages: readonly Message[] }) => Promise<void> | void;
+      readonly toolCallBudget?: RuntimeToolCallBudget;
+      readonly strictToolAllowlist?: boolean;
+      readonly suppressEmbodimentEpisodeWrites?: boolean;
+      readonly suppressAdaptiveToolObservations?: boolean;
+      readonly onModelResponse?: (
+        response: { readonly usage?: RunOutput["usage"] },
+        context: { readonly providerId: string; readonly model: string; readonly route?: ModelProvider["route"] }
+      ) => Promise<void> | void;
+    } & MemberStepHooks
+  ): Promise<RunOutput>;
+}
+
+/** Per-worker model & effort routing options merged into `CreateToolCapableSocietyMemberRunnerOptions`. */
+export interface CreateToolCapableSocietyMemberRunnerOptions {
+  /** Custom per-worker route resolver (returns resolved model and/or effort). */
+  readonly resolveMemberRoute?: (
+    input: MemberRouteResolutionInput,
+  ) =>
+    | ResolvedSwarmMemberRoute
+    | { readonly model?: string; readonly effort?: SwarmEffortLevel }
+    | undefined;
+  /** Operator route overrides keyed by worker id, role, or `"all"`. */
+  readonly routeOverrides?: () => Readonly<Record<string, SwarmMemberRouteOverride>> | undefined;
+  /** Configured provider pool for fast-tier & cross-family verifier selection. */
+  readonly availableProviders?: readonly SwarmProviderCandidate[];
+  /** Enable automatic role-aware routing even when no explicit override is set. */
+  readonly roleAwareRouting?: boolean;
+  /** Optional host hook to lazily register an alternate model provider on `runtime` before dispatch. */
+  readonly ensureModelProvider?: (modelId: string) => Promise<boolean> | boolean;
+  /** Invoked when a requested worker model cannot be bound and falls back to the base chat model. */
+  readonly onModelFallback?: (info: { readonly assignee: string; readonly desiredModel: string; readonly fallbackModel: string }) => void;
+  /** Observer invoked right before each worker run with its resolved model, effort, parentId, and depth. */
+  readonly onMemberRouteResolved?: (info: MemberExecutionRouteInfo) => void;
+  /** Optional parent id & depth for nested sub-agent telemetry (`depth 0 -> 1 -> 2`). */
+  readonly parentId?: string;
+  readonly depth?: number;
+}
+
+/** Per-worker model & effort routing options merged into `CreateToolCapableElasticMemberRunnerOptions`. */
+export interface CreateToolCapableElasticMemberRunnerOptions {
+  readonly resolveMemberRoute?: (
+    input: MemberRouteResolutionInput,
+  ) =>
+    | ResolvedSwarmMemberRoute
+    | { readonly model?: string; readonly effort?: SwarmEffortLevel }
+    | undefined;
+  readonly routeOverrides?: () => Readonly<Record<string, SwarmMemberRouteOverride>> | undefined;
+  readonly availableProviders?: readonly SwarmProviderCandidate[];
+  readonly roleAwareRouting?: boolean;
+  readonly ensureModelProvider?: (modelId: string) => Promise<boolean> | boolean;
+  /** Invoked when a requested worker model cannot be bound and falls back to the base chat model. */
+  readonly onModelFallback?: (info: { readonly assignee: string; readonly desiredModel: string; readonly fallbackModel: string }) => void;
+  readonly onMemberRouteResolved?: (info: MemberExecutionRouteInfo) => void;
+  readonly parentId?: string;
+  readonly depth?: number;
+}
+
+interface EffectiveMemberRoute {
+  readonly model?: string;
+  readonly effort?: SwarmEffortLevel;
+  readonly role: string;
+  readonly parentId?: string;
+  readonly depth: number;
+}
+
+const SYNTHETIC_PROVIDER_ID_RE = /^(?:echo|mock|stub|fake|fixture)(?:[:/_-]|$)/iu;
+
+function runtimeHasProvider(runtime: ToolCapableMemberRuntime, modelId: string): boolean | undefined {
+  const providers = ownField(runtime, "providers");
+  if (providers === undefined || providers === null || typeof providers !== "object") return undefined;
+  return typeof providers.has === "function" ? Boolean(providers.has(modelId)) : undefined;
+}
+
+function runtimeProviderCandidates(
+  runtime: ToolCapableMemberRuntime,
+  explicit: readonly SwarmProviderCandidate[] | undefined,
+): readonly SwarmProviderCandidate[] | undefined {
+  if (explicit !== undefined && explicit.length > 0) return explicit;
+  const providers = ownField(runtime, "providers");
+  if (providers === undefined || providers === null || typeof providers !== "object") return undefined;
+  if (typeof providers.list !== "function") return undefined;
+  const ids = providers.list();
+  if (!Array.isArray(ids) || ids.length === 0) return undefined;
+  const filtered = ids
+    .filter(
+      (id): id is string =>
+        typeof id === "string" && id.trim().length > 0 && !regExpTest(SYNTHETIC_PROVIDER_ID_RE, id.trim()),
+    )
+    .map((id) => ({ id }));
+  return filtered.length > 0 ? filtered : undefined;
+}
+
+async function resolveExecutableModel(
+  options: Pick<CreateToolCapableSocietyMemberRunnerOptions, "runtime" | "baseAgent" | "ensureModelProvider" | "onModelFallback">,
+  desiredModel: string | undefined,
+  assignee?: string,
+): Promise<string | undefined> {
+  if (desiredModel === undefined || desiredModel === options.baseAgent.model) {
+    return desiredModel;
+  }
+  const registered = runtimeHasProvider(options.runtime, desiredModel);
+  if (registered === true) {
+    return desiredModel;
+  }
+  if (options.ensureModelProvider !== undefined) {
+    const ready = await options.ensureModelProvider(desiredModel);
+    if (ready) return desiredModel;
+    options.onModelFallback?.({ assignee: assignee ?? "worker", desiredModel, fallbackModel: options.baseAgent.model });
+    return options.baseAgent.model;
+  }
+  if (registered === undefined) {
+    return desiredModel;
+  }
+  options.onModelFallback?.({ assignee: assignee ?? "worker", desiredModel, fallbackModel: options.baseAgent.model });
+  return options.baseAgent.model;
+}
+
+async function resolveFixedMemberExecutionRoute(
+  options: CreateToolCapableSocietyMemberRunnerOptions,
+  input: FixedSocietyMemberRunnerInput,
+): Promise<EffectiveMemberRoute | undefined> {
+  const inheritedParent = currentMemberNestingParent();
+  const parentId = options.parentId ?? inheritedParent?.parentId;
+  const depth = options.depth ?? (inheritedParent !== undefined ? inheritedParent.depth + 1 : 0);
+  const role = input.context.subtask.role || roleOfMemberLabel(input.assignee) || "general";
+  const overrides = options.routeOverrides?.();
+  const hasRoutingConfig =
+    options.resolveMemberRoute !== undefined ||
+    options.roleAwareRouting === true ||
+    (overrides !== undefined && Object.keys(overrides).length > 0) ||
+    (options.availableProviders !== undefined && options.availableProviders.length > 0);
+  if (!hasRoutingConfig) {
+    if (options.onMemberRouteResolved !== undefined) {
+      options.onMemberRouteResolved({
+        memberId: input.assignee,
+        subtaskId: input.subtaskId,
+        role,
+        model: options.baseAgent.model,
+        ...(parentId !== undefined ? { parentId } : {}),
+        depth,
+      });
+    }
+    return parentId !== undefined || depth > 0 ? { role, ...(parentId !== undefined ? { parentId } : {}), depth } : undefined;
+  }
+  const custom = options.resolveMemberRoute?.({
+    memberId: input.assignee,
+    subtaskId: input.subtaskId,
+    role,
+    objective: input.objective,
+    baseModel: options.baseAgent.model,
+  });
+  const pool = runtimeProviderCandidates(options.runtime, options.availableProviders);
+  const fallbackRoute = resolveSwarmMemberRoute({
+    memberId: input.assignee,
+    role,
+    baseModel: options.baseAgent.model,
+    ...(custom?.model !== undefined ? { model: custom.model } : {}),
+    ...(custom?.effort !== undefined ? { effort: custom.effort } : {}),
+    ...(overrides !== undefined ? { overrides } : {}),
+    ...(pool !== undefined ? { availableProviders: pool } : {}),
+  });
+  const effectiveModel = (await resolveExecutableModel(options, fallbackRoute.model, input.assignee)) ?? options.baseAgent.model;
+  options.onMemberRouteResolved?.({
+    memberId: input.assignee,
+    subtaskId: input.subtaskId,
+    role: fallbackRoute.role,
+    model: effectiveModel,
+    effort: fallbackRoute.effort,
+    ...(parentId !== undefined ? { parentId } : {}),
+    depth,
+  });
+  return {
+    model: effectiveModel,
+    effort: fallbackRoute.effort,
+    role: fallbackRoute.role,
+    ...(parentId !== undefined ? { parentId } : {}),
+    depth,
+  };
+}
+
+async function resolveElasticMemberExecutionRoute(
+  options: CreateToolCapableElasticMemberRunnerOptions,
+  input: ElasticMemberRunnerInput,
+): Promise<EffectiveMemberRoute | undefined> {
+  const inheritedParent = currentMemberNestingParent();
+  const parentId = options.parentId ?? inheritedParent?.parentId;
+  const depth = options.depth ?? (inheritedParent !== undefined ? inheritedParent.depth + 1 : 0);
+  const memberId = input.memberId ?? input.unit.id;
+  const role = input.laneRole === "corroborator" ? "verifier" : "researcher";
+  const overrides = options.routeOverrides?.();
+  const hasRoutingConfig =
+    options.resolveMemberRoute !== undefined ||
+    options.roleAwareRouting === true ||
+    (overrides !== undefined && Object.keys(overrides).length > 0) ||
+    (options.availableProviders !== undefined && options.availableProviders.length > 0);
+  if (!hasRoutingConfig) return undefined;
+  const custom = options.resolveMemberRoute?.({
+    memberId,
+    subtaskId: input.unit.id,
+    role,
+    objective: input.unit.subtask,
+    baseModel: options.baseAgent.model,
+  });
+  const pool = runtimeProviderCandidates(options.runtime, options.availableProviders);
+  const resolved = resolveSwarmMemberRoute({
+    memberId,
+    role,
+    baseModel: options.baseAgent.model,
+    ...(custom?.model !== undefined ? { model: custom.model } : {}),
+    ...(custom?.effort !== undefined ? { effort: custom.effort } : {}),
+    ...(overrides !== undefined ? { overrides } : {}),
+    ...(pool !== undefined ? { availableProviders: pool } : {}),
+  });
+  const effectiveModel = (await resolveExecutableModel(options, resolved.model)) ?? options.baseAgent.model;
+  options.onMemberRouteResolved?.({
+    memberId,
+    subtaskId: input.unit.id,
+    role: resolved.role,
+    model: effectiveModel,
+    effort: resolved.effort,
+    ...(parentId !== undefined ? { parentId } : {}),
+    depth,
+  });
+  return {
+    model: effectiveModel,
+    effort: resolved.effort,
+    role: resolved.role,
+    ...(parentId !== undefined ? { parentId } : {}),
+    depth,
+  };
+}
+
+function applyRouteToMemberAgent(
+  agent: AgentSpec,
+  route: EffectiveMemberRoute | undefined,
+): AgentSpec {
+  if (route === undefined) return agent;
+  const wireEffort = route.effort !== undefined ? swarmEffortToWireValue(route.effort) : undefined;
+  return {
+    ...agent,
+    ...(route.model !== undefined ? { model: route.model } : {}),
+    ...(wireEffort !== undefined && wireEffort !== "" ? { reasoningEffort: wireEffort } : {}),
+  };
+}
+
+function memberRouteRunOptions(route: EffectiveMemberRoute | undefined): {
+  readonly modelSettings?: { readonly reasoningEffort?: string };
+  readonly initialReasoningEffort?: string;
+} {
+  if (route?.effort === undefined) return {};
+  const wire = swarmEffortToWireValue(route.effort);
+  return wire === "" ? { initialReasoningEffort: "" } : { modelSettings: { reasoningEffort: wire } };
+}
+
+function memberRouteMetadata(route: EffectiveMemberRoute | undefined): JsonObject {
+  if (route === undefined) return {};
+  return {
+    ...(route.model !== undefined ? { model: route.model } : {}),
+    ...(route.effort !== undefined ? { effort: route.effort } : {}),
+    role: route.role,
+    depth: route.depth,
+    ...(route.parentId !== undefined ? { parentId: route.parentId } : {}),
+  };
+}
+
+function withMemberNestingScope<T>(
+  input: FixedSocietyMemberRunnerInput,
+  route: EffectiveMemberRoute | undefined,
+  work: () => T,
+): T {
+  const depth = route?.depth ?? (currentMemberNestingParent()?.depth ?? -1) + 1;
+  return memberNestingParentStorage.run(
+    {
+      parentId: input.subtaskId || input.assignee,
+      parentMemberId: input.assignee,
+      parentNodeId: input.societyId,
+      depth,
+    },
+    work,
+  );
 }

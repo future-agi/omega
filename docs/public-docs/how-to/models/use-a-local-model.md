@@ -110,7 +110,7 @@ if (process.argv[1] === import.meta.filename) await main(process.argv[2], proces
 
 <details><summary>Source</summary>
 
-The Chat Completions provider and its URL: `packages/core/src/framework.ts:4358-4364`, `packages/core/src/models.ts:1087-1089`. The bearer header only when there is a key: `packages/core/src/models.ts:1262-1267`. The prefixes a model string can use: `packages/core/src/models.ts:6977-6987`, `packages/core/src/models.ts:7206-7229`, `packages/core/src/models.ts:7230-7244`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2991-2995`.
+The Chat Completions provider and its URL: `packages/core/src/framework.ts:4371-4377`, `packages/core/src/models.ts:1088-1090`. The bearer header only when there is a key: `packages/core/src/models.ts:1263-1268`. The prefixes a model string can use: `packages/core/src/models.ts:6995-7005`, `packages/core/src/models.ts:7224-7247`, `packages/core/src/models.ts:7248-7262`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2991-2995`.
 
 </details>
 
@@ -153,7 +153,7 @@ request 2: POST /v1/chat/completions
 
 <details><summary>Source</summary>
 
-The stream request and `stream_options`: `packages/core/src/models.ts:1708-1724`. The tool message: `packages/core/src/models.ts:8181-8195`. The bearer header only when there is a key: `packages/core/src/models.ts:1262-1267`.
+The stream request and `stream_options`: `packages/core/src/models.ts:1724-1740`. The tool message: `packages/core/src/models.ts:8200-8214`. The bearer header only when there is a key: `packages/core/src/models.ts:1263-1268`.
 
 </details>
 
@@ -165,7 +165,7 @@ To choose the server per deployment without a code change, build the provider wi
 
 <details><summary>Source</summary>
 
-The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:400-419`. The default idle limit: `packages/core/src/models.ts:296-304`.
+The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:400-419`. The default idle limit: `packages/core/src/models.ts:297-305`.
 
 </details>
 
@@ -177,7 +177,7 @@ The local servers in the CLI's catalog: `packages/core/src/model-registry/builti
 
 <details><summary>Source</summary>
 
-The provider's only output-length option is `defaultMaxOutputTokens` (`packages/core/src/models.ts:960-965`), and their `limits` cap a call's output only under a hard spend budget: `packages/core/src/models.ts:948-959`; `max_tokens` is sent from the request, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1717-1722`, and the runtime sets the request's limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5466-5473`. `billing: "paid"`: `packages/core/src/models.ts:1146`.
+The provider's only output-length option is `defaultMaxOutputTokens` (`packages/core/src/models.ts:961-966`), and their `limits` cap a call's output only under a hard spend budget: `packages/core/src/models.ts:949-960`; `max_tokens` is sent from the request, else `defaultMaxOutputTokens`: `packages/core/src/models.ts:1733-1738`, and the runtime sets the request's limit from a spend budget, `modelSettings.maxOutputTokens` or `pidBudgetController`: `packages/core/src/runtime.ts:5466-5473`. `billing: "paid"`: `packages/core/src/models.ts:1147`.
 
 </details>
 
@@ -189,7 +189,7 @@ The provider's only output-length option is `defaultMaxOutputTokens` (`packages/
 
 <details><summary>Source</summary>
 
-The provider's HTTP error: `packages/core/src/models.ts:1433-1435`. `billing: "paid"` on the provider: `packages/core/src/models.ts:1146`. The refusal: `packages/core/src/spend-budget.ts:1069-1073`.
+The provider's HTTP error: `packages/core/src/models.ts:1439-1441`. `billing: "paid"` on the provider: `packages/core/src/models.ts:1147`. The refusal: `packages/core/src/spend-budget.ts:1069-1073`.
 
 </details>
 

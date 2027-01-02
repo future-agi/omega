@@ -24,7 +24,7 @@ import { composeProviderText, providerContentText, providerMessageText, provider
 } from "./types.js";
 import { namedToolChoiceName } from "./named-tool-choice.js";
 import { rejectParallelToolCalls } from "./parallel-tool-calls.js";
-import { promptCacheBreakpoints } from "./prompt-cache.js";
+import { promptCacheBreakpoints, promptCacheMode } from "./prompt-cache.js";
 import { ownField } from "./own-fields.js";
 
 /** The model family a Bedrock model id belongs to, read from its id. */

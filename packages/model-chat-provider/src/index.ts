@@ -11,7 +11,11 @@ import {
 } from "@omega/core";
 import {
   createOmegaModelProviderAdapter,
+  mergeGatewayRoutingHeaders,
+  pinModelRequestPrefixForCache,
+  resolveOmegaGatewayRoutingFromEnv,
   runOmegaModelProviderConformanceKit,
+  type OmegaGatewayRoutingOptions,
   type OmegaModelProviderGenerateContext,
   type OmegaModelProviderStreamContext,
   type OmegaModelProviderAdapter,
@@ -31,6 +35,10 @@ export interface OmegaChatModelProviderConfig extends Omit<ChatCompletionsCompat
   readonly packageId?: string;
   readonly adapterFamily?: string;
   readonly metadata?: JsonObject;
+  /** Optional public gateway routing headers (`X-Omega-Surface`, `X-Omega-Session-Id`, `X-Omega-Eval-Flex`). */
+  readonly gatewayRouting?: OmegaGatewayRoutingOptions;
+  /** Canonicalize static system-prompt and tool-schema ordering for KV prompt-cache reuse. Defaults to `true` when `gatewayRouting` is set. */
+  readonly pinPrefixForCache?: boolean;
 }
 
 export interface OmegaChatModelProviderEnvironment extends Readonly<Record<string, string | undefined>> {
@@ -41,6 +49,10 @@ export interface OmegaChatModelProviderEnvironment extends Readonly<Record<strin
   readonly OMEGA_MODEL?: string;
   readonly TURING_SMALL_MODEL?: string;
   readonly TURING_MODEL?: string;
+  readonly OMEGA_GATEWAY_SURFACE?: string;
+  readonly OMEGA_SURFACE?: string;
+  readonly OMEGA_SESSION_ID?: string;
+  readonly OMEGA_EVAL_FLEX?: string;
 }
 
 export interface OmegaChatModelProviderFromEnvOptions extends Omit<Partial<OmegaChatModelProviderConfig>, "model" | "baseUrl" | "apiKey"> {
@@ -80,9 +92,25 @@ export function createOmegaChatModelProvider(config: OmegaChatModelProviderConfi
     packageId: _packageId,
     adapterFamily: _adapterFamily,
     metadata: _metadata,
+    gatewayRouting,
+    pinPrefixForCache,
     ...innerOptions
   } = config;
-  const inner = new ChatCompletionsCompatibleProvider({ ...innerOptions, id: providerId });
+  const mergedHeaders = mergeGatewayRoutingHeaders(gatewayRouting, innerOptions.defaultHeaders);
+  const routingSessionId =
+    gatewayRouting !== undefined && Object.hasOwn(gatewayRouting, "sessionId") ? gatewayRouting.sessionId : undefined;
+  const shouldPinPrefix = pinPrefixForCache ?? (gatewayRouting !== undefined);
+  const prepareRequest = (request: OmegaModelProviderGenerateContext["request"]) =>
+    shouldPinPrefix
+      ? pinModelRequestPrefixForCache(request, {
+          ...(routingSessionId !== undefined ? { sessionId: routingSessionId } : {})
+        })
+      : request;
+  const inner = new ChatCompletionsCompatibleProvider({
+    ...innerOptions,
+    ...(mergedHeaders !== undefined ? { defaultHeaders: mergedHeaders } : {}),
+    id: providerId
+  });
   const supports = config.supports ?? inner.supports;
   const toolResultMedia = inner.toolResultMedia?.filter((modality) => supports.includes(modality));
   return createOmegaModelProviderAdapter(compact({
@@ -108,8 +136,8 @@ export function createOmegaChatModelProvider(config: OmegaChatModelProviderConfi
       adapterFamily,
       providerKind
     }),
-    generate: ({ request }: OmegaModelProviderGenerateContext) => inner.generate(request),
-    stream: ({ request }: OmegaModelProviderStreamContext): AsyncIterable<ModelStreamEvent> => inner.stream(request)
+    generate: ({ request }: OmegaModelProviderGenerateContext) => inner.generate(prepareRequest(request)),
+    stream: ({ request }: OmegaModelProviderStreamContext): AsyncIterable<ModelStreamEvent> => inner.stream(prepareRequest(request))
   }) as unknown as Parameters<typeof createOmegaModelProviderAdapter>[0]);
 }
 
@@ -130,12 +158,14 @@ export function createOmegaChatModelProviderFromEnv(options: OmegaChatModelProvi
   if (model === undefined || model.length === 0) {
     throw new Error("Omega chat model provider requires model or OMEGA_MODEL.");
   }
+  const gatewayRouting = resolveOmegaGatewayRoutingFromEnv(env, options.gatewayRouting);
   return createOmegaChatModelProvider(compact({
     ...omitEnvOnlyOptions(options),
     id: options.id ?? env.OMEGA_MODEL_PROVIDER_ID ?? "chat-model-provider",
     baseUrl,
     model,
     ...(apiKey !== undefined ? { apiKey } : {}),
+    ...(gatewayRouting !== undefined ? { gatewayRouting } : {}),
     credentialRef: options.credentialRef ?? apiKeyEnv
   }) as unknown as OmegaChatModelProviderConfig);
 }

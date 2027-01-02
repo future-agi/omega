@@ -76,8 +76,10 @@ export function recordBelongsToProject(record: MemoryRecord, ctx: MemoryProjectS
       return record.workspaceId !== undefined && record.workspaceId === ctx.projectId && chatUserMayUse(record, ownField(ctx, "userId"));
     case "session":
       return (record.sessionId === undefined || record.sessionId === ctx.sessionId) && ownerMatches(record, ctx);
-    case "user":
-      return ctx.userId !== undefined && record.ownerId === ctx.userId && record.workspaceId === ctx.projectId;
+    case "user": {
+      const ws = record.workspaceId;
+      return ctx.userId !== undefined && record.ownerId === ctx.userId && (ws === undefined || ws === ctx.projectId || ownField(record.metadata ?? {}, "crossProjectUser") === true);
+    }
     default:
       return false;
   }
@@ -119,6 +121,8 @@ export async function rememberVerifiedUserFact(
   readonly id?: string;
   readonly checkedAgainst?: string;
   readonly masked?: NonNullable<ReturnType<typeof maskedMemoryWrite>>;
+  /** Prior facts automatically replaced by this update, when any. */
+  readonly replaced?: readonly string[];
   /** What the person reads when it was kept as a rule, or not kept (remember-said.ts). */
   readonly line?: string;
   /**
@@ -133,20 +137,42 @@ export async function rememberVerifiedUserFact(
   const content = fact.trim();
   if (content.length === 0) return { ok: false, content, failure: "empty" };
   try {
+    const scope = ctx.userId !== undefined ? "user" : "workspace";
+    const ownUserId = ownField(ctx, "userId");
+    const existing = typeof store.list === "function" ? await store.list(scope).catch(() => [] as MemoryRecord[]) : [];
+    const { findAutoSupersededFactIds, suppressSupersededFactArtifacts } = await import("./memory-supersede.js");
+    const autoSupersedes = findAutoSupersededFactIds(existing, content, {
+      scope,
+      workspaceId: ctx.projectId,
+      ...(ownUserId !== undefined ? { ownerId: ownUserId } : {}),
+      agentId: ctx.agentId,
+      allowSupersedeExplicit: via !== "implicit-turn",
+    });
     const stored = await store.put({
-      scope: ctx.userId !== undefined ? "user" : "workspace",
+      scope,
       ...(ctx.userId !== undefined ? { ownerId: ctx.userId } : {}),
       agentId: ctx.agentId,
       workspaceId: ctx.projectId,
       content,
       tags: [MEMORY_USER_FACT_TAG, "conversation"],
       importance: 0.9,
-      metadata: { sessionId: ctx.sessionId, via }
+      metadata: {
+        sessionId: ctx.sessionId,
+        via,
+        ...(autoSupersedes.length > 0 ? { [MEMORY_SUPERSEDES_METADATA_KEY]: autoSupersedes } : {}),
+      }
     });
+    const replacedTexts =
+      autoSupersedes.length > 0
+        ? existing.filter((r) => autoSupersedes.includes(r.id)).map((r) => r.content)
+        : [];
+    if (replacedTexts.length > 0) {
+      await suppressSupersededFactArtifacts(store, replacedTexts);
+    }
     const durability = await checkMemoryDurability(store, stored.id);
     const masked = maskedMemoryWrite(stored);
     return durability.durable
-      ? { ok: true, content: stored.content, id: stored.id, checkedAgainst: durability.checkedAgainst, ...(masked !== undefined ? { masked } : {}) }
+      ? { ok: true, content: stored.content, id: stored.id, checkedAgainst: durability.checkedAgainst, ...(masked !== undefined ? { masked } : {}), ...(replacedTexts.length > 0 ? { replaced: replacedTexts } : {}) }
       : { ok: false, content, failure: "not-durable" };
   } catch (error) {
     const reason = memoryFileProblem(error)?.text; return { ok: false, content, failure: isPoisonMemoryWriteBlocked(error) ? "poison-blocked" : "rejected", error, ...(reason !== undefined ? { reason } : {}) };
@@ -400,7 +426,7 @@ export function copiesToForget(
     names(fact) && !held.some(({ content }) => sameWords(content, fact)));
   for (const record of stored) {
     if (own.has(record.id) || isUserFactRecord(record) || !ofProject(record, ctx)) continue;
-    const found = facts.filter((fact) => hasFact(record.content, fact.content)), isMine = readable.has(record.id);
+    const found = facts.filter((fact) => hasFact(record.content, fact.content) || (record.scope === "session" && sharesDistinctiveCanary(record.content, fact.content))), isMine = readable.has(record.id);
     if (isMine && found.some((fact) => !onlyRecalled(record.content, fact.content))) said.push(record);
     else {
       const before = isMine ? factsErasedBefore(record) : [];
@@ -533,7 +559,7 @@ export async function forgetUserFactsReport(
   const isSaid = new Set(said.map(({ id }) => id)), shown = (record: MemoryRecord): string => targets.includes(record) || readable.has(record.id) ? record.content : FORGET_PLAYBOOK_WORDS;
   const records = done.gone.map(({ record }) => record), summariesErased = summariesGone(done.gone), backups = backupCopiesLeft([...records, ...taken]);
   const left = await factsLeft(store, direct.filter((fact) => records.includes(fact)), ctx, [...done.notYet, ...rest.notYet.filter(mayTell)], undefined, options.isWhole);
-  const facts = direct.filter((fact) => records.includes(fact)), turns = await eraseTurns(store, turnsOfFacts([...facts.map(({ content }) => content), ...erasedBefore], needle, await heldBeside(store, facts)), [...facts.map(({ content }) => content), ...erasedBefore]);
+  const facts = direct.filter((fact) => records.includes(fact)), heldForTurns = await heldBeside(store, facts), turns = await (await import("./past-turns-erasure.js")).withConfirmedForgetPromptScrub(needle, () => eraseTurns(store, turnsOfFacts([...facts.map(({ content }) => content), ...erasedBefore], needle, heldForTurns), [...facts.map(({ content }) => content), ...erasedBefore]));
   const forTeams = await forgetForTeams(options.brain, [...facts.map(({ content }) => content), ...erasedBefore]), leftLines = [...left.lines, ...(forTeams === undefined ? [] : [forTeams]), ...turns.lines, ...linesOfMedia(media), ...(await staying(direct.filter((fact) => records.includes(fact)), done.failed.map(({ record }) => record)))];
   const stay = facts.length === 0 ? [] : await savedFacts(store, ctx);
   /** Its words stand in a fact that stays. The record itself is looked up: it is gone. */
@@ -590,7 +616,7 @@ export function derivedRecordCarriesFact(record: MemoryRecord, fact: MemoryRecor
   return carriesFact(record.content, fact.content);
 }
 
-function carriesFact(text: string, fact: string): boolean {
+export function carriesFact(text: string, fact: string): boolean {
   const factText = fact.trim().toLowerCase();
   if (factText.length === 0) return false;
   const haystack = text.toLowerCase();
@@ -729,25 +755,30 @@ export function whyNotUsed(record: MemoryRecord): string {
 
 /** The facts that `/memory` shows and no chat uses, each with why. */
 export function unusedFactsOf(records: readonly MemoryRecord[]): ReadonlyMap<string, string> {
+  const superseded = opSupersededMemoryIds(records);
   const facts = shownFacts(records).filter((record) => userFactContents([record]).length > 0);
   return new Map(
     facts.flatMap((fact) => {
+      if (superseded.has(fact.id)) return [[fact.content, "replaced by a newer fact"] as const];
       const why = notUsedBecause(fact);
       return why === undefined ? [] : [[fact.content, why] as const];
     }),
   );
 }
 
-/** The facts as `/memory` shows them: one that no chat uses is left out when another one says the same and is used. */
+/** The facts as `/memory` shows them: superseded facts and duplicate unused copies are hidden. */
 export function shownFacts(records: readonly MemoryRecord[]): MemoryRecord[] {
-  const used = new Set(userFactContents(records.filter((record) => !isMarkedInsideOmega(record))));
-  return records.filter((record) => !isMarkedInsideOmega(record) || !used.has(record.content));
+  const superseded = opSupersededMemoryIds(records);
+  const liveRecords = records.filter((record) => !superseded.has(record.id));
+  const used = new Set(userFactContents(liveRecords.filter((record) => !isMarkedInsideOmega(record))));
+  return liveRecords.filter((record) => !isMarkedInsideOmega(record) || !used.has(record.content));
 }
 
 export function formatTuiMemoryBoard(
   records: readonly MemoryRecord[],
   options: { readonly jsonRequested?: boolean; readonly livingMemory?: LivingMemoryTelemetry } = {}
 ): string {
+  const superseded = opSupersededMemoryIds(records);
   const facts = records.filter(isUserFactRecord);
   const rest = records.filter((record) => !isUserFactRecord(record));
   const lines: string[] = [`◇ project memory (${records.length})`];
@@ -756,7 +787,8 @@ export function formatTuiMemoryBoard(
   } else {
     lines.push(`saved facts (${facts.length}):`);
     for (const fact of facts) {
-      lines.push(`  • ${oneLine(fact.content, MEMORY_FACT_PREVIEW_MAX_CHARS)}${whyNotUsed(fact)}`);
+      const suffix = superseded.has(fact.id) ? " (replaced)" : whyNotUsed(fact);
+      lines.push(`  • ${oneLine(fact.content, MEMORY_FACT_PREVIEW_MAX_CHARS)}${suffix}`);
     }
   }
   if (rest.length > 0) {
@@ -839,4 +871,32 @@ export function isSameText(left: string, right: string): boolean {
   const plain = (text: string): string =>
     text.normalize("NFC").replace(/\s+/gu, " ").trim().replace(/^["“„«'‘‚](.*)["”“»'’‘]$/su, "$1").replace(/ ?[.。।۔｡．]$/u, "").replace(/^\p{L}/u, (letter) => letter.toLowerCase());
   return plain(left) === plain(right);
+}
+
+import { MEMORY_SUPERSEDES_METADATA_KEY, type DurableRunStore } from "@omega/core";
+import { supersededMemoryIds as opSupersededMemoryIds } from "@omega/memory/machinery";
+
+function sharesDistinctiveCanary(text: string, fact: string): boolean {
+  const hay = text.toLowerCase();
+  for (const tok of fact.toLowerCase().match(/[a-z0-9]+(?:[_-][a-z0-9]+)+/gu) ?? []) {
+    if (tok.length >= 8 && /\d/u.test(tok) && hay.includes(tok)) return true;
+  }
+  return false;
+}
+
+export async function scrubForgottenFactsFromSessionStore(
+  sessionStorePath: string,
+  erasedFacts: readonly string[],
+  query?: string,
+  sessionStore?: DurableRunStore,
+  activeSessionRecordId?: string,
+): Promise<number> {
+  const { scrubForgottenFactsFromSessionStoreImpl } = await import("./session-forget-scrub.js");
+  return scrubForgottenFactsFromSessionStoreImpl(
+    sessionStorePath,
+    erasedFacts,
+    query,
+    sessionStore,
+    activeSessionRecordId,
+  );
 }

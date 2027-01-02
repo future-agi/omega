@@ -3,17 +3,17 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/compaction.md": {
-      "packages/cli/src/chat-command.ts:3569-3624": [{ "text": "toolCount: tools.length,", "sha": "fca83aa4d650" }],
-      "packages/cli/src/chat/auto-compaction.ts:115-167": [{ "text": "/** No file means no preference. An unreadable file may contain an opt-out. */", "sha": "1c1aabbdf9b4" }],
-      "packages/cli/src/chat/auto-compaction.ts:183-215": [{ "text": "/**", "sha": "3260e83f6075" }],
-      "packages/cli/src/chat/auto-compaction.ts:40-66": [{ "text": "export interface AutoCompactionPressure {", "sha": "0d999fa03a19" }],
-      "packages/cli/src/chat/auto-compaction.ts:9-17": [{ "text": "/** Crossing this fill percentage prints the `/compact --dry-run` forecast card once (the default; see thresholds below). */", "sha": "c59c1a1b2bfb" }],
+      "packages/cli/src/chat-command.ts:3570-3625": [{ "text": "toolCount: tools.length,", "sha": "fca83aa4d650" }],
+      "packages/cli/src/chat/auto-compaction.ts:40-66": [{ "text": "type AutoCompactionPressure,", "sha": "3fce36cb2e0f" }],
+      "packages/cli/src/chat/auto-compaction.ts:65-116": [{ "text": "/** No file means no preference. An unreadable file may contain an opt-out. */", "sha": "730b69c4cd2b" }],
+      "packages/cli/src/chat/auto-compaction.ts:9-17": [{ "text": "mergeAutoCompactPreference,", "sha": "639f31d2e5a0" }],
       "packages/cli/src/chat/compact-surface.ts:746-827": [{ "text": "export function buildCompactPrompt(", "sha": "c155cbf37bb7" }],
       "packages/cli/src/chat/compaction-fork.ts:361-431": [{ "text": "export function planCompactionFork(", "sha": "f2655afa9ea9" }],
       "packages/cli/src/chat/compaction-fork.ts:449-482": [{ "text": "export async function compactionCacheFork(", "sha": "c8215159575e" }],
-      "packages/cli/src/chat/slash-command-composition.ts:2048-2055": [{ "text": "autoOptIn: {", "sha": "42586e9ff754" }],
-      "packages/cli/src/chat/slash-command-composition.ts:2056-2325": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "5ba3513da755" }],
-      "packages/cli/src/chat/tui/live-controller.ts:2304-2399": [{ "text": "const postTurnFold = createPostTurnFoldTracker();", "sha": "363897c5be2e" }],
+      "packages/cli/src/chat/slash-command-composition.ts:2049-2056": [{ "text": "autoOptIn: {", "sha": "42586e9ff754" }],
+      "packages/cli/src/chat/slash-command-composition.ts:2057-2326": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "5ba3513da755" }],
+      "packages/cli/src/chat/tui/live-controller.ts:2314-2421": [{ "text": "const postTurnFold = createPostTurnFoldTracker();", "sha": "b3ff4b15bf35" }],
+      "packages/core/src/prompt-discipline/auto-compaction.ts:206-282": [{ "text": "export function formatAutoCompactForecastIntro(pct: number): string {", "sha": "50b09f70d5e8" }],
       "packages/core/src/summarizer-transcript-mask.ts:21-49": [{ "text": "const PROTECTED_ROLES: ReadonlySet<unknown> = new Set([\"tool\", \"system\", \"developer\"]);", "sha": "5c1eab116150" }]
     }
   }

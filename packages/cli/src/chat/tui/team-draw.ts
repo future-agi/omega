@@ -187,6 +187,8 @@ export interface TeamView extends TeamListChoice {
   /** What you have just stopped: a helper, or all of them. The last row says so until they have ended. */
   readonly stopping?: TeamParty | "all";
   readonly keysShown: boolean;
+  /** Filter the Message Board to all posts or only the selected agent's posts. */
+  readonly boardFilter?: "all" | "selected";
   /** The newest message when the board was closed the last time. */
   readonly seen: number;
 }
@@ -906,21 +908,55 @@ function talkOf(board: TeamBoardModel, helper: TeamHelper): string {
 }
 
 /** The messages that are shown now, oldest first: what is drawn, and what every key and click goes by. */
+function selectedPartiesOf(
+  board: TeamBoardModel,
+  chosenKey: string,
+): ReadonlySet<TeamParty> | undefined {
+  const helper = board.helper(chosenKey);
+  if (helper === undefined) return undefined;
+  const ids = new Set<TeamParty>([helper.id]);
+  const walk = (h: TeamHelper): void => {
+    for (const sub of h.teams) {
+      for (const child of board.current([sub])) {
+        if (!ids.has(child.id)) {
+          ids.add(child.id);
+          walk(child);
+        }
+      }
+    }
+  };
+  walk(helper);
+  for (const candidate of board.current()) {
+    if (
+      candidate.parentId !== undefined &&
+      (candidate.parentId === helper.id || candidate.parentId === helper.memberId)
+    ) {
+      ids.add(candidate.id);
+    }
+  }
+  return ids;
+}
+
 export function feedOf({
   board,
   view,
 }: Pick<TeamScreen, "board" | "view">): readonly TeamMessage[] {
   const words = view.search.toLowerCase();
+  const parties =
+    view.boardFilter === "selected" ? selectedPartiesOf(board, view.chosen) : undefined;
   const list = board.feed
     .shown({ folded: isFolded(board, view) })
     // The person knows what they wrote.
     .filter(({ kind }) => kind !== "wish");
   const reports = !view.all && onlyReports(board);
-  return words === "" && !reports
+  return words === "" && !reports && parties === undefined
     ? list
     : list.filter(
         (message) =>
           !(reports && NO_REPORTS.has(message.kind)) &&
+          (parties === undefined ||
+            parties.has(message.from) ||
+            message.to.some((party) => parties.has(party))) &&
           (words === "" ||
             [message.text, message.note ?? "", ...(message.tasks ?? [])].some((text) =>
               text.toLowerCase().includes(words),
@@ -948,7 +984,7 @@ export function markedMessage(
 
 /** How many messages there are of the kinds that are shown, with those that are no longer in memory. */
 function countShown({ board, view }: TeamScreen, list: readonly TeamMessage[]): number {
-  if (view.search !== "") return list.length;
+  if (view.search !== "" || view.boardFilter === "selected") return list.length;
   const { feed } = board;
   const hidden = isFolded(board, view)
     ? feed.countOf("tasks") + feed.countOf("result")
@@ -1385,7 +1421,9 @@ function feedPart(
       : all === feed.total
         ? feed.countFor(chosen.id)
         : shown.filter((message) => involves(message, chosen.id)).length;
-  const count = `${plainNumber(all)}${withChosen > 0 ? ` · ${plainNumber(withChosen)} with ${chosen?.name}` : ""}`;
+  const filterBadge =
+    view.boardFilter === "selected" ? ` [@${board.helper(view.chosen)?.name ?? view.chosen}]` : "";
+  const count = `${plainNumber(all)}${withChosen > 0 ? ` · ${plainNumber(withChosen)} with ${chosen?.name}` : ""}${filterBadge}`;
   const folded =
     compact && !view.all
       ? `${countOf(feed.tasks, "task")} ${feed.tasks === 1 ? "is" : "are"} folded here`
@@ -1669,7 +1707,12 @@ export function lifeOf(
 
 const BRANCH = "Branch  ";
 /** What has become of the work on a branch that is still there. */
-const ON_ITS_BRANCH = { working: "", saved: " · saved", conflict: " · conflict, kept", kept: " · kept" };
+const ON_ITS_BRANCH = {
+  working: "",
+  saved: " · saved",
+  conflict: " · conflict, kept",
+  kept: " · kept",
+};
 
 /**
  * `omega/chat/swarm-1f/physics-2c · conflict, kept`: where an agent writes, in one row. The branches of a swarm begin alike,
@@ -3068,19 +3111,24 @@ export function teamBlock(
             },
           ]),
     ...(board.boardFeed.length > 0 && !isLow
-      ? board.recentBoardFeed(2).map((entry): Laid => ({
-          row: lay(
-            [
-              { at: 0, text: `${entry.from} → ${entry.to}:`, tone: "title", bold: true },
-              {
-                at: Math.min(Math.floor(columns.room * 0.45), cells(`${entry.from} → ${entry.to}:`) + 1),
-                text: entry.content,
-                tone: "soft",
-              },
-            ],
-            columns.room,
-          ),
-        }))
+      ? board.recentBoardFeed(2).map(
+          (entry): Laid => ({
+            row: lay(
+              [
+                { at: 0, text: `${entry.from} → ${entry.to}:`, tone: "title", bold: true },
+                {
+                  at: Math.min(
+                    Math.floor(columns.room * 0.45),
+                    cells(`${entry.from} → ${entry.to}:`) + 1,
+                  ),
+                  text: entry.content,
+                  tone: "soft",
+                },
+              ],
+              columns.room,
+            ),
+          }),
+        )
       : []),
     ...air,
     {

@@ -15,6 +15,7 @@ import {
   fetchGatewayCredits,
   fetchGatewayWhoami,
   pollGatewayDeviceAuth,
+  refreshGatewayToken,
   startGatewayDeviceAuth,
 } from "./gateway-client.js";
 
@@ -37,6 +38,7 @@ const SECRET = "made-up-secret-7781";
 /** One answer that every client here can read. */
 const ANSWER = {
   token: "made-up-session",
+  accessToken: "made-up-session",
   account: { id: "acct_1", email: "ann@shop.test" },
   session: { token: "made-up-session" },
   schemaVersion: "1",
@@ -114,6 +116,10 @@ const REQUESTS: readonly (readonly [string, (origin: string) => Promise<unknown>
   [
     "a question for the gateway's device code",
     (url) => pollGatewayDeviceAuth({ gatewayUrl: url, deviceCode: SECRET }),
+  ],
+  [
+    "the rotation of the gateway's refresh token",
+    (url) => refreshGatewayToken({ authUrl: url, refreshToken: SECRET, deviceId: "dev_1" }),
   ],
   ["the gateway's key", (url) => fetchGatewayWhoami({ gatewayUrl: url, accessToken: SECRET })],
   ["the gateway's credits", (url) => fetchGatewayCredits({ gatewayUrl: url, accessToken: SECRET, env: {} })],

@@ -67,7 +67,7 @@ describe("omega contract provider defaults", { timeout: 30_000 }, () => {
       optOut: { option: "providerDefaults.serverTools", value: false, env: "OMEGA_ANTHROPIC_SERVER_TOOLS=off" },
       cost: "Each search is billed per search on top of tokens, and fetched pages add input tokens"
     });
-    expect(json.providerDefaults.defaults[1]).toEqual({ name: "promptCacheTtl", value: { ttl: "1h" }, text: "1h", optOut: { option: "providerDefaults.promptCacheTtl", value: false }, cost: "One-hour cache writes cost twice the input rate" });
+    expect(json.providerDefaults.defaults[1]).toEqual({ name: "promptCacheTtl", value: { ttl: "5m" }, text: "5m", optOut: { option: "providerDefaults.promptCacheTtl", value: false }, cost: "Cache writes cost 1.25 times the input rate" });
   });
 
   it("deniedTools and OMEGA_ANTHROPIC_SERVER_TOOLS=off change what the Anthropic provider sends", async () => {
@@ -83,7 +83,7 @@ describe("omega contract provider defaults", { timeout: 30_000 }, () => {
     expect(off.providerDefaults.defaults.map((entry: { name: string }) => entry.name)).toEqual(["promptCacheTtl", "contextManagement"]);
     const text = await contract({ model: "anthropic:claude-sonnet-4-6", toolAccess: "all" });
     expect(text).toContain("Effective server tools: none\n");
-    expect(text).toContain("- Prompt-cache TTL: 1h. One-hour cache writes cost twice the input rate. Turn off: providerDefaults.promptCacheTtl: false\n");
+    expect(text).toContain("- Prompt-cache TTL: 5m. Cache writes cost 1.25 times the input rate. Turn off: providerDefaults.promptCacheTtl: false\n");
     expect(text).toContain("Turned off: serverTools\n");
   });
 

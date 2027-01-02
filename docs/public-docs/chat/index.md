@@ -181,7 +181,7 @@ The forge embeds the descriptions of its tools with a model only when `OMEGA_SEM
 
 <details><summary>Source</summary>
 
-The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:65-108`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:13-38`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:601-649`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1096-1159`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:687-709`. The full-access posture is set at `packages/cli/src/chat-command.ts:886-999`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:358-370`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-root.ts:4-8`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3722-3728`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:591-603`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:130-132`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:487-489`, and `--preaction-deny` builds a default-deny authorizer at `:488-500`.
+The flag descriptions are the chat's help text (`omega chat --help`). The launch allowlist is `packages/cli/src/chat-command/tui-routing.ts:65-108`, and the surface choice is `shouldRouteToChatTui`, `packages/cli/src/chat-command/tui-routing.ts:13-38`. Unknown flags and the `--spend-*` family are refused before startup at `packages/cli/src/chat-command.ts:601-649`. A saved backend is injected by `augmentArgsWithConfig`, `packages/cli/src/chat/config.ts:1096-1159`. An explicit `--backend` that disagrees with a `provider/model` wins at `packages/cli/src/chat/backend-resolution.ts:690-712`. The full-access posture is set at `packages/cli/src/chat-command.ts:886-999`. `--lean` and `--organs` are in the launch allowlist and read by `resolveChatOrganPosture`, `packages/cli/src/chat/omega-runtime.ts:358-370`. The session records directory is `chatSessionStoreV2Root`, `packages/cli/src/chat/session-store-root.ts:4-8`. `--rsi` calls `applyGovernedChatRsiTurn` with no evaluation input (`packages/cli/src/chat-command.ts:3723-3729`), which returns the proposal unapplied, `packages/cli/src/chat/rsi-session.ts:187-197`. The wizard flags are read by `shouldOnboard`, `packages/cli/src/chat/tui/entry.tsx:591-603`, and `--workspace-server` by the full-screen workspace controller, `packages/cli/src/chat/tui/workspace-controller.ts:130-132`. `--no-forge-tools` wins at `packages/cli/src/chat/omega-runtime.ts:487-489`, and `--preaction-deny` builds a default-deny authorizer at `:488-500`.
 
 </details>
 
@@ -388,7 +388,7 @@ A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `s
 
 <details><summary>Source</summary>
 
-Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2474-2520`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
+Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:2475-2521`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
 
 </details>
 
@@ -434,7 +434,7 @@ Sources, checked 2026-09-27: [pi.dev](https://pi.dev); [the coding agent README]
 
 <details><summary>Source</summary>
 
-Unknown and spend flags: `packages/cli/src/chat-command.ts:601-649`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:453-510` and `:161-175`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:85-145` and `:507-526`.
+Unknown and spend flags: `packages/cli/src/chat-command.ts:601-649`, the refusal text `packages/cli/src/chat/spend-cap-guard.ts:1-32`. The implicit Vertex AI route and its notice: `packages/cli/src/chat/backend-resolution.ts:450-512` and `:161-175`. Headless approvals: `packages/cli/src/chat/approval-gate.ts:85-145` and `:507-526`.
 
 </details>
 

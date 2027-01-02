@@ -5,11 +5,11 @@
 
 Provider-neutral workflow runtime adapter helpers for Omega.
 
-Publication receipt: `@future-agi/omega-workflow-runtime-adapter@1.17.5` at `https://registry.npmjs.org/` (2027-01-01T11:21:30.056Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-workflow-runtime-adapter@1.17.6` at `https://registry.npmjs.org/` (2027-01-01T15:10:03.684Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-workflow-runtime-adapter@1.17.5
+npm install @future-agi/omega-workflow-runtime-adapter@1.17.6
 ```
 
 ## Entry points

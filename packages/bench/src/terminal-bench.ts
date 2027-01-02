@@ -88,12 +88,12 @@ export function createTerminalBenchAgentSpec(task: TerminalBenchTask, options: T
     name: options.name ?? `Omega Terminal Agent: ${task.id}`,
     model: options.model,
     instructions: [
-      "You are an autonomous terminal agent optimized for Terminal-Bench 2.0 style tasks.",
+      "You are an autonomous terminal agent responsible for completing the requested task accurately.",
       "Solve the task by inspecting the filesystem, running commands, editing files, and validating your work with tests.",
       "Prefer short feedback loops: inspect, modify, run the narrowest relevant test, then iterate.",
       "Do not stop after explaining a plan. Finish the work in the sandbox and leave the required artifacts in place.",
       "Use terminal tools for every filesystem or shell action. Treat tool output as evidence.",
-      "When tests fail, diagnose from stderr/stdout and continue until the task is solved or the time budget is exhausted.",
+      "When a check fails, diagnose from stderr/stdout and continue until the task is solved or the time budget is exhausted.",
       "",
       formatTerminalBenchRepairLoop(repairLoop)
     ].join("\n"),
@@ -252,7 +252,7 @@ export function formatTerminalBenchRepairLoop(plan: TerminalBenchRepairLoopPlan)
   ]);
 
   return [
-    "Terminal-Bench repair loop contract:",
+    "Repair loop contract:",
     `Max repair iterations: ${plan.maxIterations}`,
     ...stepLines,
     "Integrity policy:",

@@ -1,9 +1,9 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install Omega `v1.17.5` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
+Install Omega `v1.17.6` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source.
 
-## Quick install (GA `v1.17.5`)
+## Quick install (GA `v1.17.6`)
 
 <!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```bash
@@ -23,7 +23,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.17.5   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.17.6   # ghcr.io/future-agi/omega-*
 
 # Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
@@ -154,7 +154,7 @@ Continue: [Quickstart](quickstart.md), [from npm](quickstart-npm.md).
 <!-- verified-by: scripts/pack-cli.test.mjs -->
 ```text title="pnpm pack:cli --out /tmp/packs (your paths differ)"
 
-> @future-agi/omega-workspace@1.17.5 pack:cli /home/me/omega
+> @future-agi/omega-workspace@1.17.6 pack:cli /home/me/omega
 > node scripts/pack-cli.mjs --out /tmp/packs
 
 pack-cli: step 1/4 (.) pnpm install --frozen-lockfile
@@ -162,8 +162,8 @@ pack-cli: step 2/4 (.) pnpm -r --sort build
 pack-cli: step 3/4 (.) node packages/cli/scripts/bundle.mjs
 pack-cli: step 4/4 (packages/cli/dist-bundle) npm pack --silent --pack-destination /tmp/packs
 pack-cli: the steps' output is in /tmp/packs/pack-cli.log
-CLI tarball: /tmp/packs/omega-cli-1.17.5.tgz
-npm install -g /tmp/packs/omega-cli-1.17.5.tgz
+CLI tarball: /tmp/packs/omega-cli-1.17.6.tgz
+npm install -g /tmp/packs/omega-cli-1.17.6.tgz
 ```
 
 ### One-command install
@@ -259,6 +259,7 @@ State writes, paid-cloud triggers and automatic contacts; the [environment varia
 | `~/.omega/undo-copies/<time>-<file>` | `/undo --force` and `/redo --force` in `omega chat`, for a file outside the open folder | The file as it was before, readable only by you. A copy older than 30 days goes when the next one is made |
 | `~/.omega/browser-profiles/<profile>.json` | `omega chat` with `browser.profile` set, when the session ends, and `/browser profile save` | The saved browser login: cookies and local storage, readable only by you. Treat it as a secret. `/browser profile clear` deletes it and leaves `<profile>.cleared`, an id that stops an open chat from saving the old login again. `<profile>.json.lock` is there while a change runs. See [`browser.profile`](../chat/customize.md) |
 | `~/.omega/tui-preferences.json`, `~/.omega/tui-keymap.json`, `~/.omega/chat-first-touch-hints.json`, `~/.omega/notify-settings.json` | full-screen `omega chat` | Display settings and the saved chat auto-compaction preference, key bindings, which first-use hints were shown, and notification settings. A notification-settings file that does not parse is moved to `notify-settings.json.corrupt-<time>` |
+| `~/.omega/user-memory.json` | `omega chat --user <id>` | Cross-project personal facts saved at user scope when `--user` is set, readable only by you |
 | `~/.omega/rules/rules.json`, `~/.omega/rules/rules.json.key` | `omega chat`, when you tell it how to work from now on | Your rules for every chat and for single projects, encrypted, and the key beside it, readable only by you. `/memory` in a chat shows them and takes one away |
 | `~/.omega/chat-folders/` | `omega chat` | One small file per folder in which you started a chat, with the path of the folder. The list of chats finds the chats of your other folders with it |
 | `~/.omega/chat-answers/` | `omega chat`, when you answer a permission question for the whole chat | One small signed file per chat with the scripts and tools of the project and the folders for edits that you allowed in it, so that they still hold when you open that chat again. One that was not used for 30 days is deleted |
@@ -321,7 +322,7 @@ Chat, shared-store recall and code-worker forge embeddings have different consen
 
 <details><summary>Source</summary>
 
-The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:738-767`, `packages/cli/src/chat/backend-resolution.ts:243-252`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:37`, `packages/cli/src/chat/vertex-backend.ts:107`, `packages/cli/src/chat/vertex-backend.ts:116`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:1020`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:173-190`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:64-70`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:118-121`, `packages/cli/src/model-resolver.ts:202-212`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:218-395`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
+The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:741-770`, `packages/cli/src/chat/backend-resolution.ts:243-252`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:37`, `packages/cli/src/chat/vertex-backend.ts:107`, `packages/cli/src/chat/vertex-backend.ts:116`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:1020`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:173-190`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:64-70`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:118-121`, `packages/cli/src/model-resolver.ts:202-212`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:218-395`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
 
 </details>
 

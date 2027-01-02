@@ -403,8 +403,19 @@ export interface DiffSummary {
 }
 
 /** Strip a `a/` or `b/` prefix and surrounding quotes from a diff path. */
+function detachShortString(value: string): string {
+  const len = value.length;
+  if (len < 13) return value;
+  if (len <= 512) {
+    const codes = new Array<number>(len);
+    for (let i = 0; i < len; i += 1) codes[i] = value.charCodeAt(i);
+    return String.fromCharCode(...codes);
+  }
+  return Buffer.from(value, "utf16le").toString("utf16le");
+}
+
 function stripDiffPath(raw: string): string {
-  return raw.trim().replace(/^"(.*)"$/, "$1").replace(/^[ab]\//, "");
+  return detachShortString(raw.trim().replace(/^"(.*)"$/, "$1").replace(/^[ab]\//, ""));
 }
 
 /**

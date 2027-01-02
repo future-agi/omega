@@ -19,7 +19,14 @@ import {
 } from "../../society/member-watch.js";
 import type { SocietyMemberWorktree, SocietyTree } from "../../society/contract.js";
 import { BoardJobs } from "./board-jobs.js";
-import { TeamFeed, type BoardHandoffEntry, type TeamMessage, type TeamParty } from "./team-feed.js";
+import {
+  classifyBoardPostTag,
+  SWARM_BOARD_RING_CAPACITY,
+  TeamFeed,
+  type BoardHandoffEntry,
+  type TeamMessage,
+  type TeamParty,
+} from "./team-feed.js";
 import { helperName, jobName, nameKey, roleOfId, taskName } from "./team-names.js";
 import { ownField } from "../../own-fields.js";
 import { agentsWished } from "../approval-orchestration.js";
@@ -170,6 +177,12 @@ export interface TeamHelper {
   /** What the provider reported for its requests; undefined until the first report. */
   tokens?: TeamTokens;
   model?: string;
+  /** Optional reasoning effort level from per-worker routing (`low`, `medium`, `high`, `xhigh`, `max`, etc.). */
+  effort?: string;
+  /** Optional parent agent id when delegated recursively under another helper. */
+  parentId?: string;
+  /** Optional explicit nesting depth (0 = coordinator/root, 1 = sub-agent, 2 = sub-sub-agent, ...). */
+  depth?: number;
   /** All of its result, when its run handed it over. */
   whole?: string;
   /** Its request to the model is open: since when, or when the last words of the answer came. */
@@ -292,6 +305,7 @@ export class TeamBoardModel {
   readonly feed = new TeamFeed();
   /** Bounded live inter-agent board findings & handoffs (deduplicated across SocietyBoardEvent and SocietyTree.messages). */
   readonly boardFeed: BoardHandoffEntry[] = [];
+  private boardSeq = 0;
   private readonly seenBoardEntries = new Set<string>();
   /** The teams right below Omega. */
   readonly roots: TeamGroup[] = [];
@@ -549,7 +563,9 @@ export class TeamBoardModel {
     if (content.length === 0) return;
     const from = input.from.trim() || "agent";
     const to = (input.to?.trim() ?? "") || "board";
-    const kind = input.kind ?? (to.toLowerCase() === "board" || to.toLowerCase() === "all" ? "finding" : "handoff");
+    const kind =
+      input.kind ??
+      (to.toLowerCase() === "board" || to.toLowerCase() === "all" ? "finding" : "handoff");
     this.recordBoardHandoff({
       at: input.at ?? Date.now(),
       kind,
@@ -571,7 +587,11 @@ export class TeamBoardModel {
     if (direct !== undefined) return direct;
     const lower = ref.toLowerCase();
     for (const helper of this.helpers.values()) {
-      if (helper.memberId.toLowerCase() === lower || helper.partId?.toLowerCase() === lower || helper.name.toLowerCase() === lower) {
+      if (
+        helper.memberId.toLowerCase() === lower ||
+        helper.partId?.toLowerCase() === lower ||
+        helper.name.toLowerCase() === lower
+      ) {
         return helper;
       }
     }
@@ -599,18 +619,23 @@ export class TeamBoardModel {
     }
 
     this.version += 1;
+    this.boardSeq += 1;
+    const tag = classifyBoardPostTag({ kind: input.kind, content: cleanContent });
     const entry: BoardHandoffEntry = {
-      no: this.boardFeed.length + 1,
+      no: this.boardSeq,
       at: input.at,
       kind: input.kind,
       from: cleanFrom,
       to: cleanTo,
       content: cleanContent,
-      ...(input.topic !== undefined && input.topic.length > 0 ? { topic: teamRow(input.topic, 64) } : {}),
+      ...(input.topic !== undefined && input.topic.length > 0
+        ? { topic: teamRow(input.topic, 64) }
+        : {}),
+      ...(tag !== undefined ? { tag } : {}),
     };
     this.boardFeed.push(entry);
-    if (this.boardFeed.length > 200) {
-      this.boardFeed.splice(0, this.boardFeed.length - 200);
+    if (this.boardFeed.length > SWARM_BOARD_RING_CAPACITY) {
+      this.boardFeed.splice(0, this.boardFeed.length - SWARM_BOARD_RING_CAPACITY);
     }
 
     const fromHelper = this.findHelperByLabel(cleanFrom);
@@ -618,13 +643,19 @@ export class TeamBoardModel {
       fromHelper.heardAt = Math.max(fromHelper.heardAt, input.at);
       fromHelper.finding = cleanContent;
     }
-    const toHelper = cleanTo.toLowerCase() === "board" ? undefined : this.findHelperByLabel(cleanTo);
+    const toHelper =
+      cleanTo.toLowerCase() === "board" ? undefined : this.findHelperByLabel(cleanTo);
     const fromParty = fromHelper?.id ?? cleanFrom;
     const toParty = toHelper?.id ?? cleanTo;
     if (fromHelper === undefined && !this.strangers.has(fromParty)) {
       this.strangers.set(fromParty, cleanFrom);
     }
-    if (toHelper === undefined && toParty !== "you" && toParty !== "omega" && !this.strangers.has(toParty)) {
+    if (
+      toHelper === undefined &&
+      toParty !== "you" &&
+      toParty !== "omega" &&
+      !this.strangers.has(toParty)
+    ) {
       this.strangers.set(toParty, cleanTo);
     }
     this.feed.add({
@@ -671,7 +702,12 @@ export class TeamBoardModel {
         return;
       case "agent.task.delegated":
         // Without a helper it only says that a team got its order.
-        if (memberId !== undefined)
+        if (memberId !== undefined) {
+          const rawDepth: unknown = ownField(data, "depth");
+          const depth =
+            typeof rawDepth === "number" && Number.isFinite(rawDepth) && rawDepth >= 0
+              ? Math.floor(rawDepth)
+              : undefined;
           this.handOver(
             event,
             at,
@@ -681,13 +717,24 @@ export class TeamBoardModel {
             text("objective") ?? "",
             text("role"),
             lane,
+            {
+              model: text("model"),
+              effort: text("effort") ?? text("reasoningEffort"),
+              parentId: text("parentId") ?? text("parentMemberId") ?? text("parentAgentId"),
+              depth,
+            },
           );
+        }
         return;
       case "agent.task.progress": {
         const row =
           memberId === undefined ? undefined : this.openRow(event, memberId, text("subtaskId"));
         if (row !== undefined) {
           row.heardAt = Math.max(row.heardAt, at);
+          const model = text("model");
+          if (model !== undefined) row.model = model;
+          const effort = text("effort") ?? text("reasoningEffort");
+          if (effort !== undefined) row.effort = effort;
           const line = progressActivity(text("text") ?? text("detail") ?? text("line"));
           if (line !== undefined) row.activity = { text: line, at };
         }
@@ -730,7 +777,8 @@ export class TeamBoardModel {
           text("agentId") ??
           "agent";
         const defaultTo = event.kind === "board.finding" ? "board" : (text("channel") ?? "board");
-        const to = text("to") ?? text("recipient") ?? text("target") ?? text("channel") ?? defaultTo;
+        const to =
+          text("to") ?? text("recipient") ?? text("target") ?? text("channel") ?? defaultTo;
         const content =
           text("content") ??
           text("text") ??
@@ -742,7 +790,9 @@ export class TeamBoardModel {
         const topic = text("topic") ?? text("key");
         if (content !== undefined) {
           const kind =
-            event.kind === "board.finding" || to.toLowerCase() === "board" || to.toLowerCase() === "all"
+            event.kind === "board.finding" ||
+            to.toLowerCase() === "board" ||
+            to.toLowerCase() === "all"
               ? "finding"
               : "handoff";
           this.recordBoardHandoff({
@@ -1284,6 +1334,20 @@ export class TeamBoardModel {
             "",
             agent.label === agent.id ? undefined : agent.label,
           );
+        const agentModel: unknown = ownField(agent, "model");
+        if (typeof agentModel === "string" && agentModel.trim() !== "")
+          row.model = agentModel.trim();
+        const agentEffort: unknown =
+          ownField(agent, "effort") ?? ownField(agent, "reasoningEffort");
+        if (typeof agentEffort === "string" && agentEffort.trim() !== "")
+          row.effort = agentEffort.trim();
+        const agentParent: unknown =
+          ownField(agent, "parentId") ?? ownField(agent, "parentAgentId");
+        if (typeof agentParent === "string" && agentParent.trim() !== "")
+          row.parentId = agentParent.trim();
+        const agentDepth: unknown = ownField(agent, "depth");
+        if (typeof agentDepth === "number" && Number.isFinite(agentDepth) && agentDepth >= 0)
+          row.depth = Math.floor(agentDepth);
         if (agent.activity !== undefined)
           row.says = teamRow(firstSentence(agent.activity), LINE_CHARS);
         else if (agent.lastTool !== undefined && agent.lastTool.length > 0)
@@ -1310,11 +1374,13 @@ export class TeamBoardModel {
       for (const msg of tree.messages) {
         if (typeof msg.content !== "string" || msg.content.trim().length === 0) continue;
         const to = typeof msg.to === "string" && msg.to.trim().length > 0 ? msg.to.trim() : "board";
-        const kind = to.toLowerCase() === "board" || to.toLowerCase() === "all" ? "finding" : "handoff";
+        const kind =
+          to.toLowerCase() === "board" || to.toLowerCase() === "all" ? "finding" : "handoff";
         this.recordBoardHandoff({
           at: typeof msg.at === "number" && Number.isFinite(msg.at) ? msg.at : at,
           kind,
-          from: typeof msg.from === "string" && msg.from.trim().length > 0 ? msg.from.trim() : "agent",
+          from:
+            typeof msg.from === "string" && msg.from.trim().length > 0 ? msg.from.trim() : "agent",
           to,
           content: msg.content,
         });
@@ -1378,8 +1444,15 @@ export class TeamBoardModel {
     const key = `${runId} ${nodeId}`;
     const known = this.groups.get(key);
     if (known !== undefined) return known;
+    const parentHelper =
+      !again &&
+      parentNodeId !== undefined &&
+      parentNodeId !== nodeId &&
+      !this.groups.has(`${runId} ${parentNodeId}`)
+        ? this.findHelperByLabel(parentNodeId)
+        : undefined;
     const above =
-      parentNodeId === undefined || parentNodeId === nodeId
+      parentNodeId === undefined || parentNodeId === nodeId || parentHelper !== undefined
         ? undefined
         : this.groupFor(runId, parentNodeId, at);
     const before = again ? above : undefined;
@@ -1395,9 +1468,10 @@ export class TeamBoardModel {
     }
     const way = this.runWays.get(runId);
     const of =
-      lane === undefined || parent !== undefined
+      parentHelper ??
+      (lane === undefined || parent !== undefined
         ? undefined
-        : this.newest.get(rowKey(BACKGROUND, BACKGROUND, lane, undefined));
+        : this.newest.get(rowKey(BACKGROUND, BACKGROUND, lane, undefined)));
     const siblings = parent?.teams ?? of?.teams ?? this.roots;
     const isFor = teamRow(purposeOf(about), LINE_CHARS);
     const job: LaneGroup | undefined =
@@ -1496,6 +1570,12 @@ export class TeamBoardModel {
     objective: string,
     role: string | undefined,
     lane: string | undefined,
+    meta?: {
+      readonly model?: string | undefined;
+      readonly effort?: string | undefined;
+      readonly parentId?: string | undefined;
+      readonly depth?: number | undefined;
+    },
   ): void {
     const group = this.groupFor(event.runId, event.nodeId, at, undefined, "", false, lane);
     const plan = this.plans.get(event.runId);
@@ -1504,7 +1584,14 @@ export class TeamBoardModel {
     if (plan === undefined) this.early.set(event.runId, begun);
     const key = rowKey(event.runId, event.nodeId, memberId, partId);
     this.give(key, group, at, { memberId, partId, taskId, objective, role, lane });
-    this.counted(this.newest.get(key));
+    const row = this.newest.get(key);
+    if (row !== undefined && meta !== undefined) {
+      if (meta.model !== undefined) row.model = meta.model;
+      if (meta.effort !== undefined) row.effort = meta.effort;
+      if (meta.parentId !== undefined) row.parentId = meta.parentId;
+      if (meta.depth !== undefined) row.depth = meta.depth;
+    }
+    this.counted(row);
   }
 
   /** A task is given to a helper: a new row, or the row of its last try when that gave nothing. */
@@ -2138,7 +2225,8 @@ export function hasBegun(helper: TeamHelper): boolean {
  * still (society/person-wait.ts), so nothing is counted down, and it has the rest of its time after your answer.
  */
 export function endsIn(helper: TeamHelper, now: number): number | undefined {
-  if (helper.end !== undefined || helper.needs !== undefined || helper.asks !== undefined) return undefined;
+  if (helper.end !== undefined || helper.needs !== undefined || helper.asks !== undefined)
+    return undefined;
   const never = Number.POSITIVE_INFINITY;
   const { helperLimitMs = never, endsAt = never, hasWaited } = helper.team;
   const from = helper.triedAt ?? helper.handedAt;

@@ -9,8 +9,12 @@ import {
   INPUT_HISTORY_MAX_FILE_BYTES,
   memoryTuiInputHistoryStore,
   parseInputHistoryJsonl,
+  scrubInputHistoryFile,
   tuiInputHistoryFilePath,
 } from "./input-history-store.js";
+import { InMemoryMemoryStore } from "@omega/core";
+import { forgetUserFactsReport, rememberVerifiedUserFact } from "../memory-operator.js";
+import { erasePastTurns, withConfirmedForgetPromptScrub } from "../past-turns-erasure.js";
 
 describe("tuiInputHistoryFilePath (W1-13)", () => {
   it("lives in the Omega home dir and honors OMEGA_HOME", () => {
@@ -249,4 +253,225 @@ describe("memoryTuiInputHistoryStore", () => {
     store.append("also kept");
     expect(store.load()).toEqual(["kept", "also kept"]);
   });
+});
+
+describe("confirmed /forget scrubs ~/.omega/chat-input-history.jsonl to zero plaintext bytes", () => {
+  it("scrubInputHistoryFile and confirmed forgetUserFactsReport leave 0 plaintext bytes of remembered fact and /forget command", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-hist-forget-"));
+    try {
+      const omegaHome = path.join(dir, "omega-home");
+      const env = { ...process.env, OMEGA_HOME: omegaHome } as NodeJS.ProcessEnv;
+      const histFile = tuiInputHistoryFilePath(env);
+      const store = fileTuiInputHistoryStore(histFile);
+      const fact = "My favorite sailboat name is lagoon-7Q48.";
+      store.append("unrelated previous prompt");
+      store.append(`/remember ${fact}`);
+      store.append("What is my favorite sailboat name?");
+      store.append("/forget lagoon-7Q48");
+
+      const memory = new InMemoryMemoryStore();
+      const scope = { projectId: "proj-sailboat", sessionId: "sess-1", agentId: "omega-chat" };
+      await rememberVerifiedUserFact(memory, fact, scope, "slash");
+
+      const report = await forgetUserFactsReport(memory, "lagoon-7Q48", scope);
+      expect(report.erased).toHaveLength(1);
+      expect(report.erased[0]!.verified).toBe(true);
+      const turns = withConfirmedForgetPromptScrub("lagoon-7Q48", () =>
+        erasePastTurns(
+          { userId: undefined, workspaceRoot: dir, env, files: [] },
+          () => false,
+          report.erased.map((e) => e.content),
+        ),
+      );
+      expect(turns.lines).toEqual([]);
+      expect(turns.isClean).toBe(true);
+
+      const rawBytes = readFileSync(histFile, "utf8");
+      expect(rawBytes).not.toContain("lagoon-7Q48");
+      expect(rawBytes).not.toContain("/forget lagoon-7Q48");
+      // Unrelated history entries stay intact and readable!
+      const remaining = fileTuiInputHistoryStore(histFile).load();
+      expect(remaining).toContain("unrelated previous prompt");
+      expect(remaining).toContain("What is my favorite sailboat name?");
+      expect(remaining.some((line) => line.includes("lagoon-7Q48"))).toBe(false);
+
+      // Direct unit check on scrubInputHistoryFile idempotency
+      expect(scrubInputHistoryFile(histFile, [fact], "lagoon-7Q48").scrubbed).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["second-person recall paraphrase", "Your favorite sailboat name is lagoon-7Q48."],
+    ["exact first-person recall", "My favorite sailboat name is lagoon-7Q48."],
+  ])(
+    "3-session live controller confirmed /forget (%s) leaves 0 plaintext bytes across home+project, emits 0 false shared-session warnings, and keeps unrelated sessions byte-identical",
+    async (_label, assistantRecallReply) => {
+      const { createLiveTuiController } = await import("./live-controller.js");
+      const { CHAT_AGENT_ID } = await import("../chat-agent-id.js");
+      const { mkdirSync, readdirSync, statSync } = await import("node:fs");
+
+      const root = mkdtempSync(path.join(tmpdir(), "omega-forget-3sess-"));
+      try {
+        const omegaHome = path.join(root, "home");
+        const workspaceRoot = path.join(root, "project");
+        mkdirSync(omegaHome, { recursive: true });
+        mkdirSync(workspaceRoot, { recursive: true });
+        const omegaBrain = path.join(root, "brain");
+        mkdirSync(omegaBrain, { recursive: true });
+        const env = { ...process.env, OMEGA_HOME: omegaHome, OMEGA_BRAIN_DIR: omegaBrain } as NodeJS.ProcessEnv;
+
+        const fact = "My favorite sailboat name is lagoon-7Q48.";
+
+        const makeProvider = (replyFn: (systemAndUser: string) => string) => ({
+          id: "openrouter:openai/gpt-4o-mini",
+          supports: ["text" as const],
+          async generate(req: { readonly messages: readonly { readonly content: unknown }[] }) {
+            const joined = req.messages.map((m) => String(m.content)).join("\n");
+            return { content: replyFn(joined) };
+          },
+        });
+
+        const runController = async (
+          provider: ReturnType<typeof makeProvider>,
+          fn: (ctx: {
+            ctrl: ReturnType<typeof createLiveTuiController>;
+            messages: { role: string; text: string }[];
+            waitAssistant: (needle: string) => Promise<void>;
+          }) => Promise<void>,
+        ) => {
+          const messages: { role: string; text: string }[] = [];
+          const deltas: string[] = [];
+          const ctrl = createLiveTuiController({
+            args: ["--backend", "openrouter", "--model", "openai/gpt-4o-mini", "--trust-directory", "trusted"],
+            workspaceRoot,
+            io: {
+              env,
+              workspace: workspaceRoot,
+              provider: provider as never,
+              stdin: process.stdin,
+              stdout: process.stdout,
+              stderr: process.stderr,
+            } as never,
+          });
+          await ctrl.start({
+            onMessage: (m) => messages.push({ role: m.role, text: m.text }),
+            onStreamDelta: (d) => deltas.push(d),
+            onStreamEnd: () => undefined,
+            onTool: () => undefined,
+            onThinking: () => undefined,
+            onStatus: () => undefined,
+            onApproval: (req) => ctrl.resolveApproval(req.id, "once"),
+            onModelOptions: () => undefined,
+            onExit: () => undefined,
+          });
+          ctrl.setWorkflowMode?.("direct");
+          const waitAssistant = async (needle: string) => {
+            const deadline = Date.now() + 15_000;
+            while (Date.now() < deadline) {
+              const all = [deltas.join(""), ...messages.filter((m) => m.role === "assistant").map((m) => m.text)].join("\n");
+              if (all.includes(needle)) return;
+              await new Promise((r) => setTimeout(r, 25));
+            }
+            throw new Error(`Timed out waiting for assistant text containing: ${needle}`);
+          };
+          try {
+            await fn({ ctrl, messages, waitAssistant });
+          } finally {
+            await ctrl.shutdown?.();
+          }
+          return { messages };
+        };
+
+        // Session 0: unrelated chat (must remain 100% byte-identical!)
+        await runController(
+          makeProvider(() => "Copper record noted cleanly."),
+          async ({ ctrl, waitAssistant }) => {
+            ctrl.submit("Keep track of the copper ledger.");
+            await waitAssistant("Copper record noted cleanly.");
+          },
+        );
+        const recDir = path.join(workspaceRoot, ".omega", "chat-sessions.v2", "records");
+        const unrelatedFiles = readdirSync(recDir).filter((f) => f.endsWith(".json"));
+        expect(unrelatedFiles.length).toBeGreaterThanOrEqual(1);
+        const unrelatedPath = path.join(recDir, unrelatedFiles[0]!);
+        const unrelatedBefore = readFileSync(unrelatedPath);
+
+        // Session 1: /remember fact
+        await runController(
+          makeProvider(() => "Acknowledged."),
+          async ({ ctrl }) => {
+            const saved = await ctrl.rememberUserFact!(fact);
+            expect(saved.ok).toBe(true);
+            fileTuiInputHistoryStore(tuiInputHistoryFilePath(env)).append(`/remember ${fact}`);
+          },
+        );
+
+        // Session 2: ask -> assistant recalls canary -> confirmed /forget -> zero false multi-window warning!
+        let sawCanaryInSession2 = false;
+        const sess2 = await runController(
+          makeProvider((joined) => {
+            if (joined.includes("lagoon-7Q48")) {
+              sawCanaryInSession2 = true;
+              return assistantRecallReply;
+            }
+            return "I do not know.";
+          }),
+          async ({ ctrl, waitAssistant }) => {
+            ctrl.submit("What is my favorite sailboat name?");
+            await waitAssistant("lagoon-7Q48");
+            expect(sawCanaryInSession2).toBe(true);
+            fileTuiInputHistoryStore(tuiInputHistoryFilePath(env)).append("/forget lagoon-7Q48");
+            const erased = await ctrl.forgetUserFact!("lagoon-7Q48");
+            expect(erased).toHaveLength(1);
+            expect(erased[0]!.verified).toBe(true);
+          },
+        );
+        expect(
+          sess2.messages.some((m) => /another window is also saving/iu.test(m.text)),
+          `Unexpected shared-session warning: ${sess2.messages.map((m) => m.text).join(" | ")}`,
+        ).toBe(false);
+
+        // Session 3: ask again -> canary MUST NOT be sent!
+        let sawCanaryInSession3 = false;
+        await runController(
+          makeProvider((joined) => {
+            if (joined.includes("lagoon-7Q48")) sawCanaryInSession3 = true;
+            return "I have no record of a sailboat name.";
+          }),
+          async ({ ctrl, waitAssistant }) => {
+            ctrl.submit("What is my favorite sailboat name?");
+            await waitAssistant("no record of a sailboat name");
+          },
+        );
+        expect(sawCanaryInSession3).toBe(false);
+
+        // Unrelated Session 0 file is 100% byte-identical!
+        expect(Buffer.compare(readFileSync(unrelatedPath), unrelatedBefore)).toBe(0);
+
+        // Scan EVERY regular file in BOTH omegaHome and workspaceRoot: ZERO plaintext bytes of lagoon-7Q48!
+        const leaked: string[] = [];
+        const walk = (dirPath: string) => {
+          for (const entry of readdirSync(dirPath)) {
+            const full = path.join(dirPath, entry);
+            const st = statSync(full);
+            if (st.isDirectory()) walk(full);
+            else if (st.isFile()) {
+              if (readFileSync(full).includes(Buffer.from("lagoon-7Q48", "utf8"))) {
+                leaked.push(full);
+              }
+            }
+          }
+        };
+        walk(omegaHome);
+        walk(workspaceRoot);
+        expect(leaked, `Plaintext leaked in: ${leaked.join(", ")}`).toEqual([]);
+        void CHAT_AGENT_ID;
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+    45_000,
+  );
 });

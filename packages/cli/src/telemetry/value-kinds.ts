@@ -120,7 +120,7 @@ export const KNOWN_CHAT_COMMANDS: ReadonlySet<string> = new Set(
   import indicator init insights install-github-app install-slack-app instructions ios keybindings keymap keys language last last-reply
   learn learned left limits links lint load loading login logout loop ls m1 m1-blockers m1-progress m1-release map map-refresh manage mcp memories
   memory mention menu merge-task message-box messaging messaging-setup messaging-status migrate mobile mode model models modelswitch
-  motion new next next-step notifications notify-status now offload onboard onboarding output-style overview parity passes
+  motion mouse new next next-step notifications notify-status now offload onboard onboarding output-style overview parity passes
   paste pause perm-profile permission-mode permission-profile permissions personality pin plan platforms plugin plugins pool
   powerup pr pr-comments pr_comments presence privacy privacy-settings proactive processes profile profiles progress project-instructions
   prompts provider providers ps q queue queued quickstart quit radio raw rc read-only readiness readonly realtime recall

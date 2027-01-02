@@ -9,10 +9,10 @@
  * gap. It scores the producer's output against a HELD-OUT REFERENCE the producer can neither see nor write —
  * a grader reward written on the host AFTER the solve, a gold answer kept outside the solver's sandbox. The
  * reference is loaded HERE, inside the gate, and is NEVER handed to the producer, so independence is STRUCTURAL,
- * not a promise. (This is the GAIA/QA analog of the held-out Terminal-Bench reward in examples/rsi/framework-rsi.mjs.)
+ * not a promise. (This is the question-answering analog of the held-out reward in examples/rsi/framework-rsi.mjs.)
  *
  * It is GRADER-AGNOSTIC: both the comparison ({@link HeldOutScorer}) and the reference ({@link HeldOutSource})
- * are injected. The SAME gate serves Terminal-Bench (held-out numeric reward), GAIA (held-out gold answer +
+ * are injected. The SAME gate serves coding tasks (held-out numeric reward), question answering (held-out gold answer +
  * the benchmark's own scorer), and anything else with a withheld certificate. The module encodes NO task and
  * NO benchmark — that satisfies the no-hardcoding law (a per-task probe would fail the next task class).
  *
@@ -44,7 +44,7 @@ export interface HeldOutScore {
 /**
  * Compare a producer OUTPUT to the held-out REFERENCE → a {@link HeldOutScore}. Pure and deterministic; holds
  * NO task knowledge (it normalizes/compares, it does not know the answer). Benchmark-canonical scorers (e.g.
- * GAIA's `question_scorer`) are vendored verbatim and injected here — never re-derived from memory.
+ * a benchmark's own scorer) are vendored verbatim and injected here — never re-derived from memory.
  */
 export type HeldOutScorer = (output: string, reference: HeldOutReference) => HeldOutScore;
 
@@ -113,8 +113,8 @@ export function rewardThresholdScorer(threshold = 1): HeldOutScorer {
 }
 
 /**
- * GENERAL normalized exact-match for short answers (GAIA/QA-shaped). This is a SENSIBLE DEFAULT, not a
- * benchmark-canonical scorer — vendor those (e.g. GAIA `question_scorer`) verbatim and inject them instead.
+ * GENERAL normalized exact-match for short answers (question-answering shaped). This is a SENSIBLE DEFAULT, not a
+ * benchmark-canonical scorer — vendor those (its published scorer) verbatim and inject them instead.
  * Default normalization: trim, collapse internal whitespace, case-fold, strip surrounding punctuation.
  */
 export function normalizedExactMatchScorer(options?: { readonly normalize?: (s: string) => string }): HeldOutScorer {
@@ -140,7 +140,7 @@ export function defaultNormalize(s: string): string {
 }
 
 /**
- * Parse a Terminal-Bench host-side `result.json` into a held-out reward reference (the framework-rsi.mjs path:
+ * Parse a host-side `result.json` into a held-out reward reference (the framework-rsi.mjs path:
  * `verifier_result.rewards.reward`). Pure — the FILE READ is the caller's (host-side, outside the sandbox), so
  * core stays fs-free and the reference stays producer-inaccessible.
  */

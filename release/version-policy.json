@@ -67,12 +67,7 @@
         "to": "minor",
         "decided": "2026-12-14"
       }
-    ],
-    "stayOnMinorLine": {
-      "line": "1.17",
-      "decided": "2026-12-30",
-      "note": "Owner decision: keep rapid 1.17.y releases incrementing patch y for non-breaking additive changes until ready to cut 1.18.0. Breaking changes to stable items still strictly require a major release."
-    }
+    ]
   },
   "releases": [
     {
@@ -309,6 +304,11 @@
       "version": "1.17.5",
       "date": "2027-01-01",
       "commit": "1e31c87ac546a2de6494d7c97366d65c707bb8e1"
+    },
+    {
+      "version": "1.17.6",
+      "date": "2027-01-01",
+      "commit": "18dc52c4be5f1daab8181927849f65208ecc06bd"
     }
   ]
 }

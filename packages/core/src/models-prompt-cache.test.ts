@@ -525,3 +525,45 @@ describe("Chat Completions prompt_cache_key compatibility (Google Gemini & stric
     expect(bodies[0]?.prompt_cache_key).toBe("omega-sess-other");
   });
 });
+
+describe("one-shot prompt caching", () => {
+  for (const stream of [false, true]) {
+    it.each(["system-only", "off"] as const)("limits Anthropic markers to %s (stream: " + stream + ")", async (promptCacheMode) => {
+      const { provider, bodies } = fixture("anthropic", true);
+      const input = request({ key: "session", breakpoints: ["system", "tools", "lastMessage"] });
+      await invoke(provider, { ...input, promptCacheMode }, stream);
+      const body = bodies[0]!;
+      expect(JSON.stringify(body.messages)).not.toContain("cache_control");
+      expect(JSON.stringify(body.tools)).not.toContain("cache_control");
+      expect(JSON.stringify(body.system).includes("cache_control")).toBe(promptCacheMode === "system-only");
+      expect(body.metadata).toBeUndefined();
+      await invoke(provider, input, stream);
+      expect(JSON.stringify(bodies[1]!.messages)).toContain("cache_control");
+    });
+
+    it.each(["chat", "responses"] as const)("omits a sticky key for %s (stream: " + stream + ")", async (wire) => {
+      const { provider, bodies } = fixture(wire);
+      await invoke(provider, { ...request({ key: "session" }), promptCacheMode: "off" }, stream);
+      expect(bodies[0]).not.toHaveProperty("prompt_cache_key");
+    });
+  }
+
+  it("does not restore a Responses default key or retention through fallback settings", async () => {
+    const provider = new StructuredResponsesProvider({
+      id: "test", model: "test", baseUrl: "https://model.invalid", cacheSystemInInput: true,
+      defaultPromptCacheKey: "shared", promptCacheRetention: "24h",
+      fetch: async (_url, init) => {
+        expect(new Headers(init?.headers).get("session_id")).toBeNull();
+        expect(String(init?.body)).not.toContain("prompt_cache");
+        return Response.json({ output: [] });
+      }
+    });
+    await provider.generate({ ...request(), promptCacheMode: "off" });
+  });
+
+  it("rejects an invalid mode before dispatch", async () => {
+    const { provider, bodies } = fixture("anthropic", true);
+    await expect(provider.generate({ ...request(), promptCacheMode: "all" as never })).rejects.toThrow(/promptCacheMode/);
+    expect(bodies).toHaveLength(0);
+  });
+});

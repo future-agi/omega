@@ -232,7 +232,7 @@ function scoreLoopRepairQueueWorkerPrompt(
 ): string {
   const attemptFeedbackBridgeHint = terminalBenchScoreLoopAttemptFeedbackBridgeHint(scoreLoopPlan);
   return [
-    `Terminal-Bench score-loop repair item #${item.priority}: ${item.taskId}`,
+    `Score-loop repair item #${item.priority}: ${item.taskId}`,
     `Target: ${scoreLoopPlan.target.presetId} ${scoreLoopPlan.target.metric}`,
     `Score-loop decision: ${scoreLoopPlan.decision.action} (${scoreLoopPlan.decision.blockers.length} blocker${scoreLoopPlan.decision.blockers.length === 1 ? "" : "s"})`,
     `Worker hint: ${item.workerHint}`,
@@ -293,7 +293,7 @@ function scoreLoopRepairQueueWorkerPrompt(
         ? `Harbor repair proof command: ${redactBenchmarkPrivateText(item.harborRepairProofCommand)}`
         : undefined,
     `Lesson: ${redactBenchmarkPrivateText(item.lesson)}`,
-    "Anti-leak requirements: keep exact task instructions, hidden tests, solution files, unredacted terminal transcripts, and benchmark-private content out of global memory and out of any response. Use only the provided task id, evidence refs, and commands unless an operator supplies a reviewed task directory.",
+    "Anti-leak requirements: keep exact task instructions, solution files, unredacted terminal transcripts, and evaluation-only content out of global memory and out of any response. Preserve verification isolation and use only the provided task id, evidence refs, and commands unless an operator supplies a reviewed task directory.",
     "Completion contract: produce safe-integrity repair evidence, pass pristine final validation, keep zero integrity violations, generate Harbor repair proof with --check, capture the patch, and report the resulting artifact refs."
   ].filter((line): line is string => line !== undefined).join("\n");
 }
@@ -484,7 +484,12 @@ function normalizeWorkerIds(workerIds: readonly string[] | undefined): readonly 
 }
 
 function safeId(value: string): string {
-  return value.trim().replace(/[^A-Za-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "") || "item";
+  const normalized = value.trim().replace(/[^A-Za-z0-9_.-]+/g, "-");
+  let start = 0;
+  let end = normalized.length;
+  while (start < end && normalized[start] === "-") start += 1;
+  while (end > start && normalized[end - 1] === "-") end -= 1;
+  return normalized.slice(start, end) || "item";
 }
 
 function safeEvidenceRefs(values: readonly string[]): readonly string[] {

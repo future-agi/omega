@@ -138,7 +138,7 @@ export class ChatScroll {
   private index = new Map<string, number>();
   /** The places of the person's own messages, in order. */
   private own: readonly number[] = [];
-  private readonly heights = new Map<string, { readonly key: string; readonly rows: number; readonly of?: TuiMessage }>();
+  private readonly heights = new Map<string, { readonly key: string; readonly rows: number; readonly of?: WeakRef<TuiMessage> }>();
   private key = "";
   private columns = 80;
   private place: ReadingPlace | undefined;
@@ -194,9 +194,19 @@ export class ChatScroll {
     if (messages === this.messages) return;
     const before = this.messages;
     this.messages = messages;
-    if (firstSaid(before) !== undefined && firstSaid(before) !== firstSaid(messages)) this.beginsAnew(); // another chat
+    if (firstSaid(before) !== undefined && firstSaid(before) !== firstSaid(messages)) { this.beginsAnew(); this.heights.clear(); this.barRows.clear(); } // another chat
     this.index = new Map(messages.map((message, at) => [message.id, at]));
     this.own = messages.flatMap((message, at) => (isOwnMessage(message) ? [at] : []));
+    if (this.heights.size > this.index.size + 64) {
+      for (const id of this.heights.keys()) {
+        if (id !== RUNNING_ANSWER && !this.index.has(id)) this.heights.delete(id);
+      }
+    }
+    if (this.barRows.size > this.index.size + 64) {
+      for (const id of this.barRows.keys()) {
+        if (id !== RUNNING_ANSWER && !this.index.has(id)) this.barRows.delete(id);
+      }
+    }
     const { place } = this;
     if (place === undefined || place.id === RUNNING_ANSWER || this.index.has(place.id)) return;
     // The message is gone (/clear, /rewind, another view): the nearest older one that is still there.
@@ -208,10 +218,10 @@ export class ChatScroll {
   private rowsAt(at: number): number {
     const message = this.messages[at];
     const known = this.heights.get(message?.id ?? RUNNING_ANSWER);
-    if (known?.key === this.key && (known.of === undefined || known.of === message)) return known.rows;
+    if (known?.key === this.key && (known.of === undefined || known.of.deref() === message)) return known.rows;
     if (message === undefined) return 0;
     const rows = estimateMessageLines(message, this.columns);
-    this.heights.set(message.id, { key: this.key, rows, of: message });
+    this.heights.set(message.id, { key: this.key, rows, of: new WeakRef(message) });
     return rows;
   }
 

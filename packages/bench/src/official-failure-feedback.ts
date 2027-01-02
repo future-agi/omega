@@ -261,7 +261,7 @@ export function createTerminalBenchOfficialFailureFeedback(
       rawTrialInstructionImported: false,
       promotionAllowed: false,
       antiLeakNotes: [
-        "Official failure feedback is benchmark-private and never imports exact task instructions, hidden tests, solution files, or raw terminal logs.",
+        "Official failure feedback is benchmark-private and never imports exact task instructions, solution files, or raw terminal logs.",
         "Trial instructions are referenced only through the redacted official evidence object and its instruction hashes.",
         "Signals are review-gated learning inputs for attempt strategy, repair planning, and Harbor repair proof generation."
       ]
@@ -412,7 +412,7 @@ function officialFailureTrialSignal(
     promotionAllowed: false,
     reviewRequired: true,
     suggestedScope: reasons.includes("integrity_violation") || reasons.includes("bridge_retry_integrity_blocked") || reasons.includes("bridge_process_failed") || reasons.includes("bridge_progress_attempt_timeout") ? "procedural-review" : "task-workspace",
-    blockedPromotionTags: ["benchmark-private", "terminal-bench", "raw-task-input", "hidden-tests", "solution-files"]
+    blockedPromotionTags: ["benchmark-private", "private-task", "terminal-bench", "raw-task-input", "hidden-tests", "solution-files"]
   });
   const signalFingerprint = stableFingerprint(shape as JsonValue);
   return cleanObject({

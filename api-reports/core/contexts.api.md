@@ -1948,6 +1948,11 @@ interface ModelProvider {
     readonly toolResultMedia?: readonly Modality[] | undefined;
 }
 
+// @public (undocumented)
+interface ModelProvider {
+    readonly refreshPromptCache?: (request: ModelRequest) => Promise<ModelUsage | undefined>;
+}
+
 // @public
 type ModelProviderBilling = "free" | "paid";
 
@@ -2038,11 +2043,13 @@ interface ModelRequest {
         readonly key?: string;
         readonly breakpoints?: readonly ("system" | "tools" | "lastMessage")[];
     };
+    readonly promptCacheMode?: "system-only" | "off";
     readonly responseFormat?: ModelResponseFormat;
     readonly responsesChain?: {
         readonly previousResponseId?: string;
         readonly newMessagesFrom?: number;
     };
+    readonly thinkingGraceMs?: number;
     readonly toolSearch?: "regex" | "bm25";
 }
 
@@ -2683,6 +2690,8 @@ interface ToolExecutionContext extends RuntimeInvocationContext {
     readonly deadlineAtMs?: number;
     readonly emitMedia?: (parts: readonly ContentPart[]) => ToolMediaEmissionResult;
     readonly learn: (signal: LearningSignal) => Promise<LearningItem | undefined>;
+    // (undocumented)
+    readonly minToolTimeoutMs?: number;
     readonly recallMemory?: AgentMemoryRecall;
     readonly redactToolResultSecrets?: boolean;
     readonly remember: (record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">) => Promise<MemoryRecord>;

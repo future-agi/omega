@@ -5,11 +5,11 @@
 
 Production Omega agent server (omega serve) for a Studio project, and the project bundle, local Docker and control-plane deploy behind omega deploy.
 
-Publication receipt: `@future-agi/omega-agent-server@1.17.5` at `https://registry.npmjs.org/` (2027-01-01T11:21:04.039Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-agent-server@1.17.6` at `https://registry.npmjs.org/` (2027-01-01T15:12:06.680Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-agent-server@1.17.5
+npm install @future-agi/omega-agent-server@1.17.6
 ```
 
 ## Entry points

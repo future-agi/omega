@@ -6,13 +6,13 @@
       "packages/core/src/runtime-tool-result-screen.ts:625-635": [{ "text": "export function projectToolErrorForModel(", "sha": "b49729ad0c5c" }],
       "packages/core/src/runtime.ts:1697-1705": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/runtime.ts:2387": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
-      "packages/core/src/runtime.ts:7278-7308": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "6cb8d2b49e98" }],
-      "packages/core/src/runtime.ts:8724-8734": [{ "text": "};", "sha": "18539033a029" }],
-      "packages/core/src/runtime.ts:8735-8742": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
-      "packages/core/src/tool-guards.ts:78-107": [{ "text": "export function createToolTimeout(toolName: string, timeoutMs: number, parent: AbortSignal | undefined): ToolTimeout {", "sha": "2a344827c369" }],
-      "packages/core/src/tools.ts:787": [{ "text": "timeout = timeoutMs === undefined ? undefined : createToolTimeout(name, timeoutMs, context.signal);", "sha": "6526a6642fe6" }],
-      "packages/core/src/tools.ts:830-841": [{ "text": "const execution = tool.execute(input, execContext);", "sha": "417590beebc3" }],
-      "packages/core/src/tools.ts:943-973": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }]
+      "packages/core/src/runtime.ts:7277-7310": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "ce68cdc9845e" }],
+      "packages/core/src/runtime.ts:8726-8736": [{ "text": "};", "sha": "18539033a029" }],
+      "packages/core/src/runtime.ts:8737-8744": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
+      "packages/core/src/tool-guards.ts:78-107": [{ "text": "*/", "sha": "1f6a1c936416" }],
+      "packages/core/src/tools.ts:787": [{ "text": "const maxTimeoutMs = executionOptions.maxTimeoutMs;", "sha": "c04fa19ebf29" }],
+      "packages/core/src/tools.ts:853-864": [{ "text": "const execution = tool.execute(input, execContext);", "sha": "417590beebc3" }],
+      "packages/core/src/tools.ts:993-1023": [{ "text": "const failed: ToolResult = {", "sha": "52cd060b7c6c" }]
     }
   }
 }

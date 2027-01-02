@@ -86,9 +86,25 @@ export function withoutShownSecrets(
   const before = kept.get(value);
   if (before !== undefined) return before;
   const shown = maskShown(value, paths, false);
-  // A text that is asked for again is asked for soon: the oldest one goes.
-  if (kept.size >= MOST_KEPT) kept.delete(kept.keys().next().value!);
-  kept.set(value, shown);
+  // A text that is asked for again is asked for soon: evict oldest entries to stay within count & char budgets.
+  const entryChars = value.length + shown.length;
+  while (
+    kept.size > 0 &&
+    (kept.size >= MOST_KEPT || shownBeforeChars[paths] + entryChars > MOST_KEPT_CHARS)
+  ) {
+    const oldestKey = kept.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldestVal = kept.get(oldestKey);
+    kept.delete(oldestKey);
+    shownBeforeChars[paths] = Math.max(
+      0,
+      shownBeforeChars[paths] - oldestKey.length - (oldestVal?.length ?? 0),
+    );
+  }
+  if (entryChars <= MOST_KEPT_CHARS) {
+    kept.set(value, shown);
+    shownBeforeChars[paths] += entryChars;
+  }
   return shown;
 }
 
@@ -101,7 +117,9 @@ const shownBefore: Readonly<Record<PathsAre, Map<string, string>>> = {
   shown: new Map(),
   masked: new Map(),
 };
-const MOST_KEPT = 48;
+const shownBeforeChars: Record<PathsAre, number> = { shown: 0, masked: 0 };
+const MOST_KEPT = 16;
+const MOST_KEPT_CHARS = 256_000;
 const SHORTEST_KEPT = 24;
 const LONGEST_KEPT = 64_000;
 

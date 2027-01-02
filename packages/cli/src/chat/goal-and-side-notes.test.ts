@@ -46,3 +46,15 @@ describe("the goal and the side notes of a deleted chat", () => {
     },
   );
 });
+
+describe("goalAndSideNotes with explicitly paused /goal pause", () => {
+  it("recognizes and clears a loop paused via pause()", () => {
+    const loop = createGoalLoop({ resilience: "long-running" });
+    loop.start({ objective: "audit checkpoints", budget: {}, tokensAtStart: 0 });
+    loop.pause();
+    const both = goalAndSideNotes({ goal: undefined, sideNotes: [] }, loop);
+    expect(both.goToo()).toBe("Your goal goes too.");
+    expect(both.forget()?.cleared).toEqual(["goal"]);
+    expect(loop.activeSnapshot()).toBeUndefined();
+  });
+});

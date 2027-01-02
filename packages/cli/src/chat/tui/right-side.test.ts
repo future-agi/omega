@@ -1,3 +1,10 @@
+import {
+  formatModelEffortPill,
+  SWARM_BOARD_RING_CAPACITY,
+  SwarmBoardRingBuffer,
+} from "./team-feed.js";
+import { TeamBoards } from "./team-boards.js";
+import { jobsNow } from "./agent-groups.js";
 import { stripVTControlCharacters } from "node:util";
 import { cellWidth, countWideSigns } from "../cell-width.js";
 import { Terminal } from "@xterm/headless";
@@ -6,7 +13,12 @@ import { type Job, type JobsNow, madeUpJobs, sumOf } from "./agent-groups.js";
 import type { MouseButtonEvent } from "./mouse.js";
 import {
   fittedName,
+  buildSideTree,
+  collectSideBoardMessages,
+  flattenSideTree,
   layOutSide,
+  partitionSideTreeRoots,
+  SIDE_PREVIOUS_AGENTS_KEY,
   paintSide,
   RightSide,
   type SideLayout,
@@ -112,7 +124,7 @@ describe("what stands at the right", () => {
   it("when all have ended it says so, and who failed stands first", async () => {
     const rows = text(await shown(madeUpJobs("all done"), [200, 50]));
     expect(rows).toContain("2 swarms, 1 workflow\nall ended\n");
-    expect(rows).toMatch(/languages +11\/12 done\n  greek +.*failed/u);
+    expect(rows).toMatch(/languages +11\/12 done\n {2}greek +.*failed/u);
   });
 
   it("has no room below 200 columns and 30 rows, and never takes the last column", () => {
@@ -703,5 +715,443 @@ describe("right-side agent row alignment and metadata polish", () => {
     const plainAfter = (await read(fourthAfter.split("\n"), 221)).join("\n");
     expect(plainBefore.indexOf("Alpha")).toBeLessThan(plainBefore.indexOf("Beta"));
     expect(plainAfter.indexOf("Beta")).toBeLessThan(plainAfter.indexOf("Alpha"));
+  });
+});
+
+describe("T3-Code recursive Agent -> Sub-agent -> Sub-sub-agent tree & docked Message Board", () => {
+  function buildThreeLevelSwarm(base = 1_735_600_000_000) {
+    const boards = new TeamBoards(() => ({ text: "Ship v1.18 release", at: base }));
+    boards.messageBegan();
+    let seq = 0;
+    const emit = (
+      nodeId: string,
+      kind: string,
+      metadata: Record<string, unknown>,
+      offsetMs = 0,
+    ) => {
+      seq += 1;
+      boards.event({
+        protocol: "omega-society-tree-event/v0",
+        runId: "v118",
+        nodeId,
+        sequence: seq,
+        timestamp: new Date(base + offsetMs + seq * 10).toISOString(),
+        kind,
+        metadata,
+      } as Parameters<TeamBoards["event"]>[0]);
+    };
+
+    emit("root", "agent.society.expanded", { goal: "Ship v1.18 release" }, 0);
+    emit(
+      "root",
+      "agent.task.delegated",
+      {
+        memberId: "coordinator",
+        subtaskId: "s-coord",
+        role: "coordinator",
+        objective: "Coordinate 3 parallel lanes",
+        model: "anthropic/claude-opus-4-6",
+        effort: "high",
+        depth: 0,
+      },
+      1_000,
+    );
+    emit(
+      "root",
+      "agent.task.delegated",
+      {
+        memberId: "backend",
+        subtaskId: "s-backend",
+        parentId: "coordinator",
+        role: "implementer",
+        objective: "Wire auth API endpoints",
+        model: "claude-sonnet-4-6",
+        effort: "medium",
+        depth: 1,
+      },
+      2_000,
+    );
+    emit(
+      "root",
+      "agent.task.delegated",
+      {
+        memberId: "jwt-fix",
+        subtaskId: "s-jwt",
+        parentId: "backend",
+        role: "worker",
+        objective: "Fix refresh token TTL drift",
+        model: "claude-haiku-4-5",
+        effort: "low",
+        depth: 2,
+      },
+      3_000,
+    );
+    emit(
+      "root",
+      "agent.task.completed",
+      { memberId: "jwt-fix", subtaskId: "s-jwt", ok: true, summary: "Fixed token TTL; 18/18 pass" },
+      41_000,
+    );
+    emit(
+      "root",
+      "agent.task.delegated",
+      {
+        memberId: "db-mig",
+        subtaskId: "s-db",
+        parentId: "backend",
+        role: "worker",
+        objective: "Run drizzle index migration",
+        model: "claude-sonnet-4-6",
+        effort: "medium",
+        depth: 2,
+      },
+      4_000,
+    );
+    emit(
+      "root",
+      "agent.task.progress",
+      { memberId: "db-mig", subtaskId: "s-db", text: "Applying migration 042" },
+      25_000,
+    );
+    emit(
+      "root",
+      "agent.task.delegated",
+      {
+        memberId: "frontend",
+        subtaskId: "s-fe",
+        parentId: "coordinator",
+        role: "implementer",
+        objective: "Polish sidebar tree UX",
+        model: "claude-sonnet-4-6",
+        effort: "medium",
+        depth: 1,
+      },
+      5_000,
+    );
+    emit(
+      "root",
+      "agent.task.delegated",
+      {
+        memberId: "theme-pass",
+        subtaskId: "s-theme",
+        parentId: "frontend",
+        role: "worker",
+        objective: "Check dark and light contrast",
+        model: "claude-haiku-4-5",
+        effort: "low",
+        depth: 2,
+      },
+      6_000,
+    );
+    emit(
+      "root",
+      "agent.task.delegated",
+      {
+        memberId: "ci-check",
+        subtaskId: "s-ci",
+        parentId: "coordinator",
+        role: "verifier",
+        objective: "Verify bundle cap and tests",
+        model: "claude-opus-4-6",
+        effort: "high",
+        depth: 1,
+      },
+      7_000,
+    );
+    emit(
+      "root",
+      "agent.task.completed",
+      {
+        memberId: "ci-check",
+        subtaskId: "s-ci",
+        ok: false,
+        summary: "executor-error:bundle exceeded 14.60 MB",
+      },
+      29_000,
+    );
+
+    const board = boards.running!;
+    board.onMessage({
+      from: "jwt-fix",
+      to: "backend",
+      text: "[done] Token TTL fixed and 18/18 auth tests pass across all token lifetimes",
+      at: base + 42_000,
+    });
+    board.onMessage({
+      from: "db-mig",
+      to: "all",
+      kind: "finding",
+      text: "Migration 042 adds composite index on session_id and expires_at for sub-2ms lookups",
+      at: base + 55_000,
+    });
+    board.onMessage({
+      from: "ci-check",
+      to: "coordinator",
+      text: "[stall] Bundle size hit 14.62 MB due to eager import; awaiting lazy load fix before green light",
+      at: base + 68_000,
+    });
+
+    const now = base + 120_000;
+    return { boards, board, jobs: jobsNow(boards, [], now), now };
+  }
+
+  it("formats model · effort pills cleanly in normal and compact modes", () => {
+    expect(formatModelEffortPill("anthropic/claude-opus-4-6", "high")).toBe("opus-4.6 · high");
+    expect(formatModelEffortPill("claude-sonnet-4-6", "medium", true)).toBe("sonnet·med");
+    expect(formatModelEffortPill("claude-haiku-4-5-20251001", "low")).toBe("haiku-4.5 · low");
+    expect(formatModelEffortPill("openai/gpt-5.4", "xhigh")).toBe("gpt-5.4 · xhigh");
+    expect(formatModelEffortPill(undefined, "high")).toBe("high");
+    expect(formatModelEffortPill("gpt-5.4", undefined)).toBe("gpt-5.4");
+    expect(formatModelEffortPill(undefined, undefined)).toBeUndefined();
+  });
+
+  it("builds 3-level nested dropdown tree with chevrons, descendant counts, model·effort pills, and docked Message Board", () => {
+    const { jobs, now } = buildThreeLevelSwarm();
+    const job = jobs.jobs[0]!;
+    const roots = buildSideTree(job);
+    expect(roots).toHaveLength(1);
+    const coord = roots[0]!;
+    expect(coord.name).toBe("coordinator");
+    expect(coord.descendantCount).toBe(6);
+    expect(coord.urgentDescendant).toBe("failed");
+    expect(coord.model).toBe("anthropic/claude-opus-4-6");
+    expect(coord.effort).toBe("high");
+
+    const backend = coord.children.find((c) => c.name === "backend")!;
+    expect(backend.depth).toBe(1);
+    expect(backend.descendantCount).toBe(2);
+    expect(backend.children.map((c) => c.name)).toEqual(["jwt-fix", "db-mig"]);
+    expect(backend.children[0]!.depth).toBe(2);
+
+    // Flatten expanded vs collapsed backend
+    const expanded = flattenSideTree(roots);
+    expect(expanded).toHaveLength(7);
+    const collapsedBackend = flattenSideTree(roots, new Set([backend.key]));
+    expect(collapsedBackend).toHaveLength(5);
+    expect(collapsedBackend.find((r) => r.node.key === backend.key)?.isCollapsed).toBe(true);
+
+    // Render full sidebar at 240x55 room (48 cols x 55 rows)
+    const { rows } = layOutSide(
+      jobs,
+      { columns: 48, rows: 55 },
+      undefined,
+      new Map(),
+      now,
+      undefined,
+      {
+        collapsed: new Set([backend.key]),
+      },
+    );
+    const renderedText = rows
+      .map((r) =>
+        [
+          ...r.left.map((w) => w.text),
+          r.does?.text ?? "",
+          ...(r.right === undefined ? [] : "text" in r.right ? [r.right.text] : r.right.map((w) => w.text)),
+        ].join(" "),
+      )
+      .join("\n");
+    expect(renderedText).toContain("▾ ");
+    expect(renderedText).toContain("▸ ");
+    expect(renderedText).toContain("@coordinator");
+    expect(renderedText).toContain("@backend");
+    expect(renderedText).toContain("+2");
+    expect(renderedText.split("Message Board")[0] ?? "").not.toContain("@jwt-fix");
+    expect(renderedText).toContain("opus·high");
+    expect(renderedText).toContain("Message Board · 3");
+    expect(renderedText).toContain("[All]");
+    expect(renderedText).toContain("[done]");
+    expect(renderedText).toContain("[finding]");
+    expect(renderedText).toContain("[stall]");
+  });
+
+  it("supports interactive click toggle, Tab focus switch, agent board filter, post expand, and scroll pin on RightSide", () => {
+    const { jobs, now } = buildThreeLevelSwarm();
+    const opened: unknown[] = [];
+    let repaints = 0;
+    const side = new RightSide(() => {
+      repaints += 1;
+    });
+    side.take({
+      current: () => ({ jobs, at: now }),
+      onOpen: (page) => opened.push(page),
+    });
+
+    const blankPicture = Array.from({ length: 55 }, () => "").join("\n");
+    const room = sideRoom(240, 55)!;
+    const painted1 = side.paint(blankPicture, {
+      columns: 240,
+      theme: defaultTuiTheme,
+      isRead: false,
+    });
+    expect(painted1).toContain("@coordinator");
+    expect(painted1).toContain("@jwt-fix");
+    expect(painted1).toContain("Message Board · 3");
+
+    // Keyboard: Space collapses coordinator (first selected node) -> hides all 6 descendants behind +6!
+    expect(side.handleKey({ ch: " " })).toBe(true);
+    expect(repaints).toBeGreaterThan(0);
+    const paintedCollapsed = side.paint(blankPicture, {
+      columns: 240,
+      theme: defaultTuiTheme,
+      isRead: false,
+    });
+    expect(paintedCollapsed).toContain("▸ ");
+    expect(paintedCollapsed).toContain("+6");
+    const treeSectionCollapsed = paintedCollapsed.split("Message Board")[0] ?? "";
+    expect(treeSectionCollapsed).not.toContain("@jwt-fix");
+
+    // Right arrow expands coordinator back
+    expect(side.handleKey({ rightArrow: true })).toBe(true);
+    // Down arrow moves to @backend, f toggles [@backend] board filter!
+    expect(side.handleKey({ downArrow: true })).toBe(true);
+    expect(side.handleKey({ ch: "f" })).toBe(true);
+    expect(side.interactiveState().filterBySelected).toBe(true);
+    const paintedFiltered = side.paint(blankPicture, {
+      columns: 240,
+      theme: defaultTuiTheme,
+      isRead: false,
+    });
+    expect(paintedFiltered).toContain("[@backend]");
+    // Only jwt-fix->backend and db-mig->all (both inside backend subtree!) match -> 2 messages (ci-check excluded!)
+    expect(paintedFiltered).toContain("Message Board · 2");
+
+    // Tab moves focus to Message Board, Up scrolls and unpins auto-follow, End re-pins
+    expect(side.handleKey({ tab: true })).toBe(true);
+    expect(side.interactiveState().focus).toBe("board");
+    expect(side.handleKey({ upArrow: true })).toBe(true);
+    expect(side.interactiveState().boardAutoFollow).toBe(false);
+    expect(side.handleKey({ return: true })).toBe(true);
+    expect(side.interactiveState().expandedPosts.size).toBe(1);
+    expect(side.handleKey({ end: true })).toBe(true);
+    expect(side.interactiveState().boardAutoFollow).toBe(true);
+    expect(room.columns).toBe(48);
+  });
+
+  it("bounds Message Board memory strictly to 200 entries with monotonic sequence numbers", () => {
+    const ring = new SwarmBoardRingBuffer(SWARM_BOARD_RING_CAPACITY);
+    for (let i = 1; i <= 500; i += 1) {
+      ring.push({
+        at: 1_000 + i,
+        kind: i % 3 === 0 ? "finding" : "handoff",
+        from: `worker-${(i % 5) + 1}`,
+        to: "board",
+        content: i % 5 === 0 ? `[done] finished task ${i}` : `update #${i}`,
+      });
+    }
+    expect(ring.size).toBe(200);
+    expect(ring.totalSeen).toBe(500);
+    expect(ring.droppedCount).toBe(300);
+    expect(ring.entries()[0]!.no).toBe(301);
+    expect(ring.entries().at(-1)!.no).toBe(500);
+    expect(ring.entries().at(-1)!.tag).toBe("done");
+
+    const { board, jobs } = buildThreeLevelSwarm();
+    for (let i = 1; i <= 260; i += 1) {
+      board.onMessage({ from: "db-mig", to: "board", text: `checkpoint ${i}`, at: 2_000_000 + i });
+    }
+    expect(board.boardFeed.length).toBeLessThanOrEqual(200);
+    const collected = collectSideBoardMessages(jobs.jobs);
+    expect(collected.length).toBe(200);
+    expect(collected.at(-1)!.no).toBeGreaterThan(260);
+  });
+
+  it("moves terminal top-level subtrees into collapsible Previous agents · N in RightSide and toggles open/closed via Space/click", () => {
+    const base = 1_735_600_000_000;
+    const { boards, board, now } = buildThreeLevelSwarm(base);
+    let seq = 50;
+    const emit = (kind: string, metadata: Record<string, unknown>, offsetMs: number) => {
+      seq += 1;
+      boards.event({
+        protocol: "omega-society-tree-event/v0",
+        runId: "v118",
+        nodeId: "root",
+        sequence: seq,
+        timestamp: new Date(base + offsetMs).toISOString(),
+        kind,
+        metadata,
+      } as Parameters<TeamBoards["event"]>[0]);
+    };
+    emit(
+      "agent.task.delegated",
+      {
+        memberId: "old-audit",
+        subtaskId: "s-old",
+        objective: "Audit old routes",
+        model: "claude-haiku-4-5",
+        effort: "low",
+      },
+      8_000,
+    );
+    emit(
+      "agent.task.completed",
+      { memberId: "old-audit", subtaskId: "s-old", ok: true, summary: "All routes clean" },
+      35_000,
+    );
+    emit(
+      "agent.task.delegated",
+      {
+        memberId: "smoke-run",
+        subtaskId: "s-smoke",
+        objective: "Run smoke suite",
+        model: "claude-opus-4-6",
+        effort: "high",
+      },
+      9_000,
+    );
+    emit(
+      "agent.task.completed",
+      {
+        memberId: "smoke-run",
+        subtaskId: "s-smoke",
+        ok: false,
+        summary: "executor-error:smoke failed",
+      },
+      60_000,
+    );
+    board.onMessage({
+      from: "smoke-run",
+      to: "coordinator",
+      text: "[error] Smoke suite exited 1",
+      at: base + 61_000,
+    });
+
+    const jobs = jobsNow(boards, [], now);
+    const roots = buildSideTree(jobs.jobs[0]!);
+    const part = partitionSideTreeRoots(roots);
+    expect(part.active.map((r) => r.name)).toEqual(["coordinator"]);
+    expect(part.previous.map((r) => r.name)).toEqual(["smoke-run", "old-audit"]);
+    expect(part.previousFailedCount).toBe(1);
+
+    const side = new RightSide(() => {});
+    side.take({ current: () => ({ jobs, at: now }), onOpen: () => {} });
+    const blank = Array.from({ length: 55 }, () => "").join("\n");
+
+    const paintedCollapsed = side.paint(blank, {
+      columns: 240,
+      theme: defaultTuiTheme,
+      isRead: false,
+    });
+    const treeCollapsed = paintedCollapsed.split("Message Board")[0] ?? "";
+    expect(treeCollapsed).toContain("▸ ");
+    expect(treeCollapsed).toContain("Previous agents · 2");
+    expect(treeCollapsed).toContain("1 failed");
+    expect(treeCollapsed).not.toContain("@old-audit");
+    expect(side.interactiveState().previousExpanded).toBe(false);
+
+    // Toggle Previous agents open via toggleNode / Space
+    side.toggleNode(SIDE_PREVIOUS_AGENTS_KEY);
+    expect(side.interactiveState().previousExpanded).toBe(true);
+    const paintedExpanded = side.paint(blank, {
+      columns: 240,
+      theme: defaultTuiTheme,
+      isRead: false,
+    });
+    const treeExpanded = paintedExpanded.split("Message Board")[0] ?? "";
+    expect(treeExpanded).toContain("▾ ");
+    expect(treeExpanded).toContain("Previous agents · 2");
+    expect(treeExpanded).toContain("@smoke-run");
+    expect(treeExpanded).toContain("@old-audit");
+    expect(treeExpanded.indexOf("@smoke-run")).toBeLessThan(treeExpanded.indexOf("@old-audit"));
   });
 });

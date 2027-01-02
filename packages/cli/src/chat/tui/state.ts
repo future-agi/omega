@@ -108,12 +108,124 @@ function nextId(prefix: string): string {
  */
 export const MAX_SETTLED_TOOL_CARD_CHARS = 16_384;
 const SETTLED_TOOL_CARD_HEAD_CHARS = 4_096;
+/** Newest settled tool cards in `TuiAppState.messages` that retain full `MAX_SETTLED_TOOL_CARD_CHARS` output/raw bodies. */
+export const RECENT_FULL_SETTLED_TOOL_CARDS = 24;
+/** Compact preview cap for older settled tool cards so long 100+ turn transcripts stay flat in RAM. */
+const OLDER_SETTLED_TOOL_PREVIEW_CHARS = 512;
+const OLDER_SETTLED_DIFF_HEADER_CHARS = 1_024;
+
+/** Copy a sliced substring into a standalone flat string so V8 can GC the multi-KB parent string. */
+function detachSlicedString(value: string): string {
+  return value.length === 0 ? "" : Buffer.from(value, "utf16le").toString("utf16le");
+}
 
 function capSettledToolText(text: string): string {
   if (text.length <= MAX_SETTLED_TOOL_CARD_CHARS) return text;
   const tailChars = MAX_SETTLED_TOOL_CARD_CHARS - SETTLED_TOOL_CARD_HEAD_CHARS;
   const hiddenChars = text.length - MAX_SETTLED_TOOL_CARD_CHARS;
-  return `${text.slice(0, SETTLED_TOOL_CARD_HEAD_CHARS)}\n…(${hiddenChars} chars truncated)\n${text.slice(-tailChars)}`;
+  const head = detachSlicedString(text.slice(0, SETTLED_TOOL_CARD_HEAD_CHARS));
+  const tail = detachSlicedString(text.slice(-tailChars));
+  return `${head}\n…(${hiddenChars} chars truncated)\n${tail}`;
+}
+
+/** Preserve diff file headers (`diff --git`, `---`, `+++`, `@@`) on old cards so `writerCardDiffs` keeps every touched file. */
+function compactOlderDiffText(text: string): string {
+  if (text.length <= OLDER_SETTLED_DIFF_HEADER_CHARS) return text;
+  const headerLines: string[] = [];
+  let chars = 0;
+  for (const line of text.split("\n")) {
+    if (
+      line.startsWith("diff --git ") ||
+      line.startsWith("--- ") ||
+      line.startsWith("+++ ") ||
+      line.startsWith("@@ ")
+    ) {
+      if (chars + line.length + 1 > OLDER_SETTLED_DIFF_HEADER_CHARS) break;
+      headerLines.push(detachSlicedString(line));
+      chars += line.length + 1;
+    }
+  }
+  if (headerLines.length > 0) {
+    return `${headerLines.join("\n")}\n… (${text.length - chars} chars truncated)`;
+  }
+  return `${detachSlicedString(text.slice(0, OLDER_SETTLED_TOOL_PREVIEW_CHARS))}\n… (${text.length - OLDER_SETTLED_TOOL_PREVIEW_CHARS} chars truncated)`;
+}
+
+function compactOlderToolCard(card: TuiToolCard): TuiToolCard {
+  const outputLimit =
+    card.output !== undefined && looksLikeDiff(card.output)
+      ? OLDER_SETTLED_DIFF_HEADER_CHARS
+      : OLDER_SETTLED_TOOL_PREVIEW_CHARS;
+  const needsOutputCompact = card.output !== undefined && card.output.length > outputLimit + 64;
+  const needsRawCompact = card.raw !== undefined && card.raw.length > 0;
+  if (!needsOutputCompact && !needsRawCompact) return card;
+  const nextRaw = card.raw !== undefined ? "" : undefined;
+  const nextOutput = needsOutputCompact
+    ? looksLikeDiff(card.output!)
+      ? compactOlderDiffText(card.output!)
+      : `${detachSlicedString(card.output!.slice(0, OLDER_SETTLED_TOOL_PREVIEW_CHARS))}\n… (${card.output!.length - OLDER_SETTLED_TOOL_PREVIEW_CHARS} chars truncated)`
+    : card.output;
+  return {
+    ...card,
+    ...(nextOutput !== undefined ? { output: nextOutput } : {}),
+    ...(nextRaw !== undefined ? { raw: nextRaw } : {}),
+  };
+}
+
+/**
+ * Compact heavy `output`/`raw` payloads on settled tool cards older than the newest
+ * {@link RECENT_FULL_SETTLED_TOOL_CARDS}, keeping every `TuiMessage` row, summary, `outputPath`,
+ * and diff filename header intact for `/history`, `/export`, scrollback, and `writerCardDiffs`.
+ */
+function compactOlderToolCardsInMessages(messages: readonly TuiMessage[]): readonly TuiMessage[] {
+  let seenCards = 0;
+  let firstCompactIndex = -1;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const row = messages[i]!;
+    if (row.tool !== undefined) {
+      seenCards += 1;
+      if (seenCards > RECENT_FULL_SETTLED_TOOL_CARDS) {
+        const compacted = compactOlderToolCard(row.tool);
+        if (compacted !== row.tool) {
+          firstCompactIndex = i;
+          break;
+        }
+      }
+    } else if (row.toolGroup !== undefined) {
+      seenCards += row.toolGroup.length;
+      if (seenCards > RECENT_FULL_SETTLED_TOOL_CARDS) {
+        if (row.toolGroup.some((card) => compactOlderToolCard(card) !== card)) {
+          firstCompactIndex = i;
+          break;
+        }
+      }
+    }
+  }
+  if (firstCompactIndex < 0) return messages;
+  const next = messages.slice();
+  let cardsFromEnd = 0;
+  for (let i = next.length - 1; i >= 0; i -= 1) {
+    const row = next[i]!;
+    if (row.tool !== undefined) {
+      cardsFromEnd += 1;
+      if (cardsFromEnd > RECENT_FULL_SETTLED_TOOL_CARDS) {
+        const compacted = compactOlderToolCard(row.tool);
+        if (compacted !== row.tool) next[i] = { ...row, tool: compacted };
+      }
+    } else if (row.toolGroup !== undefined) {
+      let groupChanged = false;
+      const compactedGroup = row.toolGroup.map((card, idx) => {
+        const rankFromEnd = cardsFromEnd + (row.toolGroup!.length - idx);
+        if (rankFromEnd <= RECENT_FULL_SETTLED_TOOL_CARDS) return card;
+        const compacted = compactOlderToolCard(card);
+        if (compacted !== card) groupChanged = true;
+        return compacted;
+      });
+      cardsFromEnd += row.toolGroup.length;
+      if (groupChanged) next[i] = { ...row, toolGroup: compactedGroup };
+    }
+  }
+  return next;
 }
 
 function toolCardFromEvent(tool: TuiTool): TuiToolCard {
@@ -155,7 +267,7 @@ function flushToolRun(state: TuiAppState): Pick<TuiAppState, "messages" | "toolR
       messages.push({ id: nextId("tool"), role: "tool", text: segment.tool.detail ?? "", tool: segment.tool });
     }
   }
-  return { messages, toolRun: [] };
+  return { messages: compactOlderToolCardsInMessages(messages), toolRun: [] };
 }
 
 /** Add a new row. Row ids are render keys, so a row whose id is taken is shown under a free one. */
@@ -520,7 +632,7 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
         const { committed, deliveredPending, queuedTrailing } = partitionTrailingBusyMessages(flushed.messages);
         const trailing = combineTrailing(deliveredPending, queuedTrailing);
         const standalone: TuiMessage = { id: `tool-${eventTool.id}-${eventTool.state}`, role: "tool", text: eventTool.detail ?? "", tool: card };
-        const appended = appendTuiMessage(committed, standalone);
+        const appended = compactOlderToolCardsInMessages(appendTuiMessage(committed, standalone));
         return {
           ...state,
           tools: remaining,

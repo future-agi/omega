@@ -1,6 +1,14 @@
 import { useRef } from "react";
+import type { OmegaBillingBundleStatus, OmegaModelTierBadge } from "@omega/managed-client";
 import type { AuthProviderId, PublicProviderSummary } from "../../../auth/keyring.js";
 import { resolveModelSubscriptionBacking } from "../../../auth/provider-backing.js";
+import {
+  filterModelsByTierBadge,
+  formatBundleStatusChip,
+  formatModelTierBadge,
+  resolveModelTierBadge,
+  resolveModelTierBadgeLabel
+} from "../../../bundle-status.js";
 import type { GatewayCatalogModel } from "../../../gateway-client.js";
 import { rolesOf } from "../theme.js";
 import type { WithTheme } from "../types.js";
@@ -21,6 +29,10 @@ export interface GatewayModelPickerProps extends WithTheme {
   /** The sign-ins of this person, to say which of them pays for a model where it is not the gateway. */
   readonly connectedProviders?: readonly PublicProviderSummary[];
   readonly activeProvider?: AuthProviderId;
+  /** Optional server-provided model tier badge filter. */
+  readonly tierFilter?: OmegaModelTierBadge;
+  /** Optional non-blocking bundle status summary displayed in the picker header. */
+  readonly bundleStatus?: OmegaBillingBundleStatus;
   readonly onSelect: (model: GatewayCatalogModel) => void;
   readonly onCancel?: () => void;
 }
@@ -48,14 +60,19 @@ export function GatewayModelPicker({
   terminalRows,
   connectedProviders,
   activeProvider,
+  tierFilter,
+  bundleStatus,
   onSelect,
   onCancel,
 }: GatewayModelPickerProps) {
   const typed = useRef(initialQuery); // what was typed before the list came goes on
-  const nameOf = namesOfModels(models.map(({ id }) => id));
+  const badgeOf = (model: GatewayCatalogModel): OmegaModelTierBadge | undefined =>
+    resolveModelTierBadge(model.id, model.tierBadge, bundleStatus);
+  const visibleModels = filterModelsByTierBadge(models, tierFilter, badgeOf);
+  const nameOf = namesOfModels(visibleModels.map(({ id }) => id));
   const isNow = ({ id }: GatewayCatalogModel): boolean =>
     currentModel !== undefined && (id === currentModel || id.endsWith(`/${currentModel}`));
-  const rows = models.map((model): PickRow => {
+  const rows = visibleModels.map((model): PickRow => {
     const paidBy =
       connectedProviders === undefined
         ? undefined
@@ -65,7 +82,19 @@ export function GatewayModelPicker({
             connectedProviders,
             activeProvider,
           )?.badge;
-    const more = [paidBy === PAID_BY_THE_GATEWAY ? undefined : paidBy, priceOf(model)]
+    const badge = badgeOf(model);
+    const badgeLabel =
+      badge !== undefined
+        ? formatModelTierBadge(badge, {
+            badgeLabel: resolveModelTierBadgeLabel(model.id, model.tierBadgeLabel, badge, bundleStatus),
+            zdrVerified: model.zdrVerified
+          })
+        : undefined;
+    const more = [
+      badgeLabel,
+      paidBy === PAID_BY_THE_GATEWAY ? undefined : paidBy,
+      priceOf(model)
+    ]
       .filter(Boolean)
       .join(" · ");
     return {
@@ -79,24 +108,41 @@ export function GatewayModelPicker({
         model.provider,
         model.displayName,
         model.description,
+        badge,
+        badgeLabel,
         ...(model.capabilities ?? []),
       ]
         .filter(Boolean)
         .join(" "),
     };
   });
+  const bundleNote = [
+    bundleStatus !== undefined ? formatBundleStatusChip(bundleStatus) : undefined,
+    tierFilter !== undefined
+      ? `Filter: ${formatModelTierBadge(tierFilter, {
+          badgeLabel: resolveModelTierBadgeLabel("", undefined, tierFilter, bundleStatus),
+          zdrVerified: bundleStatus?.zdrVerified
+        })}`
+      : undefined
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const note =
+    bundleNote.length > 0
+      ? [isNew ? "Future AGI is connected." : undefined, bundleNote].filter(Boolean).join(" · ")
+      : notesThatFit(
+          isNew ? "Future AGI is connected." : undefined,
+          visibleModels.some(({ pricing }) => pricing !== undefined),
+          columns,
+        );
   return (
     <PickList
-      key={loading ? "asking" : "models"}
+      key={loading ? "asking" : `models:${tierFilter ?? "all"}`}
       theme={theme}
       title="Choose a model"
-      note={notesThatFit(
-        isNew ? "Future AGI is connected." : undefined,
-        models.some(({ pricing }) => pricing !== undefined),
-        columns,
-      )}
+      note={note}
       rows={rows}
-      startAt={models.find(isNow)?.id ?? startWith}
+      startAt={visibleModels.find(isNow)?.id ?? startWith}
       nothingFound={
         loading ? "One moment, Future AGI is asked for its models." : "No model with this name."
       }
@@ -107,7 +153,7 @@ export function GatewayModelPicker({
       columns={columns}
       terminalRows={terminalRows}
       onPick={(id) => {
-        const chosen = models.find((model) => model.id === id);
+        const chosen = visibleModels.find((model) => model.id === id);
         if (chosen === undefined) return "drop";
         onSelect(chosen);
         return "closed";

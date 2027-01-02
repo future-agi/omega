@@ -51,7 +51,7 @@ Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:9620-9633`.
+`packages/cli/src/cli-main.ts:9642-9655`.
 
 </details>
 
@@ -102,7 +102,7 @@ Exit 0: Drained 1 run; none failed.
 
 <details><summary>Source</summary>
 
-The provider id (`packages/cli/src/cli-main.ts:9620-9621`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:51-65`).
+The provider id (`packages/cli/src/cli-main.ts:9642-9643`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:51-65`).
 
 </details>
 
@@ -206,7 +206,7 @@ Refusing without acknowledgment. Re-run interactively, pass `--accept-subscripti
 
 <details><summary>Source</summary>
 
-`packages/cli/src/auth-command.ts:2975-3008`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:66-114`.
+`packages/cli/src/auth-command.ts:2984-3017`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:66-114`.
 
 </details>
 

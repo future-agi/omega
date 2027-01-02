@@ -5,15 +5,15 @@
     "docs/public-docs/how-to/models/stream-tokens.md": {
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
       "packages/core/src/framework.ts:2987-3006": [{ "text": "* );", "sha": "ce80c1a08ff2" }],
-      "packages/core/src/models.ts:1481-1501": [{ "text": "", "sha": "81cfc5e12354" }],
-      "packages/core/src/models.ts:2970-2983": [{ "text": "if (this.bodyOptions.background) throw new TypeError(`Model provider ${this.id} cannot stream with background: true; use generate().`);", "sha": "bbf10a313637" }],
-      "packages/core/src/runtime.ts:10686-10688": [{ "text": "if (this.streaming === \"required\" && !isStreamingModelProvider(provider)) {", "sha": "0f5f9af429e4" }],
-      "packages/core/src/runtime.ts:10854-10860": [{ "text": "await trace.record(traceEvent(context.traceId, context.runId, event.kind, {", "sha": "a9ffc62c18f5" }],
+      "packages/core/src/models.ts:1487-1507": [{ "text": "", "sha": "bf1889d45f33" }],
+      "packages/core/src/models.ts:2986-2999": [{ "text": "if (this.bodyOptions.background) throw new TypeError(`Model provider ${this.id} cannot stream with background: true; use generate().`);", "sha": "690b16e98288" }],
+      "packages/core/src/runtime.ts:10688-10690": [{ "text": "if (this.streaming === \"required\" && !isStreamingModelProvider(provider)) {", "sha": "0f5f9af429e4" }],
+      "packages/core/src/runtime.ts:10856-10862": [{ "text": "await trace.record(traceEvent(context.traceId, context.runId, event.kind, {", "sha": "a9ffc62c18f5" }],
       "packages/core/src/runtime.ts:2380-2382": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:2403": [{ "text": "readonly pressure: RuntimePressure | undefined;", "sha": "57f4691f3e7b" }],
       "packages/core/src/runtime.ts:5670-5673": [{ "text": "// `block` (default) throws OmegaSpendBudgetExceededError; `warn` only traces. Absent a policy", "sha": "b9be658b1206" }],
-      "packages/core/src/runtime.ts:8725-8734": [{ "text": "let result: ToolResult, toolEffect: ToolEffectDisposition = \"confirmed_no_effect\", nextStillRunning = false; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "7d7031bda4bc" }],
-      "packages/core/src/runtime.ts:9929-9933": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "5e598c227421" }],
+      "packages/core/src/runtime.ts:8725-8734": [{ "text": "}, ...withNestedToolCallRunner({ withheldToolNames, run: (nested, args, sequence, nestedContext) => runNestedRuntimeToolCall({ outerCallId: call.id, getRegistry: () => typeof nested !== \"string\" && (verifyBeforeFinishMax > 0 || verifyGate !== undefined) ? verificationObservingRegistry(this.tools, nested, observeVerificationExecution) : this.tools, timeoutMs: this.toolTimeoutMs, limiter: toolCallLimiter, turn, withheldToolNames, checkNestedAvailability: availability.checkNestedAvailability, middleware: typeof nested !== \"string\" && this.tools.get(nested.name) === nested ? this.callControls.middleware : this.hostMiddleware, middlewareContext: middlewareContext(turn), unedited: uneditedCalls.has(callIndex), approve: (tool, nestedCall) => this.resolveToolApproval(tool, nestedCall, context, runSignal), preActionAuthorizer: this.preActionAuthorizer, runContext: context, signal: runSignal, syscall: this.syscallTable !== undefined && this.syscallPrincipal !== undefined ? { table: this.syscallTable, principal: this.syscallPrincipal, taskId: sessionId, agentId: agent.id } : undefined, trace: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind, data)) }, nested, args, sequence, nestedContext) }) // A call this tool makes to another tool (a composite's step) goes through this loop's checks, as the model's own call of it would (nested-tool-call.ts).", "sha": "13de854b2379" }],
+      "packages/core/src/runtime.ts:9931-9935": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "5e598c227421" }],
       "packages/core/src/streaming.ts:45-151": [{ "text": "/**", "sha": "27f8bea995a9" }],
       "packages/core/src/vertex-gemini-stream.ts:320-323": [{ "text": "const { deltas, reasoning } = state.acceptChunk(chunk);", "sha": "4f1d973a2220" }]
     }

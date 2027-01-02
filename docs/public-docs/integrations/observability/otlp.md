@@ -42,7 +42,7 @@ Send traces to an OpenTelemetry collector over OTLP/HTTP with a JSON body by def
 
 <details><summary>Source</summary>
 
-Trace delivery: the traces URL (`packages/core/src/otel-egress.ts:456-460`), request headers (`packages/core/src/otel-egress.ts:898-907`), and the default retry and per-attempt timeout (`packages/core/src/otel-egress-delivery.ts:66-67`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/otel-egress.ts:1083`). The metrics emitter resolves its own URL and posts JSON (`packages/core/src/otel-genai-metrics.ts:40-48`, `packages/core/src/otel-genai-metrics.ts:255-260`). Per-trace sampling (`packages/core/src/otel-egress.ts:373-382`, `packages/core/src/otel-egress.ts:590-618`). `omega run` and `omega a2a` tee the configured exporter beside their own sink (`packages/cli/src/cli-main.ts:1858-1862`, `packages/cli/src/a2a-command.ts:476-488`); automatic runtime tracing uses the default sink when no `trace` is supplied (`packages/core/src/runtime.ts:2378-2383`, `packages/core/src/default-trace-sink.ts:271-279`).
+Trace delivery: the traces URL (`packages/core/src/otel-egress.ts:456-460`), request headers (`packages/core/src/otel-egress.ts:898-907`), and the default retry and per-attempt timeout (`packages/core/src/otel-egress-delivery.ts:66-67`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/otel-egress.ts:1083`). The metrics emitter resolves its own URL and posts JSON (`packages/core/src/otel-genai-metrics.ts:40-48`, `packages/core/src/otel-genai-metrics.ts:255-260`). Per-trace sampling (`packages/core/src/otel-egress.ts:373-382`, `packages/core/src/otel-egress.ts:590-618`). `omega run` and `omega a2a` tee the configured exporter beside their own sink (`packages/cli/src/cli-main.ts:1867-1871`, `packages/cli/src/a2a-command.ts:476-488`); automatic runtime tracing uses the default sink when no `trace` is supplied (`packages/core/src/runtime.ts:2378-2383`, `packages/core/src/default-trace-sink.ts:271-279`).
 
 </details>
 
@@ -155,7 +155,7 @@ spans exported: 6, failed posts: 0
 collector: 1 POST /v1/traces
 content-type: application/json
 authorization: Bearer collector-token
-resource: service.name=order-desk, service.version=1.17.5, telemetry.sdk.name=omega
+resource: service.name=order-desk, service.version=1.17.6, telemetry.sdk.name=omega
 spans: 6, 5 of them children of invoke_agent order-desk
 ids: 32-hex-digit trace ids, 16-hex-digit span ids
 kinds: 2 client (model calls), 4 internal
