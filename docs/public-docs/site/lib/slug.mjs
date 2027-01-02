@@ -41,16 +41,14 @@ export function createSlugger() {
  * derives the anchor from this rendered text, not from the source.
  */
 export function headingText(source) {
+  // Keep code opaque without splitting a link label or emphasis around it.
+  const code = [];
   return source
-    .split(/(`[^`]+`)/)
-    .map((part, position) => {
-      if (position % 2 === 1) return part.slice(1, -1);
-      return part
-        .replace(/!\[([^\]]*)\]\([^)\s]+\)/g, "$1")
-        .replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1")
-        .replace(/\*\*([^*]+)\*\*/g, "$1")
-        .replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1$2");
-    })
-    .join("")
+    .replace(/`([^`]+)`/g, (_match, text) => `\u0000CODE${code.push(text) - 1}\u0000`)
+    .replace(/!\[([^\]]*)\]\([^)\s]+\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1$2")
+    .replace(/\u0000CODE(\d+)\u0000/g, (_match, index) => code[Number(index)])
     .trim();
 }
