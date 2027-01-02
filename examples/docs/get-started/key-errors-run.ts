@@ -28,8 +28,10 @@ export function run(args: readonly string[], env: Record<string, string> = {}, p
   const clean = { ...process.env };
   for (const name of Object.keys(clean)) if (/_API_KEY$|^OMEGA_(?!STORE_KEY$)|^NODE_OPTIONS$/.test(name)) delete clean[name];
   const imports = ["tsx", ...preload].flatMap((entry) => ["--import", entry]);
-  const result = spawnSync(process.execPath, [...imports, ...args], { cwd: ROOT, env: { ...clean, ...env }, encoding: "utf8" });
+  const cliArgs = args[0] === HELLO ? [RUN_EXAMPLE, ...args] : [...args];
+  const result = spawnSync(process.execPath, [...imports, ...cliArgs], { cwd: ROOT, env: { ...clean, ...env }, encoding: "utf8" });
   return { stdout: result.stdout, stderr: result.stderr, status: result.status };
 }
 
+export const RUN_EXAMPLE = "examples/docs/get-started/run-example.ts";
 export const HELLO = "examples/docs/get-started/hello.ts";

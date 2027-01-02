@@ -5,7 +5,7 @@
 // naming the calls approved and that the round was sent non-streamed. A call that returned a reasoning summary
 // gets a line under its answer with the summary's length (a trace file keeps lengths, not text). The file is
 // the path given, else OMEGA_TRACE_FILE, else .omega/hello-trace.json.
-import { FileTraceSink, type TraceEvent } from "@omega/core";
+import { FileTraceSink, type TraceEvent } from "@future-agi/omega-core";
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 

@@ -34,13 +34,13 @@ Each of the four ways covers one situation, and all of them run on the same runt
 | `omega run --spec omega.agent.json --input "…"` | An agent kept as files, run from a terminal or a CI job | The answer on stdout, and an exit code |
 | `defineHarness(options).start()`, then `harness.defineAgentProcess(definition).start()` | Long-running work with a budget, a sandbox workspace, and a result a check must pass | The process's value, its receipts and the promotion decision |
 
-One example of each:
+One example of each (the `runAgent` and `createOmega` tabs import `getWeather` from the `hello.ts` file created in [Quickstart](quickstart.md)):
 
 <!-- tabs sync=run-api -->
 <!-- tab: runAgent -->
 <!-- include: examples/docs/get-started/run-agent.ts#L2-L17 -->
 ```ts
-import { runAgent } from "@omega/core";
+import { runAgent } from "@future-agi/omega-core";
 import { getWeather } from "./hello.ts";
 
 export async function main() {
@@ -60,7 +60,7 @@ export async function main() {
 <!-- tab: createOmega -->
 <!-- include: examples/docs/get-started/create-omega.ts#L3-L21 -->
 ```ts
-import { agent, createOmega, createProviderFromModel } from "@omega/core";
+import { agent, createOmega, createProviderFromModel } from "@future-agi/omega-core";
 import { getWeather } from "./hello.ts";
 
 export async function main() {

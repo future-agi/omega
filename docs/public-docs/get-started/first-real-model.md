@@ -72,13 +72,26 @@ The routes and key variables are `MODEL_VENDOR_ROUTES` and the Anthropic branch 
 
 ## 2. Put a cap on the run
 
-This is the quickstart agent with one more option, `spendBudget`. It reuses the quickstart's `getWeather` tool:
+This is the quickstart agent with one more option, `spendBudget`, in one standalone file (save as `first-real-model.ts` in a folder initialized with `npm init -y && npm pkg set type=module && npm install @future-agi/omega-core`, then run `node first-real-model.ts`, or run from the checkout root below):
 
-<!-- include: examples/docs/get-started/first-real-model.ts#L3-L27 -->
+<!-- include: examples/docs/get-started/first-real-model.ts#L3-L40 -->
 ```ts
-import { runAgent } from "@omega/core";
-import { getWeather } from "./hello.ts";
-import { runExample } from "./run-example.ts";
+import { runAgent, tool } from "@future-agi/omega-core";
+
+const FORECASTS: Record<string, string> = {
+  lisbon: "sunny, 24 degrees",
+  oslo: "light rain, 9 degrees"
+};
+
+const getWeather = tool({
+  name: "get_weather",
+  description: "Today's forecast for a city.",
+  inputSchema: { city: "string" },
+  execute: ({ city }: { city: string }) => ({
+    city,
+    forecast: FORECASTS[city.toLowerCase()] ?? "no forecast available"
+  })
+});
 
 // Your vendor's price per million tokens. Omega has built-in prices only for Vertex AI, so a
 // budget on any other vendor needs this entry. A price above the real one makes the cap stricter.
@@ -100,7 +113,7 @@ export async function main(model = "openai:gpt-6-luna") {
   return result;
 }
 
-if (process.argv[1] === import.meta.filename) await runExample(main);
+if (process.argv[1] === import.meta.filename) await main(process.argv[2]);
 ```
 
 <!-- annotations -->

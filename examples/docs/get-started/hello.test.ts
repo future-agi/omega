@@ -3,7 +3,7 @@
 // provider tabs and the landing page promise. show-trace.ts reads the trace of the no-key run.
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -281,7 +281,7 @@ function runOffline(args: readonly string[], env: Record<string, string> = {}) {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const result = spawnSync(
     process.execPath,
-    ["--import", "tsx", "--import", OFFLINE_PRELOAD, "examples/docs/get-started/hello.ts", "anthropic:claude-sonnet-4-6", ...args],
+    ["--import", "tsx", "--import", OFFLINE_PRELOAD, "examples/docs/get-started/run-example.ts", "examples/docs/get-started/hello.ts", "anthropic:claude-sonnet-4-6", ...args],
     { cwd: root, env: { ...clean, ANTHROPIC_API_KEY: "sk-ant-invalid-r5-walk", ...env }, encoding: "utf8" }
   );
   return { stderr: result.stderr, status: result.status };
@@ -308,4 +308,11 @@ test("hello.ts offline --debug: a Network line right after the plain line", () =
   assert.equal(lines[1], "Network: host api.anthropic.com, proxy none (HTTPS_PROXY is set but unused), DNS lookup failed (ENOTFOUND)");
   assert.equal(lines[2], "TypeError: fetch failed");
   for (const secret of ["s3cret", "proxy.example"]) assert.ok(!stderr.includes(secret), stderr);
+});
+
+test("hello.ts is self-contained for standalone npm users (no relative or @omega/* imports)", () => {
+  const source = readFileSync(new URL("./hello.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /from\s+["']\.\.?\//, "hello.ts must not import repo-only relative files");
+  assert.doesNotMatch(source, /from\s+["']@omega\//, "hello.ts must use published @future-agi/* package names");
+  assert.match(source, /await main\(process\.argv\[2\]\)/, "hello.ts runs main() when executed directly");
 });

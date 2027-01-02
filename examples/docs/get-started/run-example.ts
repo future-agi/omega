@@ -4,6 +4,8 @@
 // fetch's own "fetch failed": the line says what the code means, names a proxy variable Node ignores, and links the
 // troubleshooting page. A key the provider refuses gets the command that checks it. `--debug` prints the full error with its cause first and a short stack last (the throw site, your call site, a count of the frames left out): the vendor's
 // reply (masked and cut to 2 KiB), the network error, or, for a key that is not set, that no request was sent.
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 
 export async function runExample(main: (model?: string) => Promise<unknown>): Promise<void> {
@@ -246,4 +248,19 @@ function messageOf(error: unknown): string {
 
 function own(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null && Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined;
+}
+
+if (process.argv[1] === import.meta.filename) {
+  const target = process.argv[2];
+  if (!target) {
+    console.error("Usage: run-example.ts <example-file> [model] [--debug]");
+    process.exit(1);
+  }
+  // Keep run-example.ts in process.argv[1] so importing an absolute target path does not trip
+  // the example's `process.argv[1] === import.meta.filename` guard before runExample runs.
+  process.argv.splice(2, 1);
+  const mod = (await import(pathToFileURL(resolve(target)).href)) as {
+    main: (model?: string) => Promise<unknown>;
+  };
+  await runExample(mod.main);
 }
