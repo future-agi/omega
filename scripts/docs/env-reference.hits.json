@@ -2,14 +2,14 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 6281,
+    "filesScanned": 6285,
     "variables": 730,
     "documented": 554,
     "undocumented": 176,
     "namedOnly": 310,
     "describedButNotFound": 3,
     "readOnlyByExamples": 7,
-    "literalOnlyNotShown": 167,
+    "literalOnlyNotShown": 168,
     "readSites": 898,
     "namedSites": 967
   },
@@ -679,6 +679,9 @@
       "packages/agent-server/src/acp-server.ts:1096",
       "packages/core/src/model-registry/models-dev-routes.ts:35"
     ],
+    "QWEN_API_KEY": [
+      "packages/cli/src/chat/swarm-controls.ts:422"
+    ],
     "TOGETHER_AI_API_KEY": [
       "packages/agent-server/src/acp-server.ts:1093",
       "packages/core/src/model-registry/models-dev-routes.ts:36"
@@ -694,7 +697,8 @@
       "packages/cli/src/connect/project-provider-boundary.ts:75"
     ],
     "ZHIPU_API_KEY": [
-      "packages/agent-server/src/acp-server.ts:1101"
+      "packages/agent-server/src/acp-server.ts:1101",
+      "packages/cli/src/chat/swarm-controls.ts:423"
     ]
   },
   "variables": {
@@ -852,6 +856,7 @@
         "packages/agent-server/src/acp-server.ts:1083",
         "packages/agent-server/src/serve/auth/provider-settings.ts:44",
         "packages/bench/src/memory-eval-provider.ts:41",
+        "packages/cli/src/chat/swarm-controls.ts:408",
         "packages/cli/src/cli-main.ts:2413",
         "packages/cli/src/connect/proxy-discover.ts:19",
         "packages/cli/src/dev/dev-models.ts:19",
@@ -1529,6 +1534,7 @@
       "literals": [
         "packages/agent-server/src/acp-server.ts:1095",
         "packages/agent-server/src/serve/auth/provider-settings.ts:162",
+        "packages/cli/src/chat/swarm-controls.ts:419",
         "packages/cli/src/provider-settings.ts:162",
         "packages/cli/src/startup-fast-path.ts:78",
         "packages/core/src/child-env-scrub.ts:33",
@@ -1638,6 +1644,7 @@
       "literals": [
         "packages/agent-server/src/acp-server.ts:1102",
         "packages/agent-server/src/serve/auth/provider-settings.ts:153",
+        "packages/cli/src/chat/swarm-controls.ts:420",
         "packages/cli/src/cli-main.ts:2420",
         "packages/cli/src/cli-model-providers.ts:35",
         "packages/cli/src/export-command.ts:20",
@@ -1740,6 +1747,7 @@
       "literals": [
         "packages/agent-server/src/acp-server.ts:1099",
         "packages/agent-server/src/serve/auth/provider-settings.ts:167",
+        "packages/cli/src/chat/swarm-controls.ts:422",
         "packages/cli/src/provider-settings.ts:167",
         "packages/cli/src/startup-fast-path.ts:72",
         "packages/studio/src/boundary/provider-settings.ts:167"
@@ -1818,6 +1826,7 @@
         "packages/agent-server/src/acp-server.ts:1091",
         "packages/agent-server/src/serve/auth/provider-settings.ts:117",
         "packages/bench/src/memory-eval-provider.ts:49",
+        "packages/cli/src/chat/swarm-controls.ts:414",
         "packages/cli/src/cli-main.ts:2422",
         "packages/cli/src/dev/dev-models.ts:26",
         "packages/cli/src/provider-settings.ts:117",
@@ -2011,6 +2020,7 @@
       "literals": [
         "packages/agent-server/src/acp-server.ts:1094",
         "packages/agent-server/src/serve/auth/provider-settings.ts:145",
+        "packages/cli/src/chat/swarm-controls.ts:417",
         "packages/cli/src/cli-main.ts:2424",
         "packages/cli/src/cli-model-providers.ts:34",
         "packages/cli/src/provider-settings.ts:145",
@@ -2176,6 +2186,8 @@
         "packages/agent-server/src/serve/auth/provider-settings.ts:54",
         "packages/bench/src/memory-eval-provider.ts:43",
         "packages/bench/src/memory-eval-provider.ts:44",
+        "packages/cli/src/chat/swarm-controls.ts:409",
+        "packages/cli/src/chat/swarm-controls.ts:410",
         "packages/cli/src/cli-main.ts:2414",
         "packages/cli/src/cli-main.ts:2415",
         "packages/cli/src/dev/dev-models.ts:16",
@@ -2221,6 +2233,8 @@
         "packages/agent-server/src/acp-server.ts:1085",
         "packages/agent-server/src/acp-server.ts:1086",
         "packages/agent-server/src/serve/auth/provider-settings.ts:54",
+        "packages/cli/src/chat/swarm-controls.ts:409",
+        "packages/cli/src/chat/swarm-controls.ts:410",
         "packages/cli/src/cli-main.ts:2414",
         "packages/cli/src/cli-main.ts:2415",
         "packages/cli/src/dev/dev-models.ts:16",
@@ -2379,6 +2393,7 @@
         "packages/agent-server/src/acp-server.ts:1087",
         "packages/agent-server/src/serve/auth/provider-settings.ts:125",
         "packages/bench/src/memory-eval-provider.ts:45",
+        "packages/cli/src/chat/swarm-controls.ts:412",
         "packages/cli/src/cli-main.ts:2417",
         "packages/cli/src/dev/dev-models.ts:21",
         "packages/cli/src/export-command.ts:20",
@@ -2661,6 +2676,7 @@
         "packages/agent-server/src/acp-server.ts:1092",
         "packages/agent-server/src/serve/auth/provider-settings.ts:130",
         "packages/bench/src/memory-eval-provider.ts:50",
+        "packages/cli/src/chat/swarm-controls.ts:415",
         "packages/cli/src/cli-main.ts:2419",
         "packages/cli/src/dev/dev-models.ts:22",
         "packages/cli/src/export-command.ts:20",
@@ -2700,6 +2716,7 @@
       "literals": [
         "packages/agent-server/src/acp-server.ts:1100",
         "packages/agent-server/src/serve/auth/provider-settings.ts:177",
+        "packages/cli/src/chat/swarm-controls.ts:421",
         "packages/cli/src/connect/providers.ts:367",
         "packages/cli/src/provider-settings.ts:177",
         "packages/cli/src/startup-fast-path.ts:73",
@@ -9745,7 +9762,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/home-entries.ts:253"
+        "packages/cli/src/chat/home-entries.ts:254"
       ],
       "named": [],
       "literals": []
@@ -10473,6 +10490,7 @@
         "packages/agent-server/src/serve/auth/provider-settings.ts:23",
         "packages/bench/src/memory-eval-provider.ts:42",
         "packages/bench/src/official-campaign-harbor.ts:101",
+        "packages/cli/src/chat/swarm-controls.ts:407",
         "packages/cli/src/cli-main.ts:2412",
         "packages/cli/src/dev/dev-models.ts:18",
         "packages/cli/src/eval-cli.test-helper.ts:47",
@@ -10586,6 +10604,7 @@
         "packages/agent-server/src/acp-server.ts:1088",
         "packages/agent-server/src/serve/auth/provider-settings.ts:112",
         "packages/bench/src/memory-eval-provider.ts:46",
+        "packages/cli/src/chat/swarm-controls.ts:411",
         "packages/cli/src/cli-main.ts:2416",
         "packages/cli/src/dev/dev-models.ts:23",
         "packages/cli/src/provider-settings.ts:112",
@@ -10991,6 +11010,7 @@
       ],
       "literals": [
         "packages/agent-server/src/acp-server.ts:1096",
+        "packages/cli/src/chat/swarm-controls.ts:418",
         "packages/cli/src/cli-main.ts:2423",
         "packages/cli/src/startup-fast-path.ts:79",
         "packages/core/src/child-env-scrub.ts:32"
@@ -11466,6 +11486,7 @@
       "literals": [
         "packages/agent-server/src/acp-server.ts:1093",
         "packages/agent-server/src/serve/auth/provider-settings.ts:140",
+        "packages/cli/src/chat/swarm-controls.ts:416",
         "packages/cli/src/cli-main.ts:2421",
         "packages/cli/src/cli-model-providers.ts:33",
         "packages/cli/src/provider-settings.ts:140",
@@ -11657,6 +11678,7 @@
         "packages/agent-server/src/serve/auth/provider-settings.ts:135",
         "packages/bench/src/memory-eval-provider.ts:47",
         "packages/bench/src/memory-eval-provider.ts:48",
+        "packages/cli/src/chat/swarm-controls.ts:413",
         "packages/cli/src/cli-main.ts:2418",
         "packages/cli/src/dev/dev-models.ts:24",
         "packages/cli/src/dev/dev-models.ts:25",
@@ -11748,6 +11770,7 @@
       ],
       "literals": [
         "packages/agent-server/src/acp-server.ts:1101",
+        "packages/cli/src/chat/swarm-controls.ts:423",
         "packages/cli/src/startup-fast-path.ts:74"
       ]
     },

@@ -1958,6 +1958,7 @@ Signs a person in to a hosted Omega deployment and runs agents there.
 omega account login [--server URL] [--email you@example.com] [--code 123456]
 omega account login --password [--email you@example.com]
 omega account status
+omega account refresh
 omega account whoami
 omega account models
 omega account run "..."
