@@ -1,7 +1,7 @@
 // Keyless test for cookbook 39. Run: node --test examples/cookbook/39-crash-safe-workflow/index.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { before, test } from "node:test";
@@ -162,4 +162,27 @@ test("node examples/cookbook/39-crash-safe-workflow/index.mjs prints the crash a
   assert.match(run.stdout, /^saved checkpoint: after_superstep at superstep 2, completed \[input, check_stock, charge_card\], next \[book_courier\]$/m);
   assert.match(run.stdout, /^resumed: succeeded; ran after the resume: book_courier, confirm, final$/m);
   assert.match(run.stdout, /^check_stock took 2 attempts before the crash; warehouse calls 2, bank charges 1, courier bookings 2$/m);
+});
+
+test("the Windows PowerShell walkthrough resumes without repeating the charge", { skip: process.platform !== "win32" }, () => {
+  const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8");
+  const block = /^### Stop the worker yourself on Windows\r?$[\s\S]*?^```powershell\r?\n([\s\S]*?)^```/m.exec(readme);
+  assert.ok(block, "README includes the Windows walkthrough");
+  const directory = tempDir("omega cookbook 39 powershell ");
+  const script = join(directory, "walkthrough.ps1");
+  writeFileSync(script, `$ErrorActionPreference = 'Stop'\n${block[1]}\nexit $LASTEXITCODE\n`);
+  const env = { ...envShowingWarnings(), TEMP: directory, TMP: directory };
+  delete env.OMEGA_LIVE_MODEL;
+  delete env.OMEGA_LIVE_VERTEX;
+  const run = spawnSync("pwsh.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", script], {
+    cwd: fileURLToPath(new URL("../../../", import.meta.url)),
+    env,
+    encoding: "utf8",
+    timeout: 60_000,
+    windowsHide: true
+  });
+  assert.ifError(run.error);
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /^book_courier$/m);
+  assert.match(run.stdout, /^succeeded bank charges: 1 courier calls: 2$/m);
 });
