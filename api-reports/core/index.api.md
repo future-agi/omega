@@ -15344,6 +15344,21 @@ export function callLimitStoreFromByteStore(store: ByteStore, options?: {
     readonly namespace?: string;
 }): CallLimitStore;
 
+// @public (undocumented)
+export interface CandidateEvidence {
+    // (undocumented)
+    attempt: number;
+    // (undocumented)
+    criticCounterexamples: number;
+    diffSize?: number | null;
+    // (undocumented)
+    newlyFailing: readonly string[];
+    // (undocumented)
+    passingTargetedChecks: number;
+    // (undocumented)
+    verified: boolean;
+}
+
 // @public
 export interface CandidatePatchEnvelope {
     // (undocumented)
@@ -67483,6 +67498,7 @@ export interface OmegaRuntimeOptions {
 export interface OmegaRuntimeRunOptions {
     readonly actionFollowThrough?: ActionFollowThroughPolicy | false;
     readonly agents?: readonly AgentSpec[];
+    readonly beforeModelTurn?: () => void;
     readonly budgetWarning?: boolean;
     // (undocumented)
     readonly cacheSafeOverflowTrim?: boolean;
@@ -77942,6 +77958,9 @@ export interface RaiseDissentInput {
     readonly threadId?: string;
 }
 
+// @public (undocumented)
+export function rankCandidates<T extends CandidateEvidence>(candidates: readonly T[]): T[];
+
 // @public
 export interface RankedCandidate {
     // (undocumented)
@@ -85373,6 +85392,7 @@ export interface RunOutput {
     readonly outputTruncation?: OutputTruncation;
     readonly reasoning?: readonly ModelReasoningBlock[];
     readonly reliabilitySignals?: OmegaReliabilitySignal[];
+    readonly serviceLeases?: readonly ServiceLease[];
     // (undocumented)
     readonly sessionId: string;
     readonly stopReason?: "turn_limit" | "model_call_limit" | "middleware_end" | "deadline";
@@ -89522,6 +89542,22 @@ export interface ServiceConformanceContext {
 
 // @public
 export function serviceContainerName(workspaceId: string, serviceId: string): string;
+
+// @public (undocumented)
+interface ServiceLease {
+    // (undocumented)
+    healthCheck?: string;
+    // (undocumented)
+    id: string;
+    // (undocumented)
+    lifetime: "run" | "handoff";
+    // (undocumented)
+    pid: number;
+    // (undocumented)
+    port?: number;
+    // (undocumented)
+    startTimeMs: number;
+}
 
 // @public
 export interface ServiceLogs {

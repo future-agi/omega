@@ -14,10 +14,11 @@ import { execFile, execFileSync, spawnSync } from "./own-programs.js";
 import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
+import { legacyServiceLifetime } from "./effort-policy/service-leases.js";
+
 function shouldPreserveContainerServices(): boolean {
-  return process.env.OMEGA_KEEP_CONTAINER_SERVICES === "1"
-    && process.platform === "linux"
-    && (existsSync("/.dockerenv") || existsSync("/run/.containerenv"));
+  const container = process.platform === "linux" && (existsSync("/.dockerenv") || existsSync("/run/.containerenv"));
+  return legacyServiceLifetime(container, process.env.OMEGA_KEEP_CONTAINER_SERVICES) === "handoff";
 }
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";

@@ -355,6 +355,10 @@
       "types": "./dist/leaf-utilities.d.ts",
       "import": "./dist/leaf-utilities.js"
     },
+    "./run-settlement": {
+      "types": "./dist/run-settlement/index.d.ts",
+      "import": "./dist/run-settlement/index.js"
+    },
     "./effort-policy": {
       "types": "./dist/effort-policy/index.d.ts",
       "import": "./dist/effort-policy/index.js"

@@ -1,3 +1,4 @@
+import { compareAffectedTests, type RegressionHost, type RegressionRequest } from "@omega/core/run-settlement";
 import { lstatSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
 import { isAbsolute, join, posix, resolve } from "node:path";
 import { readShellLineStatus, type ShellLineCommand, type ShellLineReading, type ToolCall, type ToolResult, type VerifyGatePolicy, type VerifyGateReport } from "@omega/core";
@@ -155,6 +156,8 @@ const within = (path: string, root: string): boolean => path === root || path.st
  * (`startRun`) forgets the jobs.
  */
 export function createVerifyGate(workdir: string, options: VerifyGateOptions = {}): VerifyGatePolicy & {
+  /** Host-authorized runner only. Never execute a model-supplied shell line as a comparison. */
+  compareRegressions(host: RegressionHost, request: RegressionRequest): ReturnType<typeof compareAffectedTests>;
   rediscover(): void;
   /** The counters of the latest run that threw, until the next run starts; undefined when the latest run returned. */
   rejectedReport(): VerifyGateReport | undefined;
@@ -1479,6 +1482,10 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
   }
 
   return {
+    compareRegressions(host, request) {
+      discover();
+      return compareAffectedTests(host, graderHit ? { ...request, remainingMs: 0 } : request);
+    },
     invokesEntryPoint(call: ToolCall): boolean {
       if (call.name === "shell" || call.name === "terminal_exec") return matchCall(call) !== undefined;
       if (call.name === "python_session") {

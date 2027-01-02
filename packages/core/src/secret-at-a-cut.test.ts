@@ -137,7 +137,8 @@ it("is not shown in what a search cuts at its limit", async () => {
       path.join(root, "only.txt"),
       `${"m ".repeat(before / 2)}${text} and more of the line${" x".repeat(200)}\n`,
     );
-    const result = await call("grep", { pattern: "MISTRAL", path: "only.txt" }, true, short);
+    // Exercise the tool's output cap, not ripgrep's earlier per-line preview.
+    const result = await call("grep", { pattern: "MISTRAL", path: "only.txt", maxColumns: 2_000 }, true, short);
     expect(String(result.matches)).toMatch(/truncated \d+ chars/);
     expect(shown(JSON.stringify(screenToolResultSecrets(result).value), secret)).toBe(false);
   }

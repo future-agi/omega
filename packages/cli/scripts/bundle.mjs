@@ -518,6 +518,7 @@ async function main() {
     absWorkingDir: repoRoot,
     entryPoints: {
       omega: entry,
+      ranking: path.resolve(repoRoot, 'packages/core/dist/society-coordination/technical-escalation.js'),
       'studio-worker': studioWorkerEntry, ...cuts.entryPoints,
       'hub-core': 'omega-hub-runtime:core',
       'hub-core-testing': path.join(here, 'hub-core-testing-entry.mjs'),
@@ -575,7 +576,7 @@ async function main() {
     path.join(outDir, 'hub-gateway.mjs'),
     path.join(outDir, 'hub-memory.mjs'),
   ];
-  const chunkFiles = [outFile, studioWorkerFile, ...hubRuntimeFiles];
+  const chunkFiles = [outFile, studioWorkerFile, path.join(outDir, 'ranking.mjs'), ...hubRuntimeFiles];
   try {
     const chunkDir = path.join(outDir, 'chunks');
     for (const f of await readdir(chunkDir)) {
@@ -922,7 +923,9 @@ async function main() {
     description: cliPkg.description,
     ...(Array.isArray(cliPkg.keywords) && cliPkg.keywords.length > 0 ? { keywords: cliPkg.keywords } : {}),
     bin: { omega: `./${launcherName}` },
+    main: './ranking.mjs',
     files: [
+      'ranking.mjs',
       launcherName,
       GUARD_NAME,
       'omega.mjs',

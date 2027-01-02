@@ -20,6 +20,21 @@ function capture(start = true) {
 }
 
 describe("event stream projection", () => {
+  it("keeps a refusal and host-owned service metadata in the terminal event", () => {
+    const { stream, records } = capture();
+    const lease = { id: "server", lifetime: "handoff" as const, pid: 42, startTimeMs: 1700000000000, port: 9000, healthCheck: "/health" };
+    stream.finish("completed", "declined", undefined, undefined, undefined, {
+      settlement: { status: "refused" }, receipts: [], serviceLeases: [lease],
+    });
+    expect(records.at(-1)).toMatchObject({ type: "run.finished", settlement: { status: "refused" }, serviceLeases: [lease] });
+  });
+
+  it("settles a failure before a delivery exists", () => {
+    const { stream, records } = capture();
+    stream.finish("failed", undefined, "failed to start");
+    expect(records.at(-1)).toMatchObject({ type: "run.finished", settlement: { status: "failed" }, serviceLeases: [] });
+  });
+
   let home: string;
   beforeEach(() => {
     home = mkdtempSync(path.join(tmpdir(), "omega-projection-"));

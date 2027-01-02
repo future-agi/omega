@@ -2033,3 +2033,5 @@ export function isTransientGoalErrorText(message: string | undefined): boolean {
     message,
   );
 }
+
+export * from "./verified-tree-checkpoint.js";

@@ -47,7 +47,7 @@ describe("background best-of-N", () => {
       });
     }
   });
-  it("ranks passing attempts before the smallest diff", () => {
+  it("keeps attempt order for equally passing changes of different sizes", () => {
     expect(diffSizeFromStat(" 3 files changed, 4 insertions(+), 2 deletions(-)\n")).toBe(6);
     const ranked = rankBackgroundBestOfCandidates([
       {
@@ -72,7 +72,7 @@ describe("background best-of-N", () => {
         diffStat: "1 file changed, 2 insertions(+), 1 deletion(-)",
       },
     ]);
-    expect(ranked.map((candidate) => candidate.id)).toEqual(["bg-4", "bg-2", "bg-3"]);
+    expect(ranked.map((candidate) => candidate.id)).toEqual(["bg-2", "bg-4", "bg-3"]);
   });
 
   it("runs the verification command without the host's provider keys", async (context) => {

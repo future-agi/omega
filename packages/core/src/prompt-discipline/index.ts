@@ -61,3 +61,10 @@ export {
   type TurnToolCallBudget,
   type TurnToolCallBudgetSnapshot,
 } from "./turn-tool-call-budget.js";
+
+/** Stable guidance for one-shot engineering work. */
+export const HEADLESS_ENGINEERING_GUIDANCE =
+  "For engineering work, inspect nearby conventions, callers, defaults and compatibility before editing. " +
+  "Keep a short requirement checklist through compaction. Check for unrelated edits. " +
+  "Before finishing, reopen produced files or configs, run binaries or query service endpoints in a fresh process " +
+  "to confirm the requested format and final state. Report what you could not check.";

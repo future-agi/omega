@@ -12,7 +12,7 @@ export function canonicalChatEffortSetting(value: string): ChatNativeReasoningEf
 
 // @public
 export const CHAT_EFFORT_ARGUMENT_SPEC: {
-    valid: readonly ["off", "none", "minimal", "low", "medium", "high", "xhigh", "max", "fast", "balanced", "deep", "--json"];
+    valid: readonly ["off", "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "fast", "balanced", "deep", "--json"];
     examples: readonly ["/effort", "/effort off", "/effort high", "/effort max", "/effort xhigh --json"];
     expected: string;
 };
@@ -170,12 +170,13 @@ export function chatModelEffortProfile(route: ChatEffortRoute, options?: ChatMod
 
 // @public
 export interface ChatModelEffortProfileOptions {
+    readonly automated?: boolean;
     // (undocumented)
     readonly lookupCodexCatalog?: ChatEffortCodexCatalogLookup;
 }
 
 // @public
-export type ChatNativeReasoningEffort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export type ChatNativeReasoningEffort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
 
 // @public
 export function chatRequestSpeed(settings: Pick<ChatEffortSettings, "fastTier">, profile: Pick<ChatModelEffortProfile, "fast">): "fast" | "standard" | undefined;
@@ -310,6 +311,9 @@ export function isEchoEffortRoute(route: Pick<ChatEffortRoute, "model" | "provid
 // @public
 export function isEffortMode(value: string): value is ChatEffortMode;
 
+// @public (undocumented)
+export function legacyServiceLifetime(inContainer: boolean, keep: string | undefined): ServiceLease["lifetime"];
+
 // @public
 export function modelsWithFastTier(route: ChatEffortRoute): string | undefined;
 
@@ -371,7 +375,45 @@ export interface ResolvedEngineeringEffort {
 export function resolveEngineeringEffort(route: ChatEffortRoute, requested?: ChatEffortMode | string, options?: ChatModelEffortProfileOptions): ResolvedEngineeringEffort;
 
 // @public
+export function resolveRetryEffort(current: ChatNativeReasoningEffort, reason: "failed_check" | "regression" | "timeout" | "refused"): "low" | "high" | "minimal" | "medium" | "xhigh" | "ultra" | undefined;
+
+// @public (undocumented)
+export interface ServiceLease {
+    // (undocumented)
+    healthCheck?: string;
+    // (undocumented)
+    id: string;
+    // (undocumented)
+    lifetime: "run" | "handoff";
+    // (undocumented)
+    pid: number;
+    // (undocumented)
+    port?: number;
+    // (undocumented)
+    startTimeMs: number;
+}
+
+// @public (undocumented)
+export interface ServiceLeaseHost {
+    // (undocumented)
+    handoffConsent?: boolean;
+    // (undocumented)
+    healthCheck(lease: Readonly<ServiceLease>): Promise<boolean>;
+    // (undocumented)
+    inContainer: boolean;
+    // (undocumented)
+    owns(lease: Readonly<ServiceLease>): Promise<boolean>;
+    terminate(lease: Readonly<ServiceLease>): Promise<boolean>;
+}
+
+// @public
 export function sessionCostBudgetFromEnv(env: Readonly<Record<string, string | undefined>>): number | undefined;
+
+// @public
+export function settleServiceLeases(leases: readonly ServiceLease[], host: ServiceLeaseHost): Promise<{
+    id: string;
+    status: "terminated" | "healthy" | "failed" | "stale";
+}[]>;
 
 // @public
 export function stepChatEffort(current: string | undefined, direction: EffortStepDirection, ladder?: readonly ChatNativeReasoningEffort[]): EffortStepOutcome;

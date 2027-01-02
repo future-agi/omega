@@ -7,6 +7,18 @@
 // @public (undocumented)
 type AgentId = string;
 
+// @public (undocumented)
+export interface AttemptEvidence {
+    // (undocumented)
+    attempt: number;
+    // (undocumented)
+    costUsd: number;
+    // (undocumented)
+    hasVerifiedTree?: boolean;
+    // (undocumented)
+    settlement: RunSettlement;
+}
+
 // @public
 interface BinaryPart extends ContentPartBase {
     readonly citations?: {
@@ -32,12 +44,52 @@ export function buildSwarmCoordinatorDirective(options: {
 // @public
 export function buildSwarmTree(nodes: readonly SwarmTreeNodeInput[], nowMs?: number): readonly SwarmTreeNode[];
 
+// @public (undocumented)
+export interface CandidateEvidence {
+    // (undocumented)
+    attempt: number;
+    // (undocumented)
+    criticCounterexamples: number;
+    diffSize?: number | null;
+    // (undocumented)
+    newlyFailing: readonly string[];
+    // (undocumented)
+    passingTargetedChecks: number;
+    // (undocumented)
+    verified: boolean;
+}
+
+// @public
+interface CheckReceipt {
+    // (undocumented)
+    command: string;
+    // (undocumented)
+    exitCode: number;
+    // (undocumented)
+    kind: "reproduction" | "targeted" | "regression";
+    // (undocumented)
+    newlyFailing: string[];
+    testsExecuted?: number;
+    // (undocumented)
+    timestampMs: number;
+    // (undocumented)
+    treeHash: string;
+}
+
 // @public
 export function classifyVerdict(verdict: {
     readonly ok: boolean;
     readonly reason?: string;
     readonly verified?: boolean;
 }): VerdictClass;
+
+// @public (undocumented)
+export interface ConnectedModel {
+    // (undocumented)
+    model: string;
+    // (undocumented)
+    provider: string;
+}
 
 // @public (undocumented)
 type ContentPart = TextPart | BinaryPart | EventPart | SearchResultPart;
@@ -84,6 +136,36 @@ export function createSwarmTreeTracker(runId: string, options?: {
     readonly maxBoardPosts?: number;
     readonly now?: () => number;
 }): SwarmTreeTracker;
+
+// @public (undocumented)
+export interface CriticInput {
+    // (undocumented)
+    diff: string;
+    // (undocumented)
+    receipts: readonly CheckReceipt[];
+    // (undocumented)
+    request: string;
+}
+
+// @public (undocumented)
+export type CriticVerdict = {
+    action: "accept";
+} | {
+    action: "reject";
+    counterexampleCommand: string;
+    exitCode: number;
+    treeHash: string;
+};
+
+// @public (undocumented)
+export const defaultChain: readonly ["claude-opus-5-6", "gpt-6.3-astra", "grok-4.7"];
+
+// @public
+export function evaluateCritic(input: CriticInput, treeHash: string, propose: (view: CriticInput) => Promise<string | undefined>, runReadOnly: (command: string, treeHash: string) => Promise<{
+    treeHash: string;
+    exitCode: number;
+    executed: boolean;
+}>): Promise<CriticVerdict>;
 
 // @public
 interface EventPart extends ContentPartBase {
@@ -201,6 +283,14 @@ export const OMEGA_SOCIETY_VERIFY_UNCONFINED_ENV: "OMEGA_SOCIETY_VERIFY_UNCONFIN
 export function parseSwarmRouteCommand(line: string): SwarmRouteCommand | undefined;
 
 // @public
+export function planSecondAttempt(first: AttemptEvidence, remainingUsd: number): {
+    readonly attempt: 2;
+    readonly freshContext: true;
+    readonly separateWorktree: true;
+    readonly maxCostUsd: number;
+} | undefined;
+
+// @public
 export function planSwarmRosterRoutes(roles: readonly string[], options: {
     readonly baseModel: string;
     readonly baseEffort?: string;
@@ -213,6 +303,9 @@ export function planSwarmRosterRoutes(roles: readonly string[], options: {
 
 // @public
 export const POST_FINDING_TOOL = "post_finding";
+
+// @public (undocumented)
+export function rankCandidates<T extends CandidateEvidence>(candidates: readonly T[]): T[];
 
 // @public
 export const READ_FINDINGS_TOOL = "read_findings";
@@ -261,6 +354,17 @@ export interface ResolvedSwarmMemberRoute {
 }
 
 // @public
+export function resolveEscalationModel(input: {
+    first: AttemptEvidence;
+    reason: "failed_check" | "regression" | "scope" | "reproduction" | "timeout" | "refused";
+    remainingUsd: number;
+    current: ConnectedModel;
+    allowedProviders: readonly string[];
+    connected: readonly ConnectedModel[];
+    chain?: readonly string[];
+}): ConnectedModel | undefined;
+
+// @public
 function resolveSandboxShellConfinement(input: SandboxShellConfinementInput): SandboxShellConfinement;
 
 // @public
@@ -279,6 +383,26 @@ export interface RunnableBlock {
 
 // @public
 export type RunnableLang = "bash" | "python" | "node";
+
+// @public (undocumented)
+type RunSettlement = {
+    status: "answered";
+} | {
+    status: "verified";
+    deliveredTreeHash: string;
+    receipt: CheckReceipt;
+} | {
+    status: "unverified";
+    reason: "unchecked" | "failed_check" | "regression" | "scope" | "reproduction";
+} | {
+    status: "refused";
+} | {
+    status: "empty";
+} | {
+    status: "deadline";
+} | {
+    status: "failed";
+};
 
 // @public
 interface SandboxCommandResult {
@@ -394,6 +518,12 @@ interface SearchResultPart extends ContentPartBase {
 
 // @public
 export const SEND_MESSAGE_TOOL = "send_message";
+
+// @public (undocumented)
+export function shouldActivateSwarm(input: {
+    writeAreas: readonly string[];
+    explicitlyRequested?: boolean;
+}): boolean;
 
 // @public
 export function shouldDelegateOnMainThread(input: {

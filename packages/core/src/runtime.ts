@@ -1557,6 +1557,8 @@ export interface OmegaRuntimeRunOptions {
   readonly budgetWarning?: boolean;
   /** The route's request-body limit in bytes for this run; `false` disables it. */
   readonly requestBodyLimitBytes?: number | false;
+  /** Synchronous host admission check immediately before each new model turn. */
+  readonly beforeModelTurn?: () => void;
   /** Strict verify gate: after a mutation, only a successful project test invocation clears it; absent means off. */
   readonly verifyGate?: VerifyGatePolicy;
   /**
@@ -5460,6 +5462,7 @@ export class OmegaRuntime {
         // Builds this turn's request, then applies the run call limit and beforeModel middleware, in that order.
         // Returns undefined when the run call limit ended the run (the loop breaks).
         const prepareModelCall = async (): Promise<{ modelRequest: ModelRequest; beforeModel: Awaited<ReturnType<typeof applyBeforeModelMiddleware>> | undefined; sentModelRequest: ModelRequest } | undefined> => {
+          if (resumedToolTurn === undefined) ownField(options, "beforeModelTurn")?.();
           // A run-level cap never raises a spend budget's per-call cap. A warn plan's cap (when present) is
           // taken here; for any hard ledger the run cap rides as a default allowance, which the ledger lowers
           // to its own per-call allowance instead of treating it as a caller override.
@@ -10402,6 +10405,7 @@ export class OmegaRuntime {
       const finalReasoning = finalResponse === undefined || answerAltered || runtimeHasOutputCheck(agent, this.guardrailChecks) ? undefined : ownField(finalResponse, "reasoning");
       const finalCitations = finalResponse === undefined || answerAltered ? undefined : ownField(finalResponse, "citations");
       const output: RunOutput = {
+        ...(reapRunShellJobs ? { serviceLeases: serviceLeasesFor(runShellJobs) } : {}),
         ...(verifyGate !== undefined ? { verifyGate: verifyGateReportNow() } : {}),
         ...(stopReason !== undefined ? { stopReason } : {}), ...(noProgress !== undefined ? { noProgress } : hostStop !== undefined ? { noProgress: hasNoLastAnswer ? withoutLastAnswer(hostStop === true ? cmStanding.stop() : hostStop) : hostStop === true ? cmStanding.stop() : hostStop } : {}),
         ...(actionFollowThroughContinuations > 0 ? { actionFollowThrough: { continued: actionFollowThroughContinuations } } : {}),
@@ -13694,7 +13698,7 @@ import { takeSandboxReapedOrphans } from "./sandbox-orphan-reap.js";
 import type { TraceEventKind } from "./types.js";
 
 // Background shell jobs (shell-background-jobs.ts). Imported last so the line numbers above stay put.
-import { RUN_BLOCKING_SHELL_JOBS, RUN_SHELL_JOBS, createRunShellJobs, type RunShellJobs } from "./shell-background-jobs.js";
+import { RUN_BLOCKING_SHELL_JOBS, RUN_SHELL_JOBS, createRunShellJobs, serviceLeasesFor, type RunShellJobs } from "./shell-background-jobs.js";
 /** A `shell_output` read that saw its job end by its own exit with code 0. */
 function shellJobReadSucceeded(result: ToolResult): boolean {
   const content = result.content;

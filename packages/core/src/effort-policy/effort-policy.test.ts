@@ -238,7 +238,7 @@ describe("CLI aliases, fallback ladder, stepping, and spend forecast", () => {
       from: "high",
       to: "max",
     });
-    expect(CHAT_NATIVE_REASONING_EFFORTS).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(CHAT_NATIVE_REASONING_EFFORTS).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
   });
 
   it("forecasts spend monotonically and switches notices cleanly", () => {

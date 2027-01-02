@@ -1,3 +1,4 @@
+import { settleRun } from "@omega/core/run-settlement";
 import {
   redactSecretsInText, registerTraceEventDetailConsumer, screenToolResultSecrets,
   traceEventDetail, type JsonObject, type JsonValue, type ModelStreamEvent, type ModelUsage, type RunNoProgress, type TraceEvent
@@ -313,12 +314,15 @@ export function createEventStream(write: (line: string) => void, options: { appr
         ...(typeof costUsd === "number" && Number.isFinite(costUsd) ? { cost_usd: screen(costUsd) } : {})
       });
     },
-    finish(status: "completed" | "failed" | "interrupted", output?: string, error?: string, writeFinal?: (line: string) => void, structuredOutput?: JsonObject): void {
+    finish(status: "completed" | "failed" | "interrupted", output?: string, error?: string, writeFinal?: (line: string) => void, structuredOutput?: JsonObject, delivery?: import("./chat/project-verification.js").RunDelivery): void {
       if (finished) return;
       ensureStarted(); close();
       // No second answer took its place: the first one is the text of this run again.
       if (status !== "completed" && rejectedAnswer !== undefined) { emit("model.retracted"); pushText(rejectedAnswer); flushText(); emit("model.completed"); } else if (status === "failed" && heldBack !== "" && !heldAfterCut) { pushText(heldBack); flushText(); } // broke off: no model.completed
-      emit("run.finished", { status, ...(outcome !== undefined && outcome !== "completed_with_output" ? { outcome } : {}), ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}), ...(noProgress !== undefined ? { noProgress: screen(noProgress) } : {}), ...(structuredOutput !== undefined ? { structured_output: screen(structuredOutput) } : {}) }, undefined, writeFinal);
+      const evidence = delivery ?? { settlement: settleRun({
+        ...(output === undefined ? {} : { text: output }), failed: status === "failed", deadline: status === "interrupted",
+      }), serviceLeases: [] };
+      emit("run.finished", { status, ...(screen(evidence as unknown as JsonObject) as JsonObject), ...(outcome !== undefined && outcome !== "completed_with_output" ? { outcome } : {}), ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}), ...(noProgress !== undefined ? { noProgress: screen(noProgress) } : {}), ...(structuredOutput !== undefined ? { structured_output: screen(structuredOutput) } : {}) }, undefined, writeFinal);
       finished = true;
     },
     close,

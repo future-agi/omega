@@ -454,6 +454,10 @@
           "tier": "evolving",
           "note": "Helpers (secret masking, trace events, proxy fetch, ids, run control, workflow-run approvals) that the SDK and the Studio protocol import without loading the root barrel; the same values the root exports. What the stable SDK re-exports or references from it is stable (the SDK's floor)."
         },
+        "./run-settlement": {
+          "tier": "experimental",
+          "note": "Host evidence for run settlement, reproduction, workspace review and regression comparison."
+        },
         "./effort-policy": {
           "tier": "experimental",
           "note": "Shared headless effort calibration, engineering Pareto defaults, and per-turn task effort routing. No ready docs page imports it yet."

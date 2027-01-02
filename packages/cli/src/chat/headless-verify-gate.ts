@@ -120,7 +120,7 @@ export function chatHeadlessVerifyGateOption(input: {
   readonly setting: ChatVerifyGateSetting;
   readonly workspaceRoot: string;
   readonly refusal?: string | undefined;
-}): { readonly verifyGate?: VerifyGatePolicy } {
+}): { readonly verifyGate?: VerifyGatePolicy & Pick<ReturnType<typeof createVerifyGate>, "compareRegressions"> } {
   if (input.oneShot && input.refusal !== undefined) throw new Error(input.refusal);
   if (!input.oneShot || input.setting === "off") return {};
   const gate = withPackageScripts(input.workspaceRoot, createVerifyGate(input.workspaceRoot, {
@@ -278,17 +278,23 @@ function folderOfPackage(root: string, start: string, wanted: string): string | 
 /** The harness's gate, which also takes a repository's own `check:*` scripts and the tests of one package of a workspace. */
 function withPackageScripts(root: string, gate: VerifyGatePolicy): VerifyGatePolicy {
   let isFound = false;
+  // A filtered test must resolve to a package with that script. The generic runner
+  // also accepts workspace selectors, including ones that match no packages.
+  const filteredTest = (call: ToolCall): boolean => {
+    const command = field(call.arguments, "command");
+    return typeof command === "string" && /^pnpm\s+(?:--filter[=\s]|-F\s)\S+\s+(?:run\s+)?test$/u.test(command.trim());
+  };
   return {
     ...gate,
     invokesEntryPoint(call) {
-      if (packageScript(root, call) === undefined) return gate.invokesEntryPoint(call);
+      if (packageScript(root, call) === undefined) return !filteredTest(call) && gate.invokesEntryPoint(call);
       isFound = true;
       return true;
     },
     entryPointsFound: () => isFound || gate.entryPointsFound(),
     testsRan(call: ToolCall, result: ToolResult) {
       const ran = packageScript(root, call);
-      if (ran === undefined) return gate.testsRan?.(call, result) === true;
+      if (ran === undefined) return !filteredTest(call) && gate.testsRan?.(call, result) === true;
       const { content } = result;
       if (result.ok !== true || field(content, "exitCode") !== 0 || field(content, "timedOut") === true || field(content, "cancelled") === true) return false;
       // A check prints what it likes. A test run has to show that tests ran, as one in that folder would.

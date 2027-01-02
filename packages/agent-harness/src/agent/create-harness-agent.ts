@@ -106,7 +106,22 @@ export interface ExecutedVerifierSandbox extends Sandbox {
   ): Promise<SandboxExecutedVerificationAttempt>;
 }
 
+import { settleServiceLeases, type ServiceLease, type ServiceLeaseHost } from "@omega/core/effort-policy";
+import { VerifiedTreeCheckpoint, shouldStartNewModelTurn, type VerifiedTreeManifest, type TreeRestore } from "@omega/core/goal-loop-policy";
+import { settleRun, type RunEvidence, type RegressionHost, type RegressionRequest } from "@omega/core/run-settlement";
+
 export interface CreateHarnessAgentOptions {
+  /** Capture the starting snapshot before the first tool. Read delivery evidence only after the last tool. */
+  readonly verificationFor?: (task: AgentTaskInput, workdir: string) => {
+    evidence(): RunEvidence;
+    services?: { leases: readonly ServiceLease[]; host: ServiceLeaseHost };
+    checkpoint?: {
+      snapshot(): VerifiedTreeManifest;
+      lastWrites(): Readonly<Record<string, string>>;
+      compareAndSwap(write: TreeRestore): void;
+    };
+    regression?: RegressionHost & { request(): RegressionRequest };
+  };
   /** Which components run, and their cost caps. Default: `fullProfile()`. */
   readonly profile?: HarnessProfile;
   /**
@@ -536,6 +551,25 @@ export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): Har
     }
     const verifyGate = verifyGateSetting === "strict" ? withVerifyGateBudget(createVerifyGate(workdir, HARNESS_VERIFY_GATE), profile.verifyGateMaxNudges) : undefined;
     // Core fills it as the deadline acts, so a run that rejects still reports it. Only a task with a deadline has one.
+    const verification = options.verificationFor?.(task, workdir);
+    const canChangeTree = task.allowedTools === undefined || task.allowedTools.some(name =>
+      ["file_write", "edit_file", "file_delete", "file_move", "terminal_exec", "shell", "python_session"].includes(name));
+    const trees = new VerifiedTreeCheckpoint();
+    const deadlineClock = task.deadline?.now ?? Date.now;
+    const start = task.deadline ? deadlineClock() : 0;
+    const end = task.deadline?.at ?? (start + (task.deadline?.inMs ?? Infinity));
+    const reserveStop = new Error("Deadline reserve reached");
+    const beforeModelTurn = () => {
+      const checkpoint = verification?.checkpoint;
+      if (task.deadline && !shouldStartNewModelTurn(end - start, end - deadlineClock())) {
+        if (checkpoint) {
+          const plan = trees.reserve(checkpoint.snapshot(), checkpoint.lastWrites());
+          for (const write of plan) checkpoint.compareAndSwap(write);
+        }
+        throw reserveStop;
+      }
+      if (checkpoint) trees.observe(checkpoint.snapshot());
+    };
     const deadlineCounters = task.deadline !== undefined ? { deadlineNudgeFired: 0 } : undefined;
     const progress: { checkpoint?: Pick<RunOutput, "id" | "agentId" | "sessionId" | "traceId" | "messages"> } = {};
     const completedToolResults: RunOutput["toolResults"] = [];
@@ -672,6 +706,7 @@ export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): Har
           ...(profile.rawStringToolResults === true ? { rawStringToolResults: true } : {}),
           ...(profile.strictAllowedTools === true && task.allowedTools !== undefined && profile.carryGoalStack !== true && profile.completionAudit !== true ? { strictToolAllowlist: true } : {}),
           ...(actionFollowThrough !== undefined ? { actionFollowThrough } : {}),
+          ...(verification || (canChangeTree && task.deadline && end - start > 60_000) ? { beforeModelTurn } : {}),
           ...(verifyGate !== undefined ? { verifyGate } : {}),
           ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}),
           ...deadlineRunOptions(repair?.task ?? task), ...(deadlineCounters !== undefined ? { deadlineCounters: repair?.deadlineCounters ?? deadlineCounters } : {}),
@@ -731,10 +766,35 @@ export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): Har
     const truncatedDraft = failOnOutputTruncation && out?.outputTruncation !== undefined;
     // The latest run's counters: a run that threw leaves them with the gate, one that returned carries them on its output.
     const gateReport = verifyGate?.rejectedReport() ?? out?.verifyGate;
-    const { status, errorMessage, failureCode, failureLimit } = settledOutcome(mapOutcome(out, thrown ?? check?.repairError, task, maxTurns, truncatedDraft, failOnOutputTruncation), check, !truncatedDraft && typeof out?.content === "string" && out.content.length > 0);
+    const outcome = settledOutcome(mapOutcome(out, thrown ?? check?.repairError, task, maxTurns, truncatedDraft, failOnOutputTruncation), check, !truncatedDraft && typeof out?.content === "string" && out.content.length > 0);
+    const { status, errorMessage, failureCode, failureLimit } = outcome;
+    trees.settle();
+    const services = verification?.services;
+    const serviceResults = services ? await settleServiceLeases(services.leases, services.host) : undefined;
+    const serviceFailure = serviceResults?.some(result => result.status !== "terminated" && result.status !== "healthy");
+    const evidence = verification?.evidence();
+    const deadlineReached = thrown === reserveStop || check?.repairError === reserveStop || failureCode === "deadline";
+    const runner = verification?.regression;
+    const declined = out?.decline !== undefined || failureCode === "provider_declined" || evidence?.declined === true;
+    const comparison = !declined && (status === "completed" || deadlineReached) && evidence?.changed && runner && verifyGate
+      ? await verifyGate.compareRegressions(runner, runner.request()) : undefined;
+    const empty = thrown instanceof OmegaFinalResponseRequiredError && thrown.reason === "empty_response";
+    const settlement = settleRun({
+      ...evidence,
+      changed: evidence?.changed ?? Boolean(gateReport?.overridden || gateReport?.qualifyingChecks),
+      text: typeof out?.content === "string" ? out.content : "",
+      toolCalls: completedToolResults.length,
+      declined,
+      failed: serviceFailure || evidence?.failed === true || (!empty && status !== "completed" && !deadlineReached),
+      deadline: deadlineReached || evidence?.deadline === true,
+      ...(comparison ? { comparison } : {}),
+    });
     return {
       taskId: task.taskId,
-      status,
+      status: serviceFailure || declined ? "failed" : deadlineReached && settlement.status === "verified" ? "completed" : status,
+      ...(serviceResults ? { serviceResults } : {}),
+      ...(verifyGate || verification || declined ? { settlement } : {}),
+      ...(comparison ? { comparison } : {}),
       ...(deadlineCounters !== undefined ? { ...deadlineCounters } : {}),
       ...(gateReport !== undefined ? { verifyGate: gateReport } : {}),
       output: !truncatedDraft && typeof out?.content === "string" ? out.content : "",
@@ -768,8 +828,12 @@ export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): Har
       artifacts: listArtifacts(workdir, task, commandOutputDirOf(sandbox)),
       startedAtMs,
       endedAtMs,
-      ...(errorMessage !== undefined ? { error: errorMessage } : {}),
-      ...(failureCode !== undefined ? { failureCode } : {}), ...(failureLimit !== undefined ? { failureLimit } : {}),
+      ...(serviceFailure ? { error: "Service lease did not settle", failureCode: "service_lease" } :
+        deadlineReached ? settlement.status === "verified" ? {} : { error: "Deadline reserve reached", failureCode: "deadline" } : {
+          ...(errorMessage !== undefined ? { error: errorMessage } : {}),
+          ...(failureCode !== undefined ? { failureCode } : {}),
+          ...(failureLimit !== undefined ? { failureLimit } : {}),
+        }),
       ...(writeGuard !== undefined ? { writeGuard: writeGuard.report() } : {}),
       // The composition this number was measured on travels WITH the number.
       ...(surface !== undefined ? { surfaceParityAttestation: surface.surfaceParity } : {}),
@@ -1003,7 +1067,7 @@ function mapOutcome(
   if (out === undefined) return { status: "failed", errorMessage: "runtime returned no output", failureCode: "no_terminal_answer" };
   if (truncatedDraft) return { status: "failed", errorMessage: "output truncated before a terminal answer", failureCode: "no_terminal_answer" };
   const content = typeof out.content === "string" ? out.content : "";
-  if (content.length > 0 && out.decline?.kind !== "content_blocked") return { status: "completed" };
+  if (content.length > 0 && out.decline === undefined) return { status: "completed" };
   // The provider can decline even the extra turn-limit finalization request.
   if (out.decline !== undefined) return { status: "failed", errorMessage: `provider declined: ${out.decline.providerReason}`, failureCode: "provider_declined" };
   if (out.stopReason === "turn_limit") {
@@ -1330,7 +1394,7 @@ function taskCheckJudges(state: TaskCheckState, ended: TaskRunEnding): boolean {
   if (state.signal.aborted) return false;
   if ("out" in ended) {
     // What `mapOutcome` completes: text, unless the provider blocked the content; a capped draft the run fails on is not.
-    return taskAnswerOf(ended.out).length > 0 && ended.out.decline?.kind !== "content_blocked" && !(state.failsOnTruncation && ended.out.outputTruncation !== undefined);
+    return taskAnswerOf(ended.out).length > 0 && ended.out.decline === undefined && !(state.failsOnTruncation && ended.out.outputTruncation !== undefined);
   }
   return ended.error instanceof OmegaFinalResponseRequiredError && ended.error.reason === "empty_response" && ended.error.turn < state.maxTurns;
 }

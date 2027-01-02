@@ -13,6 +13,7 @@ export {
   projectEffortSpend,
   sessionCostBudgetFromEnv,
   stepChatEffort,
+  resolveRetryEffort,
   type ChatEffortAlias,
   type ChatEffortMode,
   type ChatNativeReasoningEffort,
@@ -76,3 +77,5 @@ export {
   type ChatTaskEffortTier,
   type ChatTaskPlanning,
 } from "./task-effort-routing.js";
+
+export * from "./service-leases.js";

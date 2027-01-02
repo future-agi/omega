@@ -57,9 +57,9 @@ An item is also held to the tier of every entry point that exposes it. `@omega/s
 ```text
 stable entry points: @omega/core/framework, @omega/sdk
 evolving entry points: @omega/memory, @omega/memory/eval, @omega/core, @omega/core/evolution, @omega/core/harness-os-memory-event-log, @omega/core/harness-os-sandbox-docker, @omega/core/harness-os-managed-agents, @omega/core/realtime-replay, @omega/core/testing, @omega/core/leaf-utilities, @omega/studio-protocol, @omega/studio-protocol/client, @omega/studio-protocol/zone, @omega/studio-protocol/testing, @omega/studio-ui, @omega/gateway, @omega/langchain-adapter
-experimental entry points: 146
-@omega/core exports 12624 names; 892 of them are stable through the SDK
-exported names in all reports: 1890 stable, 20555 evolving, 7556 experimental
+experimental entry points: 147
+@omega/core exports 12626 names; 892 of them are stable through the SDK
+exported names in all reports: 1890 stable, 20557 evolving, 7605 experimental
 ```
 
 To build on the version promise alone, import from `@omega/sdk`. If you import from an evolving entry point, pin the minor version (`~1.4.0` in npm) and read the **Changed** entries before you move to the next minor. Do not depend on an experimental entry point in code you cannot change in step with Omega. Ready pages that teach experimental entry points mark the package surface as experimental; `docsAllowed` in the tier record records that exception.

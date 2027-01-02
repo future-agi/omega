@@ -86,7 +86,27 @@ export interface BuildGoalCompactionAnchorOptions {
 export function canonicalizeGoalValue(value: unknown, seen?: WeakSet<object>): string;
 
 // @public
+interface CheckReceipt {
+    // (undocumented)
+    command: string;
+    // (undocumented)
+    exitCode: number;
+    // (undocumented)
+    kind: "reproduction" | "targeted" | "regression";
+    // (undocumented)
+    newlyFailing: string[];
+    testsExecuted?: number;
+    // (undocumented)
+    timestampMs: number;
+    // (undocumented)
+    treeHash: string;
+}
+
+// @public
 export function computeActiveGoalElapsedMs(snapshot: Pick<ActiveGoalSnapshot, "status" | "elapsedMs" | "startedAt" | "resumedAt">, nowMs?: number): number;
+
+// @public (undocumented)
+export function computeDeadlineReserveMs(totalBudgetMs: number): number;
 
 // @public
 export function createActiveGoalSnapshot(input: CreateActiveGoalSnapshotInput): ActiveGoalSnapshot;
@@ -473,6 +493,9 @@ export function nearIdenticalGoalReplies(previous: string | undefined, current: 
 export function parseActiveGoalSnapshot(raw: unknown): ActiveGoalSnapshot | undefined;
 
 // @public
+export function planBestTreeRestore(best: VerifiedTreeManifest | undefined, current: VerifiedTreeManifest, lastWrites: Readonly<Record<string, string>>): TreeRestore[];
+
+// @public
 export interface RecoveryDirectiveContext {
     // (undocumented)
     readonly errorMessage?: string;
@@ -495,6 +518,9 @@ export function recoveryDirectiveForTactic(tactic: GoalRecoveryTactic, context?:
 
 // @public
 export function serializeActiveGoalSnapshot(snapshot: ActiveGoalSnapshot): Record<string, unknown>;
+
+// @public (undocumented)
+export function shouldStartNewModelTurn(totalBudgetMs: number, remainingMs: number): boolean;
 
 // @public
 export function summarizeGoalMilestones(milestones: readonly GoalMilestone[]): GoalMilestoneSummary;
@@ -548,6 +574,19 @@ export interface TransitionActiveGoalSnapshotInput {
     readonly tokensSpent?: number;
 }
 
+// @public (undocumented)
+export type TreePhase = "exploring" | "provisional" | "verified_best" | "improving" | "reserve" | "settled";
+
+// @public (undocumented)
+export interface TreeRestore {
+    // (undocumented)
+    content: string;
+    // (undocumented)
+    expectedSha256: string;
+    // (undocumented)
+    path: string;
+}
+
 // @public
 export interface VerificationGateContext {
     // (undocumented)
@@ -562,6 +601,37 @@ export interface VerificationGateContext {
 
 // @public
 export function verificationGateDirective(context?: VerificationGateContext): string;
+
+// @public (undocumented)
+export class VerifiedTreeCheckpoint {
+    // (undocumented)
+    get best(): VerifiedTreeManifest | undefined;
+    // (undocumented)
+    observe(tree: VerifiedTreeManifest): void;
+    // (undocumented)
+    get phase(): TreePhase;
+    // (undocumented)
+    reserve(current: VerifiedTreeManifest, lastWrites: Readonly<Record<string, string>>): TreeRestore[];
+    // (undocumented)
+    settle(): void;
+}
+
+// @public (undocumented)
+export interface VerifiedTreeManifest {
+    // (undocumented)
+    files: Record<string, {
+        sha256: string;
+        content: string;
+    }>;
+    // (undocumented)
+    receipts: readonly CheckReceipt[];
+    // (undocumented)
+    score: number;
+    // (undocumented)
+    treeHash: string;
+    // (undocumented)
+    verified: boolean;
+}
 
 // (No @packageDocumentation comment for this package)
 

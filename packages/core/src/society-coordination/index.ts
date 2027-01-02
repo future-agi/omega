@@ -49,3 +49,5 @@ export {
   type ReadOnlyMcpToolCandidate,
 } from "./read-only-mcp-admission.js";
 export * from "./swarm-coordinator.js";
+
+export * from "./technical-escalation.js";

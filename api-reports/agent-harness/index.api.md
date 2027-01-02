@@ -17,6 +17,7 @@ import { CanonicalAgentControllerReceipt } from '@omega/core';
 import { CanonicalResolvedRuntimeManifest } from '@omega/core';
 import type { CanonicalResolvedRuntimeValue } from '@omega/core';
 import { canonicalSurfaceSandboxRestrictions } from '@omega/core';
+import { compareAffectedTests } from '@omega/core/run-settlement';
 import { createSurfaceParityAttestation } from '@omega/core';
 import { CreateSurfaceParityAttestationInput } from '@omega/core';
 import { EmbodiedToolLoop } from '@omega/core';
@@ -49,12 +50,17 @@ import { OmegaRuntimeRunOptions } from '@omega/core';
 import type { OmegaSpend } from '@omega/core';
 import { OmegaSpendBudgetLedger } from '@omega/core';
 import { OmegaSpendBudgetPolicy } from '@omega/core';
+import { RegressionComparison } from '@omega/core/run-settlement';
+import { RegressionHost } from '@omega/core/run-settlement';
+import { RegressionRequest } from '@omega/core/run-settlement';
 import { renderSurfaceFact } from '@omega/core';
 import { resolveSurfaceOrganPosture } from '@omega/core';
 import { ResolveSurfaceOrganPostureInput } from '@omega/core';
 import { RotDetector } from '@omega/core';
+import { RunEvidence } from '@omega/core/run-settlement';
 import { RunInput } from '@omega/core';
 import { RunOutput } from '@omega/core';
+import { RunSettlement } from '@omega/core/run-settlement';
 import { RuntimeContextManager } from '@omega/core';
 import { RuntimeCuriosity } from '@omega/core';
 import { RuntimeForaging } from '@omega/core';
@@ -69,6 +75,9 @@ import { SandboxExecutedVerificationAttemptOptions } from '@omega/core';
 import { SandboxFactory } from '@omega/core';
 import { SandboxRunCommand } from '@omega/core';
 import { SearchFetch } from '@omega/core';
+import { ServiceLease } from '@omega/core/effort-policy';
+import { ServiceLeaseHost } from '@omega/core/effort-policy';
+import { settleServiceLeases } from '@omega/core/effort-policy';
 import { SkillRegistry } from '@omega/core';
 import type { SocietyAskMemberOptions } from '@omega/core';
 import { SocietyCandidate } from '@omega/core';
@@ -109,7 +118,9 @@ import { TraceSink } from '@omega/core';
 import { TrajectDB } from '@omega/core';
 import { TrajectSurface } from '@omega/core';
 import { TranscriptSummarizer } from '@omega/core';
+import { TreeRestore } from '@omega/core/goal-loop-policy';
 import { unknownSurfaceFact } from '@omega/core';
+import { VerifiedTreeManifest } from '@omega/core/goal-loop-policy';
 import { VerifyBeforeFinishPolicy } from '@omega/core';
 import { VerifyGatePolicy } from '@omega/core';
 import { VerifyGateReport } from '@omega/core';
@@ -280,6 +291,8 @@ export interface AgentTaskResult {
     readonly alphaParityReceipt?: AlphaParityReceipt;
     // (undocumented)
     readonly artifacts: readonly AgentArtifact[];
+    // (undocumented)
+    readonly comparison?: RegressionComparison;
     readonly completionAudit?: Readonly<Record<string, unknown>>;
     readonly completionContract?: Readonly<Record<string, unknown>>;
     readonly deadlineNudgeFired?: number;
@@ -295,6 +308,10 @@ export interface AgentTaskResult {
     readonly failureLimit?: OmegaRunFailureLimit;
     readonly output: string;
     readonly preflight?: AgentTaskPreflightResult;
+    // (undocumented)
+    readonly serviceResults?: Awaited<ReturnType<settleServiceLeases>>;
+    // (undocumented)
+    readonly settlement?: RunSettlement;
     readonly societyMemberExecutionCompositionAttestations?: readonly OmegaExecutionCompositionAttestation[];
     readonly societyMemberRuns?: readonly (AgentSocietyMemberRunWork & {
         readonly subtaskId: string;
@@ -1372,6 +1389,21 @@ export interface CreateHarnessAgentOptions {
     readonly traceSinks?: readonly TraceSink[];
     readonly trajectDb?: TrajectDB;
     readonly trajectSurface?: TrajectSurface;
+    readonly verificationFor?: (task: AgentTaskInput, workdir: string) => {
+        evidence(): RunEvidence;
+        services?: {
+            leases: readonly ServiceLease[];
+            host: ServiceLeaseHost;
+        };
+        checkpoint?: {
+            snapshot(): VerifiedTreeManifest;
+            lastWrites(): Readonly<Record<string, string>>;
+            compareAndSwap(write: TreeRestore): void;
+        };
+        regression?: RegressionHost & {
+            request(): RegressionRequest;
+        };
+    };
     readonly workdirRoot?: string;
 }
 
@@ -1471,6 +1503,7 @@ export { CreateSurfaceParityAttestationInput }
 
 // @public
 export function createVerifyGate(workdir: string, options?: VerifyGateOptions): VerifyGatePolicy & {
+    compareRegressions(host: RegressionHost, request: RegressionRequest): ReturnType<typeof compareAffectedTests>;
     rediscover(): void;
     rejectedReport(): VerifyGateReport | undefined;
     startRun(): void;
@@ -4477,6 +4510,9 @@ export function withCriticReview(runTask: AgentRunner, input?: CriticReviewOptio
     workdir: string;
 }) => Promise<{
     criticReview: CriticReviewReceipt;
+    serviceResults?: Awaited<ReturnType<settleServiceLeases>>;
+    settlement?: RunSettlement;
+    comparison?: RegressionComparison;
     taskId: string;
     verifyGate?: VerifyGateReport;
     deadlineNudgeFired?: number;

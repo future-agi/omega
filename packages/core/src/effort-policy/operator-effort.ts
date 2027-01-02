@@ -5,7 +5,7 @@ import { ownField } from "../own-fields.js";
  * takes come from its effort profile (`model-effort-profile.ts`), and a level it lacks falls back to its
  * closest lower rung.
  */
-export type ChatNativeReasoningEffort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export type ChatNativeReasoningEffort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
 /** User-facing alias names mapped onto native reasoning effort levels. */
 export type ChatEffortAlias = "fast" | "balanced" | "deep" | "auto" | "ultracode";
 /** Explicitly disable provider reasoning. The request wrapper maps this to an empty effort field. */
@@ -18,6 +18,7 @@ export const CHAT_NATIVE_REASONING_EFFORTS: readonly ChatNativeReasoningEffort[]
   "high",
   "xhigh",
   "max",
+  "ultra",
 ] as const;
 
 /** Normalize a user-supplied effort name or alias into a canonical reasoning effort or off. */
@@ -43,6 +44,8 @@ export function normalizeChatEffortMode(
     case "xhigh":
     case "ultracode":
       return "xhigh";
+    case "ultra":
+      return "ultra";
     case "max":
       return "max";
     default:
@@ -90,6 +93,7 @@ export const CHAT_EFFORT_ARGUMENT_SPEC = {
     "high",
     "xhigh",
     "max",
+    "ultra",
     "fast",
     "balanced",
     "deep",
@@ -102,7 +106,7 @@ export const CHAT_EFFORT_ARGUMENT_SPEC = {
     "/effort max",
     "/effort xhigh --json",
   ] as const,
-  expected: "expected off|none|minimal|low|medium|high|xhigh|max|fast|balanced|deep",
+  expected: "expected off|none|minimal|low|medium|high|xhigh|max|ultra|fast|balanced|deep",
 };
 
 // ── HUD effort chip · alt+, / alt+. stepping · budget amber ──────────────────────────────────────
@@ -127,6 +131,7 @@ export const EFFORT_COST_WEIGHT: Readonly<Record<ChatNativeReasoningEffort, numb
     high: 2,
     xhigh: 4,
     max: 8,
+    ultra: 10,
   });
 
 /**
@@ -288,4 +293,11 @@ export function sessionCostBudgetFromEnv(
     parseSessionCostBudgetUsd(typeof chatBudget === "string" ? chatBudget : undefined) ??
     parseSessionCostBudgetUsd(typeof generalBudget === "string" ? generalBudget : undefined)
   );
+}
+
+/** Automatic retries never enter a manual tier. A timeout is not evidence for more reasoning. */
+export function resolveRetryEffort(current: ChatNativeReasoningEffort, reason: "failed_check" | "regression" | "timeout" | "refused") {
+  if (reason === "refused") return undefined;
+  if (current === "max") return "xhigh";
+  return current === "high" && (reason === "failed_check" || reason === "regression") ? "xhigh" : current;
 }

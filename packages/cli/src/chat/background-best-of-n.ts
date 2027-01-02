@@ -1,3 +1,4 @@
+import { rankCandidates } from "@omega/core/society-coordination";
 import { LocalSandbox, type LocalSandboxPolicy } from "@omega/core";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 
@@ -36,6 +37,8 @@ export interface BackgroundBestOfMetadata {
 }
 
 export interface BackgroundBestOfCandidate {
+  readonly newlyFailing?: readonly string[];
+  readonly criticCounterexamples?: number;
   readonly id: string;
   readonly attempt: number;
   readonly status: "done" | "failed" | "cancelled";
@@ -57,15 +60,15 @@ export function diffSizeFromStat(stat: string | undefined): number | null {
 export function rankBackgroundBestOfCandidates(
   candidates: readonly BackgroundBestOfCandidate[],
 ): readonly BackgroundBestOfCandidate[] {
-  return [...candidates].sort((left, right) => {
-    const leftPassed = left.verification?.passed === true ? 0 : 1;
-    const rightPassed = right.verification?.passed === true ? 0 : 1;
-    if (leftPassed !== rightPassed) return leftPassed - rightPassed;
-    const leftSize = diffSizeFromStat(left.diffStat) ?? Number.POSITIVE_INFINITY;
-    const rightSize = diffSizeFromStat(right.diffStat) ?? Number.POSITIVE_INFINITY;
-    if (leftSize !== rightSize) return leftSize - rightSize;
-    return left.attempt - right.attempt;
-  });
+  return rankCandidates(candidates.map(candidate => ({
+    candidate,
+    verified: candidate.status === "done" && candidate.verification?.passed === true,
+    newlyFailing: candidate.newlyFailing ?? [],
+    criticCounterexamples: candidate.criticCounterexamples ?? 0,
+    passingTargetedChecks: candidate.verification?.passed ? 1 : 0,
+    diffSize: diffSizeFromStat(candidate.diffStat),
+    attempt: candidate.attempt,
+  }))).map(row => row.candidate);
 }
 
 /**

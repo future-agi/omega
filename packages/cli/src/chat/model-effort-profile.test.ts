@@ -328,7 +328,7 @@ describe("Codex catalog rows win on the ChatGPT-account backend", () => {
       });
       expect(sol).toMatchObject({
         source: "codex-catalog",
-        levels: ["low", "medium", "high", "xhigh", "max"],
+        levels: ["low", "medium", "high", "xhigh", "max", "ultra"],
         modelDefault: "low",
       });
       expect(sol.fast?.kind).toBe("codex-fast");

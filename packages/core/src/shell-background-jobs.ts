@@ -22,10 +22,18 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
+import { legacyServiceLifetime } from "./effort-policy/service-leases.js";
+
+export function serviceLeasesFor(jobs: RunShellJobs): import("./effort-policy/service-leases.js").ServiceLease[] {
+  const lifetime = shouldPreserveContainerServices() ? "handoff" : "run";
+  return jobs.list().flatMap(job => job.state === "running" && job.pid !== undefined
+    ? [{ id: job.jobId, pid: job.pid, startTimeMs: Date.parse(job.startedAt), lifetime }]
+    : []);
+}
+
 function shouldPreserveContainerServices(): boolean {
-  return process.env.OMEGA_KEEP_CONTAINER_SERVICES === "1"
-    && process.platform === "linux"
-    && (existsSync("/.dockerenv") || existsSync("/run/.containerenv"));
+  const container = process.platform === "linux" && (existsSync("/.dockerenv") || existsSync("/run/.containerenv"));
+  return legacyServiceLifetime(container, process.env.OMEGA_KEEP_CONTAINER_SERVICES) === "handoff";
 }
 import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { maskedEventErrorText } from "./known-value-error-text.js";

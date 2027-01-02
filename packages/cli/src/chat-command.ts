@@ -1,3 +1,4 @@
+import { HEADLESS_ENGINEERING_GUIDANCE } from "@omega/core/prompt-discipline";
 import { cliVersion } from "./cli-version.js";
 import { haveOwnTemporaryFolder } from "./chat/refused-anyway.js";
 import { AsyncScope } from "./async-scope.js";
@@ -3214,6 +3215,9 @@ async function runChatCommand(
     // The working tree before the turn's first step that can change files, so the verify receipt counts only this turn's changes.
     const turnDiffBaseline = turnDiffBaselineOf(workspaceRoot, () => verifyTreeController.getMode() !== "off");
     const verification = oneShot ? chatVerificationInFolder({ args, config, env: io.env ?? process.env, workspaceRoot }) : undefined, verifyGateSetting = verification?.setting ?? "off";
+    const deliveryChecks = oneShot ? await (await import("./chat/project-verification.js")).verificationFor(workspaceRoot,
+      verifyGateSetting === "on" && (config.verifyGate === "on" || args.includes("--verify-gate") || args.includes("--verify-gate=on")),
+      controller.signal) : undefined;
     const ownOutputLimit = outputLimit.tokens(outputLimitInUse());
     const oneShotPidController = oneShot
       ? new PidBudgetController(
@@ -3257,6 +3261,7 @@ async function runChatCommand(
         keep: keepsPrompt
       });
       let turnAgentSpec = applyLineCoordinatorTools(withRoomForThePerson(turnPrompt.spec, turnInquiryText), swarm, lineCoordinatorActive);
+      if (oneShot) turnAgentSpec = { ...turnAgentSpec, instructions: turnAgentSpec.instructions + "\n\n" + HEADLESS_ENGINEERING_GUIDANCE };
       if (outputSchemaFlag.schema !== undefined) {
         const outputMetadata = typeof outputSchemaFlag.schema === "object"
           ? {
@@ -3293,7 +3298,10 @@ async function runChatCommand(
           const namedRetries = resolveExplicitMaxRetries(cfgArgs, io.env ?? process.env); let retriesLeft: number | undefined; // a number the person gave counts the second try too
           for (;;) {
             const rejected = earlierAttempts[0], beforeCheck = createAnswerBeforeCheck(), place = new TurnPlace(), isRead = !json && eventsOutput === undefined && held === undefined; let output: RunOutput;
-            const askFrom = (askedInput: RunInput, goesOn: boolean): Promise<RunOutput> => { lineRunInput = askedInput; return withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
+            const askFrom = (askedInput: RunInput, goesOn: boolean): Promise<RunOutput> => { lineRunInput = askedInput;
+              const gate = chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot, refusal: verification?.refusal });
+              if (gate.verifyGate) deliveryChecks?.useGate(gate.verifyGate.compareRegressions);
+              return withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event);
               hooks.onTraceEvent(event); beforeCheck.trace(event);
             }, () => app.runtime.run(turnAgentSpec, askedInput, {
@@ -3307,9 +3315,9 @@ async function runChatCommand(
           ...(headlessContractVerifier.contractVerifier === undefined
             ? { completionContract: { checkClaimedFiles: true, maxContinuations: 0 } }
             : {}),
-          ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot, refusal: verification?.refusal }),
+          ...gate,
           ...(workspaceTransactions !== undefined ? { workspaceTransactions } : {}), ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...headlessContractVerifier } : ownOutputLimit === undefined ? {} : { modelSettings: { maxOutputTokens: ownOutputLimit } }), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
-          signal: hooks.signal, ...(!goesOn && slashTurnInput === undefined && io.messageOnly !== true && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
+          signal: rejected && outputSchemaFlag.schema === undefined ? AbortSignal.any([hooks.signal, AbortSignal.timeout(60_000)]) : hooks.signal, ...(!rejected && !goesOn && slashTurnInput === undefined && io.messageOnly !== true && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
           runContext: json || io.oneShot === true || !isInteractiveChatIo(io) ? {} : { explorationBudget: createChatExplorationBudget(turnInquiryText) }, // a script reads as often as it asks to, as in 1.9.0
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
@@ -3358,8 +3366,23 @@ async function runChatCommand(
               process.stderr.write(`omega chat: the second request, for an answer that fits --output-schema, failed${cause.length > 0 ? `: ${cause}` : "."}\n`);
               return first;
             }
+            if (output.decline !== undefined) return withEarlierAttemptUsage(output, earlierAttempts);
             const circle = output.handoff === undefined && contentToText(output.content).trim() === "" ? notFinished(output) : undefined; if (circle !== undefined) throw new HostRejectedAnswerError(circle, false, `${circle} ${GO_ON}`); // no last answer: nobody may take the nothing for one
-            if (outputSchemaFlag.schema === undefined) return output;
+            if (outputSchemaFlag.schema === undefined) {
+              if (!rejected && !output.noProgress && !output.handoff && (namedRetries === undefined || namedRetries > hooks.resent()) &&
+                  await deliveryChecks?.repair(output.decline !== undefined || Boolean(reducedRunStop.refusals?.length))) {
+                earlierAttempts.push(output);
+                hooks.askAgain();
+                retriesLeft = 0;
+                currentRunInput = {
+                  ...currentRunInput,
+                  input: "A host check confirmed a new failure against the starting commit. Inspect the failing tests and repair the regression. Do not weaken tests.",
+                  history: output.messages[0]?.role === "system" ? output.messages.slice(1) : [...output.messages],
+                };
+                continue;
+              }
+              return withEarlierAttemptUsage(output, earlierAttempts);
+            }
             const check = validateJsonAgainstOutputSchema(contentToText(output.content), outputSchemaFlag.schema);
             if (check.ok) { held?.accept(); return withEarlierAttemptUsage(output, earlierAttempts); }
             if (rejected !== undefined) return keepFirst(rejected, [output]); if (output.noProgress !== undefined) return output; // its last answer says that it is not finished: asked again, it would circle again, or fill the form with guesses
@@ -3429,7 +3452,7 @@ async function runChatCommand(
           ? chooseAssistantContent(contentToText(output.content), completedContent)
           : streamed;
       try {
-        const fusionPhase2 = await turnCalls.run(() => executeClthFusionPhase2({
+        const fusionPhase2 = output?.decline !== undefined ? undefined : await turnCalls.run(() => executeClthFusionPhase2({
           oneShot,
           meterProvider: (second) => sendsNothingWhenRefused(modelCalls.wrapProvider(second), remoteChatRouteBlockReason({ env: io.env ?? process.env, address: resolveClthFusionConfigFromEnv(io.env ?? process.env)?.baseUrl })),
           env: io.env ?? process.env,
@@ -3525,6 +3548,7 @@ async function runChatCommand(
           traceId: output?.traceId ?? "",
           toolCalls,
           toolResults: (output?.toolResults ?? toolResults).map(toToolResultRecord),
+          settlement: { status: "deadline" }, serviceLeases: output?.serviceLeases ?? [],
           interrupted: true, stopReason: "interrupted", stoppedTurn: { by: timedOut ? "timeout" : finishLegacySignalTurn !== undefined ? "signal" : "user", ...stoppedTurn }, ...takeReducedRunRefusals(reducedRunStop) // a refusal before the interrupt is in this turn's record
         };
         const recordLine = `${JSON.stringify(record)}\n`;
@@ -3600,7 +3624,7 @@ async function runChatCommand(
         } else if (json) {
           writeOut(legacyRecordIo, `${JSON.stringify({
             turn, input: line, sessionId: liveSessionId, ...(initiator !== undefined ? { initiator } : {}),
-            error: hardBudgetHit.message, stopReason: "budget_limit", ...failedTurnProgressRecord(progress), ...takeReducedRunRefusals(reducedRunStop)
+            settlement: { status: "failed" }, serviceLeases: [], error: hardBudgetHit.message, stopReason: "budget_limit", ...failedTurnProgressRecord(progress), ...takeReducedRunRefusals(reducedRunStop)
           })}\n`);
         }
         legacyTurnAwaitingRecord = undefined; await checkpointFailedTurn({ rowTag, shownBefore: refusedAnswers?.takeRows(), history, sessionStore, sessionRecordId: sessionRecord.id, userContent: prompt, reuseExistingUser: slashTurnReplacesLatestTurn, assistantContent: streamed.length > 0 ? streamed : completedContent, error: hardBudgetHit, cause: hardBudgetHit.message, toolCalls, toolResults, committed: [...turnWorkTrace.messages], ranAt: wordsOfChats.goesTo(), ...(userId !== undefined ? { userId } : {}) });
@@ -3942,8 +3966,16 @@ async function runChatCommand(
       if (merge !== undefined) mergeArtifact = await backgroundRuntime.recordMergeReceipt({ taskId: merge.taskId, artifactId: merge.artifactId, turn, deltas: mergedEdits(editUndoStack, merge.editStackStart) });
     };
     if (json) await settleMerge(); // before its record, which says when the merge is not complete
+    const delivery = deliveryChecks && {
+      ...await deliveryChecks.finish({
+        text: content, declined: run.decline !== undefined, toolCalls: run.toolResults.length,
+        changed: turnFilesChanged.length > 0 || Boolean(run.verifyGate?.overridden),
+      }),
+      serviceLeases: run.serviceLeases ?? [],
+    };
     if (eventStream !== undefined) takeReducedRunRefusals(reducedRunStop);
     else renderSuccessfulTurnOutput({
+      ...(delivery ? { delivery } : {}),
       io: legacyRecordIo,
       json,
       verbose: operatorState.verboseMode,
@@ -4049,7 +4081,7 @@ async function runChatCommand(
 
     if (hardBudget.isExceeded()) {
       if (!person && eventStream !== undefined) { // this answer came whole, and no other turn starts
-        eventStream.turn(settledTurn.usage, turnCostUsd); eventStream.finish("completed", content);
+        eventStream.turn(settledTurn.usage, turnCostUsd); eventStream.finish("completed", content, undefined, undefined, undefined, delivery);
         eventStream = undefined;
       }
       emitHardBudgetStop(hardBudget.exceededError()!);
@@ -4120,7 +4152,7 @@ async function runChatCommand(
       eventStream.finish("completed", content, undefined, undefined, outputSchemaFlag.schema === undefined ? undefined : {
         mode: typeof outputSchemaFlag.schema === "object" ? "native" : "prompt",
         repairs: structuredOutputRepairs
-      });
+      }, delivery);
       eventStream = undefined;
     }
     notifyLine({
@@ -4514,7 +4546,10 @@ async function applyChatWorktreeLaunch(
 
 /** A turn's spend is every attempt's usage: a schema-repair re-run adds to the first run, never replaces it. */
 function withEarlierAttemptUsage(output: RunOutput, earlier: readonly RunOutput[]): RunOutput {
-  if (earlier.length === 0 || [output, ...earlier].every((attempt) => attempt.usage === undefined)) return output;
+  if (!earlier.length) return output;
+  const serviceLeases = [...earlier, output].flatMap(attempt => attempt.serviceLeases ?? []);
+  if (serviceLeases.length) output = { ...output, serviceLeases };
+  if ([output, ...earlier].every(attempt => !attempt.usage)) return output;
   const usage: Record<string, unknown> = { ...output.usage };
   for (const attempt of earlier) {
     for (const [key, value] of Object.entries(attempt.usage ?? {})) {

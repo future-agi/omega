@@ -1599,6 +1599,8 @@ export type OutputTruncation = {
 export type RunVerificationVerdict = "verified" | "refuted" | "unverified";
 
 export interface RunOutput {
+  /** Background services observed just before run cleanup. */
+  readonly serviceLeases?: readonly import("./effort-policy/service-leases.js").ServiceLease[];
   /** The strict verify gate's counters; present only when `verifyGate` was set for the run. */
   readonly verifyGate?: VerifyGateReport;
   /** Present only when the run sent a text answer back once with the follow-through note (see {@link ActionFollowThroughPolicy}). */

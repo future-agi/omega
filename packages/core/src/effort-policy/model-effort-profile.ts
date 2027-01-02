@@ -75,6 +75,8 @@ export type ChatEffortCodexCatalogLookup = (model: string) => ChatEffortCodexCat
 
 /** Optional host hooks for {@link chatModelEffortProfile} and helpers that compute profiles. */
 export interface ChatModelEffortProfileOptions {
+  /** Explicit manual choices may opt in to max. */
+  readonly automated?: boolean;
   readonly lookupCodexCatalog?: ChatEffortCodexCatalogLookup;
 }
 
@@ -357,7 +359,7 @@ function forRoute(
 ): readonly ChatNativeReasoningEffort[] {
   const vendor = routeVendor(route);
   if (vendor === undefined || vendor === firstPartyVendor) return levels;
-  return levels.filter((level) => level !== "max");
+  return levels.filter((level) => level !== "max" && level !== "ultra");
 }
 
 function noLevels(model: string, family: string, reason: string): ChatModelEffortProfile {
@@ -418,7 +420,7 @@ function claudeProfile(route: ChatEffortRoute, label: string): ChatModelEffortPr
   );
   const modelDefault: ChatNativeReasoningEffort = isMediumDefault ? "medium" : "high";
   const engineeringDefault: ChatNativeReasoningEffort =
-    fitEffortToProfile(modelDefault, { levels })?.level ?? modelDefault;
+    fitEffortToProfile("high", { levels })?.level ?? modelDefault;
   const levelWarnings = isOpus
     ? filterWarningsForLevels({ max: MAX_COST_TIMEOUT_WARNING }, levels)
     : undefined;
@@ -537,7 +539,7 @@ function openAiProfile(
   if (gpt6) {
     // The gpt-6 family takes low…max, while interactive chat leaves it unset until the operator picks a level.
     // Engineering/swarm surfaces use the Pareto default (`high` with opt-in `xhigh`) on gpt-6.3-astra and gpt-6.2-sol.
-    const levels = forRoute(route, FULL, "openai");
+    const levels = forRoute(route, isParetoGpt6 ? [...FULL, "ultra"] : FULL, "openai");
     const modelDefault = isParetoGpt6 && levels.includes("high") ? ("high" as const) : undefined;
     const engineeringDefault = isParetoGpt6
       ? fitEffortToProfile("high", { levels })?.level
@@ -771,6 +773,10 @@ function levelsProfile(
   if (openAi !== undefined) return openAi;
   const gemini = geminiProfile(route, label);
   if (gemini !== undefined) return gemini;
+  if (regExpTest(/\bgrok-4[.](?:7|20)\b/, label)) {
+    return { model: route.model, levels: BASIC, engineeringDefault: "high", sendsWhenUnset: false,
+      family: "Grok", source: "builtin" };
+  }
   const gatewayReasoning = gatewayReasoningProfile(route, label);
   if (gatewayReasoning !== undefined) return gatewayReasoning;
   const model = readStringField(route, "model") ?? "";
@@ -1017,7 +1023,11 @@ export function resolveEngineeringEffort(
       ...(warning !== undefined ? { warning } : {}),
     };
   }
-  const fitted = fitEffortToProfile(normalized, profile);
+  const automated = options?.automated === true;
+  const target = (automated && normalized === "max") ||
+    (normalized === "ultra" && !profile.levels.includes("ultra") && (options?.automated !== false || !profile.family.startsWith("Claude")))
+    ? "xhigh" : normalized;
+  const fitted = fitEffortToProfile(target, automated ? { levels: profile.levels.filter(level => level !== "max") } : profile);
   if (fitted === undefined) {
     return {
       profile,
@@ -1032,7 +1042,7 @@ export function resolveEngineeringEffort(
     profile,
     requested: normalized,
     level: fitted.level,
-    fellBack: !fitted.exact,
+    fellBack: fitted.level !== normalized,
     usedDefault: false,
     ...(warning !== undefined ? { warning } : {}),
   };
@@ -1242,6 +1252,7 @@ const LEVEL_GLOSS: Readonly<Record<ChatNativeReasoningEffort, string>> = Object.
   medium: "balanced thinking",
   high: "deeper thinking for harder work",
   xhigh: "much more thinking, for long tasks",
+  ultra: "extended reasoning on supported models",
   max: "the most thinking the model allows, slowest and costliest",
 });
 

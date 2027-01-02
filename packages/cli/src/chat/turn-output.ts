@@ -132,6 +132,7 @@ export interface ChatTurnFailureRecovery {
 }
 
 export interface RenderSuccessfulTurnOutputInput {
+  readonly delivery?: import("./project-verification.js").RunDelivery;
   readonly io: ChatCommandIo;
   readonly json: boolean;
   /** `/verbose` is on: the rows about Omega's own receipts are printed too. */
@@ -235,7 +236,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   const refusedModel = input.answerCut !== true ? rulesRefusedErrorIn(input.error)?.advice ?? refusedModelAdvice(input.message, input.asked) ?? screened ?? (input.oneShot !== undefined ? knownTurnCause : knownChatTurnCause)({ message: input.message, asked: input.asked ?? (input.oneShot !== undefined ? { model: input.oneShot.model, provider: input.oneShot.backend, env: {} } : undefined), untrustedCertificate: input.untrustedCertificate === true }) : undefined;
   if (input.oneShot !== undefined) {
     const failed: OneShotTurnFailureInput = { ...input.oneShot, ...reopenedOnNext(ownField(input.oneShot, "sessionId"), refusedModel), message: input.message, error: input.error, endpoint: ownField(input, "endpoint"), ...(input.askedWaitMs ? { askedWaitMs: input.askedWaitMs } : {}), ...(input.answerCut === true ? { answerCut: true } : {}) };
-    if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: copilotRefusalIn190(input.message), stopReason: "failed", ...failedTurnProgressRecord(input.progress), recovery: oneShotFailureRecord(failed, refusedModel) })}\n`), writeBesideRecord(input.io, failed, refusedModel);
+    if (input.json) writeOut(input.io, `${JSON.stringify({ settlement: { status: "failed" }, serviceLeases: [], turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: copilotRefusalIn190(input.message), stopReason: "failed", ...failedTurnProgressRecord(input.progress), recovery: oneShotFailureRecord(failed, refusedModel) })}\n`), writeBesideRecord(input.io, failed, refusedModel);
     else if (isInteractiveChatIo(input.io)) writeOut(input.io, formatOneShotTurnFailure(withRefusedModel(buildEndpointTurnFailure(failed), refusedModel)));
     else writeOneShotFailureForScript(input.io, failed, input.notRunning, refusedModel);
     if (input.json && screened !== undefined) (input.io.stderr ?? process.stderr).write(`  Cause: ${screened.what}\n  Fix: ${screened.again}\n`); // the record keeps its words
@@ -245,7 +246,7 @@ export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void
   if (input.json) {
     writeOut(input.io, `${JSON.stringify({
       turn: input.turn,
-      input: input.line, sessionId: ownField(input, "sessionId"),
+      input: input.line, sessionId: ownField(input, "sessionId"), settlement: { status: "failed" }, serviceLeases: [],
       ...(input.initiator !== undefined ? { initiator: input.initiator } : {}),
       error: copilotRefusalIn190(input.message), stopReason: "failed", ...failedTurnProgressRecord(input.progress),
       recovery
@@ -347,6 +348,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       content: input.content, ...(input.run.noProgress !== undefined ? { noProgress: input.run.noProgress } : {}),
       ...(input.completionFileCheck !== undefined ? { completionFileCheck: input.completionFileCheck } : {}),
       ...(input.run.outputTruncation !== undefined ? { outputTruncation: input.run.outputTruncation } : {}),
+      ...input.delivery,
       ...(input.run.verifyGate !== undefined ? { verifyGate: input.run.verifyGate } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
       ...(afterEdit !== undefined ? { commandsAfterLastEdit: afterEdit } : {}),

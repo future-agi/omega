@@ -107,6 +107,9 @@ export interface AgentTaskInput {
 
 /** The evidence-backed outcome of one attempt — everything the harness needs to score + diagnose. */
 export interface AgentTaskResult {
+  readonly serviceResults?: Awaited<ReturnType<typeof import("@omega/core/effort-policy").settleServiceLeases>>;
+  readonly settlement?: import("@omega/core/run-settlement").RunSettlement;
+  readonly comparison?: import("@omega/core/run-settlement").RegressionComparison;
   readonly taskId: string;
   /** Present only when the strict verify gate was on: counters only (see `VerifyGateReport`). */
   readonly verifyGate?: import("@omega/core").VerifyGateReport;

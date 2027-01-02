@@ -382,6 +382,7 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
     license: workspace.license ?? "Apache-2.0",
     type: thin.type,
     bin: thin.bin,
+    ...(thin.main ? { main: thin.main } : {}),
     files: [...new Set([...shipped, "README.md", "LICENSE"])],
     // Match the thin bundle's Node major/minor preflight at the installed bin.
     engines: { node: NODE_ENGINES },

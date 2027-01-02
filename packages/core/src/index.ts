@@ -1572,3 +1572,5 @@ export {
 } from "./runtime-velocity/compaction-controller.js";
 
 export * from "./provider-rate-limit-snapshot.js";
+
+export { rankCandidates, type CandidateEvidence } from "./society-coordination/technical-escalation.js";

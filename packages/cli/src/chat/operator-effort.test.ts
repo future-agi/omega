@@ -46,10 +46,11 @@ describe("W2-18 · alt+, / alt+. stepping with boundary feedback", () => {
   });
 
   it("does not wrap at the ladder edges — it reports the boundary instead", () => {
-    const top = stepChatEffort("max", "up");
-    expect(top).toMatchObject({ from: "max", to: "max", changed: false, atBoundary: true });
+    expect(stepChatEffort("max", "up").to).toBe("ultra");
+    const top = stepChatEffort("ultra", "up");
+    expect(top).toMatchObject({ from: "ultra", to: "ultra", changed: false, atBoundary: true });
     expect(top.feedback).toContain("deepest");
-    expect(top.feedback).toContain("max");
+    expect(top.feedback).toContain("ultra");
     // A model whose ladder stops at xhigh reports its own top.
     expect(stepChatEffort("xhigh", "up", ["low", "medium", "high", "xhigh"])).toMatchObject({ from: "xhigh", to: "xhigh", changed: false, atBoundary: true });
 

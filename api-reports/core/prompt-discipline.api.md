@@ -369,6 +369,9 @@ type HandoffRouteTrustLevel = "local" | "trusted" | "review_required" | "externa
 export function hasSavedAutoCompactOptIn(preferences: Record<string, unknown> | undefined): boolean;
 
 // @public
+export const HEADLESS_ENGINEERING_GUIDANCE: string;
+
+// @public
 type ImageDetail = "auto" | "low" | "high" | "original";
 
 // @public

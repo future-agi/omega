@@ -3803,6 +3803,7 @@ interface OmegaRuntimeOptions {
 interface OmegaRuntimeRunOptions {
     readonly actionFollowThrough?: ActionFollowThroughPolicy | false;
     readonly agents?: readonly AgentSpec[];
+    readonly beforeModelTurn?: () => void;
     readonly budgetWarning?: boolean;
     // (undocumented)
     readonly cacheSafeOverflowTrim?: boolean;
@@ -4546,6 +4547,7 @@ interface RunOutput {
     readonly outputTruncation?: OutputTruncation;
     readonly reasoning?: readonly ModelReasoningBlock[];
     readonly reliabilitySignals?: OmegaReliabilitySignal[];
+    readonly serviceLeases?: readonly ServiceLease[];
     // (undocumented)
     readonly sessionId: string;
     readonly stopReason?: "turn_limit" | "model_call_limit" | "middleware_end" | "deadline";
@@ -5335,6 +5337,22 @@ interface SemanticDistillerPort {
         content: string;
     }[], goal: string): Promise<DistilledLesson[]>;
     readonly id: string;
+}
+
+// @public (undocumented)
+interface ServiceLease {
+    // (undocumented)
+    healthCheck?: string;
+    // (undocumented)
+    id: string;
+    // (undocumented)
+    lifetime: "run" | "handoff";
+    // (undocumented)
+    pid: number;
+    // (undocumented)
+    port?: number;
+    // (undocumented)
+    startTimeMs: number;
 }
 
 // @public

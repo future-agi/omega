@@ -397,7 +397,7 @@ export interface ChatSentinelRecord {
 
 export type ChatTurnStopReason = "completed" | "interrupted" | "failed" | NonNullable<RunOutput["stopReason"]>;
 
-export interface ChatTurnRecord {
+export interface ChatTurnRecord extends Partial<import("./project-verification.js").RunDelivery> {
   readonly outputTruncation?: OutputTruncation;
   /** The human or automation identity that triggered this turn, when the launch supplied one. */
   readonly initiator?: ChatInitiator;
