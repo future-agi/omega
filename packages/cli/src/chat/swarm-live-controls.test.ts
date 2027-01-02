@@ -393,7 +393,7 @@ describe("R6 Codex P1-1 & Claude P1-5: live /swarm model, effort, routes, on/off
 
       const provider: ModelProvider = {
         id: "openrouter:openai/gpt-4o-mini",
-        supports: ["text", "tools"],
+        supports: ["text"],
         async generate(request: ModelRequest): Promise<ModelResponse> {
           if (request.agent.id === CHAT_AGENT_ID) {
             mainRequests.push(request);
@@ -524,7 +524,7 @@ describe("R6 Codex P1-1 & Claude P1-5: live /swarm model, effort, routes, on/off
     let mainCalls = 0;
     const provider: ModelProvider = {
       id: "openrouter:openai/gpt-4o-mini",
-      supports: ["text", "tools"],
+      supports: ["text"],
       async generate(request: ModelRequest): Promise<ModelResponse> {
         if (request.agent.id === CHAT_AGENT_ID) {
           mainRequests.push(request);

@@ -965,7 +965,7 @@ describe("R6 Claude P1-4: real ProviderRegistry prototype methods and synthetic 
       objective: "Inspect record blue",
       meshInbox: "",
       context: {
-        subtask: { id: "t-unregistered", role: "researcher", description: "Inspect blue", successCriterion: "Return summary", dependsOn: [] },
+        subtask: { id: "t-unregistered", role: "researcher", successCriterion: "Return summary", dependsOn: [] },
         dependencyContext: "",
         recalledMemory: "",
         adoptedCapabilities: "",
@@ -984,7 +984,7 @@ describe("R6 Claude P1-4: real ProviderRegistry prototype methods and synthetic 
       objective: "Verify implementation",
       meshInbox: "",
       context: {
-        subtask: { id: "t-verify", role: "verifier", description: "Verify", successCriterion: "Return verdict", dependsOn: [] },
+        subtask: { id: "t-verify", role: "verifier", successCriterion: "Return verdict", dependsOn: [] },
         dependencyContext: "",
         recalledMemory: "",
         adoptedCapabilities: "",

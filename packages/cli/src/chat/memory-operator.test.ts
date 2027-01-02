@@ -387,7 +387,7 @@ describe("R6 Claude P0-1, P2-2, P1-1, P2-3 regressions", () => {
       // Via DurableRunStore (P2-2): scrubs input, metadata, and output cleanly without touching structural fields.
       const runStore = new InMemoryDurableRunStore();
       const created = await runStore.create({
-        agentId: "omega-chat",
+        agent: { id: "omega-chat", name: "omega-chat", instructions: "", model: "mock:test" },
         input: { input: fact, sessionId: "sess-1" },
         metadata: {
           chatPreview: `/remember ${fact}`,
@@ -399,7 +399,7 @@ describe("R6 Claude P0-1, P2-2, P1-1, P2-3 regressions", () => {
         },
       });
       await runStore.update(created.id, {
-        status: "completed",
+        status: "succeeded",
         output: {
           runId: created.id,
           agentId: "omega-chat",
