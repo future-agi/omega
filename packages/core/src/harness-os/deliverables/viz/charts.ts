@@ -380,6 +380,13 @@ function renderPie(chart: VizChart): string {
 
 /** SVG path for one donut arc between angles a0..a1 (radians), outer radius rO, inner rI. */
 function donutArc(cx: number, cy: number, rO: number, rI: number, a0: number, a1: number): string {
+  // An SVG arc with coincident endpoints is empty. Trace each circle in two halves.
+  if (a1 - a0 === 2 * Math.PI) {
+    return (
+      `M${cx},${cy - rO} A${rO},${rO} 0 0 1 ${cx},${cy + rO} A${rO},${rO} 0 0 1 ${cx},${cy - rO} Z ` +
+      `M${cx},${cy - rI} A${rI},${rI} 0 0 0 ${cx},${cy + rI} A${rI},${rI} 0 0 0 ${cx},${cy - rI} Z`
+    );
+  }
   const large = a1 - a0 > Math.PI ? 1 : 0;
   const x0 = cx + rO * Math.cos(a0);
   const y0 = cy + rO * Math.sin(a0);
