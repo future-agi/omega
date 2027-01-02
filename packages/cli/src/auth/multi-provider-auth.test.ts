@@ -444,13 +444,33 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(subOut).toContain("Custom");
     expect(subOut).toContain("0% model markup");
     expect(subOut).toContain("Active compute billing");
-    expect(subOut).toContain("$0.03/vCPU-h");
-    expect(subOut).toContain("$0.008/GiB-h RAM");
+    expect(subOut).toContain("Standard (default): $0.0014/vCPU-h + $0.0011/GiB-h RAM");
+    expect(subOut).toContain("Performance / Dedicated: $0.0045/vCPU-h + $0.0020/GiB-h RAM");
     expect(subOut).toContain("$0.00 paused/idle");
     expect(subOut).not.toContain("$0.048");
     expect(subOut).not.toContain("$0.015/GiB-h");
     expect(subOut).toContain("$38.40 USD");
     expect(subOut).not.toContain("fi_gw_token_99990000");
+
+    let jsonOut = "";
+    expect(await subscribeCliCommand(["--json", "--offline"], {
+      stdout: { write(v: string) { jsonOut += v; return true; } },
+      env
+    })).toBe(0);
+    const { pricing, plans } = JSON.parse(jsonOut);
+    expect(pricing).toMatchObject({
+      vcpuPerHourUsd: 0.0014,
+      ramPerGibHourUsd: 0.0011,
+      perfVcpuPerHourUsd: 0.0045,
+      perfRamPerGibHourUsd: 0.002,
+      pausedIdleUsd: 0,
+      modelMarkupPct: 0,
+      byokMarkupPct: 0
+    });
+    expect(plans).toHaveLength(4);
+    for (const plan of plans) {
+      expect(plan.computeLabel).toBe("$0.0014/vCPU-h + $0.0011/GiB-h RAM");
+    }
 
     // Verify `/subscribe` and `/migrate` slash routing
     expect(resolveTuiSlash("/subscribe")).toEqual({ kind: "subscribe" });
@@ -484,7 +504,10 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(subFrame).toContain("your plan · Shared workspaces");
     expect(subFrame).toContain("$38.40 credit left");
     const said = subFrame.replace(/\s+/gu, " ");
-    expect(said).toContain("Omega adds nothing to the price of a model. A cloud computer costs $0.03/vCPU-h + $0.008/GiB-h RAM while it works, and nothing while it waits.");
+    expect(said).toContain("Omega adds nothing to the price of a model.");
+    expect(said).toContain("Standard (default): $0.0014/vCPU-h + $0.0011/GiB-h RAM");
+    expect(said).toContain("Performance / Dedicated: $0.0045/vCPU-h + $0.0020/GiB-h RAM");
+    expect(said).toContain("$0.00 paused/idle");
     expect(subFrame).not.toContain("$0.048");
     expect(subFrame).not.toContain("$0.015/GiB-h");
     for (const columns of [20, 16]) {

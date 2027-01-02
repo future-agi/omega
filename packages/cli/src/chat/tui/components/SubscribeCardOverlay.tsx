@@ -1,5 +1,13 @@
 import { Box, Text } from "ink";
-import { CANONICAL_COMPUTE_PRICING, formatUsdBalance, FUTURE_AGI_PLANS, normalizeFutureAgiPlanId, type SubscribeViewData } from "../../../auth/plans.js";
+import {
+  CANONICAL_COMPUTE_PRICING,
+  formatUsdBalance,
+  FUTURE_AGI_PLANS,
+  normalizeFutureAgiPlanId,
+  PERFORMANCE_COMPUTE_LABEL,
+  STANDARD_COMPUTE_LABEL,
+  type SubscribeViewData
+} from "../../../auth/plans.js";
 import { cellWidth, padToCells } from "../../cell-width.js";
 import type { WithTheme } from "../types.js";
 import { ChoiceScreen } from "./ChoiceScreen.js";
@@ -26,7 +34,7 @@ const BESIDE_FROM = 24;
 export function SubscribeCardOverlay({ theme, data, columns, onRefresh, onClose, onText }: SubscribeCardOverlayProps) {
   const active = normalizeFutureAgiPlanId(data.activePlan);
   const room = insideFrame(columns ?? 80);
-  const { modelMarkupPct, vcpuPerHourUsd, ramPerGibHourUsd, pausedIdleUsd } = CANONICAL_COMPUTE_PRICING;
+  const { modelMarkupPct, pausedIdleLabel } = CANONICAL_COMPUTE_PRICING;
   return (
     <ChoiceScreen
       theme={theme}
@@ -74,8 +82,11 @@ export function SubscribeCardOverlay({ theme, data, columns, onRefresh, onClose,
       </Box>
       <Box flexDirection="column" marginTop={1}>
         <Text color={theme.muted}>
-          {`${modelMarkupPct === 0 ? "Omega adds nothing to the price of a model." : `Omega adds ${modelMarkupPct}% to the price of a model.`} A cloud computer costs $${vcpuPerHourUsd}/vCPU-h + $${ramPerGibHourUsd}/GiB-h RAM while it works${pausedIdleUsd === 0 ? ", and nothing while it waits" : ""}.`}
+          {modelMarkupPct === 0 ? "Omega adds nothing to the price of a model." : `Omega adds ${modelMarkupPct}% to the price of a model.`}
         </Text>
+        <Text color={theme.muted}>{`Active compute (${pausedIdleLabel}):`}</Text>
+        <Text color={theme.muted}>{STANDARD_COMPUTE_LABEL}</Text>
+        <Text color={theme.muted}>{PERFORMANCE_COMPUTE_LABEL}</Text>
         <AddressRow theme={theme} name="Change the plan  " address={data.subscribeUrl} />
         <AddressRow theme={theme} name="Add credit       " address={data.topUpUrl} />
       </Box>
