@@ -145,6 +145,26 @@ describe("chat reasoning effort provider", () => {
     expect(createRetryingModelProvider(folding).limits).toBe(limits);
   });
 
+  it("forwards a provider's capabilities getter only when a consumer reads it", () => {
+    const capabilities = { reasoningEffort: { value: "yes", source: "builtin" } } as NonNullable<ModelProvider["capabilities"]>;
+    let reads = 0;
+    class Provider extends CapturingProvider {
+      get capabilities() {
+        reads++;
+        expect(this).toBe(inner);
+        return capabilities;
+      }
+    }
+    const inner = new Provider("gpt-5.5");
+    const options = { getEffort: () => "high", getModel: () => inner.id };
+    const wrapped = createChatReasoningEffortProvider(inner, options);
+    const strict = createChatReasoningEffortProvider(inner, { ...options, overrideExplicitRequestEffort: true });
+    expect(strict.capabilities).toBeUndefined();
+    expect(reads).toBe(0);
+    expect(wrapped.capabilities).toBe(capabilities);
+    expect(reads).toBe(1);
+  });
+
   it("keeps capabilities live through dynamic + reasoning + retry + deadline wrapper composition", async () => {
     const capable = new CapturingProvider("gpt-5.5");
     const downgradedRequests: ModelRequest[] = [];

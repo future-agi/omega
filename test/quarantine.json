@@ -118,11 +118,10 @@
       "file": "src/chat/selector-chat-capability.test.ts",
       "tests": [
         "answer-time selection through Connect and line-mode Chat does not promote a negative resolved effort claim",
-        "answer-time selection through Connect and line-mode Chat does not invoke a capabilities accessor to discover effort support",
         "answer-time selection through Connect and line-mode Chat does not invoke a reasoningEffort accessor to discover effort support",
         "answer-time selection through Connect and line-mode Chat does not invoke a value accessor to discover effort support"
       ],
-      "reason": "Fails on main (4 of 9 tests fail). First failure: answer-time selection through Connect and line-mode Chat does not promote a negative resolved effort claim: AssertionError: expected 2048 to be 256 // Object.is equality",
+      "reason": "The negative effort claim and the two nested accessor cases still fail the selector output cap assertion.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
