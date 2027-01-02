@@ -168,7 +168,9 @@ only declare `billing: "free"` for a model that is actually free. No LangChain i
 Messages preserve roles, content, assistant tool calls and tool-result call ids.
 Function-tool schemas go through `bindTools` when available, otherwise through `invoke` options.
 Responses join text blocks, map tool calls (generating missing ids), and preserve reported
-input/output token usage without inventing missing counts. The AbortSignal is forwarded;
+input/output token usage without inventing missing counts. Calls that LangChain reports in
+`invalid_tool_calls` are never run: the runtime refuses each one and asks the model to send it
+again, without repeating the raw arguments. The AbortSignal is forwarded;
 invocation and binding errors propagate. There is no streaming or output-token-cap enforcement.
 Content parts are passed through, not converted to vendor media formats; override `supports`
 only for content shapes your model accepts. Non-text response blocks are omitted.

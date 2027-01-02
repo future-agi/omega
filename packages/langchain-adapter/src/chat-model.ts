@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { JsonObject, ModelProvider, ModelRequest } from "@omega/core";
+import type { JsonObject, ModelProvider, ModelRequest, ToolCall } from "@omega/core";
 
 /** Structural chat-model contract; no LangChain import or installation is required. */
 export interface LangChainChatModelLike {
@@ -15,6 +15,8 @@ export interface LangChainChatModelLike {
   ): Promise<{
     content: string | unknown[];
     tool_calls?: { id?: string; name: string; args: Record<string, unknown> }[];
+    /** Calls whose arguments LangChain could not parse; it reports them here instead of in `tool_calls`. */
+    invalid_tool_calls?: { id?: string; name?: string; args?: string }[];
     usage_metadata?: { input_tokens?: number; output_tokens?: number };
   }>;
   /** Return a runnable with the supplied function-tool schemas bound to it. */
@@ -29,6 +31,35 @@ export interface LangChainChatModelOptions {
   supports?: ModelProvider["supports"];
   /** Billing declaration; defaults to paid unless explicitly overridden. */
   billing?: ModelProvider["billing"];
+}
+
+type ChatModelResponse = Awaited<ReturnType<LangChainChatModelLike["invoke"]>>;
+
+/** Stands in for a malformed call's missing name: a later request replays the call, and a name may not be empty there. */
+const UNNAMED_TOOL_CALL = "unnamed_tool_call";
+
+/**
+ * The response's tool calls, malformed ones included. A malformed call carries `argumentsError`, so the runtime
+ * refuses it and asks the model to send it again. LangChain's own `error` text quotes the raw arguments, so
+ * neither it nor they are passed on. LangChain keeps the two lists apart, so malformed calls come last.
+ */
+function toolCallsOf(response: ChatModelResponse): ToolCall[] | undefined {
+  const invalid = response.invalid_tool_calls ?? [];
+  if (response.tool_calls === undefined && invalid.length === 0) return undefined;
+  const calls: ToolCall[] = (response.tool_calls ?? []).map((call) => ({
+    id: call.id ?? randomUUID(), name: call.name, arguments: call.args as JsonObject
+  }));
+  const ids = new Set(calls.map((call) => call.id));
+  for (const call of invalid) {
+    // Results are matched to calls by id, so a missing or repeated one gets its own.
+    const id = call.id && !ids.has(call.id) ? call.id : randomUUID();
+    ids.add(id);
+    calls.push({
+      id, name: call.name || UNNAMED_TOOL_CALL, arguments: {},
+      argumentsError: `arguments could not be parsed as a JSON object (${call.args?.length ?? 0} characters)`
+    });
+  }
+  return calls;
 }
 
 /** Wrap a chat model as an Omega provider, preserving invocation and tool-binding errors. */
@@ -59,11 +90,10 @@ export function fromLangChainChatModel(
           "text" in part && typeof part.text === "string") return [part.text];
         return [];
       }).join("");
+      const toolCalls = toolCallsOf(response);
       return {
         content,
-        ...(response.tool_calls === undefined ? {} : { toolCalls: response.tool_calls.map((call) => ({
-          id: call.id ?? randomUUID(), name: call.name, arguments: call.args as JsonObject
-        })) }),
+        ...(toolCalls === undefined ? {} : { toolCalls }),
         ...(response.usage_metadata === undefined ? {} : { usage: {
           ...(response.usage_metadata.input_tokens === undefined ? {} : { inputTokens: response.usage_metadata.input_tokens }),
           ...(response.usage_metadata.output_tokens === undefined ? {} : { outputTokens: response.usage_metadata.output_tokens })

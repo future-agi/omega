@@ -58,6 +58,11 @@ export interface LangChainChatModelLike {
             name: string;
             args: Record<string, unknown>;
         }[];
+        invalid_tool_calls?: {
+            id?: string;
+            name?: string;
+            args?: string;
+        }[];
         usage_metadata?: {
             input_tokens?: number;
             output_tokens?: number;
