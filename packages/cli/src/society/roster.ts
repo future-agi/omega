@@ -176,8 +176,9 @@ export function rosterFromRecall(recall: BrainRecall, taskText?: string, minSimi
  * of task self-derive a different shape". One cheap call. Fail-soft: any error / too-few-roles → the default roster,
  * so the society never breaks on a malformed reply.
  */
-export async function deriveTaskRoster(provider: ModelProvider, taskText: string, signal?: AbortSignal): Promise<string[]> {
+export async function deriveTaskRoster(provider: ModelProvider, taskText: string, signal?: AbortSignal, opts?: { readonly effort?: SwarmEffortLevel }): Promise<string[]> {
   try {
+    const wireEffort = opts?.effort !== undefined ? swarmEffortToWireValue(opts.effort) : undefined;
     const out = await runAgent(
       {
         id: "society-roster-planner",
@@ -187,10 +188,21 @@ export async function deriveTaskRoster(provider: ModelProvider, taskText: string
           "lowercase, hyphenated role names tailored to the task (e.g. 'researcher, data-analyst, brief-writer'). " +
           "No prose, no numbering, no explanation — just the roles.",
         model: provider.id,
+        ...(wireEffort !== undefined && wireEffort !== "" ? { reasoningEffort: wireEffort } : {}),
         tools: [],
       },
       `Task: ${taskText}\n\nPropose the specialist roster:`,
-      { providers: [provider], ...(signal !== undefined ? { run: { signal } } : {}) }
+      {
+        providers: [provider],
+        ...(signal !== undefined || wireEffort !== undefined
+          ? {
+              run: {
+                ...(signal !== undefined ? { signal } : {}),
+                ...(wireEffort === "" ? { initialReasoningEffort: "" } : wireEffort !== undefined ? { modelSettings: { reasoningEffort: wireEffort } } : {}),
+              },
+            }
+          : {}),
+      }
     );
     const text = typeof out.content === "string" ? out.content : "";
     const roster = parseRoster(text);
@@ -198,4 +210,36 @@ export async function deriveTaskRoster(provider: ModelProvider, taskText: string
   } catch {
     return [...DEFAULT_SOCIETY_ROSTER];
   }
+}
+
+// Per-role Law 8 model & effort routing for rosters (imported last so line numbers above stay stable).
+import {
+  planSwarmRosterRoutes,
+  swarmEffortToWireValue,
+  type ResolvedSwarmMemberRoute,
+  type SwarmEffortLevel,
+  type SwarmMemberRouteOverride,
+  type SwarmProviderCandidate,
+} from "@omega/core/society-coordination";
+
+/** A specialist role paired with its Law 8 resolved model & reasoning effort route. */
+export type PlannedRosterRoleRoute = ResolvedSwarmMemberRoute & { readonly roleName: string };
+
+/**
+ * Plan Law 8 per-role model & reasoning effort routes for a society roster.
+ * Deep roles (`manager`/`architect`/`implementer`/`critic`/`verifier`) default to Pareto `"high"`;
+ * `researcher` defaults to `"medium"`; `explorer`/`reader`/`docs` default to `"low"` + fast pool when available;
+ * `verifier`/`critic` automatically select a cross-family provider from `availableProviders` when configured.
+ */
+export function planRosterRoutes(
+  roles: readonly string[],
+  options: {
+    readonly baseModel: string;
+    readonly baseEffort?: string;
+    readonly overrides?: Readonly<Record<string, SwarmMemberRouteOverride>>;
+    readonly availableProviders?: readonly SwarmProviderCandidate[];
+    readonly crossFamilyVerifier?: boolean;
+  },
+): readonly PlannedRosterRoleRoute[] {
+  return planSwarmRosterRoutes(roles, options);
 }

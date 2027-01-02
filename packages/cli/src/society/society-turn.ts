@@ -457,7 +457,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
     ? []
     : reuseRecalled
       ? recalled.roster
-      : (input.signal?.aborted === true || provider.ledger.blockReason() !== undefined ? [] : await bound.run((signal) => deriveTaskRoster(provider, input.text, signal))));
+      : (input.signal?.aborted === true || provider.ledger.blockReason() !== undefined ? [] : await bound.run((signal) => deriveTaskRoster(provider, input.text, signal, input.roleAwareRouting === true ? { effort: "low" } : undefined))));
 
   bound.check();
   const run = await runSociety(
@@ -486,7 +486,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
       ...(input.beforeNode !== undefined ? { beforeNode: input.beforeNode } : {}),
       ...(input.afterNode !== undefined ? { afterNode: input.afterNode } : {}),
       ...(input.beforeMemberTask !== undefined ? { beforeMemberTask: input.beforeMemberTask } : {}),
-      ...(input.afterMemberTask !== undefined ? { afterMemberTask: input.afterMemberTask } : {}), ...societyTurnMemberCopiesOptions(input), ...(input.perSubtaskMs !== undefined ? { perSubtaskMs: input.perSubtaskMs } : {}),
+      ...(input.afterMemberTask !== undefined ? { afterMemberTask: input.afterMemberTask } : {}), ...societyTurnMemberCopiesOptions(input), ...societyTurnRoutingOptions(input), ...(input.perSubtaskMs !== undefined ? { perSubtaskMs: input.perSubtaskMs } : {}),
       ...(input.shareTools !== undefined && input.shareTools !== false ? {
         capabilityPlane: societyChatCapabilityPlane(input.shareTools),
         ...(input.shareTools.approveTool !== undefined ? { memberApproval: { approveTool: input.shareTools.approveTool } } : {}),
@@ -621,7 +621,7 @@ async function runBoundedSocietyChatTurn(input: SocietyChatTurnInput, bound: Ela
     ...(recapMesh !== undefined ? { mesh: recapMesh } : {}),
     ...(result.stoppedEarly !== undefined ? { deliverable: false, ...(result.finishedWithoutPlan === true ? { partsMissing: result.stoppedEarly } : {}), } : {}), ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}), ...(spendStop !== undefined ? { spendStop } : {}),
     ...(result.planSubstituted === true ? { planSubstituted: true as const } : {}),
-    ...(brainContribution !== undefined ? { brainContribution } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}),
+    ...(brainContribution !== undefined ? { brainContribution } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}), ...(result.workerRoutes !== undefined ? { workerRoutes: result.workerRoutes } : {}),
     candidateReconciliation,
   };
 }
@@ -774,3 +774,44 @@ import { createSocietyPlanLog, societyStoppedInstruction, societyUnfinishedNote,
 /** Backstop for a chat team whose members each have their own 20m work / 2h wall limits. */
 const SOCIETY_TEAM_BACKSTOP_MS = 12 * 60 * 60_000;
 import { cappedSwarm } from "./swarm-cap.js"; // last, so the lines above keep their numbers
+
+// Per-worker Law 8 model & effort routing passthrough (declared at EOF so cited lines 1..776 stay unchanged).
+import type {
+  ResolvedSwarmMemberRoute,
+  SwarmMemberRouteOverride,
+  SwarmProviderCandidate,
+} from "@omega/core/society-coordination";
+
+/** Per-worker model & effort routing options merged into `SocietyChatTurnInput`. */
+export interface SocietyChatTurnInput {
+  readonly memberProviders?: SocietyRunOptions["memberProviders"];
+  readonly availableProviders?: readonly SwarmProviderCandidate[];
+  readonly memberRouteOverrides?: Readonly<Record<string, SwarmMemberRouteOverride>>;
+  readonly baseEffort?: string;
+  readonly crossFamilyVerifier?: boolean;
+  readonly roleAwareRouting?: boolean;
+  readonly parentId?: string;
+  readonly depthOffset?: number;
+}
+
+/** Per-worker resolved routes merged into `SocietyChatTurnResult`. */
+export interface SocietyChatTurnResult {
+  readonly workerRoutes?: Readonly<Record<string, ResolvedSwarmMemberRoute>>;
+}
+
+function societyTurnRoutingOptions(input: SocietyChatTurnInput): Partial<SocietyRunOptions> {
+  return {
+    ...(input.memberProviders !== undefined ? { memberProviders: input.memberProviders } : {}),
+    ...(input.availableProviders !== undefined ? { availableProviders: input.availableProviders } : {}),
+    ...(input.memberRouteOverrides !== undefined
+      ? { memberRouteOverrides: input.memberRouteOverrides }
+      : {}),
+    ...(input.baseEffort !== undefined ? { baseEffort: input.baseEffort } : {}),
+    ...(input.crossFamilyVerifier !== undefined
+      ? { crossFamilyVerifier: input.crossFamilyVerifier }
+      : {}),
+    ...(input.roleAwareRouting !== undefined ? { roleAwareRouting: input.roleAwareRouting } : {}),
+    ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
+    ...(input.depthOffset !== undefined ? { depthOffset: input.depthOffset } : {}),
+  };
+}
