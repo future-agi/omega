@@ -5,7 +5,7 @@ import { useSignWidths } from "../ink-widths.js";
 import { asCounted, cellWidth, followWideSigns } from "../../cell-width.js"; import { insideMargins } from "../page.js";
 import { HardwareCursor } from "./HardwareCursor.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import type { MouseButtonEvent } from "../mouse.js";
 import type { WithTheme } from "../types.js";
 import {
@@ -2831,8 +2831,7 @@ export const Composer = memo(function Composer({
     internal_eventEmitter?.prependListener("input", seeKey);
     return () => { internal_eventEmitter?.off("input", seeKey); };
   }, [internal_eventEmitter]);
-  const inputHandlerRef = useRef<(input: string, typedKey: Key) => void>(() => {});
-  inputHandlerRef.current = (input, typedKey) => {
+  useInput((input, typedKey) => {
     if (mouseSelRef.current !== undefined) setMouseSel(undefined);
     const key = forwardDelete.current ? { ...typedKey, forwardDelete: true } : typedKey;
     // Typing and Backspace or Ctrl-U read as one chunk (`fixx`, Backspace, Enter on a slow link) are the keys
@@ -2843,11 +2842,7 @@ export const Composer = memo(function Composer({
       return;
     }
     for (const step of typed) { onKey(step.input, step.key); }
-  };
-  const stableInputHandler = useCallback((input: string, typedKey: Key) => {
-    inputHandlerRef.current(input, typedKey);
-  }, []);
-  useInput(stableInputHandler);
+  });
 
   useEffect(() => {
     if (sendWaitingEnter === undefined) { return; }

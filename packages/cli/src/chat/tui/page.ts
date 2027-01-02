@@ -33,7 +33,11 @@ export function pageHasWideOverlay(on: boolean): void {
 /** No name hangs beside the chat at any width: a sign says who speaks. Kept for whoever still asks. */
 export const namesHang = (_columns: number): boolean => false;
 
-/** Calm centered max width of the main chat canvas on wide terminals (140..260+ cols). */
+/** Standard max surface width on mid-wide terminals (< 180 cols), preserving original margins at 140..160 cols. */
+const STANDARD_WIDE_COLUMNS = 148;
+/** Broad-terminal width threshold where the centered 128-col canvas takes over. */
+const BROAD_CENTER_FROM = 180;
+/** Calm centered max width of the main chat canvas on broad / ultra-wide terminals (180..260+ cols). */
 export const WIDE_PAGE_COLUMNS = 128;
 /** Centered max width for wide split overlays (split `/diff` or chat + right-side panel duo). */
 export const WIDEST_CHAT_COLUMNS = 180;
@@ -62,7 +66,7 @@ function marginsOf(columns: number): readonly [number, number] {
     return [left, columns - left - chat];
   }
   const least = columns >= 80 ? EDGE : 0;
-  const maxWidth = hasFrames ? PAGE_COLUMNS : WIDE_PAGE_COLUMNS;
+  const maxWidth = hasFrames ? PAGE_COLUMNS : columns >= BROAD_CENTER_FROM ? WIDE_PAGE_COLUMNS : STANDARD_WIDE_COLUMNS;
   const width = Math.min(maxWidth, columns - 2 * least);
   const rest = columns - width;
   const centeredLeft = Math.floor(rest / 2);

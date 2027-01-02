@@ -3750,7 +3750,7 @@ describe("which rows reach the chat", () => {
     ctx-warn- default-model- deprecated- deterministic-execution-evidence-unresolved- dream-ready- edited- edits-end- effort-route- elicit-
     evidence-finalization-deadline- evidence-finalization-unresolved- execution-result-reconciliation-unresolved- external-
     fanout- folded-chat- free-search- forge- forge-not-attached- forge-unread- sys-long-start- sys-shell-confinement no-command- forge-receipt- forge-refused- forget- forget-chats- forget-failed- forget-named-users- forget-undo- goal-busy- goal-done-
-    goal-err- goal-esc- goal-start- goal-status- goal-stop- goal-turn- handoff- helper- hooks-config- img- key-home- lane-settled- left-out- local-memory-
+    goal-err- goal-esc- goal-pause- goal-start- goal-status- goal-stop- goal-turn- handoff- helper- hooks-config- img- key-home- lane-settled- left-out- local-memory-
     launch-policy- limit- limit-over- limit-work- managed-mode- managed-settings- mcp- mcp-late- mcp-reauth- mcp-reauth-progress- mcp-surface- mcp-warning- memory-masked-
     memory-secrets- memory-upgrade- mention- merge- mode- model-switch- model-switch-compact- model-switch-compact-done-
     normal-turn-goal-stop- notes-taken- not-computed- oauth-login- oldest-stay- output-limit- past-turns- pid- run- pinned- post-answer-audit-budget-exhausted-

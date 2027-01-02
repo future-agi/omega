@@ -535,21 +535,36 @@ function buildJobsOf(board: TeamBoardModel): Job[] {
   const planLeft = board.toBeginOf(PLAN_RUN);
   // Workflows, plans and scripts were told with their steps (`told-jobs.ts`), also before anybody works on them.
   const together = new Map<string, TeamGroup[]>([...board.jobs.all()].map(({ id }) => [id, []]));
+  const arrival: (
+    | { readonly kind: "group"; readonly key: string }
+    | { readonly kind: "single"; readonly group: TeamGroup; readonly helper: TeamHelper }
+  )[] = [...together.keys()].map((key) => ({ kind: "group", key }));
   /** The runs whose tasks to come are counted already: each stands at one job. */
   const seen = new Set<string>();
   for (const group of board.roots) {
     if (isSingles(group)) {
-      for (const helper of group.helpers) jobs.push(singleJob(board, group, helper, seen));
+      for (const helper of group.helpers) arrival.push({ kind: "single", group, helper });
       continue;
     }
     const key = keyOf(group);
     const known = together.get(key);
-    if (known === undefined) together.set(key, [group]);
-    else known.push(group);
+    if (known === undefined) {
+      together.set(key, [group]);
+      arrival.push({ kind: "group", key });
+    } else known.push(group);
   }
   // A plan is there as soon as its tasks are known and somebody is about to begin one.
-  if (planLeft > 0 && !together.has(PLAN_JOB)) together.set(PLAN_JOB, []);
-  for (const [key, groups] of together) {
+  if (planLeft > 0 && !together.has(PLAN_JOB)) {
+    together.set(PLAN_JOB, []);
+    arrival.push({ kind: "group", key: PLAN_JOB });
+  }
+  for (const item of arrival) {
+    if (item.kind === "single") {
+      jobs.push(singleJob(board, item.group, item.helper, seen));
+      continue;
+    }
+    const { key } = item;
+    const groups = together.get(key)!;
     const told = board.jobs.get(key);
     if (told !== undefined) {
       jobs.push(toldJob(board, told, groups, seen));

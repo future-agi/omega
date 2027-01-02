@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { cellWidth } from "../../cell-width.js";
 import { insideMargins } from "../page.js";
 import { defaultTuiTheme } from "../theme.js";
-import { ActiveGoalBanner, buildActiveGoalBannerLayout } from "./ActiveGoalBanner.tsx";
+import { ActiveGoalBanner, buildActiveGoalBannerLayout } from "./ActiveGoalBanner.js";
 
 const ESC = String.fromCharCode(27);
 const ANSI_SGR_RE = new RegExp(`${ESC}\\[[0-9;]*m`, "g");

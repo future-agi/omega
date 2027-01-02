@@ -16,7 +16,7 @@ import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
 import { FindBar } from "./components/FindBar.js";
 import { FullscreenTranscript, JumpToBottom, type JumpPill } from "./components/FullscreenTranscript.js";
-import { useFullscreenTranscript } from "./use-fullscreen-transcript.js"; import type { WaysDown } from "./scroll-rows.js"; import { stepsInWords, usualRows } from "./wheel-step.js"; import { ScrollSpeedList, type ScrollSpeedChoice } from "./components/ScrollSpeedList.js"; import { onlyWheelsHere } from "./pointing-devices.js";
+import { useFullscreenTranscript } from "./use-fullscreen-transcript.js"; import type { WaysDown } from "./scroll-rows.js"; import { stepsInWords, usualRows } from "./wheel-step.js"; import type { ScrollSpeedChoice } from "./components/ScrollSpeedList.js"; const scrollSpeedListScreen = laterScreen(() => import("./components/ScrollSpeedList.js").then((m) => m.ScrollSpeedList)), ScrollSpeedList = scrollSpeedListScreen.Screen; import { onlyWheelsHere } from "./pointing-devices.js";
 import { createWorkFrames } from "./work-frames.js";
 import { aroundAQuestion, streamActivity } from "./keys-at-once.js";
 import { StreamingAssistant } from "./components/StreamingAssistant.js";
@@ -26,10 +26,10 @@ import { useLiveBlockBudget } from "./use-live-block-budget.js";
 import { COMPOSER_ALT_ENTER_MS, disableFocusReporting, disableKeyboardEnhance, enableFocusReporting, enableKeyboardEnhance, isUnambiguousEscape, sanitizePastedText, whenWritten, writeTtyControlSequence } from "./terminal-input.js";
 import { restoreTuiAfterStop, suspendTuiToShell } from "./suspend-to-shell.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js"; import { modelArgSource } from "./slash-arg-sources.js"; import { slashArgInUse } from "./slash-args.js";
-import { HelpList } from "./components/HelpList.js";
-import { QuickHelp } from "./components/QuickHelp.js";
+const helpListScreen = laterScreen(() => import("./components/HelpList.js").then((m) => m.HelpList)), HelpList = helpListScreen.Screen;
+import { AccessEndedCard } from "./components/AccessEndedCard.js";
 import { modelLabel, modelOnScreen, StatusBar, type StatusBarProps } from "./components/StatusBar.js"; import { modelSaid } from "../model-name.js";
-import { InsufficientCreditsCard, type InsufficientCreditsInfo } from "./components/InsufficientCreditsCard.js";
+import type { InsufficientCreditsInfo } from "./components/InsufficientCreditsCard.js"; const insufficientCreditsCardScreen = laterScreen(() => import("./components/InsufficientCreditsCard.js").then((m) => m.InsufficientCreditsCard)), InsufficientCreditsCard = insufficientCreditsCardScreen.Screen;
 import { laterScreen } from "./later-screen.js";
 // Not `lazy`: one frame without a card would let the whole chat drop to the bottom row and jump back.
 const accountsScreen = laterScreen(() => import("./components/AccountsScreen.js").then((m) => m.AccountsScreen)), AccountsScreen = accountsScreen.Screen;
@@ -41,10 +41,10 @@ const statusLinePickerScreen = laterScreen(() => import("./components/StatusLine
 const sideThreadPanelScreen = laterScreen(() => import("./components/SideThreadPanel.js").then((m) => m.SideThreadPanel)), SideThreadPanel = sideThreadPanelScreen.Screen;
 const societyLiveCardScreen = laterScreen(() => import("./components/SocietyLiveCard.js").then((m) => m.SocietyLiveCard)), SocietyLiveCard = societyLiveCardScreen.Screen;
 const sessionPickerScreen = laterScreen(() => import("./components/SessionPicker.js").then((m) => m.SessionPicker)), SessionPicker = sessionPickerScreen.Screen;
-const transcriptPagerScreen = laterScreen(() => import("./components/TranscriptPager.js").then((m) => m.TranscriptPager)), TranscriptPager = transcriptPagerScreen.Screen;
+import { TranscriptPager } from "./components/TranscriptPager.js";
 const undoQuestionScreen = laterScreen(() => import("./components/UndoQuestion.js").then((m) => m.UndoQuestion)), UndoQuestion = undoQuestionScreen.Screen;
 const resourceManagerScreen = laterScreen(() => import("./components/ResourceManager.js").then((m) => m.ResourceManager)), ResourceManager = resourceManagerScreen.Screen;
-const onboardingWizardScreen = laterScreen(() => import("./components/OnboardingWizard.js").then((m) => m.OnboardingWizard)), OnboardingWizard = onboardingWizardScreen.Screen;
+const diffViewScreen = laterScreen(() => import("./components/DiffView.js").then((m) => m.DiffView)), DiffView = diffViewScreen.Screen;
 const processPanelScreen = laterScreen(() => import("./components/ProcessPanel.js").then((m) => m.ProcessPanel)), ProcessPanel = processPanelScreen.Screen;
 const memoryScreenLoader = laterScreen(() => import("./components/MemoryScreen.js").then((m) => m.MemoryScreen)), MemoryScreen = memoryScreenLoader.Screen;
 const thingsScreenLoader = laterScreen(() => import("./components/ThingsScreen.js").then((m) => m.ThingsScreen)), ThingsScreen = thingsScreenLoader.Screen;
@@ -54,7 +54,7 @@ const speedPickerScreen = laterScreen(() => import("./components/SpeedPicker.js"
 const effortPickerScreen = laterScreen(() => import("./components/EffortPicker.js").then((m) => m.EffortPicker)), EffortPicker = effortPickerScreen.Screen;
 const oldRulesQuestionScreen = laterScreen(() => import("./components/OldRulesQuestion.js").then((m) => m.OldRulesQuestion)), OldRulesQuestion = oldRulesQuestionScreen.Screen;
 const editorQuestionScreen = laterScreen(() => import("./components/EditorQuestion.js").then((m) => m.EditorQuestion)), EditorQuestion = editorQuestionScreen.Screen;
-const accessEndedCardScreen = laterScreen(() => import("./components/AccessEndedCard.js").then((m) => m.AccessEndedCard)), AccessEndedCard = accessEndedCardScreen.Screen;
+const quickHelpScreen = laterScreen(() => import("./components/QuickHelp.js").then((m) => m.QuickHelp)), QuickHelp = quickHelpScreen.Screen;
 const activeGoalBannerScreen = laterScreen(() => import("./components/ActiveGoalBanner.js").then((m) => m.ActiveGoalBanner)), ActiveGoalBanner = activeGoalBannerScreen.Screen;
 const GatewayCreditsCard = lazy(() => import("./components/GatewayCreditsCard.js").then((m) => ({ default: m.GatewayCreditsCard })));
 const ToolsExplorerOverlay = lazy(() => import("./components/ToolsExplorerOverlay.js").then((m) => ({ default: m.ToolsExplorerOverlay })));
@@ -101,10 +101,10 @@ import { ApprovalOverlay, approvalTimeoutFromEnv } from "./components/ApprovalOv
 import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker, hasAccount, markedModelOf } from "./components/ModelPicker.js"; import { KEY_NOT_SHOWN, mayBeKey, wordsToShow } from "./open-field.js"; import { keepPastedKeys } from "../typed-keys.js"; import { keyGoesTo } from "../../connect/own-address.js"; import { isConnectVendor } from "../../connect/store.js";
-import type { WizardState } from "./components/OnboardingWizard.js";
+import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
 import { chosenNote, mouseComesHere, useClickOnFile } from "./click-on-file.js"; import { cellWidth } from "../cell-width.js"; import type { Note } from "./open-file.js"; import { answerLinks, openAnswerLink } from "./answer-links.js"; import { fileNow, type FilesOfChat, lookForFilesIn } from "./answer-files.js"; import { turnIsAtWork } from "./turns-over.js"; import { chatFiles } from "./file-changes.js"; import { fileChoices, withoutScreen } from "./open-file.js"; import { useFileToOpen } from "./use-file-to-open.js";
 import { TrustPrompt, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
-import { CommandPalette } from "./components/CommandPalette.js";
+const commandPaletteScreen = laterScreen(() => import("./components/CommandPalette.js").then((m) => m.CommandPalette)), CommandPalette = commandPaletteScreen.Screen;
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import type { InstructionFile } from "./components/MemoryScreen.js"; import { addedServerQuestion, connectorThings, hookThings, pluginThings, serverThings, skillThings, type Things, type ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { editorChosen, editorForClicks, isEditorChoice, READ_HERE, READ_HERE_CHOSEN } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import type { ResourceManagerItem, ResourceManagerTab, ResourceManagerTabId } from "./components/ResourceManager.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
 import { tuiSocietyControlOf } from "./society-control.js";
@@ -1504,7 +1504,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   } | undefined>(undefined);
   const [subscribeOverlay, setSubscribeOverlay] = useState<SubscribeViewData | undefined>(undefined);
   /** The code of these screens comes once the chat stands, one after the other. */
-  useEffect(() => { let active = true; const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 25)); void (async () => { for (const loader of [signInCardScreen, accountsScreen, gatewayModels, ownServiceScreen, sessionPickerScreen, transcriptPagerScreen, undoQuestionScreen, resourceManagerScreen, onboardingWizardScreen, processPanelScreen, memoryScreenLoader, thingsScreenLoader, rewindListScreen, permissionPickerScreen, speedPickerScreen, effortPickerScreen, oldRulesQuestionScreen, editorQuestionScreen, accessEndedCardScreen, activeGoalBannerScreen, todoPanelScreen, apiKeyOverlayScreen, providerKeyOverlayScreen, mcpSecretOverlayScreen, configuratorScreen, elicitationFormScreen, yesNoQuestionScreen]) { await pause(); if (!active) return; await loader.load(); } })(); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 25)); void (async () => { for (const loader of [signInCardScreen, accountsScreen, gatewayModels, ownServiceScreen]) { await pause(); if (!active) return; await loader.load(); } })(); return () => { active = false; }; }, []);
   /** From the Enter that saves a key, or the yes of a sign-in, until its model answers. */
   const [isConnecting, setIsConnecting] = useState(false), connectingRun = useRef(0);
   /** A message waits without a question while `work` runs, and not longer, however that ends. What it begins at its end goes on with it. */
@@ -2008,7 +2008,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     setPagerWord(word); setPagerFinds(finds);
     const note = setTimeout(() => dispatch({ type: "system", text: "loading the transcript…" }), OVERLAY_LOADING_NOTE_MS);
     void resolveTranscriptSource()
-      .then(async (src) => { await transcriptPagerScreen.load(); setPagerSource(src); })
+      .then((src) => setPagerSource(src))
       .catch(() => { findDoor.closed(false); dispatch({ type: "system", text: safeTuiError("TUI-PAGER-001", "Opening the transcript") }); })
       .finally(() => {
         clearTimeout(note);
@@ -2312,7 +2312,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const goesOnRef = useRef<number | undefined>(undefined);
   const otherWindow = useOtherWindow(env ?? process.env), otherWindowRef = useRef<OtherWindow | undefined>(undefined);
   useEffect(() => { if (remoteIdentity === undefined && draftSessionId !== STARTING_SESSION_ID) otherWindow.look(draftSessionId); }, [draftSessionId]);
-  const lastEnterRef = useRef(-Infinity), sameEnterRef = useRef(false), lastSubmitAtRef = useRef(-Infinity);
+  const lastEnterRef = useRef(-Infinity), sameEnterRef = useRef(false), lastSubmitAtRef = useRef(-Infinity), draftBeforeKeyRef = useRef("");
   /** Whether this Enter is the one before it, still held, or pressed twice. `sameEnterRef` speaks of this one when the handler below ran first, else of the one before. */
   const isEnterHeld = (): boolean => {
     const since = performance.now() - lastEnterRef.current;
@@ -3790,7 +3790,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return false;
     },
     onKey: () => {
-      fsTranscript.selection.clear();
+      draftBeforeKeyRef.current = liveInput(); fsTranscript.selection.clear();
       workFlow.light(undefined);
       jumpPill.current?.hover?.(-1, -1);
       lastHoverPosRef.current = { row: -1, col: -1 };
@@ -4744,7 +4744,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // history, PageDown back toward the newest; clamped. Shift (or Alt) jumps to the first or the newest line.
     // (Scrollback mode uses the terminal's own scroll.) Ctrl+Down, and Enter in an empty box, go to the newest
     // line too: a message that is sent is seen at the end.
-    if (fullscreen && (key.end || ((key.ctrl || key.meta) && key.downArrow && !fsTranscript.atEnd()) || (key.return && !fsTranscript.atEnd() && !composerDraft.hasNonWhitespace() && performance.now() - lastSubmitAtRef.current > 20))) {
+    if (fullscreen && (key.end || ((key.ctrl || key.meta) && key.downArrow && !fsTranscript.atEnd()) || (key.return && !fsTranscript.atEnd() && !composerDraft.hasNonWhitespace() && draftBeforeKeyRef.current.trim().length === 0 && performance.now() - lastSubmitAtRef.current > 20))) {
       fsTranscript.toLatest();
       return;
     }
@@ -4759,7 +4759,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     if (key.ctrl && _input === "f" && findKey) { if (fullscreen) setBottomPage({ kind: "find" }); else openTranscriptPager(undefined, true); return; }
     // The last chats of the first screen: Down marks the first, and then the keys are there.
-    if (lastChatsRef.current?.takes(key, liveInput().length === 0) === true) return;
+    if (lastChatsRef.current?.takes(key, liveInput().length === 0 && draftBeforeKeyRef.current.length === 0) === true) return;
     // W2-03 — Ctrl-T: open the transcript pager (renders the durable session record + full tool output).
     if (key.ctrl && _input === "t") {
       openTranscriptPager();
@@ -4952,7 +4952,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // An Enter with nothing written does what the row above the box says: at the start it opens the chat that was left in the middle of a
     // message, and in that chat it goes on. Two rows and two Enters, because people press Enter twice, and to go on costs money.
     const readFor = (since: number): boolean => performance.now() - since >= LAST_CHAT_READABLE_MS;
-    if (key.return && !isSameEnter && !key.shift && !key.meta && !key.ctrl && !state.status.busy && liveInput().trim().length === 0) {
+    if (key.return && !isSameEnter && !key.shift && !key.meta && !key.ctrl && !state.status.busy && liveInput().trim().length === 0 && draftBeforeKeyRef.current.trim().length === 0 && performance.now() - lastSubmitAtRef.current > 20) {
       if (cutOffChatRef.current !== undefined && readFor(lastChatSince.current)) {
         const id = cutOffChatRef.current;
         cutOffChatRef.current = undefined;
@@ -5670,7 +5670,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const isCommandName = (name: string): boolean => [...commandNames, ...(unlistedCommandTokens ?? [])].includes(name) || answersCommand(name); const submit = (text: string, given: ComposerSubmitOptions = {}): void => {
     // The channel listener updates synchronously; an old composer callback can outlive its paint.
     if (liveSlashAnswer() !== undefined) return;
-    lastSubmitAtRef.current = performance.now();
+    if (text.trim().length > 0) lastSubmitAtRef.current = performance.now();
     beginNowRef.current?.(); // sent before the session began: it begins now, and nothing is lost
     // An answer to a question of `/provider add` goes to no model, and a key there may be any service's: it says so itself (model-registry-slash.ts).
     const answersQuestion = modelRegistrySlash.pending() && !text.trimStart().startsWith("/");
@@ -9652,7 +9652,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           theme={theme}
           diff={diffShown.diff}
           label={diffShown.label}
-          initialViewMode={resolveDefaultDiffViewMode(cols)}
           {...(workspaceRoot !== undefined ? { workspaceRoot } : {})}
           {...(diffShown.ofChat === undefined ? {} : { ofChat: diffShown.ofChat })}
           columns={cols}
@@ -10162,9 +10161,16 @@ import { createRunTally, type RunTally, type RunTallyOptions } from "./run-statu
 import { isPendingToolState } from "./tool-result-status.js";
 import { RunStatus } from "./components/RunStatus.js";
 import { VIM_KEYS } from "./vim-mode.js";
-import { StepsView, stepsRequest, type StepsRequest } from "./components/StepsView.js";
+import type { StepsRequest } from "./components/StepsView.js";
+const stepsViewScreen = laterScreen(() => import("./components/StepsView.js").then((m) => m.StepsView)), StepsView = stepsViewScreen.Screen;
+function stepsRequest(args: string): StepsRequest {
+  const text = args.trim();
+  if (text === "") return { kind: "all" };
+  if (/^failed$/iu.test(text)) return { kind: "failed" };
+  const n = /^#?(\d[\d,]*)$/u.exec(text)?.[1];
+  return n === undefined ? { kind: "words", words: text } : { kind: "step", n: Number(n.replaceAll(",", "")) };
+}
 import { useOverTheChat } from "./use-over-the-chat.js"; import { questionAbove, useQuestionUnderList } from "./use-question-under-list.js"; import { oneLine } from "./step-words.js"; import { YouRow } from "./components/surface/YouBlock.js";
-import { DiffView, resolveDefaultDiffViewMode } from "./components/DiffView.js";
 import { QueuedMessages } from "./components/QueuedMessages.js";
 import { isBaseLayoutCmdC } from "./clipboard.js";
 import { isBusySafeSlashCommand } from "./busy-input-policy.js";

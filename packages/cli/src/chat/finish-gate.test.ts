@@ -45,7 +45,7 @@ describe("the finish gate's settings", () => {
     ["on", ["--finish-gate-on"], "on"],
     ["sometimes", [], undefined],
   ] as const)("config %s", (value, args, setting) => {
-    const added = augmentArgsWithConfig([], pickChatConfig({ finishGate: value }), {});
+    const added = augmentArgsWithConfig([], pickChatConfig({ finishGate: value }));
     expect(added).toEqual(args);
     expect(chatFinishGateSetting(added, {})).toBe(setting);
   });
@@ -53,14 +53,14 @@ describe("the finish gate's settings", () => {
   it("counts only a config's own value, not one it inherits", () => {
     const usual = { reliabilityGuard: { remindUnchecked: false } };
     for (const value of ["off", "on"] as const) {
-      const inherited = augmentArgsWithConfig([], Object.create({ finishGate: value }), {});
+      const inherited = augmentArgsWithConfig([], Object.create({ finishGate: value }));
       expect(inherited).toEqual([]);
       expect(chatReliabilityGuardOption(inherited, {})).toEqual(usual);
       Object.defineProperty(Object.prototype, "finishGate", { value, configurable: true });
       try {
-        expect(augmentArgsWithConfig([], {}, {})).toEqual([]);
-        expect(augmentArgsWithConfig([], pickChatConfig({}), {})).toEqual([]);
-        expect(augmentArgsWithConfig([], { finishGate: "off" }, {})).toEqual(["--no-finish-gate"]);
+        expect(augmentArgsWithConfig([], {})).toEqual([]);
+        expect(augmentArgsWithConfig([], pickChatConfig({}))).toEqual([]);
+        expect(augmentArgsWithConfig([], { finishGate: "off" })).toEqual(["--no-finish-gate"]);
       } finally {
         Reflect.deleteProperty(Object.prototype, "finishGate");
       }

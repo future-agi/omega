@@ -41,7 +41,7 @@ import {
 } from "./stream-event-batcher.js";
 import { createTerminalInputGuard } from "./terminal-input-guard.js";
 import { defaultTuiTheme, rolesOf } from "./theme.js";
-import type { ChatTuiController, ChatTuiHandlers } from "./types.js";
+import type { ChatTuiController, TuiEventHandlers } from "./types.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { rowsForPace, usualRows, WheelRows } from "./wheel-step.js";
 import { workAddress, WorkFlow, WorkFlowState, type WorkFlowSource } from "./work-flow-state.js";
@@ -111,20 +111,31 @@ describe("Lane 05 — Part 1: silky-smooth typing while Omega is working", () =>
   });
 
   it("delivers 36 rapid typed characters in exact order with zero drops while Omega streams actively", async () => {
-    let handlers: ChatTuiHandlers | undefined;
+    let handlers: TuiEventHandlers | undefined;
     const controller: ChatTuiController = {
       start: async (h) => {
         handlers = h;
       },
-      submit: async () => {},
+      submit: () => {},
       stop: () => {},
-      approve: () => {},
-      dispose: () => {},
+      interrupt: () => {},
+      resolveApproval: () => {},
     };
     const view = render(
       <ChatApp
         controller={controller}
-        initialStatus={{ model: "test-model", busy: false, statusLabel: "Ready" }}
+        initialStatus={{
+          model: "test-model",
+          sandbox: true,
+          turn: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          costUsd: 0,
+          costPriced: false,
+          bgTasks: 0,
+          busy: false,
+          statusLabel: "Ready",
+        }}
         columns={120}
         rows={36}
         fullscreen
@@ -141,7 +152,7 @@ describe("Lane 05 — Part 1: silky-smooth typing while Omega is working", () =>
           handlers!.onTool({
             id: `tool-${i}`,
             name: "read_file",
-            status: "running",
+            state: "running",
             summary: `src/file_${i}.ts`,
           });
         }
@@ -398,10 +409,8 @@ describe("Lane 05 — Part 4: crisp hover coalescing and 3-tier WorkFlowCard sur
       ],
       output: () => undefined,
       printed: () => [],
-      agents: () => [],
+      agents: () => undefined,
       team: () => undefined,
-      board: () => undefined,
-      answerFile: () => undefined,
     };
 
     const view = render(
@@ -568,7 +577,7 @@ describe("Lane 05 — Part 7: live context-length % left tracking (never stuck a
     const ctxMid = contextOnScreen({
       contextUsed: snapMidTurn.used,
       contextMax: snapMidTurn.max,
-      contextParts: snapMidTurn.composition,
+      contextSegments: snapMidTurn.composition,
     });
     expect(ctxMid).toBeDefined();
     expect(ctxMid!.short).toBe("76% left");
@@ -588,7 +597,7 @@ describe("Lane 05 — Part 7: live context-length % left tracking (never stuck a
     const ctxTurn2 = contextOnScreen({
       contextUsed: snapTurn2.used,
       contextMax: snapTurn2.max,
-      contextParts: snapTurn2.composition,
+      contextSegments: snapTurn2.composition,
     });
     expect(ctxTurn2!.short).toBe("45% left");
     expect(ctxTurn2!.words).toBe("45% of context left");

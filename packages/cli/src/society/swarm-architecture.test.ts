@@ -50,7 +50,6 @@ function makeRecordingProvider(
       if (replyFn !== undefined) return replyFn(request, idx);
       return {
         content: `[${id}|effort=${request.reasoningEffort ?? "unset"}] completed`,
-        finishReason: "stop",
         usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
       };
     },
@@ -242,14 +241,12 @@ describe("Swarm Architecture Overhaul — per-worker model/effort, Coordinator-F
           });
           return {
             content: "researcher, implementer, verifier",
-            finishReason: "stop",
             usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
           };
         }
         if (text.includes("Merge them into ONE final answer")) {
           return {
             content: "Synthesized verified result from all workers.",
-            finishReason: "stop",
             usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
           };
         }
@@ -282,7 +279,6 @@ describe("Swarm Architecture Overhaul — per-worker model/effort, Coordinator-F
               },
             ],
           }),
-          finishReason: "stop",
           usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
         };
       },
