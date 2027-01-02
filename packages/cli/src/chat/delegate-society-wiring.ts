@@ -992,6 +992,7 @@ export interface DelegateSocietyMemberBinding {
   readonly baseEffort?: string;
   readonly crossFamilyVerifier?: boolean;
   readonly ensureModelProvider?: (modelId: string) => Promise<boolean> | boolean;
+  readonly onModelFallback?: (info: { readonly assignee: string; readonly desiredModel: string; readonly fallbackModel: string }) => void;
   readonly roleAwareRouting?: boolean;
 }
 
@@ -1035,7 +1036,7 @@ function withMemberRoutingSchema(schema: ToolDefinition["inputSchema"]): ToolDef
               type: "string",
               minLength: 1,
               description:
-                "Optional model id for this worker (e.g. a fast-tier model for exploration or cross-family model for verification). Omit for Law 8 role-aware routing.",
+                "Optional model id for this worker (e.g. a fast-tier model for exploration or cross-family model for verification). Omit for role-aware routing.",
             },
             effort: {
               type: "string",
@@ -1140,6 +1141,8 @@ function createDelegationRouteContext(params: {
     binding !== undefined ? ownField(binding, "crossFamilyVerifier") : undefined;
   const bindingEnsureModelProvider =
     binding !== undefined ? ownField(binding, "ensureModelProvider") : undefined;
+  const bindingOnModelFallback =
+    binding !== undefined ? ownField(binding, "onModelFallback") : undefined;
 
   const hasExplicitOrConfiguredRouting = (): boolean => {
     const overrides = params.wiring?.controls.getMemberRouteOverrides();
@@ -1200,6 +1203,9 @@ function createDelegationRouteContext(params: {
           : {}),
         ...(bindingEnsureModelProvider !== undefined
           ? { ensureModelProvider: bindingEnsureModelProvider }
+          : {}),
+        ...(bindingOnModelFallback !== undefined
+          ? { onModelFallback: bindingOnModelFallback }
           : {}),
         ...(params.wiring !== undefined
           ? { routeOverrides: () => params.wiring!.controls.getMemberRouteOverrides() }

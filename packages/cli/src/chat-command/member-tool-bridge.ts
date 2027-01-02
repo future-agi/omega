@@ -152,6 +152,8 @@ export function createChatCommandMemberToolBridge(): ChatCommandMemberToolBridge
         sessionId: input.sessionId,
         workspaceId: input.workspaceId, ...(input.writing !== undefined ? { writing: input.writing } : {}),
         ...(input.userId !== undefined ? { userId: input.userId } : {}),
+        ...(input.ensureModelProvider !== undefined ? { ensureModelProvider: input.ensureModelProvider } : {}),
+        ...(input.onModelFallback !== undefined ? { onModelFallback: input.onModelFallback } : {}),
       });
     },
     beginTurn(input): ChatCommandMemberToolTurn {
@@ -227,4 +229,9 @@ import type { TeamWriting } from "../chat/writing-team.js";
 /** Agents that write, merged into the input declared above (declared here so the cited lines keep their numbers). */
 export interface ChatCommandMemberToolBridgeConfigureInput {
   readonly writing?: TeamWriting;
+}
+
+export interface ChatCommandMemberToolBridgeConfigureInput {
+  readonly ensureModelProvider?: (modelId: string) => Promise<boolean> | boolean;
+  readonly onModelFallback?: (info: { readonly assignee: string; readonly desiredModel: string; readonly fallbackModel: string }) => void;
 }

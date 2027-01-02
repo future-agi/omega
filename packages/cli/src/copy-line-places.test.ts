@@ -349,6 +349,7 @@ const OTHER_PACKAGES: Readonly<Record<string, string>> = {
   "core/src/models.ts": "2 text",
   "core/src/plugin-registry.ts": "1 text",
   "core/src/release-alerts.ts": "4 text",
+  "core/src/reliability-shell.ts": "1 own",
   "core/src/router-query-engine.ts": "1 text",
   "core/src/run-injection-taint.ts": "1 text",
   "core/src/sandbox-command-risk.ts": "7 text",

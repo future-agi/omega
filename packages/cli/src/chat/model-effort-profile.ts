@@ -1,5 +1,5 @@
 /**
- * Thin CLI adapter over `@omega/core/effort-policy`: re-exports all core effort profile and Law 8
+ * Thin CLI adapter over `@omega/core/effort-policy`: re-exports all core effort profile and role-aware
  * Pareto policy primitives while wiring CLI-local environment, model-registry overlay, custom
  * provider, and Codex cache readers.
  */

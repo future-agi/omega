@@ -566,8 +566,10 @@ export class CardFacts {
   readonly #typedHere = new Set<string>();
   /** Links of pages that were read. */
   readonly #links = new Set<string>();
-  /** The sites of the links that were opened since the person's last message, one entry for each. */
+  /** The sites of the links that were opened since the person's last message, one entry for each (RAM-bounded). */
   readonly #opened: string[] = [];
+  /** Total links opened since the person's last message (monotone, unaffected by RAM-bound truncation of `#opened`). */
+  #openedCount = 0;
   /** Files that a line made with its output, and how they were when it had ended. */
   readonly #outputs = new Map<
     string,
@@ -703,6 +705,7 @@ export class CardFacts {
     for (const [key, value] of this.#rules) copy.#rules.set(key, value);
     for (const [key, value] of this.#refusedInWords) copy.#refusedInWords.set(key, value);
     copy.#opened.push(...this.#opened);
+    copy.#openedCount = this.#openedCount;
     this.#wordsRead.into(copy.#wordsRead);
     copy.#lines = this.#lines.copy();
     copy.#began = this.#began;
@@ -904,6 +907,7 @@ export class CardFacts {
   /** The person sent a message. A file named with `@` goes along with it. */
   noteTyped(text: string): void {
     this.#opened.length = 0;
+    this.#openedCount = 0;
     this.#gone.clear();
     this.#letIn.clear();
     this.#plainIn.clear();
@@ -1405,7 +1409,7 @@ export class CardFacts {
     if (this.#holdsTyped(one)) return HOLDS_TYPED;
     if (this.#holdsName(one)) return HOLDS_NAME;
     const opened =
-      this.#opened.length + before.flatMap((page) => this.#siteOfLink(page) ?? []).length;
+      this.#openedCount + before.flatMap((page) => this.#siteOfLink(page) ?? []).length;
     return opened >= this.#openedAtYes + this.#pagesOfAnswer
       ? `it has opened ${opened} pages for this question`
       : undefined;
@@ -1424,8 +1428,8 @@ export class CardFacts {
 
   /** The person said yes to a page after so many: as many again may follow. */
   allowMorePages(): void {
-    if (this.#opened.length >= this.#openedAtYes + this.#pagesOfAnswer)
-      this.#openedAtYes = this.#opened.length;
+    if (this.#openedCount >= this.#openedAtYes + this.#pagesOfAnswer)
+      this.#openedAtYes = this.#openedCount;
   }
 
   /** The site of an address that counts as a link: it was not named by a search or the person. */
@@ -1447,6 +1451,7 @@ export class CardFacts {
     }
     const site = this.#siteOfLink(address);
     if (site !== undefined) {
+      this.#openedCount += 1;
       this.#opened.push(detachFactString(site));
       if (this.#opened.length > MAX_CARD_OPENED)
         this.#opened.splice(0, this.#opened.length - MAX_CARD_OPENED);

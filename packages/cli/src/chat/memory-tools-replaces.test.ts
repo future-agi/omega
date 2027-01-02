@@ -55,16 +55,26 @@ describe("chat remember: a correction replaces the older fact", () => {
   });
 });
 
-describe("chat remember: automatic superseding when model omits replaces", () => {
-  it("auto-supersedes stale v1 when remember updates the same subject without explicit replaces", async () => {
+describe("chat remember: explicit replaces required to supersede earlier facts", () => {
+  it("keeps earlier facts when replaces is omitted, and supersedes v1 when explicit replaces is passed", async () => {
     const memory = new InMemoryMemoryStore();
     await tool(memory, "remember").execute({ fact: "Repository package manager is yarn." }, NO_CONTEXT);
     const v1 = (await memory.list())[0]!;
-    const v2Res = (await tool(memory, "remember").execute(
-      { fact: "We switched repository package manager from yarn to pnpm." },
+    // Omitting replaces never silently auto-drops an existing fact.
+    const coexistingRes = (await tool(memory, "remember").execute(
+      { fact: "Frontend app uses Vite." },
       NO_CONTEXT,
     )) as Record<string, unknown>;
-    expect(v2Res).toMatchObject({ ok: true });
+    expect(coexistingRes).toMatchObject({ ok: true });
+    const coexisting = (await memory.list()).find((r) => r.content.includes("Vite"))!;
+    expect((coexisting.metadata as Record<string, unknown>)?.supersedes).toBeUndefined();
+
+    // Passing explicit replaces supersedes v1 cleanly and recall serves only v2.
+    const v2Res = (await tool(memory, "remember").execute(
+      { fact: "We switched repository package manager from yarn to pnpm.", replaces: [v1.id] },
+      NO_CONTEXT,
+    )) as Record<string, unknown>;
+    expect(v2Res).toMatchObject({ ok: true, replaced: [v1.id] });
     const v2 = (await memory.list()).find((r) => r.content.includes("pnpm"))!;
     expect((v2.metadata as Record<string, unknown>)?.supersedes).toContain(v1.id);
     const recalled = (await tool(memory, "recall").execute(

@@ -22,7 +22,7 @@ const Spinner = memo(function Spinner({ color, frames = TUI_SPINNER_FRAMES, moti
     () =>
       subscribeMotion({
         level: motion,
-        baseMs: 80,
+        baseMs: 100,
         onTick: () => setFrame((f) => (f + 1) % cels.length),
       }),
     [cels.length, motion],

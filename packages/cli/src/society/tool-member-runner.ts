@@ -17,7 +17,7 @@ import { createSocietyExecutorAskTools, runWithScopedTools, societyCannotAskNote
 import type { ElasticMemberRunner, ElasticMemberRunnerInput } from "./elastic-turn.js";
 import { MEMBER_SEARCH_QUERY_GUIDANCE } from "./society-turn.js"; import { countsAsReadOnlyTool, isVerifiedReadOnlyMcpTool, toolScopeHintsCount } from "../chat/approval-tool-source.js";
 import { createMemberToolIdentityTracker, type MemberToolIdentity, type MemberToolPlanContext, type MemberToolResultContext } from "./member-tool-identity.js";
-import { ownField } from "../own-fields.js"; import { askingForOwner, type SwarmReadOnlyMcpAllowance } from "../chat/approval-owner-scope.js";
+import { ownField, regExpTest } from "../own-fields.js"; import { askingForOwner, type SwarmReadOnlyMcpAllowance } from "../chat/approval-owner-scope.js";
 import { roleOfMemberLabel } from "./roster.js";
 import { omegaWrote } from "../chat/request-lines.js";
 
@@ -1186,10 +1186,12 @@ export interface CreateToolCapableSocietyMemberRunnerOptions {
   readonly routeOverrides?: () => Readonly<Record<string, SwarmMemberRouteOverride>> | undefined;
   /** Configured provider pool for fast-tier & cross-family verifier selection. */
   readonly availableProviders?: readonly SwarmProviderCandidate[];
-  /** Enable Law 8 automatic role-aware routing even when no explicit override is set. */
+  /** Enable automatic role-aware routing even when no explicit override is set. */
   readonly roleAwareRouting?: boolean;
   /** Optional host hook to lazily register an alternate model provider on `runtime` before dispatch. */
   readonly ensureModelProvider?: (modelId: string) => Promise<boolean> | boolean;
+  /** Invoked when a requested worker model cannot be bound and falls back to the base chat model. */
+  readonly onModelFallback?: (info: { readonly assignee: string; readonly desiredModel: string; readonly fallbackModel: string }) => void;
   /** Observer invoked right before each worker run with its resolved model, effort, parentId, and depth. */
   readonly onMemberRouteResolved?: (info: MemberExecutionRouteInfo) => void;
   /** Optional parent id & depth for nested sub-agent telemetry (`depth 0 -> 1 -> 2`). */
@@ -1209,6 +1211,8 @@ export interface CreateToolCapableElasticMemberRunnerOptions {
   readonly availableProviders?: readonly SwarmProviderCandidate[];
   readonly roleAwareRouting?: boolean;
   readonly ensureModelProvider?: (modelId: string) => Promise<boolean> | boolean;
+  /** Invoked when a requested worker model cannot be bound and falls back to the base chat model. */
+  readonly onModelFallback?: (info: { readonly assignee: string; readonly desiredModel: string; readonly fallbackModel: string }) => void;
   readonly onMemberRouteResolved?: (info: MemberExecutionRouteInfo) => void;
   readonly parentId?: string;
   readonly depth?: number;
@@ -1222,11 +1226,12 @@ interface EffectiveMemberRoute {
   readonly depth: number;
 }
 
+const SYNTHETIC_PROVIDER_ID_RE = /^(?:echo|mock|stub|fake|fixture)(?:[:/_-]|$)/iu;
+
 function runtimeHasProvider(runtime: ToolCapableMemberRuntime, modelId: string): boolean | undefined {
   const providers = ownField(runtime, "providers");
   if (providers === undefined || providers === null || typeof providers !== "object") return undefined;
-  const hasFn = ownField(providers, "has");
-  return typeof hasFn === "function" ? Boolean(hasFn.call(providers, modelId)) : undefined;
+  return typeof providers.has === "function" ? Boolean(providers.has(modelId)) : undefined;
 }
 
 function runtimeProviderCandidates(
@@ -1236,30 +1241,40 @@ function runtimeProviderCandidates(
   if (explicit !== undefined && explicit.length > 0) return explicit;
   const providers = ownField(runtime, "providers");
   if (providers === undefined || providers === null || typeof providers !== "object") return undefined;
-  const listFn = ownField(providers, "list");
-  if (typeof listFn !== "function") return undefined;
-  const ids = listFn.call(providers);
+  if (typeof providers.list !== "function") return undefined;
+  const ids = providers.list();
   if (!Array.isArray(ids) || ids.length === 0) return undefined;
-  return ids
-    .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+  const filtered = ids
+    .filter(
+      (id): id is string =>
+        typeof id === "string" && id.trim().length > 0 && !regExpTest(SYNTHETIC_PROVIDER_ID_RE, id.trim()),
+    )
     .map((id) => ({ id }));
+  return filtered.length > 0 ? filtered : undefined;
 }
 
 async function resolveExecutableModel(
-  options: Pick<CreateToolCapableSocietyMemberRunnerOptions, "runtime" | "baseAgent" | "ensureModelProvider">,
+  options: Pick<CreateToolCapableSocietyMemberRunnerOptions, "runtime" | "baseAgent" | "ensureModelProvider" | "onModelFallback">,
   desiredModel: string | undefined,
+  assignee?: string,
 ): Promise<string | undefined> {
   if (desiredModel === undefined || desiredModel === options.baseAgent.model) {
     return desiredModel;
   }
   const registered = runtimeHasProvider(options.runtime, desiredModel);
-  if (registered === true || registered === undefined) {
+  if (registered === true) {
     return desiredModel;
   }
   if (options.ensureModelProvider !== undefined) {
     const ready = await options.ensureModelProvider(desiredModel);
     if (ready) return desiredModel;
+    options.onModelFallback?.({ assignee: assignee ?? "worker", desiredModel, fallbackModel: options.baseAgent.model });
+    return options.baseAgent.model;
   }
+  if (registered === undefined) {
+    return desiredModel;
+  }
+  options.onModelFallback?.({ assignee: assignee ?? "worker", desiredModel, fallbackModel: options.baseAgent.model });
   return options.baseAgent.model;
 }
 
@@ -1307,7 +1322,7 @@ async function resolveFixedMemberExecutionRoute(
     ...(overrides !== undefined ? { overrides } : {}),
     ...(pool !== undefined ? { availableProviders: pool } : {}),
   });
-  const effectiveModel = (await resolveExecutableModel(options, fallbackRoute.model)) ?? options.baseAgent.model;
+  const effectiveModel = (await resolveExecutableModel(options, fallbackRoute.model, input.assignee)) ?? options.baseAgent.model;
   options.onMemberRouteResolved?.({
     memberId: input.assignee,
     subtaskId: input.subtaskId,

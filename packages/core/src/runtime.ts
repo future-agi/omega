@@ -7287,9 +7287,9 @@ export class OmegaRuntime {
           await onTurnCommitted?.({ index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() }, context);
           // Even unbounded runs get at most two retries for a cut plan.
           outputTruncationRecoveryPending = notRunTurn.reason === "output_limit_stop";
-          if (outputTruncationRecoveryPending && ++cappedToolTurns > 2) throw new OmegaFinalResponseRequiredError("output_truncated", turn, turnProviderTruncation?.providerStopReason);
           if (!this.unboundedTurns && !finalizationAttempted && turn + 1 >= this.maxTurns) finalizeAtTurnLimit(turn);
-          if ((cutToolTurns >= MAX_CUT_TOOL_TURNS || cutTooOften(cutWithoutStep, turn)) && !finalizationPending && !finalizationAttempted) throw new OmegaOutputLimitRepeatedError(turn, cutToolTurns >= MAX_CUT_TOOL_TURNS ? MAX_CUT_TOOL_TURNS : MAX_CUT_WITHOUT_STEP); continue;
+          if ((cutToolTurns >= MAX_CUT_TOOL_TURNS || cutTooOften(cutWithoutStep, turn)) && !finalizationPending && !finalizationAttempted) throw new OmegaOutputLimitRepeatedError(turn, cutToolTurns >= MAX_CUT_TOOL_TURNS ? MAX_CUT_TOOL_TURNS : MAX_CUT_WITHOUT_STEP);
+          if (outputTruncationRecoveryPending && ++cappedToolTurns > 2 && !finalizationPending) throw new OmegaFinalResponseRequiredError("output_truncated", turn, turnProviderTruncation?.providerStopReason); continue;
         }
         let requestedHandoff: HandoffRequest | undefined;
         // Allocate by plan index, preserving the pre-turn counts for an approval checkpoint.

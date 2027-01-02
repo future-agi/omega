@@ -264,4 +264,127 @@ describe("read-only MCP admission policy", () => {
       "Server-declared read-only MCP (srv): get_item_1, get_item_2, get_item_3, get_item_4, get_item_5, get_item_6, +2 more",
     );
   });
+
+  it("blocks additional mutating verbs (save/purchase/place/register/truncate/overwrite/store) and run-together compounds", () => {
+    for (const verb of [
+      "save",
+      "purchase",
+      "place",
+      "register",
+      "truncate",
+      "overwrite",
+      "store",
+    ]) {
+      expect(MUTATING_MCP_VERBS.has(verb), verb).toBe(true);
+    }
+    const blocked = [
+      "save_record",
+      "purchase_item",
+      "place_order",
+      "register_user",
+      "truncate_table",
+      "overwrite_file",
+      "store_secret",
+      "deletefile",
+      "sendmessage",
+      "writefile",
+      "createorder",
+      "runsql",
+      "submitform",
+      "overwriteconfig",
+    ];
+    for (const name of blocked) {
+      expect(isMutatingMcpName(name), `expected mutating: ${name}`).toBe(true);
+      expect(
+        isVerifiedReadOnlyMcpTool(makeUntrustedMcpTool(name)),
+        `expected rejected: ${name}`,
+      ).toBe(false);
+    }
+    // Benign read-only nouns remain admitted.
+    for (const safe of ["get_storage", "list_registry", "sqlite_inspect", "mysql_describe"]) {
+      expect(isMutatingMcpName(safe), `expected read-only: ${safe}`).toBe(false);
+    }
+  });
+
+  it("blocks mutating compounds (move/merge/close/reset/post/pay/cancel/buy/book/apply/flush) while allowing pure read names", () => {
+    const mustBlock = [
+      "movefile",
+      "mergepr",
+      "closeissue",
+      "resetpassword",
+      "postmessage",
+      "payinvoice",
+      "cancelorder",
+      "buy_item",
+      "book_flight",
+      "apply_migration",
+      "flush_cache",
+      "applypatch",
+      "flushqueue",
+      "buylicense",
+      "bookroom",
+    ];
+    for (const name of mustBlock) {
+      expect(isMutatingMcpName(name), `expected blocked: ${name}`).toBe(true);
+      expect(
+        isVerifiedReadOnlyMcpTool(makeUntrustedMcpTool(name)),
+        `expected rejected: ${name}`,
+      ).toBe(false);
+    }
+
+    const mustAllow = [
+      "list_executions",
+      "get_execution",
+      "get_installed_packages",
+      "get_publish_date",
+      "list_registered_users",
+      "read_applied_migrations",
+      "get_deployment_status",
+      "list_published_releases",
+    ];
+    for (const name of mustAllow) {
+      expect(isMutatingMcpName(name), `expected allowed: ${name}`).toBe(false);
+      expect(
+        isVerifiedReadOnlyMcpTool(makeUntrustedMcpTool(name)),
+        `expected admitted: ${name}`,
+      ).toBe(true);
+    }
+  });
+
+  it("blocks newly identified mutating compounds while allowing read-governed object nouns", () => {
+    for (const name of [
+      "archiveticket",
+      "approverequest",
+      "assignreviewer",
+      "restartserver",
+      "disableuser",
+      "unsubscribe_user",
+      "tagrelease",
+      "kick_user",
+      "emptytrash",
+      "scale_cluster",
+    ]) {
+      expect(isMutatingMcpName(name), `expected blocked: ${name}`).toBe(true);
+      expect(
+        isVerifiedReadOnlyMcpTool(makeUntrustedMcpTool(name)),
+        `expected rejected: ${name}`,
+      ).toBe(false);
+    }
+
+    for (const name of [
+      "list_payments",
+      "get_booking_details",
+      "get_schedule",
+      "get_invite_list",
+      "view_archive",
+      "get_run",
+      "get_post",
+    ]) {
+      expect(isMutatingMcpName(name), `expected allowed: ${name}`).toBe(false);
+      expect(
+        isVerifiedReadOnlyMcpTool(makeUntrustedMcpTool(name)),
+        `expected admitted: ${name}`,
+      ).toBe(true);
+    }
+  });
 });

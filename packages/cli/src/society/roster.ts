@@ -212,7 +212,7 @@ export async function deriveTaskRoster(provider: ModelProvider, taskText: string
   }
 }
 
-// Per-role Law 8 model & effort routing for rosters (imported last so line numbers above stay stable).
+// Per-role model & effort routing for rosters (imported last so line numbers above stay stable).
 import {
   planSwarmRosterRoutes,
   swarmEffortToWireValue,
@@ -222,11 +222,11 @@ import {
   type SwarmProviderCandidate,
 } from "@omega/core/society-coordination";
 
-/** A specialist role paired with its Law 8 resolved model & reasoning effort route. */
+/** A specialist role paired with its resolved model & reasoning effort route. */
 export type PlannedRosterRoleRoute = ResolvedSwarmMemberRoute & { readonly roleName: string };
 
 /**
- * Plan Law 8 per-role model & reasoning effort routes for a society roster.
+ * Plan per-role model & reasoning effort routes for a society roster.
  * Deep roles (`manager`/`architect`/`implementer`/`critic`/`verifier`) default to Pareto `"high"`;
  * `researcher` defaults to `"medium"`; `explorer`/`reader`/`docs` default to `"low"` + fast pool when available;
  * `verifier`/`critic` automatically select a cross-family provider from `availableProviders` when configured.

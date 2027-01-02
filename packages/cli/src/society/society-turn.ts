@@ -775,7 +775,7 @@ import { createSocietyPlanLog, societyStoppedInstruction, societyUnfinishedNote,
 const SOCIETY_TEAM_BACKSTOP_MS = 12 * 60 * 60_000;
 import { cappedSwarm } from "./swarm-cap.js"; // last, so the lines above keep their numbers
 
-// Per-worker Law 8 model & effort routing passthrough (declared at EOF so cited lines 1..776 stay unchanged).
+// Per-worker model & effort routing passthrough (declared at EOF so cited lines 1..776 stay unchanged).
 import type {
   ResolvedSwarmMemberRoute,
   SwarmMemberRouteOverride,

@@ -116,7 +116,7 @@ describe("live TUI controller (real runtime turn)", () => {
       const c = collector();
       const controller = createLiveTuiController({
         // Each answer is looked at, as an operator can set it.
-        io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot, env: { OMEGA_CHAT_VERIFY_RETRIES: "1", ...env } },
+        io: { provider, memory: new InMemoryMemoryStore(), workspace: workspaceRoot, env: { ...fileOmegaHome(), OMEGA_CHAT_VERIFY_RETRIES: "1", ...env } },
         args: [
           "--model",
           "fixture",

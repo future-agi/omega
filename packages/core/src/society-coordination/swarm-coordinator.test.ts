@@ -31,7 +31,7 @@ describe("society-coordination/swarm-coordinator", () => {
     delete (Object.prototype as Record<string, unknown>)["tier"];
   });
 
-  describe("Law 8 role-aware per-worker model & effort routing", () => {
+  describe("role-aware per-worker model & effort routing", () => {
     const multiProviderPool: readonly SwarmProviderCandidate[] = [
       { id: "anthropic:claude-opus-5-6", family: "anthropic", tier: "flagship" },
       { id: "anthropic:claude-haiku-4-5", family: "anthropic", tier: "fast" },
@@ -159,7 +159,7 @@ describe("society-coordination/swarm-coordinator", () => {
       expect(swarmEffortToWireValue(roleWins.effort)).toBe("");
     });
 
-    it("emits Law 8 warning on explicit max effort and never silently inherits max onto general workers", () => {
+    it("emits effort guardrail warning on explicit max effort and never silently inherits max onto general workers", () => {
       const explicitMax = resolveSwarmMemberRoute({
         role: "architect",
         effort: "max",
@@ -474,5 +474,105 @@ describe("society-coordination/swarm-coordinator", () => {
       expect(parseSwarmRouteCommand("/swarm effort researcher invalid-level")).toBeUndefined();
       expect(parseSwarmRouteCommand("/swarm steer hello")).toBeUndefined();
     });
+  });
+});
+
+describe("SwarmCoordinator provider filtering, reset parsing, and bounded tree tracking", () => {
+  it("excludes echo/mock/stub/fake test providers from cross-family verifier and fast-tier pool selection", () => {
+    const route = resolveSwarmMemberRoute({
+      role: "verifier",
+      baseModel: "openrouter:openai/gpt-4o-mini",
+      implementerModel: "openrouter:openai/gpt-4o-mini",
+      availableProviders: [
+        { id: "echo" },
+        { id: "mock:fast-1", tier: "fast" },
+        { id: "stub-provider" },
+      ],
+    });
+    expect(route.model).toBe("openrouter:openai/gpt-4o-mini");
+    expect(route.crossFamilySelected).toBe(false);
+
+    const explorer = resolveSwarmMemberRoute({
+      role: "explorer",
+      baseModel: "openrouter:openai/gpt-4o-mini",
+      availableProviders: [{ id: "echo" }, { id: "fake-fast", tier: "fast" }],
+    });
+    expect(explorer.model).toBe("openrouter:openai/gpt-4o-mini");
+  });
+
+  it("parses bare /swarm model reset and /swarm effort reset as clearing all overrides", () => {
+    expect(parseSwarmRouteCommand("/swarm model reset")).toEqual({
+      kind: "clear-route",
+      target: "all",
+    });
+    expect(parseSwarmRouteCommand("/swarm effort reset")).toEqual({
+      kind: "clear-route",
+      target: "all",
+    });
+  });
+
+  it("caps SwarmTreeTracker nodes at 200, evicting oldest terminal nodes first", () => {
+    const tracker = createSwarmTreeTracker("run-cap");
+    for (let i = 0; i < 240; i += 1) {
+      tracker.upsertNode({
+        id: `n-${i}`,
+        name: `worker-${i}`,
+        status: i < 210 ? "done" : "running",
+      });
+    }
+    const snap = tracker.snapshot();
+    expect(snap.totalNodes).toBeLessThanOrEqual(200);
+    // All 30 still-running nodes survive eviction of older done nodes.
+    const ids = new Set(flattenSwarmTree(snap.roots).map((n) => n.id));
+    for (let i = 210; i < 240; i += 1) {
+      expect(ids.has(`n-${i}`)).toBe(true);
+    }
+  });
+
+  it("preserves the lead coordinator root and tree structure when 230 active agents are running concurrently", () => {
+    const tracker = createSwarmTreeTracker("run-230-live");
+    tracker.upsertNode({ id: "lead-coord", name: "lead", status: "running" });
+    for (let i = 0; i < 230; i += 1) {
+      tracker.upsertNode({
+        id: `worker-${i}`,
+        name: `worker-${i}`,
+        parentId: "lead-coord",
+        status: "running",
+      });
+    }
+    const snap = tracker.snapshot();
+    expect(snap.totalNodes).toBe(200);
+    expect(snap.roots).toHaveLength(1);
+    expect(snap.roots[0]!.id).toBe("lead-coord");
+    expect(snap.roots[0]!.children).toHaveLength(199);
+  });
+
+  it("evicts waiting/queued agents before actively running agents when capping at 200 nodes", () => {
+    const tracker = createSwarmTreeTracker("run-running-vs-waiting");
+    tracker.upsertNode({ id: "lead-coord", name: "lead", status: "running" });
+    for (let i = 0; i < 16; i += 1) {
+      tracker.upsertNode({
+        id: `running-${i}`,
+        name: `running-${i}`,
+        parentId: "lead-coord",
+        status: "running",
+      });
+    }
+    for (let i = 0; i < 214; i += 1) {
+      tracker.upsertNode({
+        id: `waiting-${i}`,
+        name: `waiting-${i}`,
+        parentId: "lead-coord",
+        status: "waiting",
+      });
+    }
+    const snap = tracker.snapshot();
+    expect(snap.totalNodes).toBe(200);
+    expect(snap.roots).toHaveLength(1);
+    expect(snap.roots[0]!.id).toBe("lead-coord");
+    const ids = new Set(flattenSwarmTree(snap.roots).map((n) => n.id));
+    for (let i = 0; i < 16; i += 1) {
+      expect(ids.has(`running-${i}`), `running-${i} must survive`).toBe(true);
+    }
   });
 });

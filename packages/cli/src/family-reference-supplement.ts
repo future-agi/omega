@@ -303,6 +303,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       "omega account login [--server URL] [--email you@example.com] [--code 123456]",
       "omega account login --password [--email you@example.com]",
       "omega account status",
+      "omega account refresh",
       "omega account whoami",
       "omega account models",
       'omega account run "..."',

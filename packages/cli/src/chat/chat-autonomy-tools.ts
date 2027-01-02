@@ -34,15 +34,15 @@ import { createTaskTreeStatusTool } from "./task-tree-status-tool.js";
 import type { ChatTaskPlanNode } from "./task-tree-tool.js";
 import type { SocietyLaneTreeHooks } from "./society-lane-tree.js";
 import { createDynamicChatModelProvider, resolveChatProviderGetter } from "./provider-ref.js";
-import {
-  runElasticSocietyChatTurn,
-  type ElasticChatTurnInput,
-  type ElasticMemberRunner,
+import type {
+  ElasticChatTurnInput,
+  ElasticMemberRunner,
 } from "../society/elastic-turn.js";
-import {
-  runSocietyChatTurn,
-  type SocietyChatTurnInput,
+const runElasticSocietyChatTurn = async (...args: Parameters<typeof import("../society/elastic-turn.js").runElasticSocietyChatTurn>) => (await import("../society/elastic-turn.js")).runElasticSocietyChatTurn(...args);
+import type {
+  SocietyChatTurnInput,
 } from "../society/society-turn.js";
+const runSocietyChatTurn = async (...args: Parameters<typeof import("../society/society-turn.js").runSocietyChatTurn>) => (await import("../society/society-turn.js")).runSocietyChatTurn(...args);
 import type { SocietyTree } from "../society/contract.js";
 import { elasticToolCallAllowanceAvailable } from "../society/elastic-execution-bound.js";
 import type {

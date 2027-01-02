@@ -11,7 +11,7 @@ import { ModelCallAccount } from "../model-call-account.js";
 import { forgetPrinted, keepPrinted, takeHeard, takePrinted } from "../printed-output.js";
 import { ChatLines } from "../request-lines.js";
 import { SwarmLiveBus } from "../swarm-live-bus.js";
-import type { ChatEditDelta } from "../turn-undo.js";
+import type { ChatEditDelta } from "../types.js";
 import { ChatFiles } from "./file-changes.js";
 import { ChatScroll } from "./fullscreen-scroll.js";
 import { summarizeDiff } from "./markdown-format.js";
@@ -158,15 +158,16 @@ describe("TUI long-running RAM bounds (Lane 07)", () => {
         const row: StepRow = {
           seq: memory.nextSeq(),
           n: memory.nextNumber(),
-          id: `call-${i}`,
-          name: "shell",
-          state: "done",
-          about: `run ${i}`,
-          what: `cmd-${i}`,
-          tail: `marker-step-${i}`,
-          output: text,
-          outputPath: written?.outputPath,
+          run: 1,
           at: i * 1000,
+          word: "ran",
+          what: `cmd-${i}`,
+          state: "ok",
+          right: [],
+          tail: [`marker-step-${i}`],
+          tool: "shell",
+          output: text,
+          ...(written !== undefined ? { outputPath: written.outputPath } : {}),
         };
         memory.put(row);
         rows.push(row);
@@ -187,7 +188,7 @@ describe("TUI long-running RAM bounds (Lane 07)", () => {
         expect(memory.whole(lastRow)).toContain("marker-step-120");
       }
       const found = await memory.find("marker-step-1");
-      expect(found.some((m) => m.id === "call-1")).toBe(true);
+      expect(found.some((m) => m.what === "cmd-1")).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -213,7 +214,7 @@ describe("TUI long-running RAM bounds (Lane 07)", () => {
       };
       await persistToolOutputArtifact(store, record.id, artifact, i * 10);
     }
-    await saveWaitingToolOutputs(store, record.id);
+    await saveWaitingToolOutputs(store);
 
     const loaded = await store.get(record.id);
     expect(loaded).toBeDefined();
@@ -247,6 +248,7 @@ describe("TUI long-running RAM bounds (Lane 07)", () => {
       const bigString = `entry-${i}-${"abcdefghij".repeat(2_000)}-${secrets[0]}`;
       const record: DurableRunRecord = {
         id: "rec-bounded",
+        traceId: "trace-bounded",
         sessionId: "sess-bounded",
         createdAt: "2026-01-01T00:00:00.000Z",
         updatedAt: `2026-01-01T00:00:${String(i % 60).padStart(2, "0")}.000Z`,
@@ -276,7 +278,7 @@ describe("TUI long-running RAM bounds (Lane 07)", () => {
     expect(memo.heldChars).toBeLessThanOrEqual(1_500_000);
     const largeSecret = `${"z".repeat(20_000)}${secrets[0]}`;
     const formsBefore = memo.forms.size;
-    const redacted = stringifyRedacted({ body: largeSecret }, secrets, memo);
+    const redacted = stringifyRedacted({ body: largeSecret }, secrets, undefined, memo);
     expect(redacted).not.toContain(secrets[0]);
     expect(memo.forms.size).toBe(formsBefore);
   });
@@ -357,21 +359,18 @@ describe("TUI long-running RAM bounds (Lane 07)", () => {
         {
           seq: i,
           n: i,
-          id: `s-${i}`,
-          name: "file_write",
-          state: "done",
-          about: file,
-          what: file,
-          tail: "",
+          run: 1,
           at: i * 100,
+          word: "wrote",
+          what: file,
+          state: "ok",
+          right: [],
+          tail: [],
+          tool: "file_write",
         },
         {
           files: summary.files.map((f) => f.path),
-          changes: summary.files.map((f) => ({
-            path: f.path,
-            added: f.added,
-            removed: f.removed,
-          })),
+          changes: summary.files,
         },
       );
     }

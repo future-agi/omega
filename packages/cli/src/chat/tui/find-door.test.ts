@@ -106,4 +106,14 @@ describe("what is typed after Ctrl+F", () => {
     wait(5_000);
     expect(reach("a")).toEqual(["a"]);
   });
+
+  it("keeps FindBar and TranscriptPager statically imported in App.tsx so the first Ctrl+F drops zero keystrokes", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const appSource = readFileSync(fileURLToPath(new URL("./App.tsx", import.meta.url)), "utf8");
+    expect(appSource).toMatch(/import\s+\{[^}]*\bFindBar\b[^}]*\}\s+from\s+"\.\/components\/FindBar\.js"/u);
+    expect(appSource).toMatch(/import\s+\{[^}]*\bTranscriptPager\b[^}]*\}\s+from\s+"\.\/components\/TranscriptPager\.js"/u);
+    expect(appSource).not.toMatch(/laterScreen\([^)]*FindBar/u);
+    expect(appSource).not.toMatch(/laterScreen\([^)]*TranscriptPager/u);
+  });
 });

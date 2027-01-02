@@ -59,7 +59,7 @@ export const WorkingIndicator = memo(function WorkingIndicator({ theme, label = 
   const effectiveMotion: MotionLevel = motion === "still" ? "off" : motion;
   const cels = frames.length > 0 ? frames : FUTURE_AGI_STAR_SPINNER;
   const usesStarSpinner = cels === FUTURE_AGI_STAR_SPINNER || cels[0] === "✧";
-  // Single shared-clock subscription: when motion is on, the 80ms animation tick already carries `now`;
+  // Single shared-clock subscription: when motion is on, the 100ms animation tick already carries `now`;
   // only arm the calm essential elapsed clock when motion is `off` (zero competing intervals).
   useEffect(
     () =>

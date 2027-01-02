@@ -93,7 +93,14 @@ const LOOKS: Readonly<Record<string, Look>> = {
     const outcome = applyFileEdits(text, edits);
     return outcome.ok
       ? undefined
-      : returned({ ok: false, path: file, error: `${outcome.error} (${file})` });
+      : returned({
+          ok: false,
+          path: file,
+          error: `${outcome.error} (${file})`,
+          ...(outcome.missingEdits === undefined
+            ? {}
+            : { failedEdits: outcome.missingEdits.map((index) => index + 1), consecutiveMisses: 1 }),
+        });
   },
   file_write: async (field, sandbox) => {
     const file = nameOf(field("path"));

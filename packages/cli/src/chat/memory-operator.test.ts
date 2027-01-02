@@ -1,13 +1,12 @@
-import { InMemoryMemoryStore } from "@omega/core";
+import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
 import { describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   FORGET_MAX_MATCHES,
   MEMORY_USER_FACT_TAG,
   TUI_MEMORY_JSON_UNSUPPORTED,
-  findAutoSupersededFactIds,
   findForgetTargets,
   forgetUserFactsReport,
   forgetVerifiedUserFacts,
@@ -17,8 +16,11 @@ import {
   rememberVerifiedUserFact,
   scrubForgottenFactsFromSessionStore,
   searchProjectMemoryRecords,
+  shownFacts,
+  unusedFactsOf,
   userFactContents
 } from "./memory-operator.js";
+import { findAutoSupersededFactIds } from "./memory-supersede.js";
 
 const SCOPE = { projectId: "proj-a", sessionId: "sess-1", agentId: "omega-chat" };
 
@@ -304,7 +306,7 @@ describe("automatic superseding and session-transcript erasure scrubbing", () =>
       const canary = "CANARY_TUI_FORGET_991827";
       await writeFile(
         path.join(storeDir, "index.json"),
-        JSON.stringify({ sessions: [{ id: "s1", preview: `/remember secret ${canary}` }] }),
+        JSON.stringify({ sessions: [{ id: "s1", preview: `/remember My token is ${canary}.` }] }),
         "utf8",
       );
       await writeFile(
@@ -330,5 +332,370 @@ describe("automatic superseding and session-transcript erasure scrubbing", () =>
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("confirmed-forget session scrubbing, coexisting same-entity facts, and superseded display", () => {
+  it("scrubs exact, pronoun-swapped, and distinctive-token recalled answers while preserving unrelated chats, timestamps, and 0o600 mode", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-scrub-"));
+    try {
+      const storeDir = path.join(dir, "chat-sessions.v2");
+      await mkdir(path.join(storeDir, "records"), { recursive: true });
+      const fact = "My favorite sailboat name is lagoon-7Q48.";
+      const oldTimestamp = "2026-09-14T11:22:33.000Z";
+      const matchingRecord = {
+        id: "durable_run_hist_match",
+        status: "succeeded",
+        createdAt: "2026-09-14T11:00:00.000Z",
+        updatedAt: oldTimestamp,
+        input: { input: "What is my favorite sailboat name?", sessionId: "sess-hist" },
+        metadata: {
+          chatSavedAt: oldTimestamp,
+          chatPreview: fact,
+          transcript: [
+            { role: "user", content: "What is my favorite sailboat name?" },
+            { role: "assistant", content: "Your favorite sailboat name is lagoon-7Q48." },
+            { role: "assistant", content: "The vessel is called lagoon-7Q48 and docked safely." },
+          ],
+        },
+      };
+      const unrelatedRecord = {
+        id: "durable_run_unrelated",
+        status: "succeeded",
+        createdAt: "2026-09-10T09:00:00.000Z",
+        updatedAt: "2026-09-10T09:05:00.000Z",
+        input: { input: "Check docker-compose.yml", sessionId: "sess-other" },
+        metadata: {
+          chatSavedAt: "2026-09-10T09:05:00.000Z",
+          transcript: [
+            { role: "user", content: "Check docker-compose.yml" },
+            { role: "assistant", content: "Use docker-compose.yml for local development." },
+          ],
+        },
+      };
+      const activeRecord = {
+        id: "durable_run_active",
+        status: "running",
+        createdAt: "2027-01-02T00:00:00.000Z",
+        updatedAt: "2027-01-02T00:01:00.000Z",
+        input: { input: "What is my favorite sailboat name?", sessionId: "sess-active" },
+        metadata: {
+          chatSavedAt: "2027-01-02T00:01:00.000Z",
+          transcript: [{ role: "assistant", content: "Your favorite sailboat name is lagoon-7Q48." }],
+        },
+      };
+      const matchFile = path.join(storeDir, "records", "durable_run_hist_match.json");
+      const unrelatedFile = path.join(storeDir, "records", "durable_run_unrelated.json");
+      const activeFile = path.join(storeDir, "records", "durable_run_active.json");
+      const unrelatedRaw = JSON.stringify(unrelatedRecord, null, 2);
+      const activeRaw = JSON.stringify(activeRecord, null, 2);
+      await writeFile(matchFile, JSON.stringify(matchingRecord, null, 2), { mode: 0o600 });
+      await writeFile(unrelatedFile, unrelatedRaw, { mode: 0o600 });
+      await writeFile(activeFile, activeRaw, { mode: 0o600 });
+
+      const scrubbed = await scrubForgottenFactsFromSessionStore(
+        storeDir,
+        [fact],
+        "sailboat",
+        undefined,
+        "durable_run_active",
+      );
+      expect(scrubbed).toBe(1);
+
+      const parsedMatch = JSON.parse(await readFile(matchFile, "utf8")) as Record<string, unknown>;
+      expect(JSON.stringify(parsedMatch)).not.toContain("lagoon-7Q48");
+      expect(parsedMatch["createdAt"]).toBe("2026-09-14T11:00:00.000Z");
+      expect(parsedMatch["updatedAt"]).toBe(oldTimestamp);
+      expect((parsedMatch["metadata"] as Record<string, unknown>)["chatSavedAt"]).toBe(oldTimestamp);
+      expect((await stat(matchFile)).mode & 0o777).toBe(0o600);
+
+      // Unrelated chat remains 100% byte-identical.
+      expect(await readFile(unrelatedFile, "utf8")).toBe(unrelatedRaw);
+      // Active session file is not rewritten behind ChatSessionStoreV2's transcript sync.
+      expect(await readFile(activeFile, "utf8")).toBe(activeRaw);
+
+      // In-memory DurableRunStore fallback (no files at path) also scrubs cleanly.
+      const runStore = new InMemoryDurableRunStore();
+      const created = await runStore.create({
+        agent: { id: "omega-chat", name: "omega-chat", instructions: "", model: "mock:test" },
+        input: { input: fact, sessionId: "sess-mem" },
+        metadata: {
+          chatPreview: `/remember ${fact}`,
+          chatSavedAt: "2027-01-02T00:00:00.000Z",
+          transcript: [
+            { role: "user", content: fact },
+            { role: "assistant", content: "Your favorite sailboat name is lagoon-7Q48." },
+            { role: "assistant", content: "Use docker-compose.yml." },
+          ],
+        },
+      });
+      const memScrubbed = await scrubForgottenFactsFromSessionStore(
+        path.join(dir, "nonexistent-store.json"),
+        [fact],
+        "sailboat",
+        runStore,
+      );
+      expect(memScrubbed).toBe(1);
+      const updated = await runStore.get(created.id);
+      expect(JSON.stringify(updated)).not.toContain("lagoon-7Q48");
+      expect(JSON.stringify(updated?.metadata?.["transcript"])).toContain("Use docker-compose.yml.");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves coexisting facts about the same entity while superseding genuine updates and reporting replaced facts", async () => {
+    const coexistingPairs: readonly [string, string][] = [
+      ["Our API uses Postgres.", "Our API runs on port 8080."],
+      ["My dog is called Rex.", "My dog is five years old."],
+      ["My sister is allergic to nuts.", "My sister is visiting in May."],
+      ["Payments service is owned by Dana.", "Payments service deploy moved to Friday."],
+      ["The backend is written in Go.", "The backend is slow on Mondays."],
+      ["Our database is Postgres 15.", "Our database is backed up nightly."],
+      ["Our staging server uses nginx.", "Our staging server uses Ubuntu 22.04."],
+      ["My manager is Dana.", "My manager is on holiday until Monday."],
+      ["The release branch is main.", "The release branch is protected."],
+      ["Our API gateway uses Kong.", "Our API gateway uses mutual TLS."],
+      ["Our test database is on db2.", "Our test database is wiped every night."],
+      ["My email is sam@example.com.", "My email is only for invoices."],
+      ["We publish our packages to npm.", "We use pnpm, not npm."],
+      ["Our standup is on Monday.", "We work from Monday to Friday."],
+      ["Our frontend uses React.", "Our frontend uses Tailwind CSS."],
+      ["My laptop is a ThinkPad.", "My laptop is encrypted with LUKS."],
+      ["The billing queue is SQS.", "The billing queue is FIFO."],
+      ["Our CEO is Marta.", "Our CEO is based in Zurich."],
+      ["The cache server runs Redis.", "The cache server runs on Alpine Linux."],
+      ["Our CI pipeline uses GitHub Actions.", "Our CI pipeline runs nightly."],
+      ["My office is in Berlin.", "My office is closed on Fridays."],
+      ["Our staging bucket is s3-stage-assets.", "Our staging bucket is public read."],
+      ["The primary language is TypeScript.", "The primary language is strict-checked."],
+      ["Our support channel is #help-ops.", "Our support channel is monitored 24/7."],
+      ["Our orders service uses Kafka.", "Our invoices service moved from Kafka to SQS."],
+      ["Our API uses Postgres.", "Our API now uses JWT for login."],
+      ["Our data lives in Frankfurt.", "Our data lives in Postgres."],
+      ["Our web server uses port 80.", "Our web server uses port 443."],
+      ["My sister lives in Lyon.", "My sister lives at 12 Rue Moret."],
+      ["Our team uses Slack.", "Our team moved standup from Slack to Zoom."],
+      ["We use Postgres for orders.", "We moved the search index from Postgres to Elastic."],
+      ["Our CI runs on GitHub.", "Our CI now runs on every push."],
+    ];
+    for (const [first, second] of coexistingPairs) {
+      const store = new InMemoryMemoryStore();
+      await rememberVerifiedUserFact(store, first, SCOPE, "slash");
+      const superseded = findAutoSupersededFactIds(await listProjectMemoryRecords(store, SCOPE), second, {
+        scope: "workspace",
+        workspaceId: SCOPE.projectId,
+        agentId: SCOPE.agentId,
+      });
+      expect(superseded, `should NOT supersede "${first}" when adding "${second}"`).toEqual([]);
+    }
+
+    const replacingPairs: readonly [string, string][] = [
+      ["Production region is us-east-1.", "Production region is eu-west-3."],
+      ["I live in Lisbon.", "I live in Porto."],
+      ["I live in Lisbon.", "I moved to Porto."],
+      ["We use yarn for packages.", "We switched from yarn to pnpm."],
+      ["Our API runs on port 8080.", "Our API now runs on port 9090."],
+      ["Our API port is 8080.", "Our API port is 9090."],
+      ["Our billing uses Stripe.", "Our billing now uses Adyen."],
+      ["Our theme is red.", "Our theme is now blue."],
+      ["Our logo is red.", "Our logo is now green."],
+      ["My sister lives in Paris.", "My sister is now in Goa."],
+      ["The release date is May 10.", "The release date is May 24."],
+      ["My email is sam@old.example.", "My email is sam@new.example."],
+      ["My dog is called Rex.", "My dog is called Max."],
+      ["Our standup is on Monday.", "Our standup is on Wednesday."],
+      ["Our database is Postgres 15.", "Our database is now Postgres 16."],
+      ["Our main test runner is Jest.", "Actually, our main test runner is Vitest, not Jest."],
+      ["My manager is Dana.", "My manager is now Priya."],
+      ["Staging URL is https://old.example.test.", "Staging URL is https://new.example.test."],
+    ];
+    for (const [older, newer] of replacingPairs) {
+      const store = new InMemoryMemoryStore({ writeGate: { redactPii: false } });
+      const r1 = await rememberVerifiedUserFact(store, older, SCOPE, "slash");
+      const r2 = await rememberVerifiedUserFact(store, newer, SCOPE, "slash");
+      expect(r2.ok, `save failed for "${newer}"`).toBe(true);
+      expect(r2.replaced, `expected "${newer}" to replace "${older}"`).toEqual([older]);
+      expect(r1.id).toBeDefined();
+    }
+
+    // Implicit turn saves must NEVER supersede explicitly /remember-saved facts, even with contrastive phrasing.
+    const guardedStore = new InMemoryMemoryStore();
+    await rememberVerifiedUserFact(guardedStore, "Our main test runner is Jest.", SCOPE, "slash-remember");
+    const implicitSup = findAutoSupersededFactIds(
+      await listProjectMemoryRecords(guardedStore, SCOPE),
+      "Actually, our main test runner is Vitest, not Jest.",
+      {
+        scope: "workspace",
+        workspaceId: SCOPE.projectId,
+        agentId: SCOPE.agentId,
+        allowSupersedeExplicit: false,
+      },
+    );
+    expect(implicitSup).toEqual([]);
+  });
+
+  it("shownFacts, unusedFactsOf, and formatTuiMemoryBoard hide or label superseded facts", async () => {
+    const store = new InMemoryMemoryStore();
+    await rememberVerifiedUserFact(store, "Production region is us-east-1.", SCOPE, "slash");
+    const r2 = await rememberVerifiedUserFact(store, "Production region is eu-west-3.", SCOPE, "slash");
+    expect(r2.replaced).toEqual(["Production region is us-east-1."]);
+    const records = await listProjectMemoryRecords(store, SCOPE);
+    expect(shownFacts(records).map((r) => r.content)).toEqual(["Production region is eu-west-3."]);
+    expect([...unusedFactsOf(records).entries()]).toEqual([]);
+    const board = formatTuiMemoryBoard(records);
+    expect(board).toContain("Production region is us-east-1. (replaced)");
+    expect(board).toContain("Production region is eu-west-3.");
+  });
+
+  it("keeps unrelated historical chats byte-identical (even with shared topic words) for non-secret developer facts, while scrubbing declared secrets and quoted facts", async () => {
+    const unrelatedCases: readonly [string, string][] = [
+      ["Our staging region is eu-west-1.", "aws s3 ls --region eu-west-1 in staging"],
+      ["All our files are saved as UTF-8.", "open(path, encoding='utf-8', newline='')"],
+      ["Our base image is node22-alpine.", "FROM node22-alpine base image"],
+      ["Our main database host is db-01.", "Run df -h on database host db-01 and db-02."],
+      ["Our docs are at https://github.com/acme/handbook.", "git clone https://github.com/acme/handbook docs"],
+      ["Default model for code reviews is Claude-4.", "compare claude-4 and gpt-4o for code reviews"],
+      ["Our Postgres host is db-prod-01.", "how do I open a postgres shell? psql -h db-prod-01 -U app -d shop"],
+      ["Our log bucket is acme-logs-2026.", "Sync the log bucket: aws s3 sync ./out s3://acme-logs-2026/out"],
+      ["The login bug is tracked in SHOP-1482.", "SHOP-1482: keep the session after login"],
+      ["Our fiscal year FY2027 starts in April.", "Budget memo FY2027, first draft for fiscal planning"],
+      ["Our Kafka cluster is kafka-eu-01.", "kafka cluster --bootstrap-server kafka-eu-01:9092"],
+      ["Our orders table is orders_2026.", "Query the orders table orders_2026"],
+      ["Our base OS is Ubuntu-22.04.", "Upgrade Ubuntu-22.04 packages"],
+      ["We patched CVE-2024-3094.", "Audit CVE-2024-3094 patch notes"],
+      ["Our training GPU is RTX4090.", "Benchmark training throughput on RTX4090"],
+      ["Issue is tracked in PROJ-1234.", "Close PROJ-1234 after merge"],
+      ["API errors use RFC7807.", "Return RFC7807 problem details"],
+      ["Test phone is iPhone15.", "Reproduce Safari scrolling bug on iPhone15"],
+    ];
+    for (const [forgottenFact, unrelatedLine] of unrelatedCases) {
+      const dir = await mkdtemp(path.join(tmpdir(), "omega-unrel-"));
+      try {
+        const storeDir = path.join(dir, "chat-sessions.v2");
+        await mkdir(path.join(storeDir, "records"), { recursive: true });
+        const unrelatedRec = {
+          id: "durable_run_unrelated",
+          status: "succeeded",
+          createdAt: "2026-08-01T10:00:00.000Z",
+          updatedAt: "2026-08-01T10:05:00.000Z",
+          input: { input: unrelatedLine, sessionId: "sess-old" },
+          metadata: {
+            chatSavedAt: "2026-08-01T10:05:00.000Z",
+            transcript: [
+              { role: "user", content: unrelatedLine },
+              { role: "assistant", content: `Ran: ${unrelatedLine}` },
+            ],
+          },
+        };
+        const file = path.join(storeDir, "records", "durable_run_unrelated.json");
+        const before = JSON.stringify(unrelatedRec, null, 2);
+        await writeFile(file, before, { mode: 0o600 });
+        const stBefore = (await import("node:fs")).statSync(file);
+
+        const scrubbed = await scrubForgottenFactsFromSessionStore(storeDir, [forgottenFact]);
+        expect(scrubbed, `should not touch unrelated chat for "${forgottenFact}"`).toBe(0);
+        expect(await readFile(file, "utf8")).toBe(before);
+        const stAfter = (await import("node:fs")).statSync(file);
+        expect(stAfter.mtimeMs).toBe(stBefore.mtimeMs);
+        expect(stAfter.mode & 0o777).toBe(0o600);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }
+
+    // Declared secrets and quoted facts scrub cleanly across parsed JSON closed chats AND input history!
+    const secretCases: readonly [string, string, string][] = [
+      ["My wifi password is swordfish99.", "type swordfish99 there", "swordfish99"],
+      ["My passcode is hunter22.", "use hunter22 at the door", "hunter22"],
+      ["My api key is bluefin-42.", "export KEY=bluefin-42", "bluefin-42"],
+      ["My locker code is 4471-88.", "combo is 4471-88", "4471-88"],
+      ["My backup bike lock code is cedar-9K24.", "Your backup bike lock code is cedar-9K24.", "cedar-9K24"],
+      ["My badge is Q7731X.", "badge Q7731X at reception", "Q7731X"],
+      ['My safe word is "blue heron".', 'Your safe word is "blue heron".', "blue heron"],
+      ["My secret code is lagoon-7Q48.", "ah yes, lagoon-7Q48 it was", "lagoon-7Q48"],
+    ];
+    for (const [forgottenFact, savedReply, secretToken] of secretCases) {
+      const dir = await mkdtemp(path.join(tmpdir(), "omega-secret-"));
+      try {
+        const storeDir = path.join(dir, "chat-sessions.v2");
+        await mkdir(path.join(storeDir, "records"), { recursive: true });
+        const rec = {
+          id: "durable_run_secret",
+          status: "succeeded",
+          createdAt: "2026-08-02T10:00:00.000Z",
+          updatedAt: "2026-08-02T10:05:00.000Z",
+          input: { input: "Check previous note", sessionId: "sess-sec" },
+          metadata: {
+            chatSavedAt: "2026-08-02T10:05:00.000Z",
+            transcript: [
+              { role: "user", content: "Check previous note" },
+              { role: "assistant", content: savedReply },
+            ],
+          },
+        };
+        const file = path.join(storeDir, "records", "durable_run_secret.json");
+        await writeFile(file, JSON.stringify(rec, null, 2), { mode: 0o600 });
+        const scrubbed = await scrubForgottenFactsFromSessionStore(storeDir, [forgottenFact]);
+        expect(scrubbed, `should scrub secret for "${forgottenFact}"`).toBe(1);
+        expect(await readFile(file, "utf8")).not.toContain(secretToken);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }
+
+    // Also verify scrubAfterConfirmedForgetImpl scrubs rephrased secret entries in chat-input-history.jsonl
+    const histDir = await mkdtemp(path.join(tmpdir(), "omega-hist-sec-"));
+    try {
+      const { scrubAfterConfirmedForgetImpl } = await import("./session-forget-scrub.js");
+      const { fileTuiInputHistoryStore, tuiInputHistoryFilePath } = await import("./tui/input-history-store.js");
+      const env = { ...process.env, OMEGA_HOME: histDir } as NodeJS.ProcessEnv;
+      const histFile = tuiInputHistoryFilePath(env);
+      const store = fileTuiInputHistoryStore(histFile);
+      store.append("unrelated postgres command psql -h db-prod-01");
+      store.append("ah yes, cedar-9K24 it was");
+      store.append("type swordfish99 there");
+      await scrubAfterConfirmedForgetImpl(
+        path.join(histDir, "chat-sessions.v2"),
+        env,
+        ["My backup bike lock code is cedar-9K24.", "My wifi password is swordfish99."],
+        "lock code",
+        undefined,
+      );
+      const raw = await readFile(histFile, "utf8");
+      expect(raw).not.toContain("cedar-9K24");
+      expect(raw).not.toContain("swordfish99");
+      expect(raw).toContain("psql -h db-prod-01");
+    } finally {
+      await rm(histDir, { recursive: true, force: true });
+    }
+  });
+
+  it("model remember tool never silently drops coexisting facts and reports Replaced when explicit replaces is given", async () => {
+    const { createChatMemoryTools } = await import("./memory-tools.js");
+    const store = new InMemoryMemoryStore();
+    const [rememberTool] = createChatMemoryTools({
+      memory: store,
+      workspaceId: SCOPE.projectId,
+      agentId: SCOPE.agentId,
+      getSessionId: () => SCOPE.sessionId,
+    });
+    const first = await rememberVerifiedUserFact(store, "Our orders service uses Kafka.", SCOPE, "slash");
+    await rememberTool!.execute(
+      { fact: "Our invoices service moved from Kafka to SQS." },
+      {} as never,
+    );
+    const liveAfterAdd = shownFacts(await listProjectMemoryRecords(store, SCOPE)).map((r) => r.content);
+    expect(liveAfterAdd).toContain("Our orders service uses Kafka.");
+    expect(liveAfterAdd).toContain("Our invoices service moved from Kafka to SQS.");
+
+    // Explicit `replaces` supersedes cleanly AND names the replaced fact in the tool result & note.
+    const out = (await rememberTool!.execute(
+      { fact: "Our orders service now uses RabbitMQ.", replaces: [first.id!] },
+      {} as never,
+    )) as Record<string, unknown>;
+    expect(out["ok"]).toBe(true);
+    expect(out["replacedFacts"]).toEqual(["Our orders service uses Kafka."]);
+    expect(String(out["note"])).toContain("Replaced: Our orders service uses Kafka.");
   });
 });

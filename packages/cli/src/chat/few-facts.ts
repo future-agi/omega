@@ -67,20 +67,27 @@ const tokensOf = (lines: readonly string[]): number =>
  * Words of a wish, a limit or an allergy in some languages. They only say who comes first where there is too little room: a fact without them goes by
  * its age, and what finds no room still comes by its words.
  */
-/** Standing personal wishes, preferences, allergies, or reply rules that belong in every system prompt even on unrelated turns. */
+/** Standing personal wishes, preferences, allergies, identity, or imperative guardrails/rules that belong in every system prompt even on unrelated turns. */
 const STANDING_PREFERENCE_FACT =
-  /(?<![\p{L}\p{M}])(?:prefers?|likes?|dislikes?|allerg\p{L}*|vegetarian|vegan|my name is|call (?:me|them|him|her)|answer(?:s)? in|reply in|speak in|bullet points|concise|(?:is|are)\s+always|(?:always|never)\s+(?:use|answer|reply|respond|write|run|format|keep|check|include|avoid|speak|prefer)|(?:do not|don['’]t)\s+(?:use|answer|reply|respond|include|mention|write))(?![\p{L}\p{M}])|हमेशा|कभी|नहीं|总是|不要|从不|過敏|过敏|必ず|いつも|しないで|항상|절대/iu;
+  /(?<![\p{L}\p{M}])(?:prefers?|likes?|dislikes?|allerg\p{L}*|vegetarian|vegan|my name is|the user['’]?s name is|call (?:me|them|him|her)|answer(?:s)? in|reply in|speak in|bullet points|concise|(?:is|are)\s+always|(?:always|never|do not|don['’]t|must(?:\s+not)?|forbid|forbidden|prohibited|avoid|ask\s+(?:me|us)|before\s+you)\s+[\p{L}]{2,}|only\s+[\p{L}\p{N}_-]+(?:\s+[\p{L}\p{N}_-]+){0,3}\s+(?:may|can|should)|\bonly\b(?=.*\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|approve|deploy|release|production|staging)\b)|from now on|going forward)(?![\p{L}\p{M}])|हमेशा|कभी|नहीं|总是|不要|从不|過敏|过敏|必ず|いつも|しないで|항상|절대/iu;
 
 const COMES_FIRST =
   /(?<![\p{L}\p{M}])(?:always|never|don['’]?t|do not|must(?: not)?|prefers?|wants?|avoid|leave|allerg\p{L}*|vegetarian|vegan|answers?|reply|language|call (?:me|them|him|her)|name|immer|nie(?:mals)?|nicht|kein\p{L}*|möchte|sprache|toujours|jamais|veut|préfère|siempre|nunca|quiere|prefiere|sempre|vuole|altijd|nooit|geen|hamesha|kabhi)(?![\p{L}\p{M}])|हमेशा|कभी|नहीं|总是|不要|从不|必须|過敏|过敏|必ず|いつも|しないで|항상|절대/iu;
 
 /** All of them when they fit, else wishes and limits before plain facts, and the newest first; in the order they were saved. One that is too long for the rest of the room does not keep the others out. */
-function thoseThatFit(facts: readonly Fact[], maxTokens = FEW_FACTS_TOKENS): readonly Fact[] {
+function thoseThatFit(
+  facts: readonly Fact[],
+  maxTokens = FEW_FACTS_TOKENS,
+  putFactTexts?: ReadonlySet<string>,
+): readonly Fact[] {
   if (tokensOf(facts.map(lineOf)) <= maxTokens) return facts;
   const chosen = new Set<Fact>();
   let room = maxTokens;
   const newest = [...facts.entries()].reverse();
-  const isFirst = ([, { words }]: (typeof newest)[number]): boolean => COMES_FIRST.test(words);
+  const isFirst = ([, { words }]: (typeof newest)[number]): boolean =>
+    STANDING_PREFERENCE_FACT.test(words) ||
+    COMES_FIRST.test(words) ||
+    (putFactTexts !== undefined && putFactTexts.has(words.toLowerCase()));
   for (const [nth, fact] of [...newest.filter(isFirst), ...newest.filter((one) => !isFirst(one))]) {
     const tokens = tokensOf([lineOf(fact, nth)]);
     if (tokens > room) continue;
@@ -133,17 +140,32 @@ export function fewFacts(
   let known: ReadonlySet<string> = new Set();
   let loadedOnce = false;
 
-  const build = (facts: ReadonlyMap<string, Fact>, allIds: readonly string[]): void => {
-    const chosen = thoseThatFit([...facts.values()], maxTokens);
+  const build = (
+    facts: ReadonlyMap<string, Fact>,
+    allIds: readonly string[],
+    putFactTexts?: ReadonlySet<string>,
+  ): void => {
+    const chosen = thoseThatFit([...facts.values()], maxTokens, putFactTexts);
     inBlock = new Map(chosen.map((fact, nth) => [nameOf(nth), fact] as const));
     const lines = chosen.map(lineOf);
     words = new Set([...inBlock.values()].map((fact) => fact.words));
     known = new Set(allIds);
     loadedOnce = true;
-    isWhole = inBlock.size === allIds.length && (!standingOnly || allIds.length <= 5);
-    if (facts.size === 0) text = "";
-    else if (lines.length === 0) text = MANY_FACTS;
-    else text = [FACTS_HEADER, ...lines, isWhole ? ALL_ARE_HERE : MORE_ARE_SAVED].join("\n");
+    const omitted = Math.max(0, allIds.length - inBlock.size);
+    isWhole = omitted === 0;
+    if (allIds.length === 0) text = "";
+    else if (lines.length === 0) {
+      text = standingOnly
+        ? `${omitted} more saved fact${omitted === 1 ? "" : "s"} ${omitted === 1 ? "is" : "are"} stored for this project. ${MANY_FACTS}`
+        : MANY_FACTS;
+    } else {
+      const footer = isWhole
+        ? ALL_ARE_HERE
+        : standingOnly
+          ? `${omitted} more saved fact${omitted === 1 ? "" : "s"} ${omitted === 1 ? "is" : "are"} stored for this project. ${MORE_ARE_SAVED}`
+          : MORE_ARE_SAVED;
+      text = [FACTS_HEADER, ...lines, footer].join("\n");
+    }
   };
 
   const api: FewFacts = {
@@ -175,25 +197,8 @@ export function fewFacts(
           if (texts.size > 0) putFactTexts = texts;
         }
       }
-      let live: MemoryRecord[];
-      if (!standingOnly || allLive.length <= 5) {
-        live = allLive;
-      } else {
-        const isStanding = ({ content }: MemoryRecord): boolean =>
-          STANDING_PREFERENCE_FACT.test(content) ||
-          (putFactTexts !== undefined && putFactTexts.has(plain(content).toLowerCase()));
-        const standing = allLive.filter(isStanding);
-        if (standing.length === 0) {
-          live = [];
-        } else {
-          const newestExtra = [...allLive]
-            .reverse()
-            .find((r) => !isStanding(r) && plain(r.content).length <= 120);
-          live = newestExtra !== undefined ? allLive.filter((r) => isStanding(r) || r.id === newestExtra.id) : standing;
-        }
-      }
       const facts = new Map(
-        live.map(({ id, content, createdAt }) => [
+        allLive.map(({ id, content, createdAt }) => [
           id,
           { id, words: plain(content), at: createdAt },
         ]),
@@ -201,14 +206,14 @@ export function fewFacts(
       const isGone = [...inBlock.values()].some(
         ({ id, words: fact }) => facts.get(id)?.words !== fact,
       );
-      const isUnheard = live.some((record) => !known.has(record.id) && !isSavedByModel(record));
+      const isUnheard = allLive.some((record) => !known.has(record.id) && !isSavedByModel(record));
       // The second message of a chat is the first one that has an opening: nothing began anew by that.
       const isAnew = last === undefined || (last.opening !== undefined && last.opening !== opening);
       last = { opening };
-      if (isAnew || isGone || isUnheard) build(facts, allLive.map((r) => r.id));
+      if (isAnew || isGone || isUnheard) build(facts, allLive.map((r) => r.id), putFactTexts);
       return text;
     },
-    all: () => (isWhole || standingOnly ? [...words] : []),
+    all: () => (isWhole ? [...words] : []),
     has: (fact) => words.has(plain(fact)),
     idOf: (name) => inBlock.get(name.trim().replace(/^\[(.*)\]$/u, "$1"))?.id,
   };

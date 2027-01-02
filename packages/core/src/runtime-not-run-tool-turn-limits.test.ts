@@ -223,7 +223,7 @@ it("bounds repeated cut plans even without a turn cap or a raw response", async 
   const executed: string[] = [];
   const runtime = runtimeFor(provider, executed, { unboundedTurns: true });
   await expect(runtime.run(agent, { input: "Write the note." })).rejects.toMatchObject({
-    reason: "output_truncated", providerFinishReason: "length"
+    name: "OmegaOutputLimitRepeatedError", code: "OMEGA_OUTPUT_LIMIT_REPEATED", limit: 3
   });
   expect(requests).toHaveLength(3);
   expect(executed).toEqual([]);

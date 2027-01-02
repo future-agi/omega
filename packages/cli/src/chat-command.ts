@@ -2011,17 +2011,17 @@ async function runChatCommand(
     agent = composeChatAgent({ ...agent, spec: memberBaseAgentSpec });
     app.registerAgent(agent);
   }
-  refreshMemberToolBridge = () => {
+  let pendingLineSwarmCoordinatorTurn = false; refreshMemberToolBridge = () => {
     const nestingDepth = resolveSocietyDepth(cfgArgs);
     memberToolBridge.configure({
       ...(nestingDepth !== undefined && nestingDepth > DEFAULT_MAX_DEPTH ? { nestingDepth } : {}),
-      runtime: trackMemberInstructionFiles(app.runtime, () => liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, instructionFileEvents),
+      runtime: { ...trackMemberInstructionFiles(app.runtime, () => liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, instructionFileEvents), providers: app.runtime.providers },
       // Members are sent their own tools, so their prompt is rendered for those tools.
       baseAgent: chatMemberBaseAgentSpec(memberBaseAgentSpec, memberSafeTools(tools), memoryBlockSection),
       tools,
       sessionId,
       workspaceId: projectId,
-      ...(userId !== undefined ? { userId } : {}), ...(resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: chatSocietyMemberCopyTools({ workspaceRoot, tools }) } : {}), writing: teamWriting({ workspaceRoot, tools, places: swarm.places, worktrees: () => swarmWorktreeNow(workspaceRoot, io.env ?? process.env), level: runtimePermissionMode, history: { undoStack: editUndoStack, redoStack: editRedoStack, reply: () => editReply }, ...(isTty && io.nobodyAnswers !== true ? { confirm: refusedTeamChanges.watch((request) => requestChatConfirmation(promptIo, isTty, request)) } : {}), say: (line) => { process.stderr.write(`\n${line}\n`); } }),
+      ...(userId !== undefined ? { userId } : {}), ...(resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: chatSocietyMemberCopyTools({ workspaceRoot, tools }) } : {}), writing: teamWriting({ workspaceRoot, tools, places: swarm.places, worktrees: () => swarmWorktreeNow(workspaceRoot, io.env ?? process.env), level: runtimePermissionMode, history: { undoStack: editUndoStack, redoStack: editRedoStack, reply: () => editReply }, ...(isTty && io.nobodyAnswers !== true ? { confirm: refusedTeamChanges.watch((request) => requestChatConfirmation(promptIo, isTty, request)) } : {}), say: (line) => { process.stderr.write(`\n${line}\n`); } }), ensureModelProvider: (desiredModel) => ensureLineSwarmWorkerModelProvider({ desiredModel, providers: app.runtime.providers, fallbackVendor: vendorInUse() ?? askedBackend, injectedProvider: io.provider !== undefined ? activeProvider : undefined, overrides: memberToolBridge.delegateSociety.controls.getMemberRouteOverrides(), workspaceRoot, args, io }), onModelFallback: ({ assignee, desiredModel, fallbackModel }) => { process.stderr.write(`\nSwarm worker ${assignee}: provider for ${desiredModel} is unavailable; running on ${fallbackModel}.\n`); },
     });
   };
   let autoStartProvider: ModelProvider | undefined;
@@ -2870,7 +2870,7 @@ async function runChatCommand(
       });
       let slashHandled: boolean;
       try {
-        slashHandled = await dispatchHoldingReducedRunStop(() => dispatchLineCommand(line), reducedRunStop);
+        slashHandled = (await handleLineSwarmSlashCommand({ line, swarm, memberToolBridge, toolSurface, io, slashCtx, setPendingCoordinator: () => { pendingLineSwarmCoordinatorTurn = true; } })) || await dispatchHoldingReducedRunStop(() => dispatchLineCommand(line), reducedRunStop);
       } finally {
         restoreTaskTreePlan();
       }
@@ -3251,12 +3251,12 @@ async function runChatCommand(
           : undefined;
       const costFacts = personReads ? costFactsForQuestion(prompt, { cost: sessionCost, model, limitUsd: hardBudget.budgetUsd, ...(activeProvider.route !== undefined ? { route: activeProvider.route } : {}) }) : undefined;
       sayUnknownOutcomes(); toolClaims.beginTurn(); // a `/resume` may have opened another chat
-      const turnNotes = [keepsPrompt && changedFiles !== "" ? changedFiles.trimEnd() : undefined, preTurnTrajectHint, costFacts, toolClaims.noteForModel()].filter((note) => note !== undefined); // sent with this turn, not stored
+      const lineCoordinatorActive = pendingLineSwarmCoordinatorTurn || swarm.coordinatorPolicy.enabled; pendingLineSwarmCoordinatorTurn = false; const turnNotes = [keepsPrompt && changedFiles !== "" ? changedFiles.trimEnd() : undefined, preTurnTrajectHint, costFacts, toolClaims.noteForModel(), lineCoordinatorActive ? (swarm.coordinatorDirective({ baseModel: model, overrides: memberToolBridge.delegateSociety.controls.getMemberRouteOverrides(), forceEnabled: true }) || undefined) : undefined].filter((note) => note !== undefined); // sent with this turn, not stored
       const turnPrompt = lineTurnPrompts.next({ // the same system prompt every turn where the vendor caches it
         chatBefore: interactiveTurn && person ? await chatBefore.lineFor(liveSessionId, history.length === 0, wordsOfChats, io.env ?? process.env, () => listChatSessionSummaries(sessionStore, projectId, liveSessionId, userId)) : undefined, spec: agent.spec, detailed: detailedAgentSpec, note: turnNotes.length > 0 ? turnNotes.join("\n\n") : undefined, historyLength: history.length,
         keep: keepsPrompt
       });
-      let turnAgentSpec = withRoomForThePerson(turnPrompt.spec, turnInquiryText);
+      let turnAgentSpec = applyLineCoordinatorTools(withRoomForThePerson(turnPrompt.spec, turnInquiryText), swarm, lineCoordinatorActive);
       if (outputSchemaFlag.schema !== undefined) {
         const outputMetadata = typeof outputSchemaFlag.schema === "object"
           ? {
@@ -4636,3 +4636,23 @@ import { printableName } from "./consent-text.js";
 import { resolveClthFusionConfigFromEnv } from "@omega/core"; import { detectAllProviderOptions } from "./chat/custom-providers/options.js";
 import { describeCall } from "./chat/durable-turn.js";
 import { parkedLine, runParkedThroughOutage } from "./chat/tui/turn-retry.js";
+
+
+// Line-mode Swarm slash-command and worker provider helpers.
+import type { ProviderRegistry } from "@omega/core";
+import type { ChatToolSurface } from "./chat/tool-surface.js";
+
+async function handleLineSwarmSlashCommand(p: { readonly line: string; readonly swarm: SwarmOfChat; readonly memberToolBridge: ReturnType<typeof createChatCommandMemberToolBridge>; readonly toolSurface: ChatToolSurface; readonly io: ChatCommandIo; readonly slashCtx: { pendingTurnInput?: string | undefined }; readonly setPendingCoordinator: () => void }): Promise<boolean> {
+  if (!/^\/swarms?(?:\s|$)/iu.test(p.line.trim())) return false;
+  const { handleLineSwarmSlashCommandImpl } = await import("./chat/swarm-worker-provider.js");
+  return handleLineSwarmSlashCommandImpl({ line: p.line, swarm: p.swarm, controls: p.memberToolBridge.delegateSociety.controls, env: p.io.env ?? process.env, ...(p.memberToolBridge.delegateSociety.setCoordinatorPolicy !== undefined ? { setCoordinatorPolicy: (pol) => p.memberToolBridge.delegateSociety.setCoordinatorPolicy?.(pol) } : {}), toolSurface: p.toolSurface, write: (t) => writeOut(p.io, t), setPendingTurn: (t) => { p.slashCtx.pendingTurnInput = t; }, setPendingCoordinator: p.setPendingCoordinator });
+}
+
+function applyLineCoordinatorTools(spec: AgentSpec, swarm: SwarmOfChat, active: boolean): AgentSpec {
+  return !active || spec.tools === undefined ? spec : { ...spec, tools: swarm.filterMainThreadTools(spec.tools.map((name) => ({ name })), { forceEnabled: true }).map((e) => e.name) };
+}
+
+async function ensureLineSwarmWorkerModelProvider(p: { readonly desiredModel: string; readonly providers: ProviderRegistry; readonly fallbackVendor: string | undefined; readonly injectedProvider: ModelProvider | undefined; readonly overrides: Readonly<Record<string, unknown>>; readonly workspaceRoot: string; readonly args: readonly string[]; readonly io: ChatCommandIo }): Promise<boolean> {
+  const { ensureSwarmWorkerWithRebind } = await import("./chat/swarm-worker-provider.js");
+  return ensureSwarmWorkerWithRebind({ desiredModel: p.desiredModel, hasProvider: (id) => p.providers.has(id), registerProvider: (prov) => registerChatWorkflowRuntimeProvider(p.providers, prov), fallbackVendor: p.fallbackVendor, injectedProvider: p.injectedProvider, overrides: p.overrides, forwardLimits: chatAutoCompactEnabled(p.args, p.io.env ?? process.env), rebind: async ({ vendor, model }) => { const a = await rebindLineProvider({ vendor, model, typed: model, workspaceRoot: p.workspaceRoot, org: launchArgValue(p.args, "--org"), io: p.io }); return a.ok ? { provider: a.provider, model: a.model ?? model } : undefined; } });
+}

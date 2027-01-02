@@ -86,8 +86,8 @@ export async function keepIfRule(
 }
 
 /** The line about a saved fact: it says where the fact is used, so nobody takes it for a rule of every chat. */
-export const savedFactLine = (fact: string, wasSaved = false): string =>
-  `✓ ${wasSaved ? "Already saved" : "Saved"} for this project: ${fact}${/[.!?…。]$/u.test(fact) ? "" : "."} ${isChatInsideOmega() ? "No chat uses it, because this one was started from inside Omega" : "The chats of this project use it"}; /forget removes it.`;
+export const savedFactLine = (fact: string, wasSaved = false, replaced?: readonly string[]): string =>
+  `✓ ${wasSaved ? "Already saved" : "Saved"} for this project: ${fact}${/[.!?…。]$/u.test(fact) ? "" : "."}${replaced !== undefined && replaced.length > 0 ? ` Replaced: ${replaced.join("; ")}.` : ""} ${isChatInsideOmega() ? "No chat uses it, because this one was started from inside Omega" : "The chats of this project use it"}; /forget removes it.`;
 
 /** Said when facts became rules, in `/memory` or by the question about old ones. */
 export function followedLine({

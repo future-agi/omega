@@ -1,5 +1,5 @@
 /**
- * Headless Swarm Coordinator policy, Law 8 role-aware per-worker model & effort routing,
+ * Headless Swarm Coordinator policy, role-aware per-worker model & effort routing,
  * Coordinator-First off-main-thread execution enforcement, and shared `SwarmTreeNode`
  * representation consumed 1:1 by Omega CLI/TUI and `@ohm` (Console Swarm Fabric).
  *
@@ -11,7 +11,7 @@
 import { ownField } from "../own-fields.js";
 
 // ---------------------------------------------------------------------------
-// 1. Per-Worker Model & Effort Routing (Law 8 Role-Aware Defaults)
+// 1. Per-Worker Model & Effort Routing (Role-Aware Defaults)
 // ---------------------------------------------------------------------------
 
 /** Canonical reasoning effort levels supported across Swarm workers. */
@@ -28,7 +28,7 @@ export const SWARM_EFFORT_LEVELS: readonly SwarmEffortLevel[] = Object.freeze([
   "off",
 ]);
 
-/** Canonical Swarm role buckets for Law 8 automatic routing. */
+/** Canonical Swarm role buckets for automatic role-aware routing. */
 export type SwarmCanonicalRole =
   | "coordinator"
   | "architect"
@@ -47,7 +47,7 @@ export type SwarmEffortTier = "deep" | "balanced" | "fast";
 /** Structured warning codes emitted when an operator explicitly opts into risky effort levels. */
 export type SwarmRouteWarningCode = "max-effort-cost-and-timeout-risk";
 
-/** Structured Law 8 guardrail warning (never silently escalates to `max`). */
+/** Structured effort guardrail warning (never silently escalates to `max`). */
 export interface SwarmRouteWarning {
   readonly code: SwarmRouteWarningCode;
   readonly severity: "warning";
@@ -118,16 +118,16 @@ export interface ResolvedSwarmMemberRoute {
   readonly warning?: SwarmRouteWarning;
 }
 
-/** Effort warning emitted whenever `"max"` is explicitly requested (Law 8). */
+/** Effort warning emitted whenever `"max"` is explicitly requested. */
 export const SWARM_MAX_EFFORT_WARNING: SwarmRouteWarning = Object.freeze({
   code: "max-effort-cost-and-timeout-risk",
   severity: "warning",
   message:
-    'Effort "max" significantly increases latency, token cost, and timeout risk; Pareto default "high" is recommended unless deep exhaustive reasoning is explicitly needed.',
+    'Effort "max" significantly increases latency, token cost, and timeout risk; recommended default "high" is advised unless deep exhaustive reasoning is explicitly needed.',
   recommendedEffort: "high",
 });
 
-/** Roles that default to Pareto `"high"` engineering effort under Law 8. */
+/** Roles that default to `"high"` engineering effort. */
 const DEEP_ROLES: ReadonlySet<SwarmCanonicalRole> = new Set([
   "coordinator",
   "architect",
@@ -329,12 +329,21 @@ function candidateFamily(candidate: SwarmProviderCandidate): string {
   return inferProviderFamily(candidate.id);
 }
 
+const SYNTHETIC_TEST_PROVIDER_RE = /^(?:echo|mock|stub|fake|fixture)(?:[:/_-]|$)/iu;
+
+function isSyntheticTestProviderId(id: string): boolean {
+  return SYNTHETIC_TEST_PROVIDER_RE.test(id.trim());
+}
+
 function selectFastPoolModel(
   candidates: readonly SwarmProviderCandidate[] | undefined,
   baseModel: string,
 ): string | undefined {
   if (candidates === undefined || candidates.length === 0) return undefined;
-  const eligible = candidates.filter((candidate) => ownField(candidate, "available") !== false);
+  const eligible = candidates.filter(
+    (candidate) =>
+      ownField(candidate, "available") !== false && !isSyntheticTestProviderId(candidate.id),
+  );
   const explicitFast = eligible.find((candidate) => ownField(candidate, "tier") === "fast");
   if (explicitFast !== undefined && explicitFast.id !== baseModel) return explicitFast.id;
   const inferredFast = eligible.find((candidate) => {
@@ -357,6 +366,7 @@ function selectCrossFamilyVerifierModel(
   const refFamily = inferProviderFamily(referenceModel);
   const eligible = candidates.filter((candidate) => {
     if (ownField(candidate, "available") === false) return false;
+    if (isSyntheticTestProviderId(candidate.id)) return false;
     if (candidate.id === referenceModel) return false;
     const fam = candidateFamily(candidate);
     if (refFamily !== "unknown" && fam !== "unknown") return fam !== refFamily;
@@ -374,7 +384,7 @@ function selectCrossFamilyVerifierModel(
 }
 
 /**
- * Resolve a Swarm worker's effective `model` and `effort` using Law 8 Pareto engineering defaults:
+ * Resolve a Swarm worker's effective `model` and `effort` using role-aware engineering defaults:
  * - Explicit worker `model`/`effort` wins first.
  * - Operator overrides (`/swarm model`, `/swarm effort`) by worker id -> role -> `"all"` win next.
  * - `coordinator` / `architect` / `implementer` / `reviewer` / `verifier` default to `"high"` (never silently `"max"`).
@@ -492,7 +502,7 @@ export function resolveSwarmMemberRoute(spec: SwarmMemberRouteSpec): ResolvedSwa
     const baseNormalized = normalizeSwarmEffort(
       typeof baseEffort === "string" ? baseEffort : undefined,
     );
-    // Law 8: never silently inherit `max` onto unpinned general workers; cap implicit inheritance at `high`.
+    // Never silently inherit `max` onto unpinned general workers; cap implicit inheritance at `high`.
     if (baseNormalized === "max") {
       effort = "high";
       effortSource = "role-default";
@@ -755,7 +765,7 @@ const DOCS_SIGNAL = /\b(?:docs?|documentation|readme|guide|changelog|reference)\
  * Determine whether the main thread MUST delegate a user prompt off-main-thread to Swarm workers.
  *
  * When Swarm Mode (`policy.enabled`) is ON, every non-trivial investigation, code edit, build, test,
- * or verification request returns `shouldDelegate: true, inlineAllowed: false` with Law 8 role-routed
+ * or verification request returns `shouldDelegate: true, inlineAllowed: false` with role-routed
  * worker recommendations.
  */
 export function shouldDelegateOnMainThread(input: {
@@ -852,8 +862,8 @@ export function buildSwarmCoordinatorDirective(options: {
     "1. NEVER run multi-step investigations, file reads/searches, file edits, builds, tests, or verifications inline on the main thread.",
     "2. Immediately split work into disjoint parallel slices and dispatch named workers via `delegate_to_society` (`children` with `id`, `role`, `goal`, optional `files`, `model`, `effort`).",
     "3. Use the shared SocietyBoard (`send_message`, `read_messages`, `post_finding`, `read_findings`) and `steer_swarm` / `add_swarm_agents` to coordinate workers and synthesize their verified results.",
-    "4. Per-worker Law 8 model & effort routing defaults (pass explicit `model` / `effort` per child to override):",
-    '   - coordinator / architect / implementer / reviewer / verifier -> effort "high" (Pareto default; NEVER silently "max"; opt into "max" only when explicitly justified).',
+    "4. Per-worker model & effort routing defaults (pass explicit `model` / `effort` per child to override):",
+    '   - coordinator / architect / implementer / reviewer / verifier -> effort "high" (recommended default; NEVER silently "max"; opt into "max" only when explicitly justified).',
     '   - researcher -> effort "medium"; explorer / reader / docs -> effort "low" (fast-tier model automatically preferred when configured).',
   ];
 
@@ -1052,6 +1062,13 @@ export interface SwarmTreeTracker {
 }
 
 const DEFAULT_MAX_BOARD_POSTS = 200;
+const DEFAULT_MAX_TREE_NODES = 200;
+const TERMINAL_TREE_NODE_STATUSES: ReadonlySet<SwarmNodeStatus> = new Set([
+  "done",
+  "failed",
+  "stopped",
+  "timed_out",
+]);
 
 function metaText(
   metadata: Readonly<Record<string, unknown>> | undefined,
@@ -1087,10 +1104,101 @@ export function createSwarmTreeTracker(
   const boardPosts: SwarmBoardPostRecord[] = [];
   let boardSeq = 0;
 
+  const pruneNodesIfNeeded = (): void => {
+    while (nodes.size > DEFAULT_MAX_TREE_NODES) {
+      const parentIds = new Set<string>();
+      for (const node of nodes.values()) {
+        if (node.parentId !== undefined && node.parentId !== null && nodes.has(node.parentId)) {
+          parentIds.add(node.parentId);
+        }
+      }
+      const isRoot = (node: SwarmTreeNodeInput): boolean =>
+        node.parentId === undefined || node.parentId === null || !nodes.has(node.parentId);
+      let evictKey: string | undefined;
+      // 1. Prefer oldest completed/terminal leaf node (never evict roots or parents of live children).
+      for (const [id, node] of nodes) {
+        if (TERMINAL_TREE_NODE_STATUSES.has(node.status) && !isRoot(node) && !parentIds.has(id)) {
+          evictKey = id;
+          break;
+        }
+      }
+      // 2. Next prefer oldest terminal non-root node.
+      if (evictKey === undefined) {
+        for (const [id, node] of nodes) {
+          if (TERMINAL_TREE_NODE_STATUSES.has(node.status) && !isRoot(node)) {
+            evictKey = id;
+            break;
+          }
+        }
+      }
+      // 3. Next prefer oldest terminal node even if root (only when it has no live children).
+      if (evictKey === undefined) {
+        for (const [id, node] of nodes) {
+          if (TERMINAL_TREE_NODE_STATUSES.has(node.status) && !parentIds.has(id)) {
+            evictKey = id;
+            break;
+          }
+        }
+      }
+      // 4. Next prefer oldest waiting/queued/non-running non-root leaf (keep actively running agents intact).
+      if (evictKey === undefined) {
+        for (const [id, node] of nodes) {
+          if (node.status !== "running" && !isRoot(node) && !parentIds.has(id)) {
+            evictKey = id;
+            break;
+          }
+        }
+      }
+      // 5. Next prefer oldest waiting/queued/non-running non-root node.
+      if (evictKey === undefined) {
+        for (const [id, node] of nodes) {
+          if (node.status !== "running" && !isRoot(node)) {
+            evictKey = id;
+            break;
+          }
+        }
+      }
+      // 6. If only running nodes remain, evict oldest running non-root leaf so the root coordinator & tree stay intact.
+      if (evictKey === undefined) {
+        for (const [id, node] of nodes) {
+          if (!isRoot(node) && !parentIds.has(id)) {
+            evictKey = id;
+            break;
+          }
+        }
+      }
+      // 5. Last resort: oldest non-root, or oldest leaf root (never the primary lead coordinator).
+      if (evictKey === undefined) {
+        for (const [id, node] of nodes) {
+          if (!isRoot(node)) {
+            evictKey = id;
+            break;
+          }
+        }
+      }
+      if (evictKey === undefined) {
+        let skippedFirst = false;
+        for (const [id] of nodes) {
+          if (!skippedFirst) {
+            skippedFirst = true;
+            continue;
+          }
+          if (!parentIds.has(id)) {
+            evictKey = id;
+            break;
+          }
+        }
+      }
+      if (evictKey === undefined) break;
+      nodes.delete(evictKey);
+    }
+  };
+
   const upsertNode = (next: SwarmTreeNodeInput): void => {
     const prev = nodes.get(next.id);
     if (prev === undefined) {
       nodes.set(next.id, { ...next });
+      pruneNodesIfNeeded();
       return;
     }
     nodes.set(next.id, {
@@ -1332,6 +1440,7 @@ export function parseSwarmRouteCommand(line: string): SwarmRouteCommand | undefi
     if (parts.length === 0) return { kind: "show-routes" };
     const first = parts[0]!.toLowerCase();
     if (first === "reset" || first === "clear") {
+      if (parts.length === 1) return { kind: "clear-route", target: "all" };
       const target = parts[1]?.replace(/^@+/u, "").trim();
       return target !== undefined && target.length > 0 && parts.length === 2
         ? { kind: "clear-route", target }
@@ -1353,6 +1462,7 @@ export function parseSwarmRouteCommand(line: string): SwarmRouteCommand | undefi
     if (parts.length === 0) return { kind: "show-routes" };
     const first = parts[0]!.toLowerCase();
     if (first === "reset" || first === "clear") {
+      if (parts.length === 1) return { kind: "clear-route", target: "all" };
       const target = parts[1]?.replace(/^@+/u, "").trim();
       return target !== undefined && target.length > 0 && parts.length === 2
         ? { kind: "clear-route", target }

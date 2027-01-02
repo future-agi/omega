@@ -556,14 +556,40 @@ export class SwarmOfChat {
     this._coordinatorPolicy = createSwarmCoordinatorPolicy({ ...options, enabled });
   }
 
+  /** Set Swarm execution mode (`on` = coordinator-first, `off` = inline, `auto` = advisory). */
+  setExecutionMode(mode: "on" | "off" | "auto"): SwarmCoordinatorPolicy {
+    this._coordinatorPolicy = createSwarmCoordinatorPolicy({
+      enabled: mode === "on",
+      mode: mode === "on" ? "coordinator" : mode,
+    });
+    return this._coordinatorPolicy;
+  }
+
+  /** Filter tools for the main thread using the active coordinator policy (alias of `coordinatorAllowedTools`). */
+  filterMainThreadTools<T extends { readonly name: string }>(
+    tools: readonly T[],
+    options?: { readonly includeLightweightInspect?: boolean; readonly forceEnabled?: boolean },
+  ): T[] {
+    const policy =
+      options?.forceEnabled === true && !this._coordinatorPolicy.enabled
+        ? createSwarmCoordinatorPolicy({ enabled: true })
+        : this._coordinatorPolicy;
+    return coordinatorAllowedTools(tools, policy, options);
+  }
+
   /** Build the Coordinator-First system directive injected on the main thread when Swarm Mode is ON. */
   coordinatorDirective(options?: {
     readonly baseModel?: string;
     readonly availableProviders?: readonly SwarmProviderCandidate[];
     readonly overrides?: Readonly<Record<string, SwarmMemberRouteOverride>>;
+    readonly forceEnabled?: boolean;
   }): string {
+    const policy =
+      options?.forceEnabled === true && !this._coordinatorPolicy.enabled
+        ? createSwarmCoordinatorPolicy({ enabled: true })
+        : this._coordinatorPolicy;
     return buildSwarmCoordinatorDirective({
-      policy: this._coordinatorPolicy,
+      policy,
       ...(options?.baseModel !== undefined ? { baseModel: options.baseModel } : {}),
       ...(options?.availableProviders !== undefined
         ? { availableProviders: options.availableProviders }

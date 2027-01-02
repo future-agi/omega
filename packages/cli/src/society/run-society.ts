@@ -894,7 +894,7 @@ import { atOnceSet } from "./how-many-at-once.js";
 import { endReasonOfWords } from "../chat/child-status.js";
 import { createOwnSeatsProvider } from "./own-seats.js"; // last, so the lines above keep their numbers
 
-// Per-worker Law 8 model & reasoning effort routing (declared at EOF so all cited lines 1..895 stay unchanged).
+// Per-worker model & reasoning effort routing (declared at EOF so all cited lines 1..895 stay unchanged).
 import { runAgent } from "@omega/core";
 import {
   resolveSwarmMemberRoute,
@@ -909,7 +909,7 @@ import { ownField } from "../own-fields.js";
 export interface SocietyRunOptions {
   /** Additional configured providers keyed by model/provider id so workers can run on distinct models. */
   readonly memberProviders?: Readonly<Record<string, ModelProvider>>;
-  /** Configured provider pool metadata for Law 8 fast-tier & cross-family verifier routing. */
+  /** Configured provider pool metadata for fast-tier & cross-family verifier routing. */
   readonly availableProviders?: readonly SwarmProviderCandidate[];
   /** Operator/caller per-worker or per-role overrides (`/swarm model`, `/swarm effort`). */
   readonly memberRouteOverrides?: Readonly<Record<string, SwarmMemberRouteOverride>>;
@@ -917,7 +917,7 @@ export interface SocietyRunOptions {
   readonly baseEffort?: string;
   /** Enable cross-family verifier/reviewer model selection when multiple providers are configured (default true). */
   readonly crossFamilyVerifier?: boolean;
-  /** Explicitly opt into Law 8 per-worker role-aware routing even with a single provider. */
+  /** Explicitly opt into per-worker role-aware routing even with a single provider. */
   readonly roleAwareRouting?: boolean;
   /** Optional parent agent/node id & nesting depth offset for recursive Swarm trees. */
   readonly parentId?: string;

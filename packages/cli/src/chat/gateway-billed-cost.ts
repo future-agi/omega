@@ -585,16 +585,16 @@ export function createGatewayChatProvider(
     modelId === "openai/gpt-4o-mini" && !env.OMEGA_MAX_OUTPUT_TOKENS?.trim() ? GATEWAY_PREVIOUS_FALLBACK_MAX_OUTPUT_TOKENS : undefined;
   // With OMEGA_OPENAI_API_MODE=chat: OpenAI takes tools for GPT-6 Luna on Chat Completions only with reasoning off.
   const toolsWithoutReasoning = /(?:^|\/)gpt-6-luna\b/iu.test(modelId) && resolveOpenAIApiMode(env) === "chat";
-  const withinModelOutput = (request: ModelRequest): ModelRequest => {
+  const pinnedToolOrderByKey = new Map<string, Map<string, number>>(); const withinModelOutput = (request: ModelRequest): ModelRequest => {
     const adjusted =
       modelOutputLimit !== undefined && (request.maxOutputTokens ?? 0) > modelOutputLimit
         ? { ...request, maxOutputTokens: modelOutputLimit }
         : toolsWithoutReasoning && (request.tools?.length ?? 0) > 0 && !request.reasoningEffort
           ? { ...request, reasoningEffort: "none" }
           : request;
-    return pinModelRequestPrefixForCache(adjusted, {
-      ...(resolvedSessionId !== undefined ? { sessionId: resolvedSessionId } : {})
-    });
+    return pinGatewayRequestWithStableTools(
+      pinnedToolOrderByKey, adjusted, resolvedSessionId
+    );
   };
   const defaultMaxOutputTokens = modelOutputLimit ?? resolveGatewayDefaultMaxOutputTokens(env);
   const anthropicNative = resolveGatewayAnthropicNative(env);
@@ -795,3 +795,31 @@ import type {
   OmegaGatewaySurface
 } from "@omega/model-provider-adapter";
 import { ownField } from "../own-fields.js";
+
+/** Pin tool ordering by first-seen position per cache key so append order is preserved while subsequent turns stay byte-identical for KV caching. */
+function pinGatewayRequestWithStableTools(
+  pinnedToolOrderByKey: Map<string, Map<string, number>>,
+  adjusted: ModelRequest,
+  resolvedSessionId: string | undefined
+): ModelRequest {
+  const pinned = pinModelRequestPrefixForCache(adjusted, {
+    sortTools: false,
+    ...(resolvedSessionId !== undefined ? { sessionId: resolvedSessionId } : {})
+  });
+  if (pinned.tools === undefined || pinned.tools.length <= 1) return pinned;
+  const cacheKey = pinned.promptCache?.key ?? resolvedSessionId ?? "";
+  let order = pinnedToolOrderByKey.get(cacheKey);
+  if (order === undefined) {
+    if (pinnedToolOrderByKey.size >= 64) {
+      const oldest = pinnedToolOrderByKey.keys().next().value;
+      if (oldest !== undefined) pinnedToolOrderByKey.delete(oldest);
+    }
+    order = new Map<string, number>();
+    pinnedToolOrderByKey.set(cacheKey, order);
+  }
+  for (const tool of pinned.tools) {
+    if (!order.has(tool.name)) order.set(tool.name, order.size);
+  }
+  const stableTools = [...pinned.tools].sort((left, right) => (order.get(left.name) ?? 0) - (order.get(right.name) ?? 0));
+  return { ...pinned, tools: stableTools };
+}

@@ -69,14 +69,15 @@ const PLACES: Readonly<Record<string, Place>> = {
   "web-command.ts > resolveWebProvider": [2, "checked"],
   "web-agent-spec.ts > resolveWebVertexProvider": [1, "passes"],
   // Chat: the launch and each switch are checked, by the functions that call these resolvers.
-  "chat-command.ts > runChatCommand": [4, "checked"], // the third, after a sign-out, and the fourth, with a key saved in the line chat, ask in rebindLineProvider
+  "chat-command.ts > ensureLineSwarmWorkerModelProvider": [1, "passes"],
+  "chat-command.ts > runChatCommand": [5, "checked"], // the third, after a sign-out, and the fourth, with a key saved in the line chat, ask in rebindLineProvider
   "chat-command/startup.ts > resolveChatCommandStartup": [3, "passes"], // the third, for a local server the person said yes to
   "chat/startup-runtime.ts > resolveChatStartupRuntime": [1, "passes"],
   // A chat that is opened again starts where it was.
   "chat/reopened-session-route.ts > resolveStartOfChat": [2, "passes"],
   "chat/reopened-session-route.ts > startWhereItRan": [3, "passes"],
   "chat/reopened-session-route.ts > startOnItsRoute": [1, "passes"],
-  "chat/tui/live-controller.ts > createLiveTuiController": [7, "checked"],
+  "chat/tui/live-controller.ts > createLiveTuiController": [8, "checked"],
   "chat/tui/provider-rebind.ts > resolveTuiProviderRebind": [6, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiClaudeCodeProviderRebind": [1, "passes"],
   "chat/tui/provider-rebind.ts > resolveTuiConnectProviderRebind": [4, "passes"],

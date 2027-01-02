@@ -6,7 +6,7 @@ import {
 } from "./swarm-controls.js";
 
 describe("SwarmControls per-worker model & effort routing", () => {
-  it("applies /swarm model and /swarm effort commands and resolves worker routes with Law 8 defaults", () => {
+  it("applies /swarm model and /swarm effort commands and resolves worker routes with role-aware defaults", () => {
     const controls = new SwarmControls();
 
     const setModel = controls.applySwarmRouteCommand(
@@ -50,7 +50,7 @@ describe("SwarmControls per-worker model & effort routing", () => {
     expect(controls.getMemberRouteOverrides()["verifier"]).toBeUndefined();
   });
 
-  it("emits Law 8 warning when operator explicitly requests max effort", () => {
+  it("emits cost and timeout warning when operator explicitly requests max effort", () => {
     const controls = new SwarmControls();
     const res = controls.applySwarmRouteCommand("/swarm effort architect max");
     expect(res.handled).toBe(true);

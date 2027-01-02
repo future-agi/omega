@@ -947,7 +947,7 @@ describe("T3-Code recursive Agent -> Sub-agent -> Sub-sub-agent tree & docked Me
         [
           ...r.left.map((w) => w.text),
           r.does?.text ?? "",
-          ...(Array.isArray(r.right) ? r.right.map((w) => w.text) : r.right ? [r.right.text] : []),
+          ...(r.right === undefined ? [] : "text" in r.right ? [r.right.text] : r.right.map((w) => w.text)),
         ].join(" "),
       )
       .join("\n");

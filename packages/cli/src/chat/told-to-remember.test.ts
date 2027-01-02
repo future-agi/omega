@@ -132,23 +132,47 @@ describe("what the chat says about it", () => {
   });
 });
 
-describe("extractImplicitTurnFacts (implicit cross-session fact capture)", () => {
+describe("rememberedLine replacement receipts and extractImplicitTurnFacts strictness", () => {
+  it("names replaced facts in the saved confirmation line when an update supersedes an older fact", () => {
+    const line = rememberedLine({
+      ok: true,
+      content: "Production region is eu-west-3.",
+      replaced: ["Production region is us-east-1."],
+    });
+    expect(line).toContain("✓ Saved for this project: Production region is eu-west-3.");
+    expect(line).toContain("Replaced: Production region is us-east-1.");
+  });
+
   it.each([
-    ["Our payments service is written in Go 1.23 with gRPC and SQLC.", "SQLC"],
-    ["I prefer concise bullet points over long prose explanations.", "bullet points"],
-    ["Production Redis runs on port 6389 with TLS required.", "6389"],
-    ["We name all feature branches feat/<linear-id>-<slug>.", "linear-id"],
-    ["Actually, our main test runner is Vitest, not Jest.", "Vitest"],
-    ["The legacy billing cron runs every Tuesday at 03:15 UTC.", "03:15 UTC"],
     [
       "Always use pnpm instead of npm in this repo. Also check the lockfile before pushing.",
       "pnpm",
     ],
     [
-      "Our staging database is Neon Postgres — can you check the connection pool settings?",
+      "Remember that our staging database is Neon Postgres. Can you check the connection pool settings?",
       "Neon Postgres",
     ],
-  ])("extracts natural durable fact from: %s", (msg, needle) => {
+    [
+      "From now on, only Dana may approve a deploy.",
+      "Dana",
+    ],
+    [
+      "Don't forget that releases happen on Tuesdays only.",
+      "Tuesdays",
+    ],
+    [
+      "Keep in mind that production Redis runs on port 6389.",
+      "6389",
+    ],
+    [
+      "For future reference, our main test runner is Vitest.",
+      "Vitest",
+    ],
+    [
+      "Going forward, answer in concise bullet points.",
+      "bullet points",
+    ],
+  ])("extracts explicit memory orders and standing instructions from: %s", (msg, needle) => {
     const facts = extractImplicitTurnFacts(msg);
     expect(facts.length).toBeGreaterThan(0);
     expect(facts.join(" ")).toContain(needle);
@@ -161,7 +185,31 @@ describe("extractImplicitTurnFacts (implicit cross-session fact capture)", () =>
     "Fix the TypeError in src/index.ts line 42.",
     "hello",
     "Here is the snippet:\n```ts\nconst x = 1;\n```",
-  ])("does not extract noise from coding task / question: %s", (msg) => {
+    "My cobalt salary is 71 thousand.",
+    "The login page is showing the wrong title. I want the button to be blue.",
+    "The lawyer is Mrs Gonzalez and the word for the door is Sonnenblume.",
+    "My password is super-secret-pass-99.",
+    "The build is taking forever today.",
+    "The api is so ugly.",
+    "We changed the header yesterday and I regret it.",
+    "Our tests are red again since the merge.",
+    "The server is on fire, help.",
+    "We use pnpm, not npm here.",
+    "Our staging database is really slow today.",
+    "We deployed twice this morning and both rolled back.",
+    "I hate waiting on Docker builds.",
+    "The CI queue is backed up again.",
+    "My laptop fan is loud right now.",
+    "Our branch has merge conflicts.",
+    "We moved that file into utils earlier.",
+    "The frontend feels sluggish on Safari.",
+    "I like how clean that diff looks.",
+    "Actually, that variable is unused.",
+    "Our cache hit rate dropped after lunch.",
+    "The cron job ran twice last night.",
+    "Our payments service had a spike in 502s.",
+    "The staging cluster restarted overnight.",
+  ])("never auto-saves passing remarks, complaints, regrets, tasks, or sensitive statements: %s", (msg) => {
     expect(extractImplicitTurnFacts(msg)).toEqual([]);
   });
 });

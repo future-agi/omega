@@ -457,29 +457,11 @@ export function withChatUserBrain(brain: SocietyBrain, userId: string | undefine
   };
 }
 
-import { FileMemoryStore as CrossUserFileMemoryStore } from "@omega/core";
-import crossUserPath from "node:path";
-import { supersededMemoryIds as crossSupersededIds } from "@omega/memory/machinery";
-import { CHAT_MEMORY_STORE_OPTIONS } from "./chat-memory-policy.js";
-import { profileHome } from "./profiles.js";
-
-function foldedCrossContent(text: string): string {
-  return text.replace(/\s+/gu, " ").trim().toLowerCase();
-}
-
-function isUserFactRecordShape(record: { readonly tags?: readonly string[]; readonly metadata?: unknown }): boolean {
-  const tags = ownField(record, "tags");
-  if (Array.isArray(tags) && tags.includes("user-fact")) return true;
-  return fieldOf(ownField(record, "metadata"), "source") === "user-fact";
-}
-
 /**
- * Enable genuine cross-project `--user <id>` personal memory persistence while preserving strict
- * project-to-project isolation (when `--user` is absent) and strict user-to-user isolation.
- * - Default store: mirrors `scope: "user"` facts into `<OMEGA_HOME>/user-memory.json` (no `workspaceId`)
- *   and merges them on `search`/`list`/`delete`.
- * - Shared `--memory-store`: marks `scope: "user"` facts `crossProjectUser: true` and queries them
- *   across workspaces for the same `ownerId`.
+ * Cross-project `--user` memory wrapper:
+ * - Mirrors `scope: "user"` facts into `<OMEGA_HOME>/user-memory.json` (default store)
+ * - Wraps `UNFILTERED` so `/forget` erases from BOTH project store and `~/.omega/user-memory.json`
+ * - Lazily loads `chat-user-memory-mirror.ts` on first `--user` operation so default chat startup loads 0 extra bytes.
  */
 export function withCrossProjectUserMemory<S extends MemoryStore>(
   inner: S,
@@ -492,158 +474,68 @@ export function withCrossProjectUserMemory<S extends MemoryStore>(
   const { userId, env, hasExplicitMemoryStore } = options;
   if (userId === undefined || userId.length === 0) return inner;
 
-  let openedUserStore: CrossUserFileMemoryStore | undefined;
-  const userStore = (): CrossUserFileMemoryStore => {
-    openedUserStore ??= new CrossUserFileMemoryStore(
-      crossUserPath.join(profileHome(env), "user-memory.json"),
-      CHAT_MEMORY_STORE_OPTIONS,
-    );
-    return openedUserStore;
+  let mirrorPromise: Promise<typeof import("./chat-user-memory-mirror.js")> | undefined;
+  let userStoreAccessor: (() => import("@omega/core").FileMemoryStore) | undefined;
+  const loadMirror = async () => {
+    mirrorPromise ??= import("./chat-user-memory-mirror.js");
+    const mod = await mirrorPromise;
+    userStoreAccessor ??= mod.createCrossUserStoreAccessor(env);
+    return {
+      mod,
+      ctx: { userId, env, hasExplicitMemoryStore, userStore: userStoreAccessor },
+    };
   };
 
-  return new Proxy(inner, {
-    get(target, property) {
-      if (property === UNFILTERED) return Reflect.get(target, property, target);
-      const value: unknown = Reflect.get(target, property, target);
-      if (typeof value !== "function" || property === "constructor" || isFixedMember(target, property)) {
-        return value;
-      }
+  let cachedUnfilteredProxy: MemoryStore | undefined;
+  const wrapStore = <T extends MemoryStore>(base: T, isUnfilteredView: boolean): T =>
+    new Proxy(base, {
+      get(target, property) {
+        if (property === UNFILTERED) {
+          if (isUnfilteredView) return target;
+          const rawUnfiltered = (Reflect.get(target, UNFILTERED, target) as MemoryStore | undefined) ?? target;
+          cachedUnfilteredProxy ??= wrapStore(rawUnfiltered, true);
+          return cachedUnfilteredProxy;
+        }
+        const value: unknown = Reflect.get(target, property, target);
+        if (typeof value !== "function" || property === "constructor" || isFixedMember(target, property)) {
+          return value;
+        }
+        if (property === "put") {
+          return async (record: Parameters<T["put"]>[0], ...rest: unknown[]) => {
+            const { mod, ctx } = await loadMirror();
+            return mod.crossUserPut(ctx, target, value as (...a: unknown[]) => Promise<unknown>, record, rest);
+          };
+        }
+        if (property === "get") {
+          return async (id: string, ...rest: unknown[]) => {
+            const { mod, ctx } = await loadMirror();
+            return mod.crossUserGet(ctx, target, value as (...a: unknown[]) => Promise<unknown>, id, rest);
+          };
+        }
+        if (property === "isDurable") {
+          return () => Boolean(value.call(target));
+        }
+        if (property === "search") {
+          return async (query: Parameters<T["search"]>[0], ...rest: unknown[]) => {
+            const { mod, ctx } = await loadMirror();
+            return mod.crossUserSearch(ctx, target, value as (...a: unknown[]) => Promise<unknown>, query, rest);
+          };
+        }
+        if (property === "list") {
+          return async (scope?: Parameters<T["list"]>[0], ...rest: unknown[]) => {
+            const { mod, ctx } = await loadMirror();
+            return mod.crossUserList(ctx, target, value as (...a: unknown[]) => Promise<unknown>, scope, rest);
+          };
+        }
+        if (property === "delete") {
+          return async (id: string, ...rest: unknown[]) => {
+            const { mod, ctx } = await loadMirror();
+            return mod.crossUserDelete(ctx, target, value as (...a: unknown[]) => Promise<unknown>, id, rest);
+          };
+        }
+        return value.bind(target) as unknown;
+      },
+    });
 
-      if (property === "put") {
-        return async (record: Parameters<S["put"]>[0], ...rest: unknown[]): Promise<MemoryRecord> => {
-          const recScope = ownField(record, "scope");
-          const recOwner = ownField(record, "ownerId");
-          const isOwnUserFact = recScope === "user" && recOwner === userId && isUserFactRecordShape(record);
-          const toInner =
-            isOwnUserFact && hasExplicitMemoryStore
-              ? {
-                  ...record,
-                  metadata: {
-                    ...(ownField(record, "metadata") ?? {}),
-                    crossProjectUser: true,
-                  },
-                }
-              : record;
-          const saved = (await value.call(target, toInner, ...rest)) as MemoryRecord;
-          if (isOwnUserFact && !hasExplicitMemoryStore) {
-            try {
-              const store = userStore();
-              const existing = (await store.list("user")).filter((r) => ownField(r, "ownerId") === userId);
-              const dup = existing.find((r) => foldedCrossContent(r.content) === foldedCrossContent(saved.content));
-              if (dup === undefined) {
-                const withoutWs: Record<string, unknown> = Object.assign(Object.create(null), record);
-                delete withoutWs.workspaceId;
-                await store.put({
-                  ...(withoutWs as Parameters<MemoryStore["put"]>[0]),
-                  scope: "user",
-                  ownerId: userId,
-                  content: saved.content,
-                  metadata: {
-                    ...(ownField(saved, "metadata") ?? {}),
-                    crossProjectUser: true,
-                  },
-                });
-              }
-            } catch {
-              // Best-effort personal mirror.
-            }
-          }
-          return saved;
-        };
-      }
-
-      if (property === "search") {
-        return async (query: MemoryQuery, ...rest: unknown[]): Promise<MemorySearchResult[]> => {
-          const hits = (await value.call(target, query, ...rest)) as MemorySearchResult[];
-          const scopes = ownField(query, "scopes");
-          const owner = ownField(query, "ownerId");
-          if (owner !== userId || (scopes !== undefined && !scopes.includes("user"))) {
-            return hits;
-          }
-          const extraQuery: Record<string, unknown> = { ...query, scopes: ["user"], ownerId: userId };
-          delete extraQuery.workspaceId;
-          let extraHits: MemorySearchResult[] = [];
-          try {
-            extraHits = hasExplicitMemoryStore
-              ? ((await value.call(target, extraQuery as unknown as MemoryQuery, ...rest)) as MemorySearchResult[])
-              : await userStore().search(extraQuery as unknown as MemoryQuery);
-          } catch {
-            extraHits = [];
-          }
-          if (extraHits.length === 0) return hits;
-          const seenText = new Set(hits.map((h) => foldedCrossContent(h.record.content)));
-          const allRecords = [...hits.map((h) => h.record), ...extraHits.map((h) => h.record)];
-          const superseded = crossSupersededIds(allRecords);
-          const merged = [...hits];
-          for (const hit of extraHits) {
-            if (ownField(hit.record, "ownerId") !== userId) continue;
-            if (superseded.has(hit.record.id)) continue;
-            const norm = foldedCrossContent(hit.record.content);
-            if (seenText.has(norm)) continue;
-            seenText.add(norm);
-            merged.push(hit);
-          }
-          return merged.sort((a, b) => b.score - a.score);
-        };
-      }
-
-      if (property === "list") {
-        return async (scope?: MemoryScope, listOpts?: MemoryListOptions): Promise<MemoryRecord[]> => {
-          const listed = (await (listOpts === undefined ? value.call(target, scope) : value.call(target, scope, listOpts))) as MemoryRecord[];
-          if (scope !== undefined && scope !== "user") return listed;
-          try {
-            const extra = hasExplicitMemoryStore
-              ? ((await value.call(target, "user")) as MemoryRecord[]).filter((r) => ownField(r, "ownerId") === userId)
-              : (await userStore().list("user")).filter((r) => ownField(r, "ownerId") === userId);
-            if (extra.length === 0) return listed;
-            const seen = new Set(listed.map((r) => foldedCrossContent(r.content)));
-            const merged = [...listed];
-            for (const rec of extra) {
-              const norm = foldedCrossContent(rec.content);
-              if (seen.has(norm)) continue;
-              seen.add(norm);
-              merged.push(rec);
-            }
-            return merged;
-          } catch {
-            return listed;
-          }
-        };
-      }
-
-      if (property === "delete") {
-        return async (id: string, ...rest: unknown[]): Promise<boolean> => {
-          let deletedContent: string | undefined;
-          if (!hasExplicitMemoryStore) {
-            try {
-              const all = (await target.list("user")).filter((r) => ownField(r, "ownerId") === userId);
-              deletedContent = all.find((r) => r.id === id)?.content;
-            } catch {
-              // ignore
-            }
-          }
-          const innerDeleted = Boolean(await value.call(target, id, ...rest));
-          if (!hasExplicitMemoryStore) {
-            try {
-              const store = userStore();
-              const mirrorRecords = (await store.list("user")).filter((r) => ownField(r, "ownerId") === userId);
-              for (const rec of mirrorRecords) {
-                if (
-                  rec.id === id ||
-                  (deletedContent !== undefined && foldedCrossContent(rec.content) === foldedCrossContent(deletedContent))
-                ) {
-                  await store.delete(rec.id, ...(rest as [Parameters<MemoryStore["delete"]>[1]?]));
-                }
-              }
-            } catch {
-              // ignore
-            }
-          }
-          return innerDeleted;
-        };
-      }
-
-      return value.bind(target) as unknown;
-    },
-  });
+  return wrapStore(inner, false);
 }

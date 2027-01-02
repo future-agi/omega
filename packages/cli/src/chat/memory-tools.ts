@@ -265,7 +265,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           );
         }
         const envelope = eventTime === "on" && !hasEnvelope && fact.length <= MAX_EVENT_TIME_FACT_CHARS ? proposeEventTimeEnvelope(fact, recordedAt) : undefined;
-        const userId = chatUserId(deps); const held = replaced.length === 0 ? await heldChatFact(deps, userId, fact) : undefined; if (held !== undefined) return held; const effectiveReplaced = replaced.length > 0 ? replaced : await autoSupersededToolFactIds(deps, userId, fact); const writeMetadata: JsonObject = effectiveReplaced.length > 0 && replaced.length === 0 ? { ...metadata, [MEMORY_SUPERSEDES_METADATA_KEY]: effectiveReplaced } : metadata; // a live identical fact of this binding is not stored twice
+        const userId = chatUserId(deps); const held = replaced.length === 0 ? await heldChatFact(deps, userId, fact) : undefined; if (held !== undefined) return held; const replacedTexts = replaced.length > 0 ? await readReplacedFactTexts(deps, userId, replaced) : []; // only explicit replaces supersede; never silently drop facts
         let stored: MemoryRecord;
         try {
           stored = await deps.memory.put({
@@ -276,7 +276,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
             content: fact,
             tags: ["user-fact", "conversation"],
             importance: 0.9,
-            metadata: envelope === undefined ? writeMetadata : withBitemporalEnvelope(writeMetadata, envelope)
+            metadata: envelope === undefined ? metadata : withBitemporalEnvelope(metadata, envelope)
           });
         } catch (error) {
           if (!isPoisonMemoryWriteBlocked(error)) throw error;
@@ -293,7 +293,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         // that a lock steal had truncated to 0 bytes: `durable=true` while a fresh reader threw
         // `Unexpected end of JSON input`. `checkMemoryDurability` reads the FILE, and names the weaker
         // check when a store cannot offer one.
-        if (effectiveReplaced.length > 0) await keepSupersededToolTurnsOut(deps, userId, effectiveReplaced); const durability = await checkMemoryDurability(deps.memory, stored.id);
+        if (replaced.length > 0) await keepSupersededToolTurnsOut(deps, userId, replaced); const durability = await checkMemoryDurability(deps.memory, stored.id);
         if (!durability.durable) {
           return {
             ok: false,
@@ -320,14 +320,14 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           // What the store kept, and the brain's copy above too: the fact as given, or with personal data masked by the
           // store's write gate. Masking is never silent: `masked` names the fields and kinds (never the values), and the
           // chat's masked-write line counts this write (memory-masked-notice.ts).
-          remembered: stored.content, ...(replaced.length > 0 ? { replaced } : {}),
+          remembered: stored.content, ...(replaced.length > 0 ? { replaced, ...(replacedTexts.length > 0 ? { replacedFacts: replacedTexts } : {}) } : {}),
           ...rememberToolMaskedFields(stored), ...rememberToolSecretsField(fact), // the secret markers the model copied into `fact`, read from the input
           // Say WHICH check passed. A store that cannot read past its own cache gets an honest weaker
           // claim rather than a borrowed strong one.
-          note: userId !== undefined ? rememberUserNote(deps.workspaceId, userId, durability.checkedAgainst) : // whose memory
+          note: (replacedTexts.length > 0 ? `Replaced: ${replacedTexts.join("; ")}. ` : "") + (userId !== undefined ? rememberUserNote(deps.workspaceId, userId, durability.checkedAgainst) : // whose memory
             durability.checkedAgainst === "disk"
               ? "stored and read back from disk — project memory; view with /memory"
-              : "stored (this store cannot verify durability past its own cache) — project memory; view with /memory",
+              : "stored (this store cannot verify durability past its own cache) — project memory; view with /memory"),
           ...(isChatInsideOmega() ? { chats: "no chat uses it, because this one was started from inside Omega" } : {}),
           ...(deps.keptRules === undefined ? {} : { use: asFact ? FACT_NOT_RULE : FACT_USE })
         };
@@ -660,22 +660,16 @@ async function factsThatGo(deps: ChatMemoryToolsDeps, args: JsonObject): Promise
   return [...ids].map((id) => now.get(id));
 }
 
-import { findAutoSupersededFactIds, suppressSupersededFactArtifacts } from "./memory-operator.js";
 
-async function autoSupersededToolFactIds(
-  deps: Pick<ChatMemoryToolsDeps, "memory" | "workspaceId" | "agentId">,
+async function readReplacedFactTexts(
+  deps: Pick<ChatMemoryToolsDeps, "memory">,
   userId: string | undefined,
-  fact: string,
+  ids: readonly string[],
 ): Promise<string[]> {
   try {
-    const scope = userId !== undefined ? "user" : "workspace";
-    const listed = await deps.memory.list(scope);
-    return findAutoSupersededFactIds(listed, fact, {
-      scope,
-      workspaceId: deps.workspaceId,
-      ...(userId !== undefined ? { ownerId: userId } : {}),
-      agentId: deps.agentId,
-    });
+    const listed = await deps.memory.list(userId !== undefined ? "user" : "workspace");
+    const wanted = new Set(ids);
+    return listed.filter((r) => wanted.has(r.id)).map((r) => r.content);
   } catch {
     return [];
   }
@@ -692,7 +686,7 @@ async function keepSupersededToolTurnsOut(
     const listed = await deps.memory.list(scope);
     const idSet = new Set(supersededIds);
     const olderTexts = listed.filter((r) => idSet.has(r.id)).map((r) => r.content);
-    if (olderTexts.length > 0) await suppressSupersededFactArtifacts(deps.memory, olderTexts);
+    if (olderTexts.length > 0) { const { suppressSupersededFactArtifacts } = await import("./memory-supersede.js"); await suppressSupersededFactArtifacts(deps.memory, olderTexts); }
   } catch {
     // Best-effort trajectory suppression.
   }

@@ -1006,22 +1006,91 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     return true;
   }
 
+  /** Read a workspace `package.json` at `pkgFolder` (workdir-relative): its `name` and scripts, or undefined when missing/unreadable. */
+  function workspaceManifestAt(pkgFolder: string): { readonly name?: string; readonly text: string } | undefined {
+    const manifestPath = join(root, pkgFolder, "package.json");
+    if (underGrader(manifestPath)) return undefined;
+    const info = safeLstat(manifestPath);
+    if (info === undefined || !info.isFile()) return undefined;
+    const text = readText(manifestPath);
+    if (text === undefined) return undefined;
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      const pkgName = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) && Object.hasOwn(parsed, "name") && typeof (parsed as Record<string, unknown>).name === "string"
+        ? (parsed as Record<string, unknown>).name as string
+        : undefined;
+      return { ...(pkgName !== undefined ? { name: pkgName } : {}), text };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Bounded BFS of workspace package folders inside `root`, skipping hidden/ignored dirs, symlinks and grader paths. */
+  function workspacePackages(): ReadonlyArray<{ readonly folder: string; readonly name?: string; readonly text: string }> {
+    if (graders.some((grader) => within(root, grader))) return [];
+    const foundPackages: Array<{ readonly folder: string; readonly name?: string; readonly text: string }> = [];
+    const queue: string[] = [""];
+    for (let at = 0; at < queue.length && at < 256; at += 1) {
+      const dir = queue[at]!;
+      const manifest = workspaceManifestAt(dir);
+      if (manifest !== undefined) foundPackages.push({ folder: dir, ...manifest });
+      let entries: readonly string[];
+      try { entries = [...fs.readdir(join(root, dir))].slice(0, MAX_ENTRIES); } catch { continue; }
+      for (const entry of entries) {
+        if (entry.startsWith(".") || SKIPPED_DIRECTORIES.has(entry)) continue;
+        const child = dir === "" ? entry : posix.join(dir, entry);
+        const full = join(root, child);
+        if (underGrader(full)) continue;
+        const info = safeLstat(full);
+        if (info !== undefined && !info.isSymbolicLink() && info.isDirectory()) queue.push(child);
+      }
+    }
+    return foundPackages;
+  }
+
+  /** Resolve a single workspace filter (`--filter` / `-F` / `-w` / `--workspace`) to matching workspace packages inside `root`. */
+  function workspacePackagesForFilter(startFolder: string, target: string): ReadonlyArray<{ readonly folder: string; readonly name?: string; readonly text: string }> {
+    if (!/^[@\w./*-]+$/u.test(target) || target.includes("..")) return [];
+    const isPathFilter = target.startsWith(".") || (target.includes("/") && !target.startsWith("@"));
+    if (isPathFilter) {
+      if (target.includes("*")) {
+        const pattern = target.replace(/^\.\//u, "");
+        return workspacePackages().filter((pkg) => pkg.folder !== "" && matchesName(pattern, pkg.folder));
+      }
+      const resolved = resolveDirectory(startFolder, target);
+      if (resolved === undefined) return [];
+      const manifest = workspaceManifestAt(resolved);
+      return manifest === undefined ? [] : [{ folder: resolved, ...manifest }];
+    }
+    const all = workspacePackages();
+    return target.includes("*")
+      ? all.filter((pkg) => pkg.name !== undefined && matchesName(target, pkg.name))
+      : all.filter((pkg) => pkg.name === target);
+  }
+
   /** `npm|pnpm|yarn|bun [-s] [-C DIR] [test | run NAME | NAME] [-- words]` for a test or build script of the nearest `package.json`. */
   function packageScript(program: string, args: readonly string[], cwd: string): Omit<LineCheck, "command"> | undefined {
     const words: string[] = [];
+    const filters: string[] = [];
     let folder: string | undefined = cwd;
     let quiet = false;
-    let elsewhere = false;
+    let recursive = false;
     let index = 0;
     for (; index < args.length && args[index] !== "--"; index += 1) {
       const word = args[index]!;
       const attached = /^--(?:prefix|dir|cwd)=(.+)$/u.exec(word)?.[1];
+      const filterAttached = /^--(?:filter|workspace)=(.+)$/u.exec(word)?.[1];
       if (word === "-s" || word === "--silent") quiet = true;
       else if (words.length === 0 && (attached !== undefined || /^(?:--prefix|--dir|--cwd|-C)$/u.test(word))) folder = resolveDirectory(cwd, attached ?? args[(index += 1)] ?? "@");
-      else if (/^(?:-r|--recursive|--workspaces|-ws)$/u.test(word)) elsewhere = true;
-      else if (/^(?:--filter|-F|-w|--workspace)$/u.test(word)) { elsewhere = true; index += 1; if (!/^[@\w./*-]+$/u.test(args[index] ?? "")) return undefined; }
-      else if (/^(?:--filter|--workspace)=[@\w./*-]+$/u.test(word)) elsewhere = true;
-      else words.push(word);
+      else if (/^(?:-r|--recursive|--workspaces|-ws)$/u.test(word)) recursive = true;
+      else if (/^(?:--filter|-F|-w|--workspace)$/u.test(word)) {
+        const target = args[(index += 1)] ?? "";
+        if (!/^[@\w./*-]+$/u.test(target) || target.includes("..")) return undefined;
+        filters.push(target);
+      } else if (filterAttached !== undefined) {
+        if (!/^[@\w./*-]+$/u.test(filterAttached) || filterAttached.includes("..")) return undefined;
+        filters.push(filterAttached);
+      } else words.push(word);
       if (folder === undefined) return undefined;
     }
     const [first, second] = words;
@@ -1031,9 +1100,23 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     const extra = [...words.slice(run ? 2 : 1), ...args.slice(index + 1)];
     // Words for the script's own runner: plain ones, and a path only inside the workdir.
     if (!extra.every((word) => /^[\w./:=@,+ -]+$/u.test(word) && (word.startsWith("-") || !word.includes("/") || resolveInside(folder!, word) !== undefined))) return undefined;
-    if (npmScriptsAt(folder).has(name) || (elsewhere && /^test(?:$|:)/u.test(name))) return { kind: "script", ...(quiet ? { statusOnly: true } : {}) };
+    if (filters.length > 0) {
+      let hasScript = false;
+      for (const target of filters) {
+        const matched = workspacePackagesForFilter(folder, target);
+        if (matched.length === 0) return undefined;
+        if (matched.some((pkg) => scriptNames(pkg.text).has(name))) hasScript = true;
+      }
+      return hasScript ? { kind: "script", ...(quiet ? { statusOnly: true } : {}) } : undefined;
+    }
+    if (recursive) {
+      return /^test(?:$|:)/u.test(name) && workspacePackages().some((pkg) => scriptNames(pkg.text).has(name))
+        ? { kind: "script", ...(quiet ? { statusOnly: true } : {}) }
+        : undefined;
+    }
+    if (npmScriptsAt(folder).has(name)) return { kind: "script", ...(quiet ? { statusOnly: true } : {}) };
     const manifest = nearestPackageJson(folder);
-    return BUILD_SCRIPTS.has(name) && extra.length === 0 && !elsewhere && manifest !== undefined && scriptNames(readText(manifest), (key) => key === name).size > 0 ? { kind: "typecheck" } : undefined;
+    return BUILD_SCRIPTS.has(name) && extra.length === 0 && manifest !== undefined && scriptNames(readText(manifest), (key) => key === name).size > 0 ? { kind: "typecheck" } : undefined;
   }
 
   /** `[npx [--no-install] | bunx | pnpm [exec] | yarn [exec] | npm exec] vitest | jest | mocha | tsc ...` in a JS project. */

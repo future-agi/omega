@@ -279,19 +279,68 @@ describe("the opening of a conversation", () => {
   });
 });
 
-describe("standingOnly fewFacts and suppressAllUserFacts deduplication", () => {
-  it("standingOnly keeps standing preferences within budget and suppresses unconditional trivia spam at scale", async () => {
+describe("budget-aware fewFacts injection and suppressAllUserFacts deduplication", () => {
+  it("sends all active facts while within budget without an arbitrary 5-fact cliff", async () => {
     const memory = new InMemoryMemoryStore();
-    for (let i = 1; i <= 8; i += 1) {
-      await rememberVerifiedUserFact(memory, `Service ${i} runs on cluster ch-east-0${i}.`, SCOPE, "slash");
+    const saved = [
+      "Only Dana may approve a deploy.",
+      "Ask me before you run migrations.",
+      "Releases happen on Tuesdays only.",
+      "Our API uses Postgres.",
+      "Our staging server uses nginx.",
+      "Our billing queue is SQS.",
+      "Our support channel is #help-ops.",
+      "Our deploy window closes at 16:00 UTC.",
+      "All public docs use American English.",
+    ];
+    for (const fact of saved) {
+      await rememberVerifiedUserFact(memory, fact, SCOPE, "slash");
     }
-    const noPrefs = fewFacts(memory, () => SCOPE, { standingOnly: true, maxTokens: 250 });
-    expect(await noPrefs.section(undefined)).toBe("");
-    await rememberVerifiedUserFact(memory, "I prefer concise bullet points.", SCOPE, "slash");
-    const withPref = fewFacts(memory, () => SCOPE, { standingOnly: true, maxTokens: 250 });
-    const text = await withPref.section(undefined);
-    expect(text).toContain("concise bullet points");
-    expect(text).not.toContain("ch-east-01");
+    const facts = fewFacts(memory, () => SCOPE, { standingOnly: true, maxTokens: 600 });
+    const block = await facts.section(undefined);
+    for (const fact of saved) {
+      expect(block, `missing fact: ${fact}`).toContain(fact);
+    }
+    expect(block).toContain(ALL_ARE_HERE);
+  });
+
+  it("sends all 28 short facts within the 1000-token budget and fills budget (standing rules first, then newest) on overflow", async () => {
+    const memory28 = new InMemoryMemoryStore();
+    for (let i = 1; i <= 28; i += 1) {
+      await rememberVerifiedUserFact(memory28, `Project item ${i} is active.`, SCOPE, "slash");
+    }
+    const all28 = await fewFacts(memory28, () => SCOPE, { standingOnly: true, maxTokens: 1000 }).section(undefined);
+    expect(all28).toContain("Project item 1 is active.");
+    expect(all28).toContain("Project item 28 is active.");
+    expect(all28).toContain(ALL_ARE_HERE);
+
+    const memory = new InMemoryMemoryStore();
+    for (let i = 1; i <= 25; i += 1) {
+      await rememberVerifiedUserFact(
+        memory,
+        `Service cluster node-${i} handles internal telemetry batch ${1000 + i} on shard east-${i}.`,
+        SCOPE,
+        "slash",
+      );
+    }
+    const noRules = fewFacts(memory, () => SCOPE, { standingOnly: true, maxTokens: 250 });
+    const overflowNoRules = await noRules.section(undefined);
+    // Fills available budget with newest facts instead of dropping to 0 facts!
+    expect(overflowNoRules).toContain("shard east-25.");
+    expect(overflowNoRules).not.toContain("shard east-1.");
+    expect(overflowNoRules).toMatch(/\d+ more saved facts are stored for this project\./u);
+    expect(overflowNoRules).toContain(MORE_ARE_SAVED);
+
+    await rememberVerifiedUserFact(memory, "Only Dana may approve a deploy.", SCOPE, "slash");
+    await rememberVerifiedUserFact(memory, "Ask me before you run migrations.", SCOPE, "slash");
+    await rememberVerifiedUserFact(memory, "Never push to the release branch.", SCOPE, "slash");
+    const withRules = fewFacts(memory, () => SCOPE, { standingOnly: true, maxTokens: 250 });
+    const overflowWithRules = await withRules.section(undefined);
+    expect(overflowWithRules).toContain("Only Dana may approve a deploy.");
+    expect(overflowWithRules).toContain("Ask me before you run migrations.");
+    expect(overflowWithRules).toContain("Never push to the release branch.");
+    expect(overflowWithRules).toMatch(/\d+ more saved facts are stored for this project\./u);
+    expect(overflowWithRules).toContain(MORE_ARE_SAVED);
   });
 
   it("withoutFactsInBlock with suppressAllUserFacts suppresses user-fact duplication in core Memory context", async () => {
@@ -305,7 +354,7 @@ describe("standingOnly fewFacts and suppressAllUserFacts deduplication", () => {
       tags: ["lesson"],
       importance: 0.7,
     });
-    const facts = fewFacts(memory, () => SCOPE, { standingOnly: true, maxTokens: 250 });
+    const facts = fewFacts(memory, () => SCOPE, { standingOnly: true, maxTokens: 600 });
     const filtered = withoutFactsInBlock(memory, facts, { suppressAllUserFacts: true });
     const hits = await filtered.search({
       text: "Apollo Router pnpm build",

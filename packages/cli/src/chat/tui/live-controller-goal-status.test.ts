@@ -67,12 +67,12 @@ describe("live controller activeGoal status indicator & /goal pause/resume/stop 
     const currentGoal = () =>
       [...c.status].reverse().find((frame) => Object.hasOwn(frame, "activeGoal"))?.activeGoal;
 
-    // Passive /goal sets activeGoal indicator immediately; /goal clear hides it.
+    // Passive /goal stores the session note without displaying a running GOAL ACTIVE clock.
     controller.dispatchSlash!("/goal ship the parser fix");
-    await vi.waitFor(() => expect(currentGoal()?.objective).toBe("ship the parser fix"), { timeout: 10_000 });
-    expect(currentGoal()?.status).toBe("active");
+    await vi.waitFor(() => expect(systemText(c.messages)).toMatch(/goal: ship the parser fix/), { timeout: 10_000 });
+    expect(currentGoal()).toBeUndefined();
     controller.dispatchSlash!("/goal clear");
-    await vi.waitFor(() => expect(currentGoal()).toBeUndefined(), { timeout: 10_000 });
+    await vi.waitFor(() => expect(systemText(c.messages)).toMatch(/goal: none/), { timeout: 10_000 });
 
     // Autonomous /goal run -> activeGoal active -> /goal pause -> paused -> /goal status reads paused -> /goal stop clears!
     const releaseTurn = provider.holdNextTurn();
