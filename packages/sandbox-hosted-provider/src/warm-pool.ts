@@ -183,7 +183,8 @@ export class SandboxMeteringLedger {
   resize(epochSec: number, nextProfile: SandboxMeteringProfile): void {
     if (this.state !== "active" && this.state !== "paused") return;
     this.closeCurrentSegment(epochSec);
-    this.profile = { ...nextProfile };
+    const tier = nextProfile.tier ?? this.profile.tier;
+    this.profile = tier === undefined ? { ...nextProfile } : { ...nextProfile, tier };
   }
 
   /** Record outbound egress bytes (ignored if boot_failed or post-terminate). */

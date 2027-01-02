@@ -14,6 +14,20 @@ describe("hosted sandbox metering matches the published prices", () => {
     expect(SEALED_SANDBOX_PRICING.pausedComputePerHourUsd).toBe(0);
   });
 
+  it("keeps Performance pricing on resource-only resize until explicitly switched to Standard", () => {
+    const ledger = new SandboxMeteringLedger("sbx-resize", { tier: "performance", vcpu: 2, memoryGib: 4 });
+    ledger.markBootSucceeded(1000);
+    ledger.resize(4600, { vcpu: 4, memoryGib: 8 });
+    ledger.resize(8200, { tier: "standard", vcpu: 4, memoryGib: 8 });
+    ledger.terminate(11800);
+
+    const [, resized, downgraded] = ledger.summary(11800).segments;
+    expect(resized?.profile.tier).toBe("performance");
+    expect(resized?.costUsd).toBeCloseTo(0.034, 8);
+    expect(downgraded?.profile.tier).toBe("standard");
+    expect(downgraded?.costUsd).toBeCloseTo(0.0144, 8);
+  });
+
   it.each([
     { profile: { vcpu: 2, memoryGib: 4 }, hourly: 0.0072 },
     { profile: { tier: "standard" as const, vcpu: 4, memoryGib: 8 }, hourly: 0.0144 },
