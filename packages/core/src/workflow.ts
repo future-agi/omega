@@ -65,7 +65,7 @@ import {
   type WorkflowParentLink
 } from "./workflow-nested.js";
 import { checkpointChildLinks, isBusyStoreError, mergeChildCheckpoints, type WorkflowChildCheckpointStore } from "./workflow-child-checkpoints.js";
-import { expiredStepAnswer, workflowWaitExpiry } from "./workflow-expiry.js"; import { MAX_WORKFLOW_STEP_ATTEMPTS, warnTemplatePath, warnWorkflowConfig } from "./workflow-path-warnings.js";
+import { expiredStepAnswer, workflowWaitExpiry } from "./workflow-expiry.js"; import { MAX_WORKFLOW_STEP_ATTEMPTS, warnStepLimit, warnTemplatePath, warnWorkflowConfig } from "./workflow-path-warnings.js";
 import { approvalReadsAlias, assertHandoffReviewRoute, handoffAcceptanceKey, WorkflowApprovalBindingError, workflowApprovalScope, type WorkflowHandoffReplay } from "./workflow-approval-scope.js";
 import { checkpointApprovalBindings, handoffReviewRoute } from "./workflow-approval-bindings.js";
 import {
@@ -1489,7 +1489,7 @@ export class AgentWorkflowRunner {
         } : workflowDrainPause({ id: checkpointId }, current));
       }
       // The superstep number at which this invocation stops: absolute, or counted from where it starts.
-      const stepLimit = this.superstepBudget === "per-invocation" ? seed.startSuperstep + this.maxSupersteps : this.maxSupersteps;
+      const stepLimit = this.superstepBudget === "per-invocation" ? seed.startSuperstep + this.maxSupersteps : this.maxSupersteps; warnStepLimit(workflow, { current, completed, superstep: seed.startSuperstep }, this.maxSupersteps, this.superstepBudget);
       for (let superstep = seed.startSuperstep; current.length > 0; superstep += 1) {
         if (superstep >= stepLimit) {
           throw new WorkflowStepLimitError(this.maxSupersteps);

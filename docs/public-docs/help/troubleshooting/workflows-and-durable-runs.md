@@ -271,7 +271,7 @@ If not, start a new run without it. A tool that may always repeat avoids this er
 failed: {"error":"Workflow exceeded max supersteps: 2"}
 ```
 
-**Why.** The run needed more rounds than `maxSupersteps` allows, 64 by default. Each round runs the steps that are ready, so a long chain needs one round per step. Round numbers keep counting across resumes.
+**Why.** The run needed more rounds than `maxSupersteps` allows, 64 by default. Each round runs the steps that are ready, so a long chain needs one round per step. Round numbers keep counting across resumes. When the edges alone show that a step is out of reach, the warning `OMEGA_WORKFLOW_STEP_LIMIT` says so as the run starts, with the number to set. A loop, or a run resumed many times, can still reach the limit without that warning.
 
 **Fix.** Raise the limit for the run:
 

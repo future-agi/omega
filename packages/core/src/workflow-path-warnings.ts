@@ -1,5 +1,6 @@
 // Findings about a workflow that runs, but not as its author meant: a template or `inputFrom` that names a step the
-// workflow does not have, a retry count above the limit, and a path that forgets the `content` part of a step's output.
+// workflow does not have, a retry count above the limit, a path that forgets the `content` part of a step's output, and
+// a graph with more rounds of steps than `maxSupersteps` lets it take.
 import type { AgentWorkflow, AgentWorkflowIssue, AgentWorkflowNode } from "./workflow.js";
 import type { JsonObject } from "./types.js";
 import { ownField } from "./own-fields.js";
@@ -9,6 +10,9 @@ export const MAX_WORKFLOW_STEP_ATTEMPTS = 10;
 
 /** The most warnings for one workflow: the arguments of its steps can hold any number of templates. */
 const MAX_WARNINGS = 1000;
+
+/** Steps that can end a run as `waiting`, themselves or through a child workflow. */
+const PAUSING_KINDS: ReadonlySet<string> = new Set(["wait", "approval", "workflow", "map"]);
 
 const TEMPLATE = /\{\{([^{}]+)\}\}/g; // no brace inside, so that many `{{` without an end take no time
 const WARNED = Symbol.for("omega.workflowConfigWarned");
@@ -37,6 +41,64 @@ export function warnWorkflowConfig(issues: readonly AgentWorkflowIssue[]): void 
     if (code === "retry_attempts_capped")
       warnOnce(`Workflow step "${nodeId}": ${message}`, "OMEGA_WORKFLOW_ATTEMPTS_CAPPED");
   }
+}
+
+/**
+ * Warns once, when a run or resume starts, that the graph has a step it cannot reach within `maxSupersteps`. The count is
+ * the fewest rounds the edges allow, so a graph that merely has many parallel steps, or a loop that may end early, is not
+ * named. A command's `goto` can jump ahead of the edges, which is why this warns and does not refuse the run.
+ */
+export function warnStepLimit(
+  workflow: AgentWorkflow,
+  from: {
+    readonly current: readonly string[];
+    readonly completed: ReadonlySet<string>;
+    readonly superstep: number;
+  },
+  maxSupersteps: number,
+  budget: "cumulative" | "per-invocation",
+): void {
+  const used = budget === "cumulative" ? from.superstep : 0;
+  const left = maxSupersteps - used;
+  if (workflow.nodes.length <= left) return; // The fewest rounds to a step are never more than the number of steps.
+  const targets = new Map<string, string[]>();
+  for (const { source, target } of workflow.edges) {
+    const known = targets.get(source);
+    if (known === undefined) targets.set(source, [target]);
+    else known.push(target);
+  }
+  // A resume may also run a step whose source completed before the checkpoint, so those count from here as well.
+  const rounds = new Map(from.current.map((id) => [id, 0]));
+  for (const id of from.completed)
+    for (const target of targets.get(id) ?? [])
+      if (!from.completed.has(target)) rounds.set(target, 0);
+  const pauses = new Set(
+    budget === "cumulative"
+      ? []
+      : workflow.nodes.filter(({ kind }) => PAUSING_KINDS.has(kind)).map(({ id }) => id),
+  );
+  let first: string | undefined;
+  let last: readonly [step: string, round: number] | undefined;
+  // Breadth first: the map grows while it is read, and a step's first round is its lowest.
+  for (const [id, round] of rounds) {
+    if (round >= left) {
+      first ??= id;
+      last = [id, round];
+    }
+    if (pauses.has(id)) continue; // The resume after a pause has a budget of its own.
+    for (const target of targets.get(id) ?? [])
+      if (!rounds.has(target)) rounds.set(target, round + 1);
+  }
+  if (first === undefined || last === undefined) return;
+  const needed = used + last[1] + 1;
+  warnOnce(
+    `Workflow "${workflow.id}" takes at least ${needed} supersteps to reach its step "${last[0]}", but maxSupersteps is ${maxSupersteps}: ` +
+      `the run fails when it gets to step "${first}". Set maxSupersteps to ${needed} or more` +
+      (budget === "cumulative" ? ", plus one for each resume." : "."),
+    "OMEGA_WORKFLOW_STEP_LIMIT",
+    // The numbers grow with each resume, which takes a round of its own: once per graph and limit is enough.
+    `${workflow.id} ${workflow.nodes.length} ${maxSupersteps}`,
+  );
 }
 
 /** {@link warnMissingContentPart} for the path of a template or an `inputFrom`, which reads from the workflow's root. */
@@ -153,12 +215,12 @@ function* texts(value: unknown): Generator<string> {
   }
 }
 
-function warnOnce(message: string, code: string): void {
+function warnOnce(message: string, code: string, key = message): void {
   const holder = globalThis as unknown as Record<symbol, Set<string> | undefined>;
   const seen = (holder[WARNED] ??= new Set());
   // Bounded: a process that builds a new workflow for every run stops at a thousand texts.
-  if (seen.has(message) || seen.size >= 1000) return;
-  seen.add(message);
+  if (seen.has(key) || seen.size >= 1000) return;
+  seen.add(key);
   process.emitWarning(message, { code });
 }
 
