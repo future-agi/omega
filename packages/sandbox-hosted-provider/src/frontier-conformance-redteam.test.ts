@@ -537,14 +537,14 @@ describe("3. Sub-Second Warm-Pool, Dirty Eviction, Rollback, CoW Snapshots & Exa
   });
 
   it("enforces per-second vCPU + RAM metering while active, $0 while paused, $0 on failed boot, and $0 post-terminate", () => {
-    expect(SEALED_SANDBOX_PRICING.cpuPerVcpuHourUsd).toBe(0.03);
-    expect(SEALED_SANDBOX_PRICING.ramPerGibHourUsd).toBe(0.008);
+    expect(SEALED_SANDBOX_PRICING.cpuPerVcpuHourUsd).toBe(0.0014);
+    expect(SEALED_SANDBOX_PRICING.ramPerGibHourUsd).toBe(0.0011);
     expect(SEALED_SANDBOX_PRICING.egressPerGbUsd).toBe(0.09);
     expect(SEALED_SANDBOX_PRICING.storagePerGbMonthUsd).toBe(0.10);
-    expect(hourlyComputeRateUsd({ vcpu: 4, memoryGib: 8, gpu: "T4" })).toBeCloseTo(0.684, 6);
-    expect(hourlyComputeRateUsd({ vcpu: 4, memoryGib: 64, gpu: "T4" })).toBeCloseTo(1.132, 6);
+    expect(hourlyComputeRateUsd({ vcpu: 4, memoryGib: 8, gpu: "T4" })).toBeCloseTo(0.5144, 6);
+    expect(hourlyComputeRateUsd({ vcpu: 4, memoryGib: 64, gpu: "T4" })).toBeCloseTo(0.576, 6);
 
-    // Exact multi-stage vCPU + RAM ledger ($1.1325 exact; paused interval bills $0.00)
+    // Exact multi-stage vCPU + RAM ledger ($0.8919 exact; paused interval bills $0.00)
     const ledger = new SandboxMeteringLedger("sbx-meter-1", { vcpu: 1, memoryGib: 1 });
     let t = 1_700_000_000;
     ledger.markBootSucceeded(t);
@@ -562,8 +562,8 @@ describe("3. Sub-Second Warm-Pool, Dirty Eviction, Rollback, CoW Snapshots & Exa
     const summary = ledger.summary(t + 10_000);
     expect(summary.activeSeconds).toBe(9_900);
     expect(summary.pausedSeconds).toBe(3_600);
-    expect(summary.computeCostUsd).toBe(1.1325);
-    expect(summary.totalCostUsd).toBe(1.1325);
+    expect(summary.computeCostUsd).toBe(0.8919);
+    expect(summary.totalCostUsd).toBe(0.8919);
     expect(summary.overlapViolations).toBe(0);
 
     // Free allowance check: 3 GB egress -> 2 GB billable ($0.18), 7 GB-mo storage -> 2 GB-mo billable ($0.20)
@@ -579,7 +579,7 @@ describe("3. Sub-Second Warm-Pool, Dirty Eviction, Rollback, CoW Snapshots & Exa
     expect(s2.storageCostUsd).toBe(0.20);
     expect(s2.totalCostUsd).toBe(0.38);
 
-    // 2 vCPU / 4 GiB active 1 hour ($0.092 vCPU + RAM) + paused 1 hour ($0.00)
+    // 2 vCPU / 4 GiB active 1 hour ($0.0072 vCPU + RAM) + paused 1 hour ($0.00)
     const activePaused = new SandboxMeteringLedger("sbx-meter-2vcpu-4gib", { vcpu: 2, memoryGib: 4 });
     activePaused.markBootSucceeded(1_700_000_000);
     activePaused.pause(1_700_000_000 + 3600);
@@ -587,8 +587,8 @@ describe("3. Sub-Second Warm-Pool, Dirty Eviction, Rollback, CoW Snapshots & Exa
     const apSummary = activePaused.summary();
     expect(apSummary.activeSeconds).toBe(3600);
     expect(apSummary.pausedSeconds).toBe(3600);
-    expect(apSummary.computeCostUsd).toBe(0.092);
-    expect(apSummary.totalCostUsd).toBe(0.092);
+    expect(apSummary.computeCostUsd).toBe(0.0072);
+    expect(apSummary.totalCostUsd).toBe(0.0072);
 
     // Failed boot: ALWAYS $0.00
     const failed = new SandboxMeteringLedger("sbx-failed", { vcpu: 8, memoryGib: 16, gpu: "H100" });

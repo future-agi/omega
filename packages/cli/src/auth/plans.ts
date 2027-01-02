@@ -4,7 +4,7 @@
  * Every rate here matches the single canonical Pricing V2 matrix:
  *   - Plans: Developer ($0) · Team ($29/mo, $312/yr) · Business ($150/mo, $1,620/yr) · Enterprise (from $30K/yr)
  *   - 0% model markup (BYOK & Future AGI Gateway pass-through)
- *   - Active compute sandbox billing: $0.03/vCPU-h + $0.008/GiB-h RAM, $0.00 paused/idle
+ *   - Active sandbox compute: Standard by default, Performance / Dedicated on request, $0.00 paused/idle
  */
 
 export type FutureAgiPlanId = "developer" | "team" | "business" | "enterprise";
@@ -30,13 +30,20 @@ export const CANONICAL_COMPUTE_PRICING = {
   byokMarkupLabel: "0% model markup",
   computeBasis: "active-compute",
   computeBillingLabel: "Active compute billing",
-  vcpuPerHourUsd: 0.03,
-  vcpuPerHourLabel: "$0.03/vCPU-h",
-  ramPerGibHourUsd: 0.008,
-  ramPerGibHourLabel: "$0.008/GiB-h RAM",
+  vcpuPerHourUsd: 0.0014,
+  vcpuPerHourLabel: "$0.0014/vCPU-h",
+  ramPerGibHourUsd: 0.0011,
+  ramPerGibHourLabel: "$0.0011/GiB-h RAM",
+  perfVcpuPerHourUsd: 0.0045,
+  perfVcpuPerHourLabel: "$0.0045/vCPU-h",
+  perfRamPerGibHourUsd: 0.002,
+  perfRamPerGibHourLabel: "$0.0020/GiB-h RAM",
   pausedIdleUsd: 0,
   pausedIdleLabel: "$0.00 paused/idle"
 } as const;
+
+export const STANDARD_COMPUTE_LABEL = `Standard (default): ${CANONICAL_COMPUTE_PRICING.vcpuPerHourLabel} + ${CANONICAL_COMPUTE_PRICING.ramPerGibHourLabel}`;
+export const PERFORMANCE_COMPUTE_LABEL = `Performance / Dedicated: ${CANONICAL_COMPUTE_PRICING.perfVcpuPerHourLabel} + ${CANONICAL_COMPUTE_PRICING.perfRamPerGibHourLabel}`;
 
 export const FUTURE_AGI_PLANS: readonly FutureAgiPlanSpec[] = [
   {
@@ -44,7 +51,7 @@ export const FUTURE_AGI_PLANS: readonly FutureAgiPlanSpec[] = [
     name: "Developer",
     priceLabel: "$0",
     modelMarkupLabel: "0% model markup",
-    computeLabel: "$0.03/vCPU-h + $0.008/GiB-h RAM",
+    computeLabel: "$0.0014/vCPU-h + $0.0011/GiB-h RAM",
     idleLabel: "$0.00 paused/idle",
     includedSummary: "Open-source CLI · signup credits · local & Gateway agents"
   },
@@ -53,7 +60,7 @@ export const FUTURE_AGI_PLANS: readonly FutureAgiPlanSpec[] = [
     name: "Team",
     priceLabel: "$29/mo ($312/yr)",
     modelMarkupLabel: "0% model markup",
-    computeLabel: "$0.03/vCPU-h + $0.008/GiB-h RAM",
+    computeLabel: "$0.0014/vCPU-h + $0.0011/GiB-h RAM",
     idleLabel: "$0.00 paused/idle",
     includedSummary: "Shared workspaces · RBAC · 250 elastic burst · team memory",
     highlight: true
@@ -63,7 +70,7 @@ export const FUTURE_AGI_PLANS: readonly FutureAgiPlanSpec[] = [
     name: "Business",
     priceLabel: "$150/mo ($1,620/yr)",
     modelMarkupLabel: "0% model markup",
-    computeLabel: "$0.03/vCPU-h + $0.008/GiB-h RAM",
+    computeLabel: "$0.0014/vCPU-h + $0.0011/GiB-h RAM",
     idleLabel: "$0.00 paused/idle",
     includedSummary: "2,500 elastic burst · higher quotas · Security Pack add-on"
   },
@@ -72,7 +79,7 @@ export const FUTURE_AGI_PLANS: readonly FutureAgiPlanSpec[] = [
     name: "Enterprise",
     priceLabel: "from $30K/yr",
     modelMarkupLabel: "0% model markup",
-    computeLabel: "$0.03/vCPU-h + $0.008/GiB-h RAM",
+    computeLabel: "$0.0014/vCPU-h + $0.0011/GiB-h RAM",
     idleLabel: "$0.00 paused/idle",
     includedSummary: "Custom contracts · SAML/SCIM · SOC2 audit · dedicated SLA · VPC/BYOC"
   }
@@ -114,7 +121,9 @@ export function formatSubscribeCliView(data: SubscribeViewData): string {
     `  Active Plan   : ${activeId.toUpperCase()}`,
     `  Live Balance  : ${data.authenticated ? `${formatUsdBalance(data.balanceUsd)} USD` : "Sign in to view live Gateway credits"}${data.monthlySpendUsd !== undefined ? `  (monthly spend: ${formatUsdBalance(data.monthlySpendUsd)})` : ""}`,
     `  Model Markup  : ${CANONICAL_COMPUTE_PRICING.modelMarkupLabel} (pass-through BYOK & Gateway)`,
-    `  Active Compute: ${CANONICAL_COMPUTE_PRICING.computeBillingLabel} (${CANONICAL_COMPUTE_PRICING.vcpuPerHourLabel} + ${CANONICAL_COMPUTE_PRICING.ramPerGibHourLabel} · ${CANONICAL_COMPUTE_PRICING.pausedIdleLabel})`,
+    `  ${CANONICAL_COMPUTE_PRICING.computeBillingLabel} · ${CANONICAL_COMPUTE_PRICING.pausedIdleLabel}`,
+    `    ${STANDARD_COMPUTE_LABEL}`,
+    `    ${PERFORMANCE_COMPUTE_LABEL}`,
     "",
     `  ${"PLAN".padEnd(nameWidth + 2)} │ ${"PRICE".padEnd(PLAN_PRICE_COLUMN_WIDTH)} │ MARKUP     │ HIGHLIGHTS`,
     `  ${"─".repeat(nameWidth + 3)}┼${"─".repeat(PLAN_PRICE_COLUMN_WIDTH + 2)}┼────────────┼─────────────────────────────────────────────────────────`

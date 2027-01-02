@@ -1448,6 +1448,7 @@ export interface SandboxMeteringProfile {
     readonly gpu?: string | null;
     // (undocumented)
     readonly memoryGib: number;
+    readonly tier?: "standard" | "performance" | "dedicated";
     // (undocumented)
     readonly vcpu: number;
 }
@@ -1525,8 +1526,10 @@ export class SandboxSnapshotStateMachine {
 
 // @public
 export const SEALED_SANDBOX_PRICING: Readonly<{
-    cpuPerVcpuHourUsd: 0.03;
-    ramPerGibHourUsd: 0.008;
+    cpuPerVcpuHourUsd: 0.0014;
+    ramPerGibHourUsd: 0.0011;
+    perfVcpuPerHourUsd: 0.0045;
+    perfRamPerGibHourUsd: 0.002;
     egressPerGbUsd: 0.09;
     egressFreeAllowanceGb: 1;
     storagePerGbMonthUsd: 0.1;

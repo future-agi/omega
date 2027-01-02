@@ -707,7 +707,7 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:1124",
-        "packages/cli/src/auth/cli-commands.ts:361",
+        "packages/cli/src/auth/cli-commands.ts:367",
         "packages/cli/src/chat/managed-launch-policy.ts:179",
         "packages/cli/src/chat/managed-launch-policy.ts:310",
         "packages/cli/src/chat/model-surface.ts:384",
@@ -6831,7 +6831,7 @@
         "packages/cli/src/auth-command.ts:2597",
         "packages/cli/src/auth-command.ts:3290",
         "packages/cli/src/auth-command.ts:3346",
-        "packages/cli/src/auth/cli-commands.ts:291",
+        "packages/cli/src/auth/cli-commands.ts:297",
         "packages/cli/src/chat/claude-code-backend.ts:1443",
         "packages/cli/src/chat/managed-launch-policy.ts:469",
         "packages/cli/src/setup-command.ts:467",

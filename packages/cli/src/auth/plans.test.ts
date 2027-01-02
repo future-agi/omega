@@ -26,15 +26,15 @@ describe("formatSubscribeCliView plan table", () => {
     expect(bars(rule!)).toEqual(want);
   });
 
-  it("displays canonical $0.03/vCPU-h CPU + $0.008/GiB-h RAM and $0.00 paused/idle without stale rates", () => {
+  it("shows both active compute tiers and free paused or idle time", () => {
     const rendered = formatSubscribeCliView({
       authenticated: false,
       activePlan: "developer",
       subscribeUrl: "https://example.test/sub",
       topUpUrl: "https://example.test/top",
     });
-    expect(rendered).toContain("$0.03/vCPU-h");
-    expect(rendered).toContain("$0.008/GiB-h RAM");
+    expect(rendered).toContain("Standard (default): $0.0014/vCPU-h + $0.0011/GiB-h RAM");
+    expect(rendered).toContain("Performance / Dedicated: $0.0045/vCPU-h + $0.0020/GiB-h RAM");
     expect(rendered).toContain("$0.00 paused/idle");
     expect(rendered).toContain("0% model markup");
     expect(rendered).not.toContain("$0.048");

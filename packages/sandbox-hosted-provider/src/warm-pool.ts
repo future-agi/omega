@@ -9,7 +9,7 @@
  * 2. {@link SandboxSnapshotStateMachine}: Immutable SHA-256 checksum-verified CoW snapshot/restore/fork
  *    lineage state machine with atomic multi-fork rollback on partial failure.
  * 3. {@link SandboxMeteringLedger}: Exact per-second resource metering while active
- *    (`$0.03/vCPU-h`, `$0.008/GiB-h` RAM, `$0.09/GB` egress >1GB free,
+ *    (Standard or Performance / Dedicated vCPU and RAM, `$0.09/GB` egress >1GB free,
  *    `$0.10/GB-mo` storage >5GB free, `$0.00/h` paused compute, canonical GPU rates), with guaranteed
  *    $0.00 billing on failed boot, $0.00 post-terminate, and 0 double-billing overlap violations.
  */
@@ -23,8 +23,10 @@ import { HostedSandboxError } from "./errors.js";
 
 /** Hosted sandbox resource metering rates, matching the published sandbox price (vCPU + RAM while active; $0 while paused). */
 export const SEALED_SANDBOX_PRICING = Object.freeze({
-  cpuPerVcpuHourUsd: 0.03,
-  ramPerGibHourUsd: 0.008,
+  cpuPerVcpuHourUsd: 0.0014,
+  ramPerGibHourUsd: 0.0011,
+  perfVcpuPerHourUsd: 0.0045,
+  perfRamPerGibHourUsd: 0.002,
   egressPerGbUsd: 0.09,
   egressFreeAllowanceGb: 1,
   storagePerGbMonthUsd: 0.10,
@@ -47,6 +49,8 @@ export const SEALED_SANDBOX_PRICING = Object.freeze({
 export interface SandboxMeteringProfile {
   readonly vcpu: number;
   readonly memoryGib: number;
+  /** Defaults to Standard. Dedicated uses the Performance rates. */
+  readonly tier?: "standard" | "performance" | "dedicated";
   readonly gpu?: string | null;
 }
 
@@ -79,12 +83,14 @@ export interface SandboxMeteringSummary {
   readonly segments: readonly SandboxMeteringSegment[];
 }
 
-/** Exact hourly compute rate for a resource profile while active (`$0.03/vCPU-h + $0.008/GiB-h RAM + GPU`). */
+/** Active hourly rate: Standard by default (`$0.0014/vCPU-h + $0.0011/GiB-h RAM`) or Performance / Dedicated (`$0.0045/vCPU-h + $0.0020/GiB-h RAM`), plus GPU. */
 export function hourlyComputeRateUsd(profile: SandboxMeteringProfile): number {
-  const cpu = Math.max(0, profile.vcpu) * SEALED_SANDBOX_PRICING.cpuPerVcpuHourUsd;
-  const ram = Math.max(0, profile.memoryGib) * SEALED_SANDBOX_PRICING.ramPerGibHourUsd;
+  const rates = SEALED_SANDBOX_PRICING;
+  const isPerformance = profile.tier === "performance" || profile.tier === "dedicated";
+  const cpu = Math.max(0, profile.vcpu) * (isPerformance ? rates.perfVcpuPerHourUsd : rates.cpuPerVcpuHourUsd);
+  const ram = Math.max(0, profile.memoryGib) * (isPerformance ? rates.perfRamPerGibHourUsd : rates.ramPerGibHourUsd);
   const gpuKey = profile.gpu !== undefined && profile.gpu !== null && profile.gpu !== "none" ? profile.gpu : undefined;
-  const gpu = gpuKey !== undefined ? (SEALED_SANDBOX_PRICING.gpuPerHourUsd[gpuKey] ?? 0) : 0;
+  const gpu = gpuKey !== undefined ? (rates.gpuPerHourUsd[gpuKey] ?? 0) : 0;
   return cpu + ram + gpu;
 }
 

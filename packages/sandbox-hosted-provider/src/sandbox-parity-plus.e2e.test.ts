@@ -9,6 +9,7 @@ import {
   createDockerBackend,
   createOmegaHostedBackend,
   createSandbox,
+  hourlyComputeRateUsd,
   toLangChainSandboxBackend
 } from "./index.js";
 
@@ -374,7 +375,7 @@ describe("Best-of-the-world Sandbox SDK + LangChain SandboxBackendProtocol E2E",
             transitionEpochSec: Math.floor(Date.now() / 1000),
             resizeDurationMs: 14.2,
             statePreserved: true,
-            hourlyRateUsd: Number((next.cpu * 0.03 + (next.memoryMb / 1024) * 0.008).toFixed(4))
+            hourlyRateUsd: Number(hourlyComputeRateUsd({ vcpu: next.cpu, memoryGib: next.memoryMb / 1024 }).toFixed(6))
           }
         });
         return;
