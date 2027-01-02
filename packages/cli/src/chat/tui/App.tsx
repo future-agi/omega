@@ -112,7 +112,7 @@ import { tuiSocietyControlOf } from "./society-control.js";
 import type { ProcessPanelKeyAction } from "./components/ProcessPanel.js";
 import { workflowReceiptSettledLine } from "./workflow-receipt-chip.js";
 import { useBottomRunning } from "./use-bottom-running.js";
-import { TodoPanel } from "./components/TodoPanel.js";
+const todoPanelScreen = laterScreen(() => import("./components/TodoPanel.js").then((m) => m.TodoPanel)), TodoPanel = todoPanelScreen.Screen;
 import { annotateTodoChanges, cancelRunningTodoSteps, formatTodoArchiveLine, liveJobsProgressKey, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, sameTodoModel, syncTodoModelWithJobs, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
 import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, reuseMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
@@ -120,12 +120,12 @@ import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../con
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
 import { createTuiSpeechOutput, otherWordsLine, speechFailureReason, type TuiSpeechOutput } from "./speech-output.js";
-import { ApiKeyOverlay } from "./components/ApiKeyOverlay.js";
-import { ProviderKeyOverlay } from "./components/ProviderKeyOverlay.js";
-import { McpSecretOverlay } from "./components/McpSecretOverlay.js";
+const apiKeyOverlayScreen = laterScreen(() => import("./components/ApiKeyOverlay.js").then((m) => m.ApiKeyOverlay)), ApiKeyOverlay = apiKeyOverlayScreen.Screen;
+const providerKeyOverlayScreen = laterScreen(() => import("./components/ProviderKeyOverlay.js").then((m) => m.ProviderKeyOverlay)), ProviderKeyOverlay = providerKeyOverlayScreen.Screen;
+const mcpSecretOverlayScreen = laterScreen(() => import("./components/McpSecretOverlay.js").then((m) => m.McpSecretOverlay)), McpSecretOverlay = mcpSecretOverlayScreen.Screen;
 import { sameMcpToolSelection, selectionFromMcpChecklist, toggleMcpChecklistItem, type McpToolChecklistItem, type McpToolSelectionConfig } from "../mcp-tool-selection.js";
-import { Configurator, type ConfiguratorOption } from "./components/Configurator.js";
-import { ElicitationForm } from "./components/ElicitationForm.js";
+import type { ConfiguratorOption } from "./components/Configurator.js"; const configuratorScreen = laterScreen(() => import("./components/Configurator.js").then((m) => m.Configurator)), Configurator = configuratorScreen.Screen;
+const elicitationFormScreen = laterScreen(() => import("./components/ElicitationForm.js").then((m) => m.ElicitationForm)), ElicitationForm = elicitationFormScreen.Screen;
 import { tuiElicitationOf, acceptElicitation, declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "../elicitation.js";
 import { formatBrowserAutonomyChange, formatBrowserAutonomyStatus } from "./browser-command-intent.js";
 import { clearViewOnlyReceipt } from "../transcript-deletion-copy.js";
@@ -282,7 +282,7 @@ import type { ChatTuiController, TuiApprovalDecision, TuiApprovalDenyCause, TuiA
 import { MARKING_DISABLE, MARKING_ENABLE, MOUSE_ENABLE, MOUSE_DISABLE, parseMouseButton, parseMouseEvent, parseMouseMove, type MouseButtonEvent } from "./mouse.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 
-import { YesNoQuestion } from "./components/YesNoQuestion.js";
+const yesNoQuestionScreen = laterScreen(() => import("./components/YesNoQuestion.js").then((m) => m.YesNoQuestion)), YesNoQuestion = yesNoQuestionScreen.Screen;
 import { askGatewayFor, GATEWAY_LIST_MS, isIdForGatewayInUse, notListedLine, resolveTypedModelTarget } from "./model-query.js";
 import { vendorForBackend } from "../../connect/vendor-metadata.js";
 import { focusMessages } from "./focus-view.js";
@@ -1504,7 +1504,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   } | undefined>(undefined);
   const [subscribeOverlay, setSubscribeOverlay] = useState<SubscribeViewData | undefined>(undefined);
   /** The code of these screens comes once the chat stands, one after the other. */
-  useEffect(() => { let active = true; const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 25)); void (async () => { for (const loader of [signInCardScreen, accountsScreen, gatewayModels, ownServiceScreen, sessionPickerScreen, transcriptPagerScreen, undoQuestionScreen, resourceManagerScreen, onboardingWizardScreen, processPanelScreen, memoryScreenLoader, thingsScreenLoader, rewindListScreen, permissionPickerScreen, speedPickerScreen, effortPickerScreen, oldRulesQuestionScreen, editorQuestionScreen, accessEndedCardScreen, activeGoalBannerScreen]) { await pause(); if (!active) return; await loader.load(); } })(); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 25)); void (async () => { for (const loader of [signInCardScreen, accountsScreen, gatewayModels, ownServiceScreen, sessionPickerScreen, transcriptPagerScreen, undoQuestionScreen, resourceManagerScreen, onboardingWizardScreen, processPanelScreen, memoryScreenLoader, thingsScreenLoader, rewindListScreen, permissionPickerScreen, speedPickerScreen, effortPickerScreen, oldRulesQuestionScreen, editorQuestionScreen, accessEndedCardScreen, activeGoalBannerScreen, todoPanelScreen, apiKeyOverlayScreen, providerKeyOverlayScreen, mcpSecretOverlayScreen, configuratorScreen, elicitationFormScreen, yesNoQuestionScreen]) { await pause(); if (!active) return; await loader.load(); } })(); return () => { active = false; }; }, []);
   /** From the Enter that saves a key, or the yes of a sign-in, until its model answers. */
   const [isConnecting, setIsConnecting] = useState(false), connectingRun = useRef(0);
   /** A message waits without a question while `work` runs, and not longer, however that ends. What it begins at its end goes on with it. */
